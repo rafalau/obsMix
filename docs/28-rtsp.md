@@ -11,9 +11,13 @@ também o **som** da câmera.
   - cada entrada recebe e decodifica **numa thread própria** (`obsmix-rtsp-recv`), nunca nas threads de
     vídeo, áudio ou interface;
   - **baixo atraso**: `fflags nobuffer`, `flags low_delay`, `max_delay` 100 ms, sem fila de reordenação,
-    decodificador com `LOW_DELAY` e threads por fatia (threads por quadro seguram quadros). Com "No buffer"
-    a libobs mostra cada quadro assim que chega (`obs_source_set_async_unbuffered`);
-  - **decodificação na placa**: "Automatic" tenta D3D11VA e depois DXVA2 no Windows, VA-API no Linux
+    decodificador com `LOW_DELAY` e threads por fatia (threads por quadro seguram quadros) — opção "Low delay";
+  - **movimento fluido** (2026-11-24, TriCaster): os quadros vão para a fila da libobs e aparecem no tempo da
+    câmera (`NetClock`, ~40 ms à frente da chegada), como no NDI. Antes, mostrados assim que chegavam
+    (`obs_source_set_async_unbuffered`), o tremor da rede fazia o movimento tropeçar (dois quadros num ciclo,
+    nenhum no seguinte);
+  - **decodificação na placa**: "Automatic" tenta D3D11VA e depois DXVA2 no Windows, NVDEC (CUDA, placas NVIDIA) e depois
+    VA-API no Linux
     (VideoToolbox no Mac); se nenhuma serve, CPU. O log diz qual foi usado;
   - **som**: AAC/PCM/etc. decodificado e entregue à libobs no formato dele (a libobs converte); vira um
     canal no Audio Mixer. "Camera sound" desligado = `obsmix_no_audio`, sem canal e sem decodificar;
@@ -26,7 +30,7 @@ também o **som** da câmera.
   "Keep the last picture while reconnecting" mantém a última imagem; desligado, a imagem some.
 - **Reset** do input (clique direito) = conectar de novo na hora (`Rtsp::reconnect`).
 - **Configurações** (salvas no preset): `rtsp_host`, `rtsp_port`, `rtsp_stream`, `rtsp_user`, `rtsp_pass`,
-  `rtsp_protocol` (tcp/udp/auto), `hw_decode` (auto/d3d11va/dxva2/vaapi/cpu), `unbuffered`,
+  `rtsp_protocol` (tcp/udp/auto), `hw_decode` (auto/d3d11va/dxva2/cuda/vaapi/cpu), `unbuffered`,
   `freeze_on_disconnect`, `obsmix_no_audio`. São os mesmos nomes do plugin antigo: presets antigos abrem.
 - **Add Input > IP Camera (RTSP)** (`AddInputRtsp.cpp`): Find cameras, lista (câmera · perfil), IP/porta,
   stream (/1, /2, /stream1, /stream2 ou digitado), usuário/senha, protocolo, decodificador (só os da

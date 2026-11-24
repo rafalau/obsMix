@@ -130,7 +130,8 @@ std::vector<AVHWDeviceType> hwTypesFor(const std::string &choice)
 #elif defined(__APPLE__)
 	return {AV_HWDEVICE_TYPE_VIDEOTOOLBOX};
 #else
-	return {AV_HWDEVICE_TYPE_VAAPI};
+	// NVIDIA (NVDEC through CUDA; its VA-API needs an extra driver) first, then VA-API (AMD / Intel).
+	return {AV_HWDEVICE_TYPE_CUDA, AV_HWDEVICE_TYPE_VAAPI};
 #endif
 }
 
@@ -530,7 +531,10 @@ void rtspUpdate(void *data, obs_data_t *settings)
 	c.freeze = obs_data_get_bool(settings, "freeze_on_disconnect");
 	c.audio = !obs_data_get_bool(settings, "obsmix_no_audio");
 	r->freeze = c.freeze;
-	obs_source_set_async_unbuffered(r->source, c.lowDelay); // low delay: each frame shown as it arrives
+	// Frames are always queued and shown on the camera's own timestamps (NetClock, ~40 ms ahead of the
+	// arrival), like NDI: shown as they arrive, the network's jitter made movement judder (two frames in
+	// one tick, then none). "Low delay" only keeps FFmpeg from buffering.
+	obs_source_set_async_unbuffered(r->source, false);
 	std::lock_guard<std::mutex> lock(r->mutex);
 	if (!(c == r->config)) {
 		r->config = c;

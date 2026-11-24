@@ -71,11 +71,12 @@ QWidget *AddInputDialog::rtspPage()
 	decoder->addItem(tr("GPU - DirectX 11 (D3D11VA)"), QStringLiteral("d3d11va"));
 	decoder->addItem(tr("GPU - DXVA2"), QStringLiteral("dxva2"));
 #elif !defined(__APPLE__)
+	decoder->addItem(tr("GPU - NVIDIA (NVDEC)"), QStringLiteral("cuda"));
 	decoder->addItem(tr("GPU - VA-API"), QStringLiteral("vaapi"));
 #endif
 	decoder->addItem(tr("CPU (software)"), QStringLiteral("cpu"));
 	form->addRow(tr("Decoder"), decoder);
-	auto *lowLatency = new QCheckBox(tr("No buffer (lowest delay: always the newest frame)"), w);
+	auto *lowLatency = new QCheckBox(tr("Low delay (no network buffer)"), w);
 	lowLatency->setChecked(true);
 	form->addRow(QString(), lowLatency);
 	auto *freeze = new QCheckBox(tr("Keep the last picture while reconnecting"), w);
