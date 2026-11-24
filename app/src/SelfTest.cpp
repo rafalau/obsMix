@@ -740,7 +740,7 @@ void SelfTest::start()
 			      .arg(Engine::streamReceiving(srtIn) ? 1 : 0)
 			      .arg(engine->srtStatusText()));
 		// A second SRT input calling a port nobody listens on fails again and again: with FFmpeg's SRT
-		// each failure dropped the other SRT inputs (2026-11-24, TriCaster). SrtLink keeps them apart.
+		// each failure dropped the other SRT inputs (2026-11-24, Linux). SrtLink keeps them apart.
 		SrtSettings dead;
 		dead.host = QStringLiteral("127.0.0.1");
 		dead.port = 9918;

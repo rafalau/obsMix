@@ -92,7 +92,7 @@
 - Observação: nas rodadas do selftest de hoje, a "audio sem estalos" falhou em várias (é intermitente, roda antes e
   com as saídas desligadas). Continua pendente (docs/09).
 
-## Várias SRT ao mesmo tempo: conexão própria (`SrtLink`, 2026-11-24, TriCaster)
+## Várias SRT ao mesmo tempo: conexão própria (`SrtLink`, 2026-11-24, Linux)
 
 - **Problema** (relatado com duas entradas Caller em portas diferentes): uma SRT que não conecta (Caller sem ninguém
   ouvindo do outro lado) **derrubava as outras SRT** a cada tentativa (~3 s): "EID:N no sockets to check, this would

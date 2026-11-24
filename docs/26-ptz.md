@@ -210,7 +210,7 @@ abrindo de novo em Manage".
   do clique (fila) e, quando só a moldura azul muda, os cartões não são recriados. Selftest "clicar na posição" agora
   clica num cartão de verdade (duas vezes seguidas).
 
-## PTZ conectado sozinho ao adicionar NDI ou RTSP (2026-11-24, TriCaster)
+## PTZ conectado sozinho ao adicionar NDI ou RTSP (2026-11-24, Linux)
 
 Ao criar uma entrada **NDI** ou **RTSP** pelo Add Input, o PTZ já fica conectado, sem ir à página PTZ
 (`PtzManager::autoConnect`, chamado só pelo Add Input — não pela API, selftest nem ao abrir projeto):
@@ -223,4 +223,4 @@ Ao criar uma entrada **NDI** ou **RTSP** pelo Add Input, o PTZ já fica conectad
 - nada respondeu: PTZ continua desligado, como antes. Se o operador mexer na página PTZ enquanto isso, a busca
   não sobrescreve. O log diz o que conectou (`[obsMix PTZ] '...': ... connected by itself`).
 
-A NEOiD PTZ NDI 20X (192.168.1.4) responde aos três VISCA (conferido por fora do app); fica Sony 52381.
+A PTZ NDI de teste responde aos três VISCA (conferido por fora do app); fica Sony 52381.

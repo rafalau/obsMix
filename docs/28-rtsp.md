@@ -12,7 +12,7 @@ também o **som** da câmera.
     vídeo, áudio ou interface;
   - **baixo atraso**: `fflags nobuffer`, `flags low_delay`, `max_delay` 100 ms, sem fila de reordenação,
     decodificador com `LOW_DELAY` e threads por fatia (threads por quadro seguram quadros) — opção "Low delay";
-  - **movimento fluido** (2026-11-24, TriCaster): os quadros vão para a fila da libobs e aparecem no tempo da
+  - **movimento fluido** (2026-11-24, Linux): os quadros vão para a fila da libobs e aparecem no tempo da
     câmera (`NetClock`, ~40 ms à frente da chegada), como no NDI. Antes, mostrados assim que chegavam
     (`obs_source_set_async_unbuffered`), o tremor da rede fazia o movimento tropeçar (dois quadros num ciclo,
     nenhum no seguinte);
