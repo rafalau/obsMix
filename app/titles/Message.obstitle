@@ -1,0 +1,48 @@
+{
+  "format": "obsmix-title",
+  "version": 1,
+  "width": 1920,
+  "height": 1080,
+  "elements": [
+    {
+      "type": "rectangle",
+      "name": "Panel",
+      "x": 360,
+      "y": 780,
+      "w": 1200,
+      "h": 220,
+      "fill": {
+        "color": "#e6111418"
+      },
+      "radius": 18,
+      "shadow": {
+        "blur": 6,
+        "offset": [
+          0,
+          3
+        ],
+        "color": "#99000000"
+      }
+    },
+    {
+      "type": "text",
+      "name": "Message",
+      "x": 400,
+      "y": 800,
+      "w": 1120,
+      "h": 180,
+      "text": "Your message here",
+      "font": "Arial",
+      "size": 44,
+      "weight": 600,
+      "align": "center",
+      "valign": "center",
+      "wrap": true,
+      "shrink": true,
+      "fill": {
+        "color": "#ffffffff"
+      }
+    }
+  ],
+  "storyboards": []
+}

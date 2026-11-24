@@ -1,0 +1,357 @@
+#include "ApiServer.hpp"
+
+#include "ApiFunctions.hpp"
+#include "Engine.hpp"
+
+#include <QHash>
+#include <QPointer>
+#include <QSettings>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QThread>
+#include <QUrl>
+#include <QUrlQuery>
+
+#include <functional>
+
+// Lives on the API thread: owns the servers and the sockets.
+class ApiServer::Worker : public QObject {
+public:
+	using Ask = std::function<void(std::function<QByteArray()> work, std::function<void(QByteArray)> reply)>;
+
+	explicit Worker(Ask ask_) : ask(std::move(ask_)) {}
+
+	QString listen(quint16 httpPort, quint16 tcpPort)
+	{
+		QStringList parts;
+		http = new QTcpServer(this);
+		if (http->listen(QHostAddress::Any, httpPort)) {
+			connect(http, &QTcpServer::newConnection, this, &Worker::acceptHttp);
+			parts << QStringLiteral("HTTP %1").arg(httpPort);
+		} else {
+			parts << QStringLiteral("HTTP %1 busy (%2)").arg(httpPort).arg(http->errorString());
+		}
+		tcp = new QTcpServer(this);
+		if (tcp->listen(QHostAddress::Any, tcpPort)) {
+			connect(tcp, &QTcpServer::newConnection, this, &Worker::acceptTcp);
+			parts << QStringLiteral("TCP %1").arg(tcpPort);
+		} else {
+			parts << QStringLiteral("TCP %1 busy (%2)").arg(tcpPort).arg(tcp->errorString());
+		}
+		return parts.join(QStringLiteral(", "));
+	}
+
+	// From the UI thread (queued): a line for the subscribers of `topic` (TALLY / ACTS).
+	void push(const QString &topic, const QByteArray &line)
+	{
+		for (QTcpSocket *s : subscribers.value(topic))
+			if (s)
+				s->write(line);
+	}
+
+private:
+	void acceptHttp()
+	{
+		while (QTcpSocket *s = http->nextPendingConnection()) {
+			connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
+			connect(s, &QTcpSocket::readyRead, this, [this, s] { readHttp(s); });
+		}
+	}
+
+	void readHttp(QTcpSocket *s)
+	{
+		QByteArray &buffer = buffers[s];
+		buffer += s->readAll();
+		const int end = buffer.indexOf("\r\n\r\n");
+		if (end < 0) {
+			if (buffer.size() > 64 * 1024)
+				s->abort();
+			return;
+		}
+		const QList<QByteArray> requestLine = buffer.left(buffer.indexOf("\r\n")).split(' ');
+		buffers.remove(s);
+		const QUrl url(QString::fromUtf8(requestLine.value(1)));
+		QPointer<QTcpSocket> socket(s);
+		auto respond = [socket](int code, const QByteArray &type, const QByteArray &body) {
+			if (!socket)
+				return;
+			QByteArray head = "HTTP/1.1 " + QByteArray::number(code) + (code == 200 ? " OK" : code == 404 ? " Not Found" : " Error") +
+					  "\r\nContent-Type: " + type + "\r\nContent-Length: " + QByteArray::number(body.size()) +
+					  "\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n";
+			socket->write(head + body);
+			socket->disconnectFromHost();
+		};
+		if (!url.path().startsWith(QLatin1String("/api"), Qt::CaseInsensitive)) {
+			respond(404, "text/plain", "Not found");
+			return;
+		}
+		// Parameter names are case-insensitive.
+		QMap<QString, QString> params;
+		QString function;
+		for (const auto &[k, v] : QUrlQuery(url).queryItems(QUrl::FullyDecoded)) {
+			if (k.compare(QLatin1String("Function"), Qt::CaseInsensitive) == 0)
+				function = v;
+			else
+				params.insert(canonical(k), v);
+		}
+		if (function.isEmpty()) {
+			ask([] { return QByteArray("XML"); }, [respond](const QByteArray &xml) { respond(200, "text/xml", xml); });
+			return;
+		}
+		ask([function, params] { return QByteArray("FN") + function.toUtf8() + '\n' + encode(params); },
+		    [respond](const QByteArray &answer) {
+			    const bool ok = answer.startsWith("OK ");
+			    respond(ok ? 200 : 500, "text/plain", answer.mid(3));
+		    });
+	}
+
+	void acceptTcp()
+	{
+		while (QTcpSocket *s = tcp->nextPendingConnection()) {
+			connect(s, &QTcpSocket::disconnected, this, [this, s] {
+				for (auto &list : subscribers)
+					list.removeAll(s);
+				buffers.remove(s);
+				s->deleteLater();
+			});
+			connect(s, &QTcpSocket::readyRead, this, [this, s] { readTcp(s); });
+		}
+	}
+
+	void readTcp(QTcpSocket *s)
+	{
+		QByteArray &buffer = buffers[s];
+		buffer += s->readAll();
+		int at;
+		while ((at = buffer.indexOf('\n')) >= 0) {
+			QByteArray line = buffer.left(at);
+			buffer.remove(0, at + 1);
+			if (line.endsWith('\r'))
+				line.chop(1);
+			command(s, QString::fromUtf8(line));
+		}
+		if (buffer.size() > 64 * 1024)
+			s->abort();
+	}
+
+	void command(QTcpSocket *s, const QString &line)
+	{
+		QPointer<QTcpSocket> socket(s);
+		auto write = [socket](const QByteArray &data) {
+			if (socket)
+				socket->write(data);
+		};
+		const QString verb = line.section(QLatin1Char(' '), 0, 0).toUpper();
+		const QString rest = line.section(QLatin1Char(' '), 1);
+		if (verb == QLatin1String("FUNCTION")) {
+			const QString name = rest.section(QLatin1Char(' '), 0, 0);
+			QMap<QString, QString> params;
+			for (const auto &[k, v] : QUrlQuery(rest.section(QLatin1Char(' '), 1)).queryItems(QUrl::FullyDecoded))
+				params.insert(canonical(k), v);
+			ask([name, params] { return QByteArray("FN") + name.toUtf8() + '\n' + encode(params); },
+			    [write](const QByteArray &answer) {
+				    write(answer.startsWith("OK ") ? QByteArray("FUNCTION OK Completed\r\n")
+								   : "FUNCTION ER " + answer.mid(3) + "\r\n");
+			    });
+		} else if (verb == QLatin1String("XML")) {
+			ask([] { return QByteArray("XML"); },
+			    [write](const QByteArray &xml) { write("XML " + QByteArray::number(xml.size()) + "\r\n" + xml); });
+		} else if (verb == QLatin1String("TALLY")) {
+			ask([] { return QByteArray("TALLY"); }, [write](const QByteArray &t) { write("TALLY OK " + t + "\r\n"); });
+		} else if (verb == QLatin1String("ACTS")) {
+			const QString name = rest.section(QLatin1Char(' '), 0, 0), input = rest.section(QLatin1Char(' '), 1, 1);
+			ask([name, input] { return "ACTS" + name.toUtf8() + '\n' + input.toUtf8(); },
+			    [write, name, input](const QByteArray &v) {
+				    write(v.isNull() || v.isEmpty() ? "ACTS ER " + name.toUtf8() + " not found\r\n"
+								    : "ACTS OK " + name.toUtf8() + ' ' + input.toUtf8() + ' ' + v + "\r\n");
+			    });
+		} else if (verb == QLatin1String("SUBSCRIBE") || verb == QLatin1String("UNSUBSCRIBE")) {
+			const QString topic = rest.trimmed().toUpper();
+			if (topic != QLatin1String("TALLY") && topic != QLatin1String("ACTS")) {
+				write(verb.toUtf8() + " ER unknown\r\n");
+				return;
+			}
+			subscribers[topic].removeAll(s);
+			if (verb == QLatin1String("SUBSCRIBE"))
+				subscribers[topic].push_back(s);
+			write(verb.toUtf8() + " OK " + topic.toUtf8() + "\r\n");
+		} else if (verb == QLatin1String("VERSION")) {
+			write("VERSION OK 27.0.0.0\r\n");
+		} else if (verb == QLatin1String("QUIT")) {
+			write("QUIT OK Bye\r\n");
+			s->disconnectFromHost();
+		} else if (!verb.isEmpty()) {
+			write(verb.toUtf8() + " ER unknown command\r\n");
+		}
+	}
+
+	static QString canonical(const QString &key)
+	{
+		static const QStringList known{QStringLiteral("Input"), QStringLiteral("Value"), QStringLiteral("Duration"),
+					       QStringLiteral("SelectedName"), QStringLiteral("SelectedIndex"), QStringLiteral("Mix"),
+					       QStringLiteral("Channel")};
+		for (const QString &k : known)
+			if (k.compare(key, Qt::CaseInsensitive) == 0)
+				return k;
+		return key;
+	}
+
+	static QByteArray encode(const QMap<QString, QString> &params)
+	{
+		QUrlQuery q;
+		for (auto it = params.begin(); it != params.end(); ++it)
+			q.addQueryItem(it.key(), QString::fromUtf8(QUrl::toPercentEncoding(it.value())));
+		return q.toString(QUrl::FullyEncoded).toUtf8();
+	}
+
+	Ask ask;
+	QTcpServer *http = nullptr, *tcp = nullptr;
+	QHash<QTcpSocket *, QByteArray> buffers;
+	QHash<QString, QList<QPointer<QTcpSocket>>> subscribers;
+};
+
+namespace {
+
+// Runs one request on the UI thread. Requests are small strings ("XML", "TALLY", "FN<name>\n<query>",
+// "ACTS<name>\n<input>") so the worker stays free of Engine types.
+QByteArray answer(Engine *engine, const QByteArray &request)
+{
+	if (request.isEmpty())
+		return {};
+	if (request == "XML")
+		return ApiFunctions::stateXml(engine).toUtf8();
+	if (request == "TALLY")
+		return ApiFunctions::tally(engine).toUtf8();
+	if (request.startsWith("ACTS")) {
+		const int nl = request.indexOf('\n');
+		QString value;
+		if (!ApiFunctions::activator(engine, QString::fromUtf8(request.mid(4, nl - 4)), QString::fromUtf8(request.mid(nl + 1)),
+					     &value))
+			return {};
+		return value.toUtf8();
+	}
+	if (request.startsWith("FN")) {
+		const int nl = request.indexOf('\n');
+		const QString function = QString::fromUtf8(request.mid(2, nl - 2));
+		QMap<QString, QString> params;
+		for (const auto &[k, v] : QUrlQuery(QString::fromUtf8(request.mid(nl + 1))).queryItems(QUrl::FullyDecoded))
+			params.insert(k, v);
+		const ApiFunctions::Result r = ApiFunctions::run(engine, function, params);
+		blog(r.ok ? LOG_INFO : LOG_WARNING, "[obsMix API] %s %s: %s", function.toUtf8().constData(),
+		     params.value(QStringLiteral("Input")).toUtf8().constData(), r.text.toUtf8().constData());
+		return (r.ok ? QByteArray("OK ") : QByteArray("ER ")) + r.text.toUtf8();
+	}
+	return {};
+}
+
+} // namespace
+
+ApiServer::ApiServer(Engine *engine_, QObject *parent) : QObject(parent), engine(engine_)
+{
+	current = this;
+	connect(engine, &Engine::stateChanged, this, &ApiServer::pushChanges);
+	connect(engine, &Engine::inputsChanged, this, &ApiServer::pushChanges);
+	start();
+}
+
+ApiServer::~ApiServer()
+{
+	stop();
+	if (current == this)
+		current = nullptr;
+}
+
+void ApiServer::reconfigure()
+{
+	stop();
+	start();
+}
+
+void ApiServer::start()
+{
+	alive = std::make_shared<bool>(true);
+	lastTally.clear();
+	lastActs.clear();
+	QSettings s;
+	if (!s.value(QStringLiteral("api/enabled"), true).toBool()) {
+		statusText = tr("off");
+		return;
+	}
+	const quint16 httpPort = quint16(s.value(QStringLiteral("api/httpPort"), 8088).toUInt());
+	const quint16 tcpPort = quint16(s.value(QStringLiteral("api/tcpPort"), 8099).toUInt());
+
+	// The worker asks the UI thread (this object's) and gets the answer back on its own thread.
+	std::weak_ptr<bool> weakAlive = alive;
+	QPointer<ApiServer> self(this);
+	thread = new QThread;
+	thread->setObjectName(QStringLiteral("obsMix API"));
+	auto *w = new Worker([self, weakAlive](std::function<QByteArray()> request, std::function<void(QByteArray)> reply) {
+		QObject *workerContext = QThread::currentThread()->property("apiWorker").value<QObject *>();
+		QMetaObject::invokeMethod(
+			self.data(),
+			[self, weakAlive, request, reply, workerContext] {
+				if (!self || weakAlive.expired())
+					return;
+				const QByteArray result = answer(self->engine, request());
+				QMetaObject::invokeMethod(workerContext, [reply, result] { reply(result); }, Qt::QueuedConnection);
+			},
+			Qt::QueuedConnection);
+	});
+	worker = w;
+	w->moveToThread(thread);
+	thread->setProperty("apiWorker", QVariant::fromValue<QObject *>(w));
+	thread->start();
+	QString status;
+	QMetaObject::invokeMethod(w, [w, httpPort, tcpPort, &status] { status = w->listen(httpPort, tcpPort); },
+				  Qt::BlockingQueuedConnection);
+	statusText = status;
+	blog(LOG_INFO, "[obsMix API] %s", statusText.toUtf8().constData());
+}
+
+void ApiServer::stop()
+{
+	alive.reset();
+	if (thread) {
+		Worker *w = worker;
+		// Its servers close (and free their ports) before the thread ends.
+		QMetaObject::invokeMethod(w, [w] { delete w; }, Qt::BlockingQueuedConnection);
+		thread->quit();
+		thread->wait(3000);
+		delete thread;
+	}
+	thread = nullptr;
+	worker = nullptr;
+	statusText = tr("off");
+}
+
+void ApiServer::pushChanges()
+{
+	if (!worker)
+		return;
+	Worker *w = worker;
+	const QString tally = ApiFunctions::tally(engine);
+	if (tally != lastTally) {
+		lastTally = tally;
+		const QByteArray line = "TALLY OK " + tally.toUtf8() + "\r\n";
+		QMetaObject::invokeMethod(w, [w, line] { w->push(QStringLiteral("TALLY"), line); }, Qt::QueuedConnection);
+	}
+	// Activators that change with switching: Input (Program), InputPreview, Overlay1-8.
+	QHash<QString, QString> acts;
+	const int count = int(engine->inputs().size());
+	QStringList names{QStringLiteral("Input"), QStringLiteral("InputPreview")};
+	for (int o = 1; o <= Engine::OverlayCount; o++)
+		names << QStringLiteral("Overlay%1").arg(o);
+	for (int n = 1; n <= count; n++)
+		for (const QString &name : names) {
+			QString value;
+			if (ApiFunctions::activator(engine, name, QString::number(n), &value))
+				acts.insert(name + QLatin1Char(' ') + QString::number(n), value);
+		}
+	QByteArray lines;
+	for (auto it = acts.begin(); it != acts.end(); ++it)
+		if (lastActs.value(it.key()) != it.value() && (lastActs.contains(it.key()) || it.value() != QLatin1String("0")))
+			lines += "ACTS OK " + it.key().toUtf8() + ' ' + it.value().toUtf8() + "\r\n";
+	lastActs = acts;
+	if (!lines.isEmpty())
+		QMetaObject::invokeMethod(w, [w, lines] { w->push(QStringLiteral("ACTS"), lines); }, Qt::QueuedConnection);
+}

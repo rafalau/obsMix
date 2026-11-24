@@ -1,0 +1,277 @@
+#include "ObsDisplay.hpp"
+
+#include "Placeholder.hpp"
+#include "SafeAreas.hpp"
+#include "Scopes.hpp"
+
+#include <QMetaMethod>
+#include <QMouseEvent>
+#include <QWheelEvent>
+#include <QWindow>
+
+#include <algorithm>
+
+#if !defined(_WIN32) && !defined(__APPLE__)
+#include <obs-nix-platform.h>
+#endif
+
+static bool toGsWindow(QWindow *window, gs_window &out)
+{
+#if defined(_WIN32)
+	out.hwnd = reinterpret_cast<void *>(window->winId());
+	return true;
+#elif defined(__APPLE__)
+	out.view = (id)window->winId();
+	return true;
+#else
+	if (obs_get_nix_platform() != OBS_NIX_PLATFORM_X11_EGL)
+		return false;
+	out.id = uint32_t(window->winId());
+	out.display = obs_get_nix_platform_display();
+	return true;
+#endif
+}
+
+ObsDisplay::ObsDisplay(Mode mode_, QWidget *parent) : QWidget(parent), mode(mode_)
+{
+	setAttribute(Qt::WA_PaintOnScreen);
+	setAttribute(Qt::WA_StaticContents);
+	setAttribute(Qt::WA_NoSystemBackground);
+	setAttribute(Qt::WA_OpaquePaintEvent);
+	setAttribute(Qt::WA_DontCreateNativeAncestors);
+	setAttribute(Qt::WA_NativeWindow);
+
+	connect(windowHandle(), &QWindow::visibleChanged, this, [this](bool visible) {
+		if (!visible)
+			return;
+		if (!display) {
+			createDisplay();
+		} else {
+			QSize size = pixelSize();
+			obs_display_resize(display, size.width(), size.height());
+		}
+	});
+}
+
+ObsDisplay::~ObsDisplay()
+{
+	// Destroying the display waits for any in-flight draw callback, so the source can go after it.
+	display = nullptr;
+}
+
+void ObsDisplay::setScope(int mode)
+{
+	if (mode && !scopeOwner) {
+		scopeOwner = std::make_unique<ScopeRenderer>();
+		scope = scopeOwner.get();
+	}
+	if (scopeOwner)
+		scopeOwner->setMode(mode);
+}
+
+void ObsDisplay::setSource(obs_source_t *newSource)
+{
+	std::lock_guard<std::mutex> lock(sourceMutex);
+	source = newSource;
+}
+
+void ObsDisplay::setBaseSize(uint32_t width, uint32_t height)
+{
+	baseWidth = width;
+	baseHeight = height;
+}
+
+QSize ObsDisplay::pixelSize() const
+{
+	return size() * devicePixelRatioF();
+}
+
+void ObsDisplay::createDisplay()
+{
+	if (display || !windowHandle() || !windowHandle()->isExposed())
+		return;
+
+	QSize size = pixelSize();
+	gs_init_data info = {};
+	info.cx = uint32_t(size.width());
+	info.cy = uint32_t(size.height());
+	info.format = GS_BGRA;
+	info.zsformat = GS_ZS_NONE;
+	if (!toGsWindow(windowHandle(), info.window))
+		return;
+
+	display = obs_display_create(&info, 0xFF000000);
+	if (display)
+		obs_display_add_draw_callback(display, draw, this);
+}
+
+void ObsDisplay::paintEvent(QPaintEvent *event)
+{
+	createDisplay();
+	QWidget::paintEvent(event);
+}
+
+void ObsDisplay::resizeEvent(QResizeEvent *event)
+{
+	QWidget::resizeEvent(event);
+	createDisplay();
+	if (display && isVisible()) {
+		QSize size = pixelSize();
+		obs_display_resize(display, size.width(), size.height());
+	}
+}
+
+void ObsDisplay::mousePressEvent(QMouseEvent *event)
+{
+	if (event->button() == Qt::LeftButton) {
+		emit clicked();
+		if (width() > 0 && height() > 0)
+			emit clickedAt(QPointF(event->position().x() / width(), event->position().y() / height()));
+	}
+	else if (event->button() == Qt::RightButton)
+		emit contextMenuRequested(event->globalPosition().toPoint());
+}
+
+void ObsDisplay::mouseMoveEvent(QMouseEvent *event)
+{
+	if ((event->buttons() & Qt::LeftButton) && width() > 0 && height() > 0)
+		emit draggedTo(QPointF(event->position().x() / width(), event->position().y() / height()));
+}
+
+void ObsDisplay::mouseReleaseEvent(QMouseEvent *event)
+{
+	if (event->button() == Qt::LeftButton)
+		emit released();
+}
+
+void ObsDisplay::wheelEvent(QWheelEvent *event)
+{
+	// Only a display that uses the wheel (Position page: zoom) keeps it; the others (input tiles,
+	// monitors) let it through, so the input area scrolls with the mouse over a thumbnail.
+	if (!isSignalConnected(QMetaMethod::fromSignal(&ObsDisplay::wheelTurned))) {
+		event->ignore();
+		return;
+	}
+	const double notches = event->angleDelta().y() / 120.0;
+	if (notches != 0.0) {
+		emit wheelTurned(notches, event->modifiers() & Qt::ControlModifier);
+		event->accept();
+	}
+}
+
+void ObsDisplay::mouseDoubleClickEvent(QMouseEvent *event)
+{
+	if (event->button() == Qt::LeftButton)
+		emit doubleClicked();
+}
+
+namespace {
+// Made on the graphics thread the first time a display needs one; shared by all displays.
+std::mutex placeholderMutex;
+gs_texture_t *placeholderTextures[5] = {}; // by Placeholder::Kind
+
+gs_texture_t *placeholderTexture(int kind)
+{
+	if (kind <= 0 || kind > 4)
+		return nullptr;
+	std::lock_guard<std::mutex> lock(placeholderMutex);
+	if (!placeholderTextures[kind]) {
+		const QImage &image = Placeholder::image(Placeholder::Kind(kind));
+		const uint8_t *bits = image.constBits();
+		placeholderTextures[kind] = gs_texture_create(uint32_t(image.width()), uint32_t(image.height()), GS_RGBA, 1, &bits, 0);
+	}
+	return placeholderTextures[kind];
+}
+} // namespace
+
+void ObsDisplay::releaseShared()
+{
+	std::lock_guard<std::mutex> lock(placeholderMutex);
+	obs_enter_graphics();
+	for (gs_texture_t *&tex : placeholderTextures) {
+		gs_texture_destroy(tex);
+		tex = nullptr;
+	}
+	obs_leave_graphics();
+}
+
+void ObsDisplay::draw(void *param, uint32_t cx, uint32_t cy)
+{
+	auto *self = static_cast<ObsDisplay *>(param);
+	uint32_t bw = self->baseWidth;
+	uint32_t bh = self->baseHeight;
+	OBSSource fitted;
+	if (self->fitSource && self->mode == Mode::Source) {
+		{
+			std::lock_guard<std::mutex> lock(self->sourceMutex);
+			fitted = self->source;
+		}
+		// An async source (video) only gets its size once a frame was rendered: until then draw it
+		// at the output size, which also makes it upload its first frame.
+		if (fitted && obs_source_get_width(fitted) && obs_source_get_height(fitted)) {
+			bw = obs_source_get_width(fitted);
+			bh = obs_source_get_height(fitted);
+		}
+	}
+	if (!bw || !bh) {
+		obs_video_info ovi = {};
+		if (!obs_get_video_info(&ovi))
+			return;
+		bw = ovi.base_width;
+		bh = ovi.base_height;
+	}
+	if (!bw || !bh || !cx || !cy)
+		return;
+
+	OBSSource current;
+	{
+		std::lock_guard<std::mutex> lock(self->sourceMutex);
+		current = self->source;
+	}
+	// Program: the Output, unless a source was given (the Fullscreen showing Preview, MultiView...).
+	// A device that is not connected shows OFFLINE, not its last frame frozen.
+	const bool offline = self->placeholder >= int(Placeholder::Kind::OfflineVideo);
+	const bool mainTexture = self->mode == Mode::Program && !current;
+
+	// Waveform / vectorscope: the scope alone, or the picture on the left and the scope on the right.
+	ScopeRenderer *scope = self->scope;
+	const int scopeMode = scope ? scope->mode() : 0;
+	if (scopeMode)
+		scope->capture(offline ? nullptr : current.Get(), mainTexture, bw, bh);
+	const bool picture = !scopeMode || Scopes::withPicture(Scopes::Mode(scopeMode));
+	const int areaW = scopeMode && picture ? int(cx) / 2 : int(cx);
+
+	if (picture) {
+		// Letterbox the canvas inside its area, keeping its aspect ratio.
+		const double scale = std::min(double(areaW) / bw, double(cy) / bh);
+		const int w = int(bw * scale);
+		const int h = int(bh * scale);
+		const int x = (areaW - w) / 2;
+		const int y = (int(cy) - h) / 2;
+
+		gs_viewport_push();
+		gs_projection_push();
+		gs_ortho(0.0f, float(bw), 0.0f, float(bh), -100.0f, 100.0f);
+		gs_set_viewport(x, y, w, h);
+		// Sound-only inputs (tiles, Preview): their picture behind them, never on air.
+		if (const int kind = self->placeholder; kind && current) {
+			if (gs_texture_t *tex = placeholderTexture(kind)) {
+				gs_effect_t *effect = obs_get_base_effect(OBS_EFFECT_DEFAULT);
+				gs_effect_set_texture(gs_effect_get_param_by_name(effect, "image"), tex);
+				while (gs_effect_loop(effect, "Draw"))
+					gs_draw_sprite(tex, 0, bw, bh);
+			}
+		}
+		if (mainTexture)
+			obs_render_main_texture();
+		else if (current && !offline)
+			obs_source_video_render(current);
+		// Safe areas over the picture, in the monitor's own pixels (sharp at any size).
+		if (const uint32_t g = self->guides)
+			SafeAreas::draw(g, w, h);
+		gs_projection_pop();
+		gs_viewport_pop();
+	}
+	if (scopeMode)
+		scope->draw(picture ? areaW : 0, 0, int(cx) - (picture ? areaW : 0), int(cy));
+}

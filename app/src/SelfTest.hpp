@@ -1,0 +1,127 @@
+#pragma once
+
+#include "Engine.hpp"
+
+#include <QElapsedTimer>
+#include <QImage>
+#include <QObject>
+#include <QString>
+#include <QJsonObject>
+#include <QStringList>
+
+#include <array>
+#include <functional>
+#include <vector>
+
+class QProcess;
+
+class Engine;
+struct Input;
+struct Asset;
+
+// obsmix.exe --selftest <video1> <video2> [photo]
+// Repeats, automatically, the measurements behind the live-safety work (docs/09): video opens
+// paused, frame-exact seek, click-free transport audio (Master captured and analysed), Mark
+// In/Out, and no lost frames while a List switches between videos and big photos on air.
+// Writes a PASS/FAIL report to the log and to %APPDATA%/obsMix/obsMix/selftest.txt, then quits
+// with exit code 0 (all passed) or 1. Use it after changing the engine or updating OBS.
+class SelfTest : public QObject {
+	Q_OBJECT
+
+public:
+	SelfTest(Engine *engine, const QStringList &files, QObject *parent = nullptr);
+	void start();
+	// Renders a source (as it shows on Output) into an image, to check what is really drawn.
+	static QImage render(obs_source_t *source, uint32_t w, uint32_t h);
+	// Clicks in a capture of the Master (count, and where in seconds).
+	static int clickCount(const std::vector<float> &audio, QString *where);
+
+private:
+	struct Step {
+		int delayMs; // wait before running
+		std::function<void()> run;
+	};
+	void add(int delayMs, std::function<void()> run) { steps.push_back({delayMs, std::move(run)}); }
+	void next();
+	void check(const QString &name, bool ok, const QString &detail);
+	void finish();
+	qint64 time(Input *in) const;
+	int state(Input *in) const;
+
+	Engine *engine;
+	QStringList files;
+	std::vector<Step> steps;
+	size_t current = 0;
+	QStringList report;
+	int failures = 0;
+
+	Input *video = nullptr;
+	Input *list = nullptr;
+	Input *ndiInput = nullptr;
+	Input *colour = nullptr;          // format check
+	Input *layerBase = nullptr, *layerTop = nullptr; // position / layers check
+	Input *title = nullptr;           // title check
+	Input *photoList = nullptr, *photoStay = nullptr; // image time in a List
+	QString photoPng;
+	Input *endList = nullptr, *endVideo = nullptr; // end of the last item / of a clip
+	Input *frameBase = nullptr, *frameTop = nullptr; // border sides / outside check
+	Input *assetBlank = nullptr, *assetOff = nullptr; // assets check
+	Asset *assetImage = nullptr, *assetVideo = nullptr;
+	QString assetPng;
+	QString titleFile;
+	// SRT / NDI output check (sent and received back by the program itself)
+	Input *cascadeList = nullptr; // List Mark Out cascade check
+	Input *speedVideo = nullptr; // playback speed check
+	// Video Call (SelfTestCall.cpp)
+	void addCallChecks();
+	void addTransitionOptionChecks(); // SelfTestInputs.cpp
+	void addTitleAnimationChecks();   // SelfTestTitle.cpp
+	void addListSwitchChecks();       // SelfTestListSwitch.cpp
+	void addCutToAirChecks();
+	void addShortcutChecks();        // SelfTestShortcuts.cpp         // SelfTestListSwitch.cpp
+	Input *cutInput = nullptr;
+	qint64 cutAt = 0;
+	uint64_t cutMixStart = 0;
+	Input *switchList = nullptr;
+	class QTimer *switchSampler = nullptr;
+	QElapsedTimer switchClock;
+	std::vector<qint64> switchAt;
+	int switchBlack = 0, switchFrames = 0;
+	qint64 switchFirstBlack = -1, switchLastBlack = -1;
+	void addPtzChecks();              // SelfTestPtz.cpp
+	void addRtspChecks();             // SelfTestRtsp.cpp
+	Input *animTitle = nullptr;
+	uint32_t animLag = 0;
+	int animAlpha[5] = {};
+	Input *optionVideo = nullptr, *optionOther = nullptr;
+	QProcess *callServer = nullptr;
+	QProcess *callGuest = nullptr;
+	Input *callInput = nullptr;
+	Input *wrongKeyCall = nullptr;
+	Input *desktopInput = nullptr;
+	Input *offlineInput = nullptr;
+	Input *callMusic = nullptr; // return audio check: something else in Master
+	QString callMusicFile;
+	bool callBusWasEnabled = false;
+	QString callProfile;
+	std::vector<int> callDelays;
+	uint32_t callLagBefore = 0;
+	qint64 speedFrom = 0;
+	double speedBrightness = 0.0, speedDarkest = 0.0;
+	int speedBackwards = 0;
+	qint64 speedLast = 0;
+	Input *srtIn = nullptr, *ndiBack = nullptr, *ndiView = nullptr, *omtBack = nullptr;
+	NetOutputSettings savedNet;
+	uint32_t netLag = 0;
+	// Photos input check
+	Input *photosIn = nullptr, *photosCopy = nullptr;
+	QString photosDir;
+	QJsonObject photosJson;
+	uint32_t photosLag = 0;
+	QString countdownBefore, countdownAfter; // title countdown check
+	QString jsonSource, csvSource; // data source check
+	std::array<uint32_t, 4> formatBefore{}; // width, height, fps num, fps den restored after it
+	QElapsedTimer ndiClock;
+	void waitForNdi();
+	uint32_t lagBefore = 0;
+};

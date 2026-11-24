@@ -1,0 +1,132 @@
+# Etapa 18 — Input Settings: Colour Adjust e Colour Key (chroma / luma)
+
+Pedido (2026-11-12): "adicionei um vídeo de exemplo com chroma key... nas configurações do input preciso ter essa opção
+de fazer o recorte chroma... pode ver como é no programa de referência, mas se quiser pode usar como é nativo no OBS... além disso os
+ajustes de branco, cor, saturação... estão em Colour Adjust e Colour Key, para fazer chroma ou luma".
+
+Referência: os textos do programa de referência: páginas **Colour Adjust** (Hue, Sat, Red/Green/Blue,
+Auto White Balance, White/Black Stretch, Gain/Lift/Gamma...) e **Colour Key** (Chroma Key, Luma Key, Auto Chroma Key
+Presets...). As telas do programa de referência não foram abertas desta vez (o usuário estava usando o programa de referência).
+
+## Como ficou
+
+- **Input Settings → Colour Adjust** (`InputSettingsColour.cpp`), réguas como as da Position:
+  - Brightness, Contrast, Gamma, Saturation (−1 = cinza), Hue (graus).
+  - **White Balance**: Red, Green, Blue (−1..1: abaixo de 0 tira do canal, acima soma), **Auto White Balance** (deixa a
+    imagem que está na tela neutra, "grey world", ignorando o que o key tirou e os extremos) e **Reset**.
+- **Input Settings → Colour Key**: **Off / Chroma Key / Luma Key**, Reset.
+  - Chroma: Key Colour (Green, Blue, Magenta ou Custom com seletor), Similarity, Smoothness, Spill Reduction
+    (faixas e padrões do OBS: 400 / 80 / 100).
+  - Luma: Black Level, Black Smoothness, White Level, White Smoothness (o que for mais escuro / mais claro some).
+  - Na prévia da página o que foi tirado aparece preto; no Output e sobre outras entradas é transparente.
+- Vale onde a entrada aparecer: miniatura, Preview, Output, overlays e **quando ela é layer de outra entrada** (é
+  assim que se põe uma pessoa de chroma sobre um fundo).
+- Projeto: `"colourAdjust"` e `"colourKey"` na entrada (só o que foge do padrão); o Clone copia.
+
+## Por dentro
+
+- `EngineColour.cpp`: filtros nativos do OBS na fonte da entrada — `chroma_key_filter_v2` ou `luma_key_filter_v2`
+  primeiro (vê a imagem da câmera), depois `color_filter_v2`. **Cuidado:** os ids sem `_v2` são as versões 1,
+  obsoletas, com outras faixas (a opacidade do color_filter v1 é 0–100: com 1.0 a imagem saía quase preta — achado
+  pelo selftest).
+- Um filtro só existe enquanto o ajuste não é o padrão. Quando o conjunto muda, os filtros são tirados e recolocados
+  na ordem certa (o primeiro adicionado é aplicado primeiro); mudar um valor só atualiza o filtro.
+- List: as fotos são desenhadas por duas fontes de imagem próprias; elas recebem os mesmos filtros.
+- White balance: o filtro multiplica e soma em luz linear (cores dadas em sRGB); o Auto White Balance calcula os
+  ganhos nesse espaço. `Engine::snapshot` lê a imagem (160×90) na GPU só ao apertar o botão.
+- `InputSettingsWidgets.hpp`: a régua (label, slider, número, Reset), a prévia e o quadradinho de cor, agora comuns às
+  páginas Position, Colour Adjust e Colour Key.
+
+## Testes
+
+- `--selftest` (44 verificações; 4 novas, lendo os pixels): "cor: chroma key verde (e o clone leva junto)", "cor: luma
+  key tira o branco", "cor: saturação −1 deixa cinza" (130,130,130), "cor: auto white balance neutraliza" (210,150,90 →
+  160,160,153).
+- Na tela (`--demo` com o vídeo do usuário `EXEMPLO CHROMA.mp4`, sem tocar no projeto dele): Colour Key → Chroma Key,
+  verde, valores padrão: fundo todo fora, cabelo e paletó limpos; como layer 1 da entrada Vermelho: a pessoa sobre o
+  vermelho, sem borda verde; Colour Adjust → Saturation −1 na Vermelho: o fundo ficou cinza e a pessoa (layer) continuou
+  colorida. Quadros perdidos 0/0/0.
+- **Não testado**: Luma Key e Custom/Blue na tela (só selftest/luma); Auto White Balance num vídeo real; câmera ao vivo;
+  List com fotos e key; desempenho com várias entradas com chroma ao mesmo tempo.
+- **Não feito** (o programa de referência tem): conta-gotas para pegar a cor clicando na imagem, presets de chroma automático, Lift /
+  Gamma / Gain por roda de cor, White/Black Stretch, Key/Fill de outra entrada.
+
+## Conta-gotas e fundo do chroma (2026-11-12)
+
+Pedido: "é importante que eu consiga pegar uma amostra do verde igual é no programa de referência, pois nem sempre dá para ter o mesmo
+tom" ("dei o verde como exemplo": qualquer cor) e "uma opção de escolher um canal ou asset para ir por baixo do próprio
+input que fez o chroma".
+
+- **Conta-gotas**: com Chroma Key ligado, clicar na prévia da página Colour Key pega a cor daquele ponto (média de 5×5,
+  lida da imagem **sem** o key, `Engine::sampleColour`) e passa a recortar essa cor (Key Colour = Custom).
+  - O chroma do OBS compara só a cor (CbCr), não o brilho. Uma amostra como ela é (um verde mais escuro e apagado) fica
+    perto do cinza, e com a Similarity padrão o recorte levava junto o terno, a camisa e a pele (visto na tela com o
+    vídeo do usuário: a imagem ficou toda preta). Por isso o conta-gotas usa o **matiz** da amostra com a cor cheia (o
+    tom exato daquela tela, mais amarelado ou mais azulado) e ajusta a **Similarity** para 75% da distância entre essa
+    cor e o cinza (`ColourKey::similarityFor`; para o verde ≈ 390, quase o padrão). A régua continua livre para ajuste.
+- **Background** (na página Colour Key): None, qualquer entrada ou asset, mostrado **por baixo** da própria entrada (o
+  que o key tira deixa ver o fundo). Por dentro é a "layer 11" (`Input::KeyBackground`), abaixo da imagem principal;
+  usa tudo das layers (proxy, no ar toca junto, projeto, Clone, assets). Na tela as layers continuam 0–9.
+- `--selftest` (46): "cor: conta-gotas pega qualquer cor e tira" (um azul-petróleo 40,160,200 amostrado exato,
+  recortado, e um cinza continua visível) e "cor: fundo do chroma por baixo, layer por cima" (vermelho no canto, layer
+  azul no meio, o Clone leva o fundo).
+- Na tela (`--demo` com `EXEMPLO CHROMA.mp4`): clique no verde → Custom, Similarity 389, a pessoa inteira; Background =
+  "6 List" → a foto por baixo da pessoa.
+
+## Conta-gotas como o do programa de referência (2026-11-13)
+
+Pedido: "só o conta-gotas não ficou como eu queria... tira o select de cor, deixa a caixa de cor com a opção do
+conta-gotas... dali puxa o conta-gotas e seleciona do fundo... é importante que o verde seja visível sempre que for usar
+a cor... veja como é no programa de referência" (o usuário pôs o mesmo vídeo no programa de referência, entrada 31).
+
+- **No programa de referência** (visto na entrada 31, Input Settings → Colour Key, sem mudar nada): no topo, a caixa Colour Key, um
+  **quadrado com a cor**, o botão do **conta-gotas** e o da paleta. O conta-gotas abre a janela **"Auto Colour Key"**:
+  um quadro parado da entrada **sem o key**, em tamanho real com barras de rolagem, e "Select a colour to use as the
+  key"; o clique escolhe a cor. A janela foi fechada sem escolher.
+- **obsMix agora**: saiu a lista Green/Blue/Magenta/Custom. Fica o **quadrado da cor + Eyedropper** (o quadrado também
+  abre). O Eyedropper abre **"Pick Key Colour"**: um quadro parado da entrada sem o key e sem o Background
+  (`Engine::pictureWithoutKey`, no tamanho da saída, mostrado até 1280×720), com a cruz no cursor; o clique tira a média
+  de 7×7 pixels do quadro inteiro, guarda **a cor como foi clicada** (é ela que aparece no quadrado) e fecha. O clique
+  direto na prévia da página deixou de pegar cor.
+- Por dentro, o OBS recebe o **matiz** da cor clicada com a cor cheia (`ColourKey::keyFor`) e a Similarity é ajustada
+  para não chegar ao cinza (`similarityFor`), como antes.
+- Testado na tela com `EXEMPLO CHROMA.mp4`: o quadro apareceu verde; clique no fundo → quadrado com o verde da tela,
+  Similarity 389, a pessoa inteira. `--selftest` 46/46.
+
+## Pendência: falhas intermitentes no selftest
+
+Neste dia, com o programa de referência aberto na máquina, "audio sem estalos" falhou em cerca de 1 a cada 3–4 rodadas (1 estalo) e "seek
+exato" algumas vezes ("got 0"); as outras verificações passam. As duas rodam antes das novas e já apareciam antes, mas
+estão mais frequentes que nos dias anteriores. Próximo passo: medir com o programa de referência fechado e comparar com uma versão
+anterior, para saber se algo de hoje (ex.: `restart_on_activate=false` forçado, o fim antecipado do vídeo) mudou isso.
+
+## Chroma key próprio (2026-11-19)
+
+Pedido: "parece que o programa de referência recorta melhor o chroma... o vídeo de exemplo tem o fundo bem uniforme, diferente de
+quando faço, que o verde tem algumas nuances e reflexo... no programa de referência é muito mais fácil chegar num resultado melhor".
+
+- **programa de referência** (guia 24, p. 77–78): Tolerance por canal (Red/Green/Blue), "Chroma Key" (régua), "Chroma Key Filter" (tira
+  o halo verde e deixa o fundo mais transparente), Anti Aliasing, Auto Chroma Key Presets 1/2/3.
+- **Medido antes de mudar** (Python, scripts de simulação no scratchpad): um quadro do vídeo de exemplo com o fundo
+  deixado irregular (lado escuro, sombra, ponto de luz estourado, faixa amarelada, canto azulado, ruído, cor 4:2:0 e
+  reflexo verde na borda da pessoa); verdade = recorte do quadro limpo.
+  - No melhor ajuste o chroma do OBS e a diferença de cor ficam parecidos (erro ~0,5 %); o padrão do OBS (400/80)
+    comia a pessoa (o terno e a pele ficam perto do cinza).
+  - **Facilidade**: só 2–4 % das combinações de ajuste do OBS ficam boas; com a diferença de cor **normalizada pelo
+    brilho**, 31–36 %. Tolerance entre 45 e 75 dá erro ~2 % (faixa larga).
+  - Reflexo: o OBS deixa 0,7 de excesso de verde na borda e acinzenta (muda 1,0 no resto); a diferença de cor deixa 0
+    e não muda o resto.
+- **Feito**: filtro `obsmix_chroma_key` (`ChromaKey.cpp`, shader próprio), no lugar do `chroma_key_filter_v2`:
+  - o matiz da cor escolhida é girado para o verde (em volta do eixo do cinza), então serve para qualquer cor;
+  - transparência = quanto o pixel é "mais verde que os outros canais" relativo ao próprio brilho e à cor escolhida
+    (a cor fica como clicada: o conta-gotas não mexe mais em régua nenhuma);
+  - Smooth Edges (3×3); Spill Removal: o verde desce até o maior dos outros canais dentro da pessoa (camisa amarela
+    continua amarela) e até a média deles na borda e até ~3 px dela (sem linha oliva);
+  - página Colour Key: Key Colour + Eyedropper, **Tolerance** (55), **Softness** (10), **Spill Removal** (100),
+    **Smooth Edges**. Projetos antigos com chroma voltam com esses padrões (os números do OBS eram outra coisa).
+- **Testado**: selftest 106 (novo: "chroma com fundo irregular": verde médio, sombra, brilho e tom amarelado saem;
+  pele, terno e camisa branca ficam; o conta-gotas azul-petróleo também); no app (`--demo`, gancho temporário) a imagem
+  irregular e o quadro do exemplo: fundo fora, borda sem verde; 9 cópias com chroma no ar = render 1,2 ms.
+- **Não testado**: câmera real com o verde do usuário (só simulação); sobram pontinhos no canto mais escuro da imagem
+  de teste (verde quase preto + ruído: subir a Tolerance resolve); Luma Key não mudou (ainda o do OBS).
+- Achado: a libobs não transpõe matrizes de efeito; o shader lê as linhas enviadas como colunas.

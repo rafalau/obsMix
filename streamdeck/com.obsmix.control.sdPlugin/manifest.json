@@ -1,0 +1,29 @@
+{
+  "Name": "obsMix",
+  "Version": "1.0.0.0",
+  "Author": "obsMix",
+  "Description": "Control obsMix from the Stream Deck: any function (Cut, Fade, Overlay, Play, volume, recording...) with its input and value, and a tally on the key (red on air, green in Preview).",
+  "Category": "obsMix",
+  "CategoryIcon": "imgs/category",
+  "Icon": "imgs/plugin",
+  "URL": "https://github.com/",
+  "UUID": "com.obsmix.control",
+  "CodePath": "bin/plugin.js",
+  "SDKVersion": 2,
+  "Software": { "MinimumVersion": "6.5" },
+  "OS": [
+    { "Platform": "windows", "MinimumVersion": "10" },
+    { "Platform": "mac", "MinimumVersion": "12" }
+  ],
+  "Nodejs": { "Version": "20", "Debug": "enabled" },
+  "Actions": [
+    {
+      "UUID": "com.obsmix.control.function",
+      "Name": "obsMix Function",
+      "Icon": "imgs/action",
+      "PropertyInspectorPath": "ui/function.html",
+      "SupportedInMultiActions": true,
+      "States": [ { "Image": "imgs/key", "TitleAlignment": "bottom", "FontSize": 12 } ]
+    }
+  ]
+}

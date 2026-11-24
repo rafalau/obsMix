@@ -1,0 +1,753 @@
+// The control API's functions and state XML (docs/15). Names, parameters and XML follow the
+// common switcher HTTP API (Function=, Input=, Value=, the state XML):
+// Input = number, title or key; Value; Duration (ms); SelectedName ("Headline.Text") / SelectedIndex.
+#include "ApiFunctions.hpp"
+
+#include "AudioEngine.hpp"
+#include "DataSource.hpp"
+#include "Engine.hpp"
+#include "PtzManager.hpp"
+#include "TitleSource.hpp"
+
+#include <QDir>
+#include <QFileInfo>
+#include <QRegularExpression>
+#include <QXmlStreamWriter>
+
+#include <functional>
+
+namespace ApiFunctions {
+
+namespace {
+
+using Params = QMap<QString, QString>;
+
+Result fail(const QString &why)
+{
+	return {false, why};
+}
+
+QString keyOf(const Input *in)
+{
+	return in ? in->key : QString();
+}
+
+QString titleOf(Engine *engine, const Input *in)
+{
+	return engine->inputLabel(in);
+}
+
+// Input=: a number (1..), 0 = Preview, -1 = Program, the title / name, or the key.
+Input *findInput(Engine *engine, const QString &value)
+{
+	const QString v = value.trimmed();
+	if (v.isEmpty())
+		return nullptr;
+	bool isNumber = false;
+	const int n = v.toInt(&isNumber);
+	const auto &list = engine->inputs();
+	if (isNumber) {
+		if (n == 0)
+			return engine->preview();
+		if (n == -1)
+			return engine->program();
+		return n >= 1 && n <= int(list.size()) ? list[size_t(n - 1)].get() : nullptr;
+	}
+	for (const auto &in : list)
+		if (keyOf(in.get()).compare(v, Qt::CaseInsensitive) == 0)
+			return in.get();
+	for (const auto &in : list)
+		if (in->name == v || titleOf(engine, in.get()) == v)
+			return in.get();
+	for (const auto &in : list)
+		if (in->name.compare(v, Qt::CaseInsensitive) == 0 || titleOf(engine, in.get()).compare(v, Qt::CaseInsensitive) == 0)
+			return in.get();
+	return nullptr;
+}
+
+QString typeName(const Input *in)
+{
+	switch (in->type) {
+	case InputType::Camera:
+		return QStringLiteral("Capture");
+	case InputType::Video:
+		return in->audioFile ? QStringLiteral("AudioFile") : QStringLiteral("Video");
+	case InputType::Image:
+		return QStringLiteral("Image");
+	case InputType::Colour:
+		return QStringLiteral("Colour");
+	case InputType::Browser:
+		return QStringLiteral("Browser");
+	case InputType::List:
+		return QStringLiteral("VideoList");
+	case InputType::NDI:
+		return QStringLiteral("NDI");
+	case InputType::Title:
+		return QStringLiteral("GT");
+	case InputType::Photos:
+		return QStringLiteral("Photos");
+	case InputType::Stream:
+		return QStringLiteral("SRT");
+	case InputType::OMT:
+		return QStringLiteral("OMT");
+	case InputType::AudioInput:
+		return QStringLiteral("Audio");
+	case InputType::Call:
+		return QStringLiteral("VideoCall");
+	case InputType::Ptz:
+		return QStringLiteral("PTZ");
+	case InputType::Rtsp:
+		return QStringLiteral("RTSP");
+	case InputType::Screen:
+		return QStringLiteral("Desktop");
+	case InputType::Window:
+		return QStringLiteral("WindowCapture");
+	}
+	return QStringLiteral("Unknown");
+}
+
+QString boolText(bool b)
+{
+	return b ? QStringLiteral("True") : QStringLiteral("False");
+}
+
+// A title's field: SelectedName ("Headline.Text" or just "Headline") or SelectedIndex (0-based,
+// in the order of the state XML).
+QString titleField(Input *in, const Params &p, bool image)
+{
+	const QVector<Title::Field> fields = TitleSource::fields(in->source);
+	if (p.contains(QStringLiteral("SelectedName"))) {
+		QString name = p.value(QStringLiteral("SelectedName"));
+		if (!name.contains(QLatin1Char('.')))
+			name += image ? QStringLiteral(".Source") : QStringLiteral(".Text");
+		return name;
+	}
+	int index = p.value(QStringLiteral("SelectedIndex"), QStringLiteral("0")).toInt();
+	for (const Title::Field &f : fields)
+		if (f.image == image && index-- == 0)
+			return f.name;
+	return {};
+}
+
+int overlayIndex(const QString &function, int prefixLength)
+{
+	// "OverlayInput3In" -> 2
+	const QChar digit = function.size() > prefixLength ? function.at(prefixLength) : QChar();
+	const int n = digit.isDigit() ? digit.digitValue() : 0;
+	return n >= 1 && n <= Engine::OverlayCount ? n - 1 : -1;
+}
+
+bool playing(Engine *engine, Input *in)
+{
+	return engine->isPlaying(in);
+}
+
+} // namespace
+
+Result run(Engine *engine, const QString &functionName, const Params &p)
+{
+	const QString f = functionName.trimmed();
+	const QString inputParam = p.value(QStringLiteral("Input"));
+	Input *in = findInput(engine, inputParam);
+	const QString value = p.value(QStringLiteral("Value"));
+	auto needInput = [&]() -> bool { return in != nullptr; };
+	const Result noInput = fail(inputParam.isEmpty() ? QStringLiteral("Input parameter missing")
+							 : QStringLiteral("Input not found: %1").arg(inputParam));
+	AudioEngine *audio = engine->audio();
+
+	// --- Overlays: OverlayInput1..8 (toggle), ...In / ...Out / ...Off / ...Last, OverlayInputAllOff.
+	if (f.startsWith(QLatin1String("OverlayInput"), Qt::CaseInsensitive)) {
+		const QString rest = f.mid(12);
+		if (rest.compare(QLatin1String("AllOff"), Qt::CaseInsensitive) == 0) {
+			for (int i = 0; i < Engine::OverlayCount; i++)
+				if (Input *on = engine->overlay(i))
+					engine->toggleOverlay(i, on);
+			return {};
+		}
+		const int index = overlayIndex(f, 12);
+		if (index < 0)
+			return fail(QStringLiteral("Unknown overlay: %1").arg(f));
+		const QString mode = rest.mid(1);
+		Input *on = engine->overlay(index);
+		if (mode.isEmpty()) { // toggle with that input
+			if (!needInput())
+				return noInput;
+			engine->toggleOverlay(index, in);
+		} else if (mode.compare(QLatin1String("In"), Qt::CaseInsensitive) == 0) {
+			if (!needInput())
+				return noInput;
+			if (on != in)
+				engine->toggleOverlay(index, in);
+		} else if (mode.compare(QLatin1String("Out"), Qt::CaseInsensitive) == 0 ||
+			   mode.compare(QLatin1String("Off"), Qt::CaseInsensitive) == 0) {
+			if (on)
+				engine->toggleOverlay(index, on);
+		} else if (mode.compare(QLatin1String("Last"), Qt::CaseInsensitive) == 0) {
+			engine->toggleOverlayLast(index);
+		} else {
+			return fail(QStringLiteral("Unknown function: %1").arg(f));
+		}
+		return {};
+	}
+
+	static const QHash<QString, std::function<Result(Engine *, Input *, const Params &)>> table = [] {
+		QHash<QString, std::function<Result(Engine *, Input *, const Params &)>> t;
+		auto withInput = [](std::function<void(Engine *, Input *, const Params &)> body) {
+			return [body](Engine *e, Input *in, const Params &p) -> Result {
+				if (!in)
+					return fail(QStringLiteral("Input not found"));
+				body(e, in, p);
+				return {};
+			};
+		};
+		// Switching
+		t["previewinput"] = withInput([](Engine *e, Input *in, const Params &) { e->setPreview(in); });
+		t["activeinput"] = withInput([](Engine *e, Input *in, const Params &) { e->cutDirect(in); });
+		t["cutdirect"] = t["activeinput"];
+		t["cut"] = [](Engine *e, Input *in, const Params &) -> Result {
+			if (in)
+				e->cutDirect(in);
+			else
+				e->cut();
+			return {};
+		};
+		for (int s = 1; s <= Engine::TransitionSlotCount; s++)
+			t[QStringLiteral("transition%1").arg(s)] = [s](Engine *e, Input *in, const Params &) -> Result {
+				if (in)
+					e->setPreview(in);
+				e->transition(s - 1);
+				return {};
+			};
+		// Fade / Merge / Wipe...: the transition slot of that type (else slot 1), with that input.
+		for (const char *name : {"Fade", "Merge", "Wipe", "Slide", "Swipe", "Stinger1", "Zoom", "CubeZoom", "Fly"})
+			t[QString::fromLatin1(name).toLower()] = [name](Engine *e, Input *in, const Params &) -> Result {
+				if (in)
+					e->setPreview(in);
+				int slot = 0;
+				for (int s = 0; s < Engine::TransitionSlotCount; s++)
+					if (e->slot(s).label.compare(QLatin1String(name), Qt::CaseInsensitive) == 0)
+						slot = s;
+				e->transition(slot);
+				return {};
+			};
+		t["quickplay"] = withInput([](Engine *e, Input *in, const Params &) { e->quickPlay(in); });
+		t["fadetoblack"] = [](Engine *e, Input *, const Params &) -> Result {
+			e->toggleFTB();
+			return {};
+		};
+		t["setfader"] = [](Engine *e, Input *, const Params &p) -> Result {
+			e->setTBar(std::clamp(p.value(QStringLiteral("Value")).toFloat() / 255.0f, 0.0f, 1.0f));
+			return {};
+		};
+		// Media
+		t["play"] = withInput([](Engine *e, Input *in, const Params &) {
+			if (!playing(e, in))
+				e->togglePlay(in);
+		});
+		t["pause"] = withInput([](Engine *e, Input *in, const Params &) {
+			if (playing(e, in))
+				e->togglePlay(in);
+		});
+		t["playpause"] = withInput([](Engine *e, Input *in, const Params &) { e->togglePlay(in); });
+		t["restart"] = withInput([](Engine *e, Input *in, const Params &) { e->restart(in); });
+		t["loopon"] = withInput([](Engine *e, Input *in, const Params &) { e->setLooping(in, true); });
+		t["loopoff"] = withInput([](Engine *e, Input *in, const Params &) { e->setLooping(in, false); });
+		t["loop"] = withInput([](Engine *e, Input *in, const Params &) { e->setLooping(in, !in->looping); });
+		// List / Photos
+		t["selectindex"] = [](Engine *e, Input *in, const Params &p) -> Result {
+			if (!in)
+				return fail(QStringLiteral("Input not found"));
+			const int index = p.value(QStringLiteral("Value")).toInt() - 1; // 1-based
+			if (in->photos) {
+				e->photosGoTo(in, index);
+				return {};
+			}
+			if (in->type != InputType::List || index < 0 || index >= int(in->list.size()))
+				return fail(QStringLiteral("No item %1").arg(index + 1));
+			e->listGoTo(in, index, e->isPlaying(in) || e->program() == in);
+			return {};
+		};
+		t["nextitem"] = withInput([](Engine *e, Input *in, const Params &) {
+			if (in->photos)
+				e->photosNext(in);
+			else
+				e->listNext(in);
+		});
+		t["previousitem"] = withInput([](Engine *e, Input *in, const Params &) {
+			if (in->photos)
+				e->photosPrevious(in);
+			else
+				e->listPrevious(in);
+		});
+		t["nextpicture"] = t["nextitem"];
+		t["previouspicture"] = t["previousitem"];
+		t["autoplaynexton"] = withInput([](Engine *e, Input *in, const Params &) { e->setListAutoNext(in, true); });
+		t["autoplaynextoff"] = withInput([](Engine *e, Input *in, const Params &) { e->setListAutoNext(in, false); });
+		t["autoplaynext"] = withInput([](Engine *e, Input *in, const Params &) { e->setListAutoNext(in, !in->listAutoNext); });
+		// Titles
+		t["settext"] = [](Engine *e, Input *in, const Params &p) -> Result {
+			if (!in || in->type != InputType::Title)
+				return fail(QStringLiteral("Title input not found"));
+			const QString field = titleField(in, p, false);
+			if (field.isEmpty())
+				return fail(QStringLiteral("Field not found"));
+			e->setTitleValue(in, field, p.value(QStringLiteral("Value")));
+			return {};
+		};
+		t["setimage"] = [](Engine *e, Input *in, const Params &p) -> Result {
+			if (!in || in->type != InputType::Title)
+				return fail(QStringLiteral("Title input not found"));
+			const QString field = titleField(in, p, true);
+			if (field.isEmpty())
+				return fail(QStringLiteral("Field not found"));
+			e->setTitleValue(in, field, p.value(QStringLiteral("Value")));
+			return {};
+		};
+		t["titlebeginanimation"] = [](Engine *, Input *in, const Params &p) -> Result {
+			if (!in || in->type != InputType::Title)
+				return fail(QStringLiteral("Title input not found"));
+			const QString v = p.value(QStringLiteral("Value"));
+			if (v.compare(QLatin1String("TransitionOut"), Qt::CaseInsensitive) == 0)
+				TitleSource::playOut(in->source);
+			else
+				TitleSource::playIn(in->source);
+			return {};
+		};
+		t["startcountdown"] = [](Engine *e, Input *in, const Params &p) -> Result {
+			if (!in)
+				return fail(QStringLiteral("Input not found"));
+			e->countdownStart(in, titleField(in, p, false));
+			return {};
+		};
+		t["pausecountdown"] = [](Engine *e, Input *in, const Params &p) -> Result {
+			if (!in)
+				return fail(QStringLiteral("Input not found"));
+			e->countdownPause(in, titleField(in, p, false));
+			return {};
+		};
+		t["stopcountdown"] = [](Engine *e, Input *in, const Params &p) -> Result {
+			if (!in)
+				return fail(QStringLiteral("Input not found"));
+			e->countdownReset(in, titleField(in, p, false));
+			return {};
+		};
+		// Audio (Value 0-100 for volumes)
+		t["audioon"] = withInput([](Engine *e, Input *in, const Params &) { e->audio()->setOn(in->source, true); });
+		t["audiooff"] = withInput([](Engine *e, Input *in, const Params &) { e->audio()->setOn(in->source, false); });
+		t["audio"] = withInput([](Engine *e, Input *in, const Params &) {
+			e->audio()->setOn(in->source, !e->audio()->isOn(in->source));
+		});
+		t["setvolume"] = withInput([](Engine *e, Input *in, const Params &p) {
+			e->audio()->setFader(in->source, std::clamp(p.value(QStringLiteral("Value")).toFloat() / 100.0f, 0.0f, 1.0f));
+		});
+		t["setmastervolume"] = [](Engine *e, Input *, const Params &p) -> Result {
+			e->audio()->setMasterFader(std::clamp(p.value(QStringLiteral("Value")).toFloat() / 100.0f, 0.0f, 1.0f));
+			return {};
+		};
+		t["masteraudioon"] = [](Engine *e, Input *, const Params &) -> Result {
+			e->audio()->setMasterMuted(false);
+			return {};
+		};
+		t["masteraudiooff"] = [](Engine *e, Input *, const Params &) -> Result {
+			e->audio()->setMasterMuted(true);
+			return {};
+		};
+		t["masteraudio"] = [](Engine *e, Input *, const Params &) -> Result {
+			e->audio()->setMasterMuted(!e->audio()->masterMuted());
+			return {};
+		};
+		// Recording / streaming (Value = stream channel 0..2; none = all enabled)
+		t["startrecording"] = [](Engine *e, Input *, const Params &) -> Result {
+			QString error;
+			return e->startRecording(&error) ? Result() : fail(error);
+		};
+		t["stoprecording"] = [](Engine *e, Input *, const Params &) -> Result {
+			e->stopRecording();
+			return {};
+		};
+		t["startstoprecording"] = [](Engine *e, Input *, const Params &) -> Result {
+			if (e->recording()) {
+				e->stopRecording();
+				return {};
+			}
+			QString error;
+			return e->startRecording(&error) ? Result() : fail(error);
+		};
+		auto channelOf = [](const Params &p) {
+			bool ok = false;
+			const int c = p.value(QStringLiteral("Value")).toInt(&ok);
+			return ok && c >= 0 && c < StreamSettings::Count ? c : -1;
+		};
+		t["startstreaming"] = [channelOf](Engine *e, Input *, const Params &p) -> Result {
+			QString error;
+			const int c = channelOf(p);
+			const bool ok = c >= 0 ? e->startStream(c, &error) : e->startStreaming(&error);
+			return ok ? Result() : fail(error);
+		};
+		t["stopstreaming"] = [channelOf](Engine *e, Input *, const Params &p) -> Result {
+			const int c = channelOf(p);
+			if (c >= 0)
+				e->stopStream(c);
+			else
+				e->stopStreaming();
+			return {};
+		};
+		t["startstopstreaming"] = [channelOf](Engine *e, Input *, const Params &p) -> Result {
+			const int c = channelOf(p);
+			const bool on = c >= 0 ? e->streaming(c) : e->streaming();
+			if (on) {
+				if (c >= 0)
+					e->stopStream(c);
+				else
+					e->stopStreaming();
+				return {};
+			}
+			QString error;
+			const bool ok = c >= 0 ? e->startStream(c, &error) : e->startStreaming(&error);
+			return ok ? Result() : fail(error);
+		};
+		// Inputs
+		t["removeinput"] = withInput([](Engine *e, Input *in, const Params &) { e->removeInput(in); });
+		t["setinputname"] = withInput([](Engine *e, Input *in, const Params &p) { e->renameInput(in, p.value(QStringLiteral("Value"))); });
+		t["addinput"] = [](Engine *e, Input *, const Params &p) -> Result {
+			// Value = Type|path (Video, Image, AudioFile, Title / GT, VideoList with a folder)
+			const QString v = p.value(QStringLiteral("Value"));
+			const int bar = v.indexOf(QLatin1Char('|'));
+			const QString type = bar > 0 ? v.left(bar) : QString();
+			const QString path = bar > 0 ? v.mid(bar + 1) : v;
+			if (type.compare(QLatin1String("NDI"), Qt::CaseInsensitive) == 0) // NDI|MACHINE (Source)
+				return e->addNdiInput(path, false) ? Result() : fail(QStringLiteral("Could not add %1").arg(path));
+			if (!QFileInfo::exists(path))
+				return fail(QStringLiteral("File not found: %1").arg(path));
+			Input *added = nullptr;
+			if (type.compare(QLatin1String("Title"), Qt::CaseInsensitive) == 0 ||
+			    type.compare(QLatin1String("GT"), Qt::CaseInsensitive) == 0)
+				added = e->addTitleInput(path);
+			else
+				added = e->addFileInput(path);
+			return added ? Result() : fail(QStringLiteral("Could not add %1").arg(path));
+		};
+		// PTZ (docs/26): Input = the camera or one of its virtual inputs; Value = speed 0-1 (default:
+		// the speeds of its PTZ page).
+		auto ptzCamera = [](Engine *e, Input *in) { return in ? e->ptz()->camera(in) : nullptr; };
+		auto speedOr = [](const Params &p, double fallback) {
+			bool ok = false;
+			const double v = p.value(QStringLiteral("Value")).toDouble(&ok);
+			return ok && v > 0.0 ? std::min(v, 1.0) : fallback;
+		};
+		const struct {
+			const char *name;
+			int x, y;
+		} moves[] = {{"ptzmoveup", 0, 1},      {"ptzmovedown", 0, -1},     {"ptzmoveleft", -1, 0},
+			     {"ptzmoveright", 1, 0},   {"ptzmoveupleft", -1, 1},   {"ptzmoveupright", 1, 1},
+			     {"ptzmovedownleft", -1, -1}, {"ptzmovedownright", 1, -1}, {"ptzmovestop", 0, 0}};
+		for (const auto &m : moves)
+			t[m.name] = [ptzCamera, speedOr, x = m.x, y = m.y](Engine *e, Input *in, const Params &p) -> Result {
+				Ptz::Camera *cam = ptzCamera(e, in);
+				if (!cam)
+					return fail(QStringLiteral("No PTZ camera on that input"));
+				const double v = speedOr(p, cam->settings().panSpeed);
+				cam->move(x * v, y * v);
+				if (x || y)
+					e->ptz()->movedByHand(in);
+				return {};
+			};
+		auto drive = [ptzCamera, speedOr](bool zoom, int dir) {
+			return [ptzCamera, speedOr, zoom, dir](Engine *e, Input *in, const Params &p) -> Result {
+				Ptz::Camera *cam = ptzCamera(e, in);
+				if (!cam)
+					return fail(QStringLiteral("No PTZ camera on that input"));
+				const double v = dir * speedOr(p, zoom ? cam->settings().zoomSpeed : cam->settings().focusSpeed);
+				zoom ? cam->zoom(v) : cam->focus(v);
+				if (dir)
+					e->ptz()->movedByHand(in);
+				return {};
+			};
+		};
+		t["ptzzoomin"] = drive(true, 1);
+		t["ptzzoomout"] = drive(true, -1);
+		t["ptzzoomstop"] = drive(true, 0);
+		t["ptzfocusfar"] = drive(false, 1);
+		t["ptzfocusnear"] = drive(false, -1);
+		t["ptzfocusstop"] = drive(false, 0);
+		auto ptzDo = [ptzCamera](std::function<void(Ptz::Camera *)> action) {
+			return [ptzCamera, action](Engine *e, Input *in, const Params &) -> Result {
+				Ptz::Camera *cam = ptzCamera(e, in);
+				if (!cam)
+					return fail(QStringLiteral("No PTZ camera on that input"));
+				action(cam);
+				return {};
+			};
+		};
+		t["ptzfocusauto"] = ptzDo([](Ptz::Camera *c) { c->setAutoFocus(true); });
+		t["ptzfocusmanual"] = ptzDo([](Ptz::Camera *c) { c->setAutoFocus(false); });
+		t["ptzhome"] = ptzDo([](Ptz::Camera *c) { c->home(); });
+		// Saved positions (a list per camera, docs/26). Input = the camera; Value = the position's name
+		// or number (1 = first). The position names (inputs elsewhere) do the same here.
+		auto savePosition = withInput([](Engine *e, Input *in, const Params &) {
+			e->ptz()->savePosition(in, [](const QString &, const QString &) {});
+		});
+		auto updatePosition = [](Engine *e, Input *in, const Params &p) -> Result {
+			const QString id = in ? e->ptz()->findPosition(in, p.value(QStringLiteral("Value"))) : QString();
+			if (id.isEmpty())
+				return fail(QStringLiteral("Input or position not found"));
+			e->ptz()->updatePosition(in, id, [](bool) {});
+			return {};
+		};
+		auto goToPosition = [](Engine *e, Input *in, const Params &p) -> Result {
+			const QString id = in ? e->ptz()->findPosition(in, p.value(QStringLiteral("Value"))) : QString();
+			if (id.isEmpty())
+				return fail(QStringLiteral("Input or position not found"));
+			QString why;
+			if (!e->ptz()->goToPosition(in, id, &why))
+				return fail(why);
+			return {};
+		};
+		t["ptzsaveposition"] = savePosition;
+		t["ptzcreatevirtualinput"] = savePosition;
+		t["ptzupdateposition"] = updatePosition;
+		t["ptzupdatevirtualinput"] = updatePosition;
+		t["ptzmovetoposition"] = goToPosition;
+		t["ptzmovetovirtualinputposition"] = goToPosition;
+		// Data sources: Value = "Name,Table[,row]" (table ignored: one table per source here)
+		auto sourceNamed = [](Engine *e, const Params &p) -> DataSource * {
+			const QString name = p.value(QStringLiteral("Value")).section(QLatin1Char(','), 0, 0).trimmed();
+			for (DataSource *s : e->dataSources()->all())
+				if (s->settings().name.compare(name, Qt::CaseInsensitive) == 0)
+					return s;
+			return nullptr;
+		};
+		t["datasourcenextrow"] = [sourceNamed](Engine *e, Input *, const Params &p) -> Result {
+			DataSource *s = sourceNamed(e, p);
+			if (!s)
+				return fail(QStringLiteral("Data source not found"));
+			s->next();
+			return {};
+		};
+		t["datasourcepreviousrow"] = [sourceNamed](Engine *e, Input *, const Params &p) -> Result {
+			DataSource *s = sourceNamed(e, p);
+			if (!s)
+				return fail(QStringLiteral("Data source not found"));
+			s->previous();
+			return {};
+		};
+		t["datasourceselectrow"] = [sourceNamed](Engine *e, Input *, const Params &p) -> Result {
+			DataSource *s = sourceNamed(e, p);
+			if (!s)
+				return fail(QStringLiteral("Data source not found"));
+			s->selectRow(p.value(QStringLiteral("Value")).section(QLatin1Char(','), 2, 2).toInt());
+			return {};
+		};
+		return t;
+	}();
+
+	auto it = table.constFind(f.toLower());
+	if (it == table.constEnd())
+		return fail(QStringLiteral("Function not supported: %1").arg(f));
+	Q_UNUSED(audio);
+	if (!inputParam.isEmpty() && !in)
+		return noInput;
+	return (*it)(engine, in, p);
+}
+
+QString stateXml(Engine *engine)
+{
+	QString out;
+	QXmlStreamWriter x(&out);
+	// The root element name that existing controllers (Companion, control panels) look for.
+	x.writeStartElement(QStringLiteral("vmix"));
+	x.writeTextElement(QStringLiteral("version"), QStringLiteral("27.0.0.0"));
+	x.writeTextElement(QStringLiteral("edition"), QStringLiteral("obsMix"));
+	x.writeStartElement(QStringLiteral("inputs"));
+	AudioEngine *audio = engine->audio();
+	const auto &list = engine->inputs();
+	for (size_t i = 0; i < list.size(); i++) {
+		Input *in = list[i].get();
+		const QString title = engine->inputLabel(in);
+		x.writeStartElement(QStringLiteral("input"));
+		x.writeAttribute(QStringLiteral("key"), keyOf(in));
+		x.writeAttribute(QStringLiteral("number"), QString::number(i + 1));
+		x.writeAttribute(QStringLiteral("type"), typeName(in));
+		x.writeAttribute(QStringLiteral("title"), title);
+		x.writeAttribute(QStringLiteral("shortTitle"), title);
+		const bool media = in->isMedia();
+		x.writeAttribute(QStringLiteral("state"), media && engine->isPlaying(in) ? QStringLiteral("Running")
+							   : media ? QStringLiteral("Paused")
+								   : QStringLiteral("Running"));
+		const qint64 position = media ? obs_source_media_get_time(in->source) : 0;
+		const qint64 duration = media ? obs_source_media_get_duration(in->source) : 0;
+		x.writeAttribute(QStringLiteral("position"), QString::number(std::max<qint64>(0, position)));
+		x.writeAttribute(QStringLiteral("duration"), QString::number(std::max<qint64>(0, duration)));
+		x.writeAttribute(QStringLiteral("loop"), boolText(in->looping));
+		if (audio->hasAudio(in->source)) {
+			x.writeAttribute(QStringLiteral("muted"), boolText(!audio->isOn(in->source)));
+			x.writeAttribute(QStringLiteral("volume"), QString::number(int(audio->fader(in->source) * 100.0f + 0.5f)));
+			x.writeAttribute(QStringLiteral("solo"), boolText(audio->solo(in->source)));
+		}
+		if (in->type == InputType::List) {
+			x.writeAttribute(QStringLiteral("selectedIndex"), QString::number(in->listIndex + 1));
+			// Not in the usual XML (it has the AutoPlayNext activator only); read by apps that cannot
+			// reach the TCP API (the user's GC app looks here first).
+			x.writeAttribute(QStringLiteral("autoPlayNext"), boolText(in->listAutoNext));
+		}
+		else if (in->photos)
+			x.writeAttribute(QStringLiteral("selectedIndex"), QString::number(in->photos->index + 1));
+		else
+			x.writeAttribute(QStringLiteral("selectedIndex"), QStringLiteral("0"));
+		if (in->type == InputType::Title) {
+			const QHash<QString, QString> values = engine->titleValues(in);
+			int textIndex = 0, imageIndex = 0;
+			for (const Title::Field &field : TitleSource::fields(in->source)) {
+				x.writeStartElement(field.image ? QStringLiteral("image") : QStringLiteral("text"));
+				x.writeAttribute(QStringLiteral("index"), QString::number(field.image ? imageIndex++ : textIndex++));
+				x.writeAttribute(QStringLiteral("name"), field.name);
+				x.writeCharacters(values.value(field.name, field.value));
+				x.writeEndElement();
+			}
+		}
+		if (in->type == InputType::List) {
+			x.writeStartElement(QStringLiteral("list"));
+			for (size_t k = 0; k < in->list.size(); k++) {
+				x.writeStartElement(QStringLiteral("item"));
+				if (int(k) == in->listIndex)
+					x.writeAttribute(QStringLiteral("selected"), QStringLiteral("true"));
+				x.writeCharacters(QDir::toNativeSeparators(in->list[k].path));
+				x.writeEndElement();
+			}
+			x.writeEndElement();
+		}
+		x.writeCharacters(title);
+		x.writeEndElement();
+	}
+	x.writeEndElement(); // inputs
+	x.writeStartElement(QStringLiteral("overlays"));
+	for (int i = 0; i < Engine::OverlayCount; i++) {
+		x.writeStartElement(QStringLiteral("overlay"));
+		x.writeAttribute(QStringLiteral("number"), QString::number(i + 1));
+		if (Input *on = engine->overlay(i))
+			x.writeCharacters(QString::number(engine->numberOf(on)));
+		x.writeEndElement();
+	}
+	x.writeEndElement();
+	x.writeTextElement(QStringLiteral("preview"), QString::number(engine->preview() ? engine->numberOf(engine->preview()) : 0));
+	x.writeTextElement(QStringLiteral("active"), QString::number(engine->program() ? engine->numberOf(engine->program()) : 0));
+	x.writeTextElement(QStringLiteral("fadeToBlack"), boolText(engine->ftbActive()));
+	x.writeStartElement(QStringLiteral("transitions"));
+	for (int s = 0; s < Engine::TransitionSlotCount; s++) {
+		x.writeStartElement(QStringLiteral("transition"));
+		x.writeAttribute(QStringLiteral("number"), QString::number(s + 1));
+		x.writeAttribute(QStringLiteral("effect"), engine->slot(s).label);
+		x.writeAttribute(QStringLiteral("duration"), QString::number(engine->slot(s).durationMs));
+		x.writeEndElement();
+	}
+	x.writeEndElement();
+	x.writeTextElement(QStringLiteral("recording"), boolText(engine->recording()));
+	x.writeTextElement(QStringLiteral("external"), boolText(false));
+	x.writeTextElement(QStringLiteral("streaming"), boolText(engine->streaming()));
+	x.writeTextElement(QStringLiteral("playList"), boolText(false));
+	x.writeTextElement(QStringLiteral("multiCorder"), boolText(false));
+	x.writeTextElement(QStringLiteral("fullscreen"), boolText(false));
+	x.writeStartElement(QStringLiteral("audio"));
+	x.writeStartElement(QStringLiteral("master"));
+	x.writeAttribute(QStringLiteral("volume"), QString::number(int(audio->masterFader() * 100.0f + 0.5f)));
+	x.writeAttribute(QStringLiteral("muted"), boolText(audio->masterMuted()));
+	x.writeEndElement();
+	x.writeEndElement();
+	x.writeEndElement(); // root
+	return out;
+}
+
+QString tally(Engine *engine)
+{
+	QString t;
+	for (const auto &in : engine->inputs()) {
+		bool live = engine->program() == in.get();
+		for (int i = 0; i < Engine::OverlayCount && !live; i++)
+			live = engine->overlay(i) == in.get();
+		t += live ? QLatin1Char('1') : engine->preview() == in.get() ? QLatin1Char('2') : QLatin1Char('0');
+	}
+	return t;
+}
+
+bool activator(Engine *engine, const QString &name, const QString &inputParam, QString *value)
+{
+	Input *in = findInput(engine, inputParam);
+	const QString n = name.toLower();
+	auto flag = [value](bool b) {
+		*value = b ? QStringLiteral("1") : QStringLiteral("0");
+		return true;
+	};
+	if (n == QLatin1String("recording"))
+		return flag(engine->recording());
+	if (n == QLatin1String("streaming"))
+		return flag(engine->streaming());
+	if (n == QLatin1String("fadetoblack"))
+		return flag(engine->ftbActive());
+	if (!in)
+		return false;
+	if (n == QLatin1String("input"))
+		return flag(engine->program() == in);
+	if (n == QLatin1String("inputpreview"))
+		return flag(engine->preview() == in);
+	if (n == QLatin1String("inputplaying"))
+		return flag(engine->isPlaying(in));
+	if (n == QLatin1String("inputaudio"))
+		return flag(engine->audio()->isOn(in->source));
+	if (n == QLatin1String("inputvolume")) {
+		*value = QString::number(engine->audio()->fader(in->source), 'f', 2);
+		return true;
+	}
+	if (n == QLatin1String("autoplaynext") || n == QLatin1String("autonext") || n == QLatin1String("listautonext"))
+		return in->type == InputType::List && flag(in->listAutoNext);
+	static const QRegularExpression overlay(QStringLiteral("^overlay([1-8])$"));
+	const QRegularExpressionMatch m = overlay.match(n);
+	if (m.hasMatch())
+		return flag(engine->overlay(m.captured(1).toInt() - 1) == in);
+	return false;
+}
+
+QList<QPair<QString, QStringList>> functionGroups()
+{
+	QStringList overlays;
+	for (int n = 1; n <= 8; n++)
+		for (const char *mode : {"", "In", "Out", "Off", "Last"})
+			overlays << QStringLiteral("OverlayInput%1%2").arg(n).arg(QLatin1String(mode));
+	overlays << QStringLiteral("OverlayInputAllOff");
+	return {
+		{QStringLiteral("Transition"),
+		 {QStringLiteral("Cut"), QStringLiteral("Fade"), QStringLiteral("Merge"), QStringLiteral("Wipe"), QStringLiteral("Slide"),
+		  QStringLiteral("Swipe"), QStringLiteral("Zoom"), QStringLiteral("CubeZoom"), QStringLiteral("Fly"), QStringLiteral("Transition1"),
+		  QStringLiteral("Transition2"), QStringLiteral("Transition3"), QStringLiteral("Transition4"), QStringLiteral("QuickPlay"),
+		  QStringLiteral("CutDirect"), QStringLiteral("PreviewInput"), QStringLiteral("ActiveInput"), QStringLiteral("FadeToBlack"),
+		  QStringLiteral("SetFader")}},
+		{QStringLiteral("Overlay"), overlays},
+		{QStringLiteral("Playback"),
+		 {QStringLiteral("Play"), QStringLiteral("Pause"), QStringLiteral("PlayPause"), QStringLiteral("Restart"), QStringLiteral("Loop"),
+		  QStringLiteral("LoopOn"), QStringLiteral("LoopOff")}},
+		{QStringLiteral("List / Photos"),
+		 {QStringLiteral("NextItem"), QStringLiteral("PreviousItem"), QStringLiteral("SelectIndex"), QStringLiteral("NextPicture"),
+		  QStringLiteral("PreviousPicture"), QStringLiteral("AutoPlayNext"), QStringLiteral("AutoPlayNextOn"),
+		  QStringLiteral("AutoPlayNextOff")}},
+		{QStringLiteral("Audio"),
+		 {QStringLiteral("Audio"), QStringLiteral("AudioOn"), QStringLiteral("AudioOff"), QStringLiteral("SetVolume"),
+		  QStringLiteral("MasterAudio"), QStringLiteral("MasterAudioOn"), QStringLiteral("MasterAudioOff"),
+		  QStringLiteral("SetMasterVolume")}},
+		{QStringLiteral("Title"),
+		 {QStringLiteral("SetText"), QStringLiteral("SetImage"), QStringLiteral("TitleBeginAnimation"), QStringLiteral("StartCountdown"),
+		  QStringLiteral("PauseCountdown"), QStringLiteral("StopCountdown")}},
+		{QStringLiteral("Data Sources"),
+		 {QStringLiteral("DataSourceNextRow"), QStringLiteral("DataSourcePreviousRow"), QStringLiteral("DataSourceSelectRow")}},
+		{QStringLiteral("Recording / Streaming"),
+		 {QStringLiteral("StartStopRecording"), QStringLiteral("StartRecording"), QStringLiteral("StopRecording"),
+		  QStringLiteral("StartStopStreaming"), QStringLiteral("StartStreaming"), QStringLiteral("StopStreaming")}},
+		{QStringLiteral("PTZ"),
+		 {QStringLiteral("PTZMoveUp"), QStringLiteral("PTZMoveDown"), QStringLiteral("PTZMoveLeft"), QStringLiteral("PTZMoveRight"),
+		  QStringLiteral("PTZMoveUpLeft"), QStringLiteral("PTZMoveUpRight"), QStringLiteral("PTZMoveDownLeft"),
+		  QStringLiteral("PTZMoveDownRight"), QStringLiteral("PTZMoveStop"), QStringLiteral("PTZZoomIn"), QStringLiteral("PTZZoomOut"),
+		  QStringLiteral("PTZZoomStop"), QStringLiteral("PTZFocusNear"), QStringLiteral("PTZFocusFar"), QStringLiteral("PTZFocusStop"),
+		  QStringLiteral("PTZFocusAuto"), QStringLiteral("PTZFocusManual"), QStringLiteral("PTZHome"),
+		  QStringLiteral("PTZMoveToVirtualInputPosition")}},
+	};
+}
+
+} // namespace ApiFunctions

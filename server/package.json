@@ -1,0 +1,15 @@
+{
+  "name": "obsmix-call-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "obsMix Video Call: signaling (WebSocket) and the guest page",
+  "license": "GPL-2.0-or-later",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "8.18.3"
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "format": "obsmix-title",
+  "version": 1,
+  "width": 1920,
+  "height": 1080,
+  "elements": [
+    {
+      "type": "rectangle",
+      "name": "Bar",
+      "x": 0,
+      "y": 920,
+      "w": 1920,
+      "h": 110,
+      "fill": {
+        "color": "#e6111418"
+      }
+    },
+    {
+      "type": "rectangle",
+      "name": "Tag",
+      "x": 0,
+      "y": 920,
+      "w": 240,
+      "h": 110,
+      "fill": {
+        "color": "#ffd62828"
+      }
+    },
+    {
+      "type": "text",
+      "name": "Tag",
+      "x": 0,
+      "y": 920,
+      "w": 240,
+      "h": 110,
+      "text": "LIVE",
+      "font": "Arial",
+      "size": 44,
+      "weight": 900,
+      "align": "center",
+      "valign": "center",
+      "wrap": false,
+      "shrink": true,
+      "fill": {
+        "color": "#ffffffff"
+      }
+    },
+    {
+      "type": "text",
+      "name": "Headline",
+      "x": 280,
+      "y": 920,
+      "w": 1580,
+      "h": 110,
+      "text": "Headline text goes here",
+      "font": "Arial",
+      "size": 48,
+      "weight": 700,
+      "align": "left",
+      "valign": "center",
+      "wrap": false,
+      "shrink": true,
+      "fill": {
+        "color": "#ffffffff"
+      }
+    }
+  ],
+  "storyboards": []
+}

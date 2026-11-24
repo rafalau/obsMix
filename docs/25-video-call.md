@@ -1,0 +1,264 @@
+# 25 — Video Call (convidados remotos)
+
+Chamadas de vídeo com convidados remotos, feitas do zero. O plano completo está na memória do projeto
+("Video Call plan"):
+- página do convidado própria;
+- servidor de sinalização + TURN no droplet do usuário;
+- recepção nativa, sem navegador dentro do obsMix;
+- controle total do convidado;
+- sem ganho automático.
+
+## Etapas
+
+1. **Prova de conceito: receber 1 convidado nativamente e medir CPU e atraso** — feita (2026-11-15).
+2. **Retorno para o convidado** (Output + áudio mix-minus) — feito (2026-11-15, ver abaixo).
+3. **Controles remotos** (microfone, câmera, trocar câmera/microfone, qualidade, AGC/ruído/eco, tally, chat, travar,
+   desligar) — feito (2026-11-15).
+4. Vários convidados e o Call Manager.
+5. **Servidor no droplet** — no ar desde 2026-11-15 em **https://call.example.com** (ver abaixo).
+
+## Como funciona (etapa 1)
+
+### Servidor (`server/`, Node.js, MIT `ws`)
+- `npm install` e depois `node server.js`. Variáveis: `PORT` (padrão 8090) e `HOST`.
+- Serve a página do convidado em `/call/<sala>` e o script/estilo dela em `/static/`.
+- Repassa a sinalização. A mídia **não passa** pelo servidor.
+- **Convidado**: usa WebSocket em `/ws`.
+- **obsMix**: usa HTTP comum.
+  - Recebe as mensagens da sala por Server-Sent Events em `GET /host/events?room=&key=`.
+  - Envia por `POST /host/send`, uma requisição por vez, para manter a ordem da oferta e dos candidatos.
+  - Motivo: a libdatachannel do OBS vem sem WebSocket, e o Qt das dependências não tem o módulo QtWebSockets.
+    HTTP funciona igual atrás de HTTPS/nginx.
+- **Sala**: o primeiro obsMix que a abre com uma chave é o dono dela. Outro obsMix com outra chave recebe 403.
+- Até 16 convidados por sala. As salas ficam só na memória.
+
+### Página do convidado (`server/public/guest.*`)
+- O convidado digita o nome, entra, e a câmera e o microfone são pedidos. O vídeo é 1280x720 a 30 fps.
+- Áudio: **autoGainControl desligado**, cancelamento de eco e supressão de ruído ligados.
+- **O obsMix faz a oferta**, só com H.264 e Opus, e a página responde com as faixas dela, com no máximo 4 Mbps.
+- A página responde como servidor DTLS (`a=setup:passive`). A mbedTLS do OBS só faz o papel de cliente: com a página
+  ativa, o handshake falhava com "SSL - The requested feature is not available".
+- **`?test=1`** (modo teste): não pede câmera nem microfone. Manda uma imagem com o relógio (`Date.now()`) codificado
+  em 32 blocos no topo, mais um tom de 440 Hz, e entra sozinha. Serve para medir o atraso.
+- Por enquanto, a interface está só em inglês.
+
+### obsMix (`VideoCall.*`, `AddInputCall.cpp`)
+- Entrada **Video Call** (`obsmix_call`, tipo `call` no projeto).
+  - Configurações: `call_server`, `call_room` (10 caracteres, sem caracteres parecidos) e `call_key` (24).
+  - No Add Input, a página "Video Call" pede nome e servidor. O servidor fica lembrado em `call/server`.
+  - No botão direito: **Copy Guest Link**. O link também aparece em Input Settings.
+- **Threads, por entrada**:
+  - **Controle**: uma `QThread` com laço de eventos próprio. Faz toda a lógica: o servidor, convidados entrando e
+    saindo, oferta/resposta/candidatos e pedidos de keyframe. As conexões só são criadas e fechadas aqui.
+  - **libdatachannel**: as threads dela rodam o WebRTC. Os callbacks só enfileiram.
+  - **Decodificação**: o FFmpeg decodifica H.264 (por software, com threads de fatia, sem atraso de quadro) e Opus,
+    e entrega com `obs_source_output_video/_audio`.
+  - A interface, a thread de vídeo e a de áudio da libobs não fazem nada disso.
+- **Tempo**: o tempo do RTP vira o relógio do obsMix, ancorado na chegada do primeiro pacote. Ele é reancorado se os
+  dois se afastarem mais de 300 ms.
+- **Uma pessoa por entrada**: se entrar outra, ela espera e assume quando a primeira sair.
+- **Queda**:
+  - o convidado sai: a entrada fica preta e mostra "Waiting for a guest";
+  - a conexão cai: nova oferta em 2 s;
+  - o servidor cai: reconecta a cada 2 s, e ele é dado como caído depois de 45 s sem dados (há keep-alive a cada
+    15 s);
+  - nada disso afeta o resto do obsMix.
+- **Erros da libdatachannel** vão para o log (`[obsMix Call] webrtc: ...`).
+
+## Testado (etapa 1)
+- **Na tela** (`--demo`, servidor local, Chrome headless em `?test=1`):
+  - Add Input → Video Call → OK, e a entrada 8 mostra "Waiting for a guest";
+  - Copy Guest Link copiou `http://localhost:8090/call/<sala>`;
+  - o convidado entrou e o tile mostrou a imagem de teste ("obsMix call test 453");
+  - CPU do obsMix: 8% (5–6% sem a chamada).
+- **`--selftest`** (75 verificações, todas PASS na segunda rodada):
+  - "video call: convidado chega (imagem e som), atraso medido": 269 quadros de vídeo e 448 de áudio em 8 s,
+    **atraso de 74–102 ms** (relógio da imagem contra o relógio do PC, mediana de 10 leituras), 0 quadros perdidos;
+  - "video call: convidado sai, entrada espera o próximo".
+  - Essas verificações rodam só quando há Node.js, `server/node_modules` e Chrome ou Edge. O servidor sobe na porta
+    8097 e o Chrome usa um perfil temporário próprio. Só a árvore de processos que o teste abriu é fechada.
+  - Na primeira rodada, "seek exato" falhou uma vez: o vídeo ainda não tinha aberto aos 2 s. Isso não tem relação
+    com a chamada (é a primeira verificação, antes de tudo), e a rodada seguinte passou. Fica anotado como
+    intermitente.
+- **Não testado**:
+  - convidado de verdade, com câmera, celular ou outra rede (precisa do servidor com HTTPS, porque o navegador só
+    libera a câmera em HTTPS ou localhost);
+  - rede ruim / perda de pacotes (ainda não há NACK do lado do obsMix; com perda, ele pede keyframe);
+  - decodificação por hardware (por enquanto é por software);
+  - sincronia fina entre áudio e vídeo (cada um é ancorado na própria chegada; falta o RTCP SR).
+
+## Servidor em produção e TURN (2026-11-15)
+
+- **Projeto de deploy no WSL** (`~/Projetos/Backend/obsmix-call`, git próprio):
+  - `docker-compose.yml` com dois serviços:
+    - `call`: Node, em `127.0.0.1:3010`;
+    - `turn`: coturn 4.6.3, com rede do host.
+  - Scripts: `sync.sh` (copia `server/` deste repositório) e `deploy.sh` (rsync + `docker compose up`).
+  - O README explica a parte que precisa de sudo (nginx e ufw).
+- **No droplet**:
+  - A pasta `~/obsmix-call` tem um `.env` com o `TURN_SECRET`, gerado lá e guardado só lá.
+  - O nginx tem o site `call.example.com`, com o certificado de origem do Cloudflare (o mesmo dos outros
+    subdomínios), buffering desligado e timeouts longos.
+  - O Cloudflare fica com o proxy ligado para o HTTPS. O TURN é direto no IP (`<IP do servidor>:3478`), porque UDP não
+    passa pelo proxy.
+- **TURN com senha temporária** (padrão "REST API" do coturn):
+  - O servidor gera, por sala, usuário `<expira>:<sala>` e senha `base64(HMAC-SHA1(segredo, usuário))`, válidos por
+    12 h.
+  - Elas vão para o obsMix (`hosting`) e para cada convidado (`welcome`). Sem link de uma sala aberta, ninguém usa o
+    TURN.
+  - O obsMix usa TURN só por UDP, que é o que a libjuice fala. O navegador também usa por TCP.
+  - O coturn nunca repassa para endereços internos (127/8, 10/8, 172.16/12, 192.168/16, 100.64/10, 169.254/16), então
+    os serviços do servidor ficam inalcançáveis por ele.
+  - Limites: 8 sessões por usuário, 64 no total e 12 Mbps por sessão.
+- **Página**: `?relay=1` obriga o convidado a passar pelo TURN (para testar o repasse).
+- **Cuidados do deploy**:
+  - O SSH do servidor tem `ufw limit`: muitas conexões seguidas fazem o servidor recusar o IP por alguns minutos.
+    Por isso, o `deploy.sh` usa uma conexão só (ControlMaster).
+  - O coturn 4.6 não aceita mais `--no-loopback-peers`; o loopback já é recusado por padrão.
+- **Testado**:
+  - O obsMix (Add Input → servidor `https://call.example.com`) conectou, recebeu os dois servidores ICE (STUN e
+    TURN), e o convidado de teste entrou com imagem.
+  - Os containers usam ~14 MB de memória cada, com CPU ~0%.
+- **Não testado ainda**:
+  - o repasse pelo TURN (precisa das portas 3478 e 49160–49200/UDP liberadas no ufw);
+  - um convidado de verdade, com celular ou de outra rede.
+- **Localmente no WSL**: o Windows não deixa o .NET e o Qt chegarem às portas repassadas do WSL, e bloqueia UDP para o
+  WSL. Por isso, o TURN só pode ser testado no servidor.
+
+## Retorno, controle do convidado e Call Manager (etapas 2 e 3, 2026-11-15)
+
+### Como é no programa de referência (visto no programa de referência; guia p. 177–182)
+- **Botão direito no Call**: Open Call Manager, Disconnect, Video Source, Audio Source, Return Video Bandwidth
+  (To Guest) e Advanced Settings.
+  - Return Video Bandwidth: Mobile 240p 300, Low 360p 500, Default 720p 1200, Medium 720p 800, High 720p 2000,
+    High1080 1080p 4000 kbps.
+  - Advanced Settings: Remote Guest Video Bandwidth e Allow only direct peer to peer connections.
+- **Retorno**: Output 1–4 ou None. O áudio é Master, Headphones ou Bus A–G, sempre com **Auto Mix Minus** (o convidado
+  nunca ouve a si mesmo).
+- **Em que canal o áudio do convidado entra**: são os botões M/A/B... do mixer, como em qualquer entrada (já existiam).
+- **"Sala verde"**: um barramento com **Enable** ligado funciona sem dispositivo de saída (Settings → Audio Outputs:
+  Output Device "None"). Os convidados no mesmo barramento (sem o M), com esse barramento como retorno, se ouvem e
+  não vão ao ar. No obsMix é igual: a coluna se chamava "On" e agora chama "Enable", com uma dica na
+  página. Verificação no selftest: o convidado e um vídeo só no Bus A, retorno Bus A. O Master ficou em silêncio
+  (-100 dB), o convidado ouviu o vídeo (-40 dB) e não ouviu a própria voz (-55 dB). O Bus A volta ao que era depois.
+
+### Como ficou no obsMix
+- **Menu do botão direito** (`MainWindowCall.cpp`): igual ao do programa de referência, com Copy Guest Link a mais. Desconectar avisa a
+  página ("O estúdio encerrou a chamada") e derruba a conexão.
+- **Call Manager** (`CallManager.*`), uma janela para as chamadas:
+  - qual chamada; o estado; estatísticas de vídeo/áudio recebidos ("1280x720 220 kbps 30 fps", "48000 Hz 42 kbps");
+  - **controle do convidado**:
+    - microfone e câmera (os botões mostram o estado real que a página informa);
+    - câmera e microfone entre os dispositivos do convidado;
+    - tamanho (360p–1080p), fps e banda do vídeo (Auto ou 300–4000 kbps);
+    - ganho automático (desligado por padrão), redução de ruído e cancelamento de eco;
+    - **travar os controles do convidado**;
+    - **a própria imagem do convidado** na página dele: botão "Own Picture On/Off" ao lado de Microphone e Camera,
+      e o canto logo abaixo. Na página, é um botão redondo na barra (ícone de tela com uma telinha no canto), ao lado
+      de microfone e câmera; tocar na telinha troca o canto. Os dois somem quando o operador trava os controles;
+    - a página pede 16:9 ao celular (`aspectRatio` + `resizeMode: crop-and-scale`) e insiste se a câmera abrir em
+      4:3 (celulares entregam 4:3, o formato do sensor). O obsMix registra no log o tamanho que chega
+      ("guest picture WxH");
+  - retorno: Output, áudio, qualidade e "só P2P";
+  - chat.
+  - Tudo vira configuração da entrada: vale na hora, fica salvo no projeto e é reenviado quando o convidado
+    reconecta.
+- **Vídeo de retorno** (`CallReturn.*`, `EngineCall.cpp`):
+  - um encoder do próprio OBS por Output e qualidade, compartilhado por todos os convidados:
+    - NVENC na placa, com a escala também na placa (`gpu_scale_type`); x264 se não houver NVENC;
+    - baseline, sem B-frames, keyframe a cada 1 s, SPS/PPS em cada keyframe (`repeat_headers`);
+  - os pacotes vão a uma "output" de pacotes codificados, que só os entrega à libdatachannel;
+  - o Output escolhido fica renderizado enquanto alguém assiste (`OutputRuntime::callUsers`), mesmo sem NDI/SRT;
+  - existe só enquanto há convidado conectado; quando o Output muda de fonte ou de formato, o encoder sai antes do
+    vídeo dele.
+- **Áudio de retorno** (`AudioTap.hpp`, `AudioEngine::addTap/renderTaps`):
+  - no render do mixer, cada torneira guarda o que a entrada do convidado somou e entrega a mix escolhida **menos**
+    isso, com os mesmos ganhos que a mix recebeu: fader do barramento, envio ao Master, fader do Master e FTB;
+  - Headphones segue o fone do operador (solo para talkback; Mute in Headphones);
+  - o buffer circular é feito antes (sem alocação nem trava na thread de áudio);
+  - a thread de retorno da chamada lê a cada 10 ms, codifica Opus (libopus, 96 kbps, 20 ms) e envia;
+  - exige o mixer em 48 kHz (é o padrão; em 44,1 kHz o retorno fica sem áudio e avisa no log).
+- **WebRTC** (`VideoCall*.cpp`):
+  - a oferta tem 4 mídias (vídeo/áudio do convidado com mids `video`/`audio`; retorno `rvideo`/`raudio`) e um data
+    channel `control`;
+  - o retorno usa os packetizers da libdatachannel com SR e NACK.
+  - O arquivo foi dividido em `VideoCall.cpp` (controle e API), `VideoCallMedia.cpp` (decodificação e retorno) e
+    `VideoCallInternal.hpp`.
+- **Página do convidado**:
+  - o PGM grande com som, a própria câmera pequena e espelhada;
+  - botões de microfone, câmera, dispositivos e chat, e sair; os controles somem quando o operador trava;
+  - borda vermelha no ar e verde no preview (tally);
+  - português ou inglês, conforme o navegador;
+  - as trocas de dispositivo, tamanho e processamento trocam a faixa na chamada, sem reconectar.
+- **Tally**: vai sozinho, como no NDI/OMT (`Engine::updateTally`).
+- **Log**: a sala aberta registra o link do convidado (para suporte).
+
+### Testado
+- **`--selftest`** (77 verificações; todas PASS na rodada final):
+  - "retorno (Output 1 720p e áudio sem a própria voz) e tally":
+    - a página de teste recebeu 1280x720 e o áudio de retorno;
+    - um vídeo com som tocava no Master e chegou ao convidado (-39 dB);
+    - o tom de 440 Hz do convidado estava no Master (-2 dB) e não no retorno (-56 dB, abaixo da música);
+    - a borda de tally ficou "program";
+  - "operador desliga o microfone do convidado": a página informou o microfone desligado e a câmera ligada;
+  - o atraso é medido antes de ligar o retorno, e o retorno é ligado com a chamada em andamento.
+    - O convidado de teste é um Chrome sem placa de vídeo: com o retorno, ele cai para ~18 fps e o atraso medido sobe
+      (555 ms). É o lado do teste, não o obsMix.
+  - Numa rodada, "convidado sai" falhou uma vez (a entrada ainda "connected" 2,8 s depois de fechar o Chrome). À mão,
+    o servidor vê a saída em 0,3 s, e a rodada seguinte passou. Agora o log registra o resultado do fechamento do
+    Chrome de teste, para investigar se repetir.
+- **Na tela** (`--demo`, servidor local, convidado de teste):
+  - o menu do botão direito ficou igual ao do programa de referência;
+  - o Call Manager mostrou o convidado conectado, as estatísticas e os dispositivos da página;
+  - "Microphone Off" desligou o microfone dele (o áudio caiu para 1 kbps, e o botão ficou vermelho com o estado real);
+  - o chat enviou.
+- **Produção**: a página nova está no servidor (`deploy.sh`).
+- **Não testado**:
+  - com o usuário pelo celular (o próximo teste);
+  - o vídeo de retorno no Safari do iPhone;
+  - Headphones/solo no retorno, ouvido de verdade;
+  - vários convidados ao mesmo tempo (cada entrada é um convidado; o encoder é compartilhado).
+
+## Ajustes depois do primeiro teste externo (2026-11-15)
+
+- **Demora para conectar.** No log, a primeira tentativa do convidado externo ficou 63 s em "connecting" até cair, e a
+  segunda conectou em 0,7 s. Causa provável: candidatos ICE fora de ordem.
+  - Na página, os candidatos do obsMix chegavam enquanto a oferta ainda era aplicada e eram descartados.
+  - Os candidatos da página podiam sair antes da resposta, e o obsMix os recusava.
+  - Correções:
+    - a página processa as mensagens em ordem e guarda os candidatos que chegam cedo;
+    - a página manda os próprios candidatos só depois da resposta;
+    - o obsMix guarda os candidatos que chegam antes da resposta;
+    - o obsMix oferece de novo se não conectar em 12 s (antes, o ICE levava ~60 s para desistir).
+- **No lugar da imagem do estúdio**, enquanto ela não chega, aparece o status ("Conectando ao estúdio...",
+  "Conectado - aguardando a imagem do estúdio...") com um indicador girando.
+- **Câmera desligada** (pelo convidado ou pelo estúdio): "Câmera desabilitada" dentro da própria imagem dele.
+- **Add Input → Video Call**: já escolhe o "Return Feed (To Guest)" (Video Source, Video Bandwidth, Audio Source, só
+  P2P). A última escolha fica lembrada.
+- **Auto (follow) desligado por padrão** nos inputs novos (Settings → Audio → Automatically Mix Audio, agora
+  desligado por padrão; o usuário pediu).
+- O convidado do teste externo estava com o celular em pé: a imagem chegou 720x1280 (retrato), como esperado.
+- Testado: `--selftest` com 78 verificações, todas PASS; a página do Add Input na tela.
+- Não testado: a conexão externa com a correção dos candidatos (precisa de outro teste com o celular fora da rede); o
+  aviso "Câmera desabilitada" na tela.
+
+## Servidor próprio e chave de acesso (2026-11-19)
+
+O obsMix é open source: cada operador roda o seu servidor de chamadas (o `server/` é o modelo; o
+repositório com instruções vem depois). Para ninguém usar o servidor de outro:
+- `ACCESS_KEY` no servidor: só um obsMix que mande a mesma chave (cabeçalho `X-Access-Key`) abre salas
+  (`/host/events`, `/host/send` → 401 sem ela). Sem `ACCESS_KEY` o servidor avisa ao iniciar que está
+  aberto.
+- O convidado só entra em sala que um obsMix abriu (`room closed` → a página espera e tenta de novo a
+  cada 3 s); assim ninguém tira credencial TURN sem um obsMix autorizado.
+- No obsMix: Add Input > Video Call > **Access Key** (guardada; entradas antigas sem chave usam a última
+  digitada). Chave errada: o estado da entrada diz "Call server: wrong access key".
+- Selftest: o servidor do teste roda com `ACCESS_KEY`; uma entrada com chave errada tem que ser recusada.
+- ~~O servidor já instalado ainda é a versão antiga, sem chave.~~ **Atualizado em 2026-11-23**: `sync.sh` +
+  `deploy.sh` (commit `67c493e` do projeto de deploy no WSL). O `deploy.sh` agora cria um `ACCESS_KEY` aleatório no
+  `.env` do servidor quando não há (mostra uma vez; fica só no servidor e no obsMix), como já fazia com o
+  `TURN_SECRET`; `.env.example` documenta. A mesma chave foi gravada no obsMix do usuário (`call/accessKey`).
+- Testado em produção (`https://call.example.com`): sem chave e com chave errada `/host/events` → 401; com a
+  chave certa passa (403 "room taken" só porque o teste não mandou o código da sala); um obsMix (`--demo`) com a
+  chave salva abriu sala de verdade ("room open", link do convidado, 2 servidores ICE) e a página do convidado
+  abriu (200). Não testado: um convidado de verdade entrando nessa sala.

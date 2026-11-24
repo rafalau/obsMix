@@ -1,0 +1,691 @@
+// MainWindow: adding inputs (menu, files, drag & drop) and the input bar.
+
+#include "MainWindow.hpp"
+#include "Shortcuts.hpp"
+#include "TitleSource.hpp"
+
+#include "BigPreview.hpp"
+#include "VideoCall.hpp"
+
+#include "AudioMixer.hpp"
+#include "Engine.hpp"
+#include "Ndi.hpp"
+#include "FlowLayout.hpp"
+#include "Icons.hpp"
+#include "InputTile.hpp"
+#include "ListPanel.hpp"
+#include "ObsDisplay.hpp"
+#include "Theme.hpp"
+#include "AddInputDialog.hpp"
+#include "AudioDialogs.hpp"
+#include "InputSettingsDialog.hpp"
+#include "PtzManager.hpp"
+#include "Toast.hpp"
+#include "PtzPositions.hpp"
+#include "TitleEditor.hpp"
+#include "PhotosWindow.hpp"
+#include "BrowserInteract.hpp"
+#include "Widgets.hpp"
+
+#include <QCloseEvent>
+#include <QClipboard>
+#include <QPointer>
+#include <QCollator>
+#include <QDesktopServices>
+#include <QGuiApplication>
+#include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
+#include <QUrl>
+#include <QDialog>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QGridLayout>
+#include <QGuiApplication>
+#include <QHBoxLayout>
+#include <QInputDialog>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
+#include <QCheckBox>
+#include <QListWidget>
+#include <QPushButton>
+#include <QScreen>
+#include <QJsonArray>
+#include <QSettings>
+#include <QApplication>
+#include <QComboBox>
+#include <QElapsedTimer>
+#include <QSpinBox>
+#include <QStandardPaths>
+#include <QWindow>
+#include <QScrollArea>
+#include <QSlider>
+#include <QSplitter>
+#include <QStackedWidget>
+#include <QTimer>
+#include <QVBoxLayout>
+#include <QWidgetAction>
+
+#include <algorithm>
+#include <thread>
+#include <cmath>
+#include <memory>
+#include <utility>
+
+// ---------------------------------------------------------------------------
+// Adding inputs
+
+void MainWindow::showAddInput(int page)
+{
+	if (inputsLocked)
+		return;
+	AddInputDialog dialog(engine, page, this);
+	if (dialog.exec() != QDialog::Accepted || !dialog.created())
+		return;
+	putInShownCategory(dialog.created());
+	// Opens a new List's items for editing.
+	if (dialog.created()->type == InputType::List)
+		editListItems(dialog.created());
+}
+
+// "Change": Add Input on the input's own type; what is made there replaces the input, which
+// keeps its number and settings (Engine::replaceInput).
+void MainWindow::changeInput(Input *input)
+{
+	if (inputsLocked)
+		return;
+	const int id = input->id;
+	// A capture keeps its device open: let it go first (OFFLINE) so its new resolution / frame rate can
+	// be read and opened; Cancel opens it again as it was.
+	const bool capture = input->type == InputType::Camera;
+	if (capture && !confirmDestructive(this, tr("Change Input %1").arg(engine->numberOf(input)),
+					   tr("While you change it, %1 goes OFFLINE.").arg(input->name),
+					   tr("Change"),
+					   tr("The device is let go so its resolution and frame rate can be read and set again. "
+					      "Cancel opens it again as it was.")))
+		return;
+	AddInputDialog dialog(engine, input->audioFile ? int(AddInputDialog::AudioFile) : AddInputDialog::pageFor(int(input->type)), this);
+	dialog.setChangeMode(engine->numberOf(input));
+	if (capture) {
+		dialog.preferCamera(engine->cameraDeviceOf(input));
+		engine->releaseDevice(input, true);
+	}
+	const bool accepted = dialog.exec() == QDialog::Accepted && dialog.created();
+	if (!accepted) {
+		if (Input *old = engine->findInput(id))
+			engine->releaseDevice(old, false);
+		return;
+	}
+	Input *old = engine->findInput(id);
+	if (!old)
+		return; // removed meanwhile: the new input simply stays
+	Input *in = engine->replaceInput(old, dialog.created());
+	showNotice(tr("Changed: input %1").arg(engine->numberOf(in)));
+	showInputSettings(in); // back where the operator was
+}
+
+void MainWindow::showInputSettings(Input *input)
+{
+	if (!input)
+		return;
+	// The dialog is modal: actions that open another window close it first.
+	enum Next { None, Audio, List, Interact, TitleEdit, SlideShow, Clone, Change } next = None;
+	{
+		InputSettingsDialog dialog(engine, input, categoryNames, this);
+		connect(&dialog, &InputSettingsDialog::categoryChanged, this, &MainWindow::applyFilter);
+		connect(&dialog, &InputSettingsDialog::audioSettingsRequested, &dialog, [&dialog, &next] {
+			next = Audio;
+			dialog.accept();
+		});
+		connect(&dialog, &InputSettingsDialog::editListRequested, &dialog, [&dialog, &next] {
+			next = List;
+			dialog.accept();
+		});
+		connect(&dialog, &InputSettingsDialog::interactRequested, &dialog, [&dialog, &next] {
+			next = Interact;
+			dialog.accept();
+		});
+		connect(&dialog, &InputSettingsDialog::titleEditorRequested, &dialog, [&dialog, &next] {
+			next = TitleEdit;
+			dialog.accept();
+		});
+		connect(&dialog, &InputSettingsDialog::slideShowRequested, &dialog, [&dialog, &next] {
+			next = SlideShow;
+			dialog.accept();
+		});
+		connect(&dialog, &InputSettingsDialog::changeRequested, &dialog, [&dialog, &next] {
+			next = Change;
+			dialog.accept();
+		});
+		connect(&dialog, &InputSettingsDialog::cloneRequested, &dialog, [&dialog, &next] {
+			next = Clone;
+			dialog.accept();
+		});
+		if (std::exchange(settingsOnPtz, false))
+			dialog.showPtzPage();
+		const int id = input->id;
+		dialog.exec();
+		if (!engine->findInput(id))
+			return;
+	}
+	if (next == Audio) {
+		InputAudioDialog audio(engine, input, this);
+		audio.exec();
+		mixer->refresh();
+	} else if (next == List) {
+		editListItems(input);
+	} else if (next == Interact) {
+		(new BrowserInteract(engine, input, this))->show();
+	} else if (next == TitleEdit) {
+		showTitleEditor(input);
+	} else if (next == Change) {
+		changeInput(input);
+	} else if (next == SlideShow) {
+		PhotosWindow::showFor(engine, input, this);
+	} else if (next == Clone && !inputsLocked) {
+		// The copy is the target from here on: its settings open, so its layers are the ones edited.
+		if (Input *copy = engine->cloneInput(input)) {
+			showNotice(tr("Cloned: input %1").arg(engine->numberOf(copy)));
+			showInputSettings(copy);
+		}
+	}
+}
+
+void MainWindow::addPtzMenu(QMenu *menu, Input *input)
+{
+	PtzManager *ptz = engine->ptz();
+	QMenu *sub = menu->addMenu(tr("PTZ"));
+	const int id = input->id;
+	auto open = [this, id] {
+		if (Input *in = engine->findInput(id)) {
+			settingsOnPtz = true;
+			showInputSettings(in);
+		}
+	};
+	const bool connected = ptz->camera(input) && ptz->camera(input)->state() == Ptz::Camera::State::Connected;
+	if (ptz->camera(input)) {
+		QAction *save = sub->addAction(tr("Save Position"), this, [this, ptz, id] {
+			if (Input *c = engine->findInput(id))
+				ptz->savePosition(c, [this](const QString &saved, const QString &error) {
+					if (!saved.isEmpty())
+						Toast::show(this, tr("Position saved"));
+					else if (!error.isEmpty())
+						Toast::show(this, error, Toast::Kind::Error, 3000);
+				});
+		});
+		save->setEnabled(connected);
+		sub->addAction(tr("Positions..."), this, [this, id] {
+			if (Input *c = engine->findInput(id))
+				showPtzPositions(c);
+		});
+		// Each saved position: a click sends the camera there (the on-air rule decides).
+		const QList<PtzManager::SavedPosition> list = ptz->positions(input);
+		if (!list.isEmpty())
+			sub->addSeparator();
+		for (const PtzManager::SavedPosition &p : list) {
+			const QString pid = p.id;
+			QAction *go = sub->addAction(tr("Go to %1").arg(p.name), this, [this, ptz, id, pid] {
+				QString why;
+				if (Input *c = engine->findInput(id); c && !ptz->goToPosition(c, pid, &why))
+					Toast::show(this, why, Toast::Kind::Error, 3000);
+			});
+			go->setEnabled(connected);
+		}
+		sub->addSeparator();
+	}
+	sub->addAction(ptz->camera(input) ? tr("PTZ Controls...") : tr("Set up PTZ..."), this, open);
+}
+
+void MainWindow::showTitleEditor(Input *input)
+{
+	// One editor per title: bring it forward if it is already open.
+	for (TitleEditor *open : findChildren<TitleEditor *>())
+		if (open->property("inputId").toInt() == input->id) {
+			open->raise();
+			open->activateWindow();
+			return;
+		}
+	auto *editor = new TitleEditor(engine, input, this);
+	editor->setProperty("inputId", input->id);
+	editor->show();
+}
+
+void MainWindow::editListItems(Input *input)
+{
+	listPanel->setInput(input);
+	showSidePage(SideList);
+}
+
+void MainWindow::showSidePage(SidePage page)
+{
+	// A floating panel just comes to the front; a docked one shows in the panel right of the inputs.
+	if (floating(page)) {
+		QWidget *window = floatWindows[size_t(page)];
+		window->show();
+		window->raise();
+		window->activateWindow();
+		return;
+	}
+	sidePage = page;
+	sideVisible = true;
+	syncSidePanel();
+}
+
+void MainWindow::toggleSidePage(SidePage page)
+{
+	if (!floating(page) && sideVisible && sidePage == page) {
+		sideVisible = false;
+		syncSidePanel();
+		return;
+	}
+	showSidePage(page);
+}
+
+void MainWindow::updateSideTabs()
+{
+	// Tabs only for the docked panels: a floating one is reached through its own window.
+	listToggle->setVisible(!floating(SideList));
+	mixerToggle->setVisible(!floating(SideMixer));
+	ptzToggle->setVisible(ptzOpen && !floating(SidePtz));
+	listToggle->setChecked(sideVisible && sidePage == SideList);
+	mixerToggle->setChecked(sideVisible && sidePage == SideMixer);
+	ptzToggle->setChecked(sideVisible && sidePage == SidePtz);
+}
+
+// A new input lands in the coloured tab that is open (TODAS: no category), not only under TODAS.
+void MainWindow::putInShownCategory(Input *input)
+{
+	if (!input || activeCategory < 0)
+		return;
+	input->category = activeCategory;
+	applyFilter();
+}
+
+bool MainWindow::addFile(const QString &path)
+{
+	Input *in = engine->addFileInput(path);
+	putInShownCategory(in);
+	return in != nullptr;
+}
+
+// Media dragged from Explorer / Finder, an alternative to Add Input: a video comes in as Video, a
+// picture as Image, a sound file as Audio; a folder as a List of its videos, pictures and sounds (in
+// name order, numbers counted as numbers). Folders are read on a worker thread: a big or network
+// folder never freezes the window.
+static QList<QUrl> droppedUrls(const QMimeData *mime)
+{
+	QList<QUrl> urls;
+	if (mime && mime->hasUrls())
+		for (const QUrl &url : mime->urls())
+			if (url.isLocalFile())
+				urls << url;
+	return urls;
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent *event)
+{
+	if (!droppedUrls(event->mimeData()).isEmpty())
+		event->acceptProposedAction();
+}
+
+void MainWindow::dragMoveEvent(QDragMoveEvent *event)
+{
+	event->acceptProposedAction();
+}
+
+void MainWindow::dropEvent(QDropEvent *event)
+{
+	if (inputsLocked)
+		return;
+	const QList<QUrl> urls = droppedUrls(event->mimeData());
+	event->acceptProposedAction();
+	struct Dropped {
+		QString path;       // a file, or the folder of a List
+		QStringList files;  // a folder's List items (empty for a file)
+	};
+	QPointer<MainWindow> self(this);
+	std::thread([self, urls] {
+		QCollator order;
+		order.setNumericMode(true);
+		order.setCaseSensitivity(Qt::CaseInsensitive);
+		auto dropped = std::make_shared<std::vector<Dropped>>();
+		int ignored = 0;
+		for (const QUrl &url : urls) {
+			const QFileInfo info(url.toLocalFile());
+			blog(LOG_INFO, "[obsMix] dropped: %s (%s)", info.absoluteFilePath().toUtf8().constData(),
+			     info.isDir() ? "folder" : info.isFile() ? "file" : "not found");
+			if (info.isDir()) {
+				QStringList files;
+				for (const QFileInfo &entry : QDir(info.absoluteFilePath()).entryInfoList(QDir::Files))
+					if (Engine::isListFile(entry.fileName()))
+						files << entry.absoluteFilePath();
+				std::sort(files.begin(), files.end(), [&order](const QString &x, const QString &y) {
+					return order.compare(QFileInfo(x).fileName(), QFileInfo(y).fileName()) < 0;
+				});
+				if (files.isEmpty())
+					ignored++;
+				else
+					dropped->push_back({info.absoluteFilePath(), files});
+			} else if (info.isFile() && Engine::isMediaFile(info.fileName())) {
+				dropped->push_back({info.absoluteFilePath(), {}});
+			} else {
+				ignored++;
+			}
+		}
+		QMetaObject::invokeMethod(
+			qApp,
+			[self, dropped, ignored] {
+				if (!self)
+					return;
+				for (const Dropped &d : *dropped) {
+					if (d.files.isEmpty())
+						self->addFile(d.path);
+					else
+						self->engine->addListInput(QFileInfo(d.path).fileName(), d.files);
+				}
+				if (ignored)
+					self->showNotice(tr("%n dropped item(s) skipped: no video, picture or sound in them", nullptr, ignored));
+			},
+			Qt::QueuedConnection);
+	}).detach();
+}
+
+// ---------------------------------------------------------------------------
+// Input bar
+
+void MainWindow::onInputsChanged()
+{
+	for (const auto &input : engine->inputs()) {
+		Input *in = input.get();
+		if (tiles.count(in))
+			continue;
+		auto *tile = new InputTile(engine, in, inputContainer);
+		connect(tile, &InputTile::contextMenuRequested, this, &MainWindow::showInputMenu);
+		connect(tile, &InputTile::closeRequested, this, &MainWindow::confirmCloseInput);
+		connect(tile, &InputTile::bigPreviewRequested, this, &MainWindow::showBigPreview);
+		connect(tile, &InputTile::settingsRequested, this, &MainWindow::showInputSettings);
+		tile->setLocked(inputsLocked);
+		flow->addWidget(tile);
+		tiles[in] = tile;
+		// The mixer only lists inputs that carry audio (not a capture with Audio "None").
+		if (engine->audio()->hasAudio(in->source))
+			mixer->addInput(in);
+	}
+	// Keep the tiles in input-number order (an input can be added at, or moved to, any number).
+	const auto &all = engine->inputs();
+	bool inOrder = flow->count() == int(all.size());
+	for (int i = 0; inOrder && i < flow->count(); i++)
+		inOrder = flow->itemAt(i)->widget() == tiles[all[size_t(i)].get()];
+	if (!inOrder) {
+		for (const auto &input : all)
+			flow->removeWidget(tiles[input.get()]);
+		for (const auto &input : all)
+			flow->addWidget(tiles[input.get()]);
+	}
+	applyFilter();
+	refreshState();
+}
+
+void MainWindow::onInputRemoved(Input *input)
+{
+	if (bigPreview->input() == input)
+		bigPreview->close();
+	auto it = tiles.find(input);
+	if (it != tiles.end()) {
+		// deleteLater: the removal can be triggered from inside the tile's own signal handlers.
+		it->second->hide();
+		flow->removeWidget(it->second);
+		it->second->deleteLater();
+		tiles.erase(it);
+	}
+	mixer->removeInput(input);
+}
+
+void MainWindow::applyFilter()
+{
+	for (size_t i = 0; i < categoryButtons.size(); i++)
+		categoryButtons[i]->setChecked(int(i) - 1 == activeCategory);
+
+	const QString text = search ? search->text().trimmed() : QString();
+	for (auto &[input, tile] : tiles) {
+		bool visible = activeCategory < 0 || input->category == activeCategory;
+		if (!text.isEmpty() && !input->name.contains(text, Qt::CaseInsensitive))
+			visible = false;
+		tile->setVisible(visible);
+	}
+	flow->invalidate();
+}
+
+void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
+{
+	QMenu menu(this);
+	// A Video / List starts with Show/Hide PlayBack Speed (a speed strip next to the tile).
+	QAction *speed = nullptr;
+	if (Engine::supportsSpeed(input)) {
+		speed = menu.addAction(tr("Show/Hide PlayBack Speed"));
+		menu.addSeparator();
+	}
+	// The items of a List / the photos of a Photos input at the top of the menu (click one to jump
+	// to it) - in a box that scrolls past 12 rows, so a long playlist never fills the screen.
+	int picked = -1;
+	auto addItems = [&menu, &picked](const QStringList &labels, int current, const std::vector<bool> &enabled) {
+		if (labels.isEmpty())
+			return;
+		auto *box = new QListWidget;
+		box->setObjectName("menuItems");
+		box->setFrameShape(QFrame::NoFrame);
+		box->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+		box->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+		box->setStyleSheet(QStringLiteral(
+			"QListWidget#menuItems { background: transparent; color: #E6E9EC; outline: none; }"
+			"QListWidget#menuItems::item { padding: 4px 12px; }"
+			"QListWidget#menuItems::item:hover { background: #3A4652; }"
+			"QListWidget#menuItems::item:selected { background: #2E6B3A; color: #FFFFFF; }"
+			"QListWidget#menuItems::item:disabled { color: #6A737C; }"));
+		int widest = 0;
+		for (int i = 0; i < labels.size(); i++) {
+			auto *item = new QListWidgetItem(QStringLiteral("%1. %2").arg(i + 1).arg(labels[i]), box);
+			if (i < int(enabled.size()) && !enabled[size_t(i)])
+				item->setFlags(Qt::NoItemFlags);
+			widest = std::max(widest, box->fontMetrics().horizontalAdvance(item->text()));
+		}
+		const int row = std::max(22, box->sizeHintForRow(0));
+		const int rows = std::min<int>(int(labels.size()), 12);
+		box->setFixedHeight(rows * row + 4);
+		box->setFixedWidth(std::clamp(widest + 40 + (labels.size() > rows ? 14 : 0), 220, 620));
+		if (current >= 0 && current < labels.size()) {
+			box->setCurrentRow(current);
+			box->scrollToItem(box->item(current), QAbstractItemView::PositionAtCenter);
+		}
+		QObject::connect(box, &QListWidget::itemClicked, &menu, [&menu, &picked, box](QListWidgetItem *item) {
+			picked = box->row(item);
+			menu.close();
+		});
+		auto *action = new QWidgetAction(&menu);
+		action->setDefaultWidget(box);
+		menu.addAction(action);
+		menu.addSeparator();
+	};
+	// A List shows its items first, then Edit Items.
+	QAction *editList = nullptr;
+	if (input->type == InputType::List) {
+		QStringList titles;
+		std::vector<bool> enabled;
+		for (const ListItem &item : input->list) {
+			titles << item.title;
+			enabled.push_back(item.enabled);
+		}
+		addItems(titles, input->listIndex, enabled);
+		editList = menu.addAction(tr("Edit Items"));
+		menu.addSeparator();
+	}
+	// A Photos input lists its photos, then its own actions.
+	QAction *slideShow = nullptr, *refreshPhotos = nullptr, *openFolder = nullptr;
+	if (input->photos) {
+		QStringList names;
+		for (const QString &file : input->photos->files)
+			names << QFileInfo(file).fileName();
+		addItems(names, input->photos->index, {});
+		slideShow = menu.addAction(tr("SlideShow Settings"));
+		refreshPhotos = menu.addAction(tr("Refresh Photos"));
+		openFolder = menu.addAction(tr("Open Source Folder"));
+		menu.addSeparator();
+	}
+	QAction *titleEditor = nullptr, *titleReload = nullptr;
+	QList<QHash<QString, QString>> titlePresets;
+	if (input->type == InputType::Title) {
+		// The entries saved in the Title Editor, like a List's items: click one to show it.
+		titlePresets = engine->titlePresets(input);
+		if (!titlePresets.isEmpty()) {
+			const QVector<Title::Field> fields = TitleSource::fields(input->source);
+			const QHash<QString, QString> now = engine->titleValues(input);
+			QStringList labels;
+			int current = -1;
+			for (int i = 0; i < titlePresets.size(); i++) {
+				QStringList parts;
+				for (const Title::Field &f : fields)
+					if (!f.image)
+						parts << titlePresets[i].value(f.name).simplified();
+				parts.removeAll(QString());
+				labels << parts.join(QStringLiteral(", "));
+				bool same = true;
+				for (auto it = titlePresets[i].begin(); it != titlePresets[i].end() && same; ++it)
+					same = now.value(it.key()) == it.value();
+				if (same && current < 0)
+					current = i;
+			}
+			addItems(labels, current, {});
+		}
+		titleEditor = menu.addAction(tr("Title Editor"));
+		titleReload = menu.addAction(tr("Reload"));
+		menu.addSeparator();
+	}
+	QAction *interact = nullptr;
+	if (input->type == InputType::Browser) {
+		interact = menu.addAction(tr("Interagir com a página..."));
+		menu.addSeparator();
+	}
+	// Video Call: its call menu (MainWindowCall.cpp).
+	if (input->type == InputType::Call) {
+		addCallMenu(&menu, input);
+		menu.addSeparator();
+	}
+	// PTZ camera (or one of its positions): its actions.
+	if (InputSettingsDialog::hasPtzPage(input)) {
+		addPtzMenu(&menu, input);
+		menu.addSeparator();
+	}
+	// Reset opens the device / connection again (a camera or USB audio that froze or came out).
+	QAction *reset = nullptr;
+	if (Engine::canReset(input)) {
+		reset = menu.addAction(tr("Reset"));
+		menu.addSeparator();
+	}
+	// Only what belongs to the input itself (user, 2026-11-19): Preview is a click on the picture,
+	// Quick Play and close have their buttons, rename is in Input Settings. Clone stays, except where
+	// a copy can't work (canClone: Video Call, camera).
+	QAction *settings = menu.addAction(tr("Input Settings..."));
+	QAction *clone = canClone(input->type) && !inputsLocked ? menu.addAction(tr("Clone Input")) : nullptr;
+	QMenu *category = menu.addMenu(tr("Category"));
+	QAction *none = category->addAction(tr("None"));
+	none->setData(-1);
+	for (int i = 0; i < 6; i++) {
+		QPixmap swatch(14, 14);
+		swatch.fill(Theme::CategoryColors[i]);
+		QString label = categoryNames[i].isEmpty() ? tr("Category %1").arg(i + 1) : categoryNames[i];
+		category->addAction(QIcon(swatch), label)->setData(i);
+	}
+
+	QAction *chosen = menu.exec(globalPos);
+	if (picked >= 0) {
+		if (input->type == InputType::Title && picked < titlePresets.size()) {
+			engine->setTitleValues(input, titlePresets[picked]);
+		} else if (input->photos) {
+			engine->photosGoTo(input, picked);
+		} else if (input->type == InputType::List && picked < int(input->list.size())) {
+			// Keep playing if it was playing (or on air); otherwise just cue the item.
+			const bool play = engine->isPlaying(input) || engine->program() == input;
+			previewMonitor.position->clearPendingSeek();
+			programMonitor.position->clearPendingSeek();
+			engine->listGoTo(input, picked, play);
+		}
+		return;
+	}
+	if (!chosen)
+		return;
+
+	if (speed && chosen == speed) {
+		engine->setShowSpeed(input, !input->showSpeed);
+	} else if (slideShow && chosen == slideShow) {
+		PhotosWindow::showFor(engine, input, this);
+	} else if (refreshPhotos && chosen == refreshPhotos) {
+		engine->refreshPhotos(input);
+	} else if (openFolder && chosen == openFolder) {
+		QDesktopServices::openUrl(QUrl::fromLocalFile(input->photos->folder));
+	} else if (reset && chosen == reset) {
+		engine->resetInput(input);
+		showNotice(tr("Reset: %1").arg(input->name));
+	} else if (chosen == settings) {
+		showInputSettings(input);
+	} else if (clone && chosen == clone) {
+		engine->cloneInput(input);
+	} else if (titleReload && chosen == titleReload) {
+		TitleSource::reload(input->source); // the file is read again on the title's own thread
+		showNotice(tr("%1: reloaded").arg(input->name));
+	} else if (titleEditor && chosen == titleEditor) {
+		showTitleEditor(input);
+	} else if (interact && chosen == interact) {
+		(new BrowserInteract(engine, input, this))->show();
+	} else if (editList && chosen == editList) {
+		editListItems(input);
+	} else if (chosen->parent() == category) {
+		input->category = chosen->data().toInt();
+		applyFilter();
+	}
+}
+
+void MainWindow::confirmCloseInput(Input *input)
+{
+	if (!input || inputsLocked)
+		return;
+	const int id = input->id;
+	QString text = tr("Fechar a entrada %1 \"%2\"?").arg(engine->numberOf(input)).arg(input->name);
+	if (engine->program() == input)
+		text += QStringLiteral("\n\n") + tr("Atenção: ela está NO AR (Output).");
+	if (!confirmDestructive(this, tr("Fechar entrada"), text, tr("Fechar")))
+		return;
+	// The input may have gone meanwhile (the dialog runs its own event loop).
+	if (Input *still = engine->findInput(id))
+		engine->removeInput(still);
+}
+
+void MainWindow::renameCategory(int index)
+{
+	bool ok = false;
+	QString name = QInputDialog::getText(this, tr("Renomear categoria"), tr("Nome:"), QLineEdit::Normal,
+					     categoryNames[index], &ok);
+	if (!ok)
+		return;
+	categoryNames[index] = name.trimmed().toUpper();
+	categoryButtons[index + 1]->setText(categoryNames[index]);
+}
+
+QJsonObject MainWindow::uiState() const
+{
+	return QJsonObject{{"categories", QJsonArray::fromStringList(categoryNames)}, {"shortcuts", shortcuts->toJson()}};
+}
+
+void MainWindow::applyUiState(const QJsonObject &state)
+{
+	shortcuts->fromJson(state["shortcuts"].toArray()); // per preset (none in a new one)
+	const QJsonArray names = state["categories"].toArray();
+	for (int i = 0; i < int(categoryNames.size()) && i < names.size(); i++) {
+		categoryNames[i] = names[i].toString();
+		categoryButtons[size_t(i) + 1]->setText(categoryNames[i]);
+	}
+	applyFilter();
+}

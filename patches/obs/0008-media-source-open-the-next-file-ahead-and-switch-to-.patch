@@ -1,0 +1,364 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Wed, 18 Nov 2026 23:51:31 -0300
+Subject: [PATCH] media source: open the next file ahead and switch to it with
+ no gap
+
+A media source can open its next file ahead of time (setting next_file / next_start_ms), paused on its first frame and silent. When local_file becomes that file, the source switches to the already-open media instead of closing and reopening: the picture stays on the last frame until the new first frame (no black), and the new file plays from the instant given by next_play_at (system clock), via media_playback_play_at: its timestamps start there, so libobs places its audio exactly (a jump under 2 s used to be taken as continuous, placing the audio late or early).
+
+Used by obsMix's List input (docs/07): measured 8-11 black frames and 270-520 ms of silence per switch before, 0 black frames and ~120 ms after, no clicks.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+Claude-Session: https://claude.ai/code/session_01GgfurQPivZL16WZdaYH2zt
+---
+ plugins/obs-ffmpeg/obs-ffmpeg-source.c        | 166 ++++++++++++++++--
+ .../media-playback/media-playback.c           |  10 ++
+ .../media-playback/media-playback.h           |   3 +
+ shared/media-playback/media-playback/media.c  |  25 ++-
+ shared/media-playback/media-playback/media.h  |   8 +
+ 5 files changed, 201 insertions(+), 11 deletions(-)
+
+diff --git a/plugins/obs-ffmpeg/obs-ffmpeg-source.c b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+index 9a20163c1..34b3f4e97 100644
+--- a/plugins/obs-ffmpeg/obs-ffmpeg-source.c
++++ b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+@@ -28,10 +28,24 @@
+ 	blog(level, "[Media Source '%s']: " format, obs_source_get_name(source), ##__VA_ARGS__)
+ #define FF_BLOG(level, format, ...) FF_LOG_S(s->source, level, format, ##__VA_ARGS__)
+ 
++/* obsMix: a media that plays through the source only once it is live (the next file, opened
++ * ahead of time paused on its first frame, then switched to without a gap) */
++struct media_slot {
++	struct ffmpeg_source *s;
++	volatile bool live;
++};
++
+ struct ffmpeg_source {
+ 	media_playback_t *media;
++	struct media_slot *media_slot; /* obsMix: the slot of `media` when it was a next file */
+ 	bool destroy_media;
+ 
++	/* obsMix: the next file, open and paused on its first frame (setting "next_file") */
++	media_playback_t *next_media;
++	struct media_slot *next_slot;
++	char *next_input;
++	int64_t next_start_ms;
++
+ 	enum video_range_type range;
+ 	bool is_linear_alpha;
+ 	obs_source_t *source;
+@@ -289,6 +303,101 @@ static void media_stopped(void *opaque)
+ 	}
+ }
+ 
++/* obsMix: the next file's callbacks reach the source only once it has been switched to */
++static void slot_frame(void *opaque, struct obs_source_frame *f)
++{
++	struct media_slot *slot = opaque;
++	if (os_atomic_load_bool(&slot->live))
++		get_frame(slot->s, f);
++}
++
++static void slot_preload_frame(void *opaque, struct obs_source_frame *f)
++{
++	struct media_slot *slot = opaque;
++	if (os_atomic_load_bool(&slot->live))
++		preload_frame(slot->s, f);
++}
++
++static void slot_seek_frame(void *opaque, struct obs_source_frame *f)
++{
++	struct media_slot *slot = opaque;
++	if (os_atomic_load_bool(&slot->live))
++		seek_frame(slot->s, f);
++}
++
++static void slot_audio(void *opaque, struct obs_source_audio *a)
++{
++	struct media_slot *slot = opaque;
++	if (os_atomic_load_bool(&slot->live))
++		get_audio(slot->s, a);
++}
++
++static void slot_stopped(void *opaque)
++{
++	struct media_slot *slot = opaque;
++	if (os_atomic_load_bool(&slot->live))
++		media_stopped(slot->s);
++}
++
++static void destroy_main_media(struct ffmpeg_source *s)
++{
++	if (s->media)
++		media_playback_destroy(s->media);
++	s->media = NULL;
++	bfree(s->media_slot);
++	s->media_slot = NULL;
++}
++
++static void destroy_next_media(struct ffmpeg_source *s)
++{
++	if (s->next_media)
++		media_playback_destroy(s->next_media);
++	s->next_media = NULL;
++	bfree(s->next_slot);
++	s->next_slot = NULL;
++	bfree(s->next_input);
++	s->next_input = NULL;
++}
++
++/* obsMix: opens `path` paused at `start_ms` without showing or playing anything */
++static void open_next_media(struct ffmpeg_source *s, const char *path, int64_t start_ms)
++{
++	destroy_next_media(s);
++	s->next_slot = bzalloc(sizeof(struct media_slot));
++	s->next_slot->s = s;
++	struct mp_media_info info = {
++		.opaque = s->next_slot,
++		.v_cb = slot_frame,
++		.v_preload_cb = slot_preload_frame,
++		.v_seek_cb = slot_seek_frame,
++		.a_cb = slot_audio,
++		.stop_cb = slot_stopped,
++		.path = path,
++		.format = NULL,
++		.buffering = s->buffering_mb * 1024 * 1024,
++		.speed = s->speed_percent,
++		.force_range = s->range,
++		.is_linear_alpha = s->is_linear_alpha,
++		.hardware_decoding = s->is_hw_decoding,
++		.ffmpeg_options = s->ffmpeg_options,
++		.is_local_file = true,
++		.reconnecting = false,
++		.request_preload = false,
++		.full_decode = s->full_decode,
++	};
++	s->next_media = media_playback_create(&info);
++	if (!s->next_media) {
++		bfree(s->next_slot);
++		s->next_slot = NULL;
++		return;
++	}
++	s->next_input = bstrdup(path);
++	s->next_start_ms = start_ms;
++	media_playback_play_paused(s->next_media, false);
++	if (start_ms > 0)
++		media_playback_seek(s->next_media, start_ms);
++}
++
+ static void ffmpeg_source_open(struct ffmpeg_source *s)
+ {
+ 	if (s->input && *s->input) {
+@@ -375,10 +484,7 @@ static void ffmpeg_source_tick(void *data, float seconds)
+ 
+ 	struct ffmpeg_source *s = data;
+ 	if (s->destroy_media) {
+-		if (s->media) {
+-			media_playback_destroy(s->media);
+-			s->media = NULL;
+-		}
++		destroy_main_media(s);
+ 
+ 		s->destroy_media = false;
+ 
+@@ -462,6 +568,8 @@ static void ffmpeg_source_update(void *data, obs_data_t *settings)
+ 	if (s->speed_percent != speed_percent && !should_restart_media &&
+ 	    !(s->media && media_playback_set_speed(s->media, speed_percent)))
+ 		should_restart_media = s->media != NULL;
++	if (s->speed_percent != speed_percent)
++		destroy_next_media(s); /* obsMix: reopened below at the new speed */
+ 
+ 	/* If media has ended and user enables looping, user expects that it restarts.
+ 	 * Should still check if is_looping was changed, because users may stop them
+@@ -500,11 +608,37 @@ static void ffmpeg_source_update(void *data, obs_data_t *settings)
+ 	if (s->speed_percent < 1 || s->speed_percent > 400)
+ 		s->speed_percent = 100;
+ 
+-	if (s->media && should_restart_media) {
+-		media_playback_destroy(s->media);
+-		s->media = NULL;
++	/* obsMix: the new file is the next one, already open: switch to it without closing the
++	 * picture (no black frame) and play it from its first frame and sample */
++	bool promoted = false;
++	if (should_restart_media && is_local_file && s->next_media && s->next_input && input &&
++	    strcmp(s->next_input, input) == 0 && !s->start_paused && s->start_ms == s->next_start_ms) {
++		destroy_main_media(s);
++		s->media = s->next_media;
++		s->media_slot = s->next_slot;
++		s->next_media = NULL;
++		s->next_slot = NULL;
++		bfree(s->next_input);
++		s->next_input = NULL;
++		media_playback_set_looping(s->media, is_looping);
++		os_atomic_set_bool(&s->media_slot->live, true);
++		/* the caller may pick the instant it starts (its audio mixer opens there); else it just
++		 * plays on (its own timestamps, as a normal unpause) */
++		const int64_t at = obs_data_get_int(settings, "next_play_at");
++		if (at > 0)
++			media_playback_play_at(s->media, at);
++		else
++			media_playback_play_pause(s->media, false);
++		set_media_state(s, OBS_MEDIA_STATE_PLAYING);
++		obs_source_media_started(s->source);
++		should_restart_media = false;
++		promoted = true;
++		FF_BLOG(LOG_INFO, "switched to the next file opened ahead: %s", input);
+ 	}
+ 
++	if (s->media && should_restart_media)
++		destroy_main_media(s);
++
+ 	/* directly set options if media is playing */
+ 	if (s->media) {
+ 		media_playback_set_looping(s->media, is_looping);
+@@ -513,13 +647,25 @@ static void ffmpeg_source_update(void *data, obs_data_t *settings)
+ 	if ((!s->close_when_inactive || active) && should_restart_media)
+ 		ffmpeg_source_open(s);
+ 
+-	dump_source_info(s, input, input_format);
++	if (!promoted)
++		dump_source_info(s, input, input_format);
+ 	if ((!s->restart_on_activate || active) && should_restart_media) {
+ 		if (s->start_paused && s->is_local_file)
+ 			ffmpeg_source_start_paused(s);
+ 		else
+ 			ffmpeg_source_start(s);
+ 	}
++
++	/* obsMix: open the next file ahead of time (a List's next item) */
++	const char *next = is_local_file ? obs_data_get_string(settings, "next_file") : NULL;
++	const int64_t next_start = obs_data_get_int(settings, "next_start_ms");
++	if (!next || !*next || strcmp(next, input ? input : "") == 0) {
++		destroy_next_media(s);
++	} else if (!s->next_input || strcmp(s->next_input, next) != 0 || s->next_start_ms != next_start) {
++		open_next_media(s, next, next_start);
++		if (s->log_changes)
++			FF_BLOG(LOG_INFO, "next file opened ahead: %s", next);
++	}
+ }
+ 
+ static const char *ffmpeg_source_getname(void *unused)
+@@ -669,8 +815,8 @@ static void ffmpeg_source_destroy(void *data)
+ 
+ 	if (s->hotkey)
+ 		obs_hotkey_unregister(s->hotkey);
+-	if (s->media)
+-		media_playback_destroy(s->media);
++	destroy_main_media(s);
++	destroy_next_media(s);
+ 
+ 	pthread_mutex_destroy(&s->reconnect_mutex);
+ 	os_event_destroy(s->reconnect_stop_event);
+diff --git a/shared/media-playback/media-playback/media-playback.c b/shared/media-playback/media-playback/media-playback.c
+index 87304f85f..58d927e20 100644
+--- a/shared/media-playback/media-playback/media-playback.c
++++ b/shared/media-playback/media-playback/media-playback.c
+@@ -144,6 +144,16 @@ void media_playback_seek(media_playback_t *mp, int64_t pos)
+ 		mp_media_seek(&mp->media, pos);
+ }
+ 
++void media_playback_play_at(media_playback_t *mp, int64_t start_ns)
++{
++	if (!mp)
++		return;
++	if (mp->is_cached)
++		mp_cache_play_pause(&mp->cache, false);
++	else
++		mp_media_play_at(&mp->media, start_ns);
++}
++
+ bool media_playback_set_speed(media_playback_t *mp, int speed)
+ {
+ 	if (!mp || mp->is_cached)
+diff --git a/shared/media-playback/media-playback/media-playback.h b/shared/media-playback/media-playback/media-playback.h
+index d06b3ffa1..8971b5664 100644
+--- a/shared/media-playback/media-playback/media-playback.h
++++ b/shared/media-playback/media-playback/media-playback.h
+@@ -63,6 +63,9 @@ extern int64_t media_playback_get_current_time(media_playback_t *mp);
+ extern void media_playback_seek(media_playback_t *mp, int64_t pos);
+ /* obsMix: change the speed without reopening the file; false = it has to be reopened */
+ extern bool media_playback_set_speed(media_playback_t *mp, int speed);
++/* obsMix: unpause with its first frame / sample at start_ns (system clock): a file taking over
++ * in the same source */
++extern void media_playback_play_at(media_playback_t *mp, int64_t start_ns);
+ extern int64_t media_playback_get_frames(media_playback_t *mp);
+ extern int64_t media_playback_get_duration(media_playback_t *mp);
+ extern bool media_playback_has_video(media_playback_t *mp);
+diff --git a/shared/media-playback/media-playback/media.c b/shared/media-playback/media-playback/media.c
+index b705835ea..358fced14 100644
+--- a/shared/media-playback/media-playback/media.c
++++ b/shared/media-playback/media-playback/media.c
+@@ -750,8 +750,15 @@ static bool init_avformat(mp_media_t *m)
+ 
+ static void reset_ts(mp_media_t *m)
+ {
+-	m->base_ts += mp_media_get_base_pts(m);
+ 	m->play_sys_ts = (int64_t)os_gettime_ns();
++	if (m->direct_ts) {
++		/* obsMix: base_ts + (pts - start_ts) + (play_sys_ts - base_sys_ts) = direct_start_ns for
++		 * the first frame. Kept for every reset of this unpause (the wake-up and the requested one) */
++		const int64_t ahead = m->direct_start_ns > m->play_sys_ts ? m->direct_start_ns - m->play_sys_ts : 0;
++		m->base_ts = base_sys_ts + ahead;
++	} else {
++		m->base_ts += mp_media_get_base_pts(m);
++	}
+ 	m->start_ts = m->next_pts_ns = mp_media_get_next_min_pts(m);
+ 	m->next_ns = 0;
+ }
+@@ -840,6 +847,7 @@ static inline bool mp_media_thread(mp_media_t *m)
+ 
+ 		if (reset_time) {
+ 			reset_ts(m);
++			m->direct_ts = false; /* obsMix: the unpause is done */
+ 			continue;
+ 		}
+ 
+@@ -1016,6 +1024,21 @@ void mp_media_play_pause(mp_media_t *m, bool pause)
+ 	os_sem_post(m->sem);
+ }
+ 
++void mp_media_play_at(mp_media_t *m, int64_t start_ns)
++{
++	pthread_mutex_lock(&m->mutex);
++	if (m->active) {
++		m->direct_ts = true;
++		m->direct_start_ns = start_ns;
++		m->pause = false;
++		m->reset_ts = true;
++		m->hold_pause = false;
++	}
++	pthread_mutex_unlock(&m->mutex);
++
++	os_sem_post(m->sem);
++}
++
+ void mp_media_play_paused(mp_media_t *m, bool loop)
+ {
+ 	pthread_mutex_lock(&m->mutex);
+diff --git a/shared/media-playback/media-playback/media.h b/shared/media-playback/media-playback/media.h
+index 88b97c64f..e70d1a62a 100644
+--- a/shared/media-playback/media-playback/media.h
++++ b/shared/media-playback/media-playback/media.h
+@@ -111,6 +111,9 @@ struct mp_media {
+ 	/* obsMix: after a seek, frames that end before this time (ns) are decoded and dropped, so a
+ 	 * seek lands on the requested frame instead of the keyframe before it; 0 = off */
+ 	int64_t skip_until_ns;
++	/* obsMix: the next unpause starts the timestamps at direct_start_ns, system clock (mp_media_play_at) */
++	bool direct_ts;
++	int64_t direct_start_ns;
+ };
+ 
+ typedef struct mp_media mp_media_t;
+@@ -130,6 +133,11 @@ extern int64_t mp_media_get_duration(mp_media_t *m);
+ extern void mp_media_seek(mp_media_t *m, int64_t pos);
+ /* obsMix: change the speed of the open file without reopening it */
+ extern bool mp_media_set_speed(mp_media_t *m, int speed);
++/* obsMix: unpause with timestamps on the system clock, the first frame and sample at
++ * start_ns, so a file taking over from another one in the same source starts at a known
++ * instant (libobs takes such timestamps as they are, instead of treating a jump under 2 s as
++ * continuous and placing the audio late or early) */
++extern void mp_media_play_at(mp_media_t *m, int64_t start_ns);
+ 
+ /* #define DETAILED_DEBUG_INFO */
+ 

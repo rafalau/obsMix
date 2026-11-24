@@ -1,0 +1,194 @@
+{
+  "format": "obsmix-title",
+  "version": 1,
+  "width": 1920,
+  "height": 1080,
+  "elements": [
+    {
+      "type": "rectangle",
+      "name": "Top",
+      "x": 40,
+      "y": 40,
+      "w": 1840,
+      "h": 72,
+      "fill": {
+        "linear": [
+          [
+            0,
+            "#ff1b2a4a"
+          ],
+          [
+            1,
+            "#ff6b0f1a"
+          ]
+        ],
+        "from": [
+          0,
+          0.5
+        ],
+        "to": [
+          1,
+          0.5
+        ]
+      },
+      "radius": 12,
+      "shadow": {
+        "blur": 6,
+        "offset": [
+          0,
+          3
+        ],
+        "color": "#99000000"
+      }
+    },
+    {
+      "type": "rectangle",
+      "name": "Lot Box",
+      "x": 40,
+      "y": 40,
+      "w": 180,
+      "h": 72,
+      "fill": {
+        "color": "#ff0e1626"
+      },
+      "radius": 12
+    },
+    {
+      "type": "text",
+      "name": "Lot",
+      "x": 40,
+      "y": 40,
+      "w": 180,
+      "h": 72,
+      "text": "001",
+      "font": "Arial",
+      "size": 52,
+      "weight": 900,
+      "align": "center",
+      "valign": "center",
+      "wrap": false,
+      "shrink": true,
+      "fill": {
+        "color": "#ffffc533"
+      }
+    },
+    {
+      "type": "text",
+      "name": "Name",
+      "x": 250,
+      "y": 40,
+      "w": 1000,
+      "h": 72,
+      "text": "ANIMAL NAME",
+      "font": "Arial",
+      "size": 44,
+      "weight": 800,
+      "align": "left",
+      "valign": "center",
+      "wrap": false,
+      "shrink": true,
+      "fill": {
+        "color": "#ffffffff"
+      }
+    },
+    {
+      "type": "text",
+      "name": "Info",
+      "x": 1250,
+      "y": 40,
+      "w": 610,
+      "h": 72,
+      "text": "BREED | SEX | COAT",
+      "font": "Arial",
+      "size": 30,
+      "weight": 700,
+      "align": "right",
+      "valign": "center",
+      "wrap": false,
+      "shrink": true,
+      "fill": {
+        "color": "#ffffc533"
+      }
+    },
+    {
+      "type": "rectangle",
+      "name": "Price Box",
+      "x": 1540,
+      "y": 900,
+      "w": 340,
+      "h": 130,
+      "fill": {
+        "color": "#ee0e1626"
+      },
+      "radius": 12,
+      "shadow": {
+        "blur": 6,
+        "offset": [
+          0,
+          3
+        ],
+        "color": "#99000000"
+      }
+    },
+    {
+      "type": "text",
+      "name": "Price Label",
+      "x": 1560,
+      "y": 905,
+      "w": 300,
+      "h": 40,
+      "text": "CURRENT BID",
+      "font": "Arial",
+      "size": 24,
+      "weight": 700,
+      "align": "left",
+      "valign": "center",
+      "wrap": false,
+      "shrink": true,
+      "fill": {
+        "color": "#ffaab4c0"
+      }
+    },
+    {
+      "type": "text",
+      "name": "Price",
+      "x": 1560,
+      "y": 945,
+      "w": 300,
+      "h": 80,
+      "text": "0,00",
+      "font": "Arial",
+      "size": 56,
+      "weight": 900,
+      "align": "right",
+      "valign": "center",
+      "wrap": false,
+      "shrink": true,
+      "fill": {
+        "color": "#ffffffff"
+      }
+    },
+    {
+      "type": "rectangle",
+      "name": "QR Frame",
+      "x": 40,
+      "y": 860,
+      "w": 170,
+      "h": 170,
+      "fill": {
+        "color": "#ffffffff"
+      },
+      "radius": 10
+    },
+    {
+      "type": "qrcode",
+      "name": "QR",
+      "x": 45,
+      "y": 865,
+      "w": 160,
+      "h": 160,
+      "text": "https://example.com"
+    }
+  ],
+  "storyboards": []
+}

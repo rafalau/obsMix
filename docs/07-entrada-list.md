@@ -1,0 +1,333 @@
+# Etapa 7 — Entrada List (playlist de arquivos)
+
+A entrada **List** é uma única entrada com vários arquivos tocados em sequência.
+(A **PlayList** da barra de baixo do programa de referência é outra coisa — uma sequência de *entradas* — e ainda não existe.)
+
+## Como usar
+
+- **Add Input ▴ → Lista (List)...**: escolhe vários arquivos (vídeo, áudio, imagem ou lista `.m3u`). A entrada é criada e o editor **List** abre no painel à direita.
+- **Botão direito** na entrada (miniatura do bloco, Preview ou Output): no topo aparecem os itens da lista — clicar num pula para ele (continua tocando se estava tocando ou no ar). Depois vem **Edit Items**, que abre o editor.
+- O editor fica no painel à direita das entradas, como aba ao lado do **Audio Mixer**: os botões **List** e **Audio Mixer** da barra de categorias trocam de aba (clicar na aba que já está aberta esconde o painel). O alfinete solta o painel numa janela própria e prende de volta.
+- No editor (de cima para baixo):
+  - **Seletor** com todas as entradas List ("6   List", "7   List 2"): escolhe qual está sendo editada. Sem nenhuma escolhida, abre a primeira.
+  - Botões, depois a lista de itens (sem cabeçalho de colunas), depois os quatro botões de opção e o tempo restante.
+  - **Auto Next** (ligado por padrão): ao terminar um item, toca o próximo. Desligado, a lista para no fim de cada item.
+  - **Auto First**: ao ir para o Output, sempre começa do primeiro item.
+  - **Loop**: no fim da lista volta ao começo (é o mesmo ⟲ do bloco).
+  - **Interlaced**: guardado; o renderizador ainda não usa.
+  - **Add** (ou arrastar arquivos do Explorer para o painel), **Edit** (renomeia só o nome mostrado, o arquivo não muda), **Remove** (precisa sobrar pelo menos um item ativo), **Shuffle**, **Export** (salva `.m3u`), **▲ ▼** para reordenar.
+  - Caixa de seleção em cada item: desmarcado = pulado. Item atual em verde com ▶. **Duplo clique** toca o item.
+  - Coluna **Duração** (lida do arquivo com FFmpeg, em segundo plano) e, embaixo, **Tempo restante da lista** (a partir da posição atual, só itens ativos).
+- **⏮ ⏭** dos monitores vão para o item anterior/próximo. **Restart** volta ao primeiro item ativo.
+- O nome mostra o item atual: "List - video2.mp4" (bloco, cabeçalho dos monitores).
+
+## Como funciona
+
+- `Engine.cpp`: a lista é um `std::vector<ListItem>` (caminho, nome, ativo, duração). Vídeo e áudio tocam no `ffmpeg_source` da entrada; o fim chega pelo sinal `media_ended` e avança (se Auto Next). Imagens usam um `image_source` próprio e um temporizador (`imageSeconds`, padrão 10 s); a fonte "só vídeo" troca de alvo (`AudioEngine::setVideoProxyTarget`).
+- `MediaProbe.cpp`: lê a duração com avformat, numa thread separada; o resultado volta para a thread da interface (`listChanged`).
+- `ListPanel.cpp`: o editor; `MainWindow` coloca ele num `QStackedWidget` junto com o mixer.
+- M3U: lê `#EXTINF` (nome) e caminhos relativos ao arquivo; Export grava `#EXTM3U`/`#EXTINF`.
+
+## Testado (2026-11-11, `--demo`: img0.jpg → Alarm01.wav → img14.jpg, 3 s por imagem, Loop)
+
+- Botão direito na miniatura: itens 1–3 com o atual marcado, Edit Items, depois o menu normal.
+- Edit Items abre a aba List: Auto Next e Loop ligados, durações 00:00:03 / 00:00:05 / 00:00:03, tempo restante 00:00:11.
+- Desmarcar Alarm01.wav deixa o item cinza; duplo clique em img14.jpg pula para ele; tempo restante passa a 00:00:03.
+
+Correção (2026-11-11): o Loop não reiniciava quando a lista voltava para o **mesmo arquivo** (lista com um vídeo/áudio só, ou um único item ativo) — o player da libobs só reabre quando o arquivo muda. Agora `listGoTo` chama `obs_source_media_restart` nesse caso. Testado com "List 2" do `--demo` (só Alarm02.wav, Loop) no ar: o tempo volta a 0 a cada ~3,7 s, sempre tocando.
+
+## Player de vídeo (2026-11-11, vale para List e Video)
+
+Mudanças na libobs (branch `obsmix`, `patches/obs-studio-obsmix.patch`):
+
+- **Abre pausado no 1º quadro** (`ffmpeg_source` com `start_paused`): ao adicionar um vídeo ou trocar de item com a lista parada, nenhum quadro é tocado e nada sai no som. Antes o arquivo tocava ~0,5 s e só depois pausava (o "micro play").
+- **Seek preciso**: depois de pular para o keyframe anterior, o player decodifica e descarta até o ponto pedido. Antes começava no keyframe (vários segundos antes).
+- Um quadro mostrado pausado (seek, arquivo aberto pausado) aparece na tela mesmo que o vídeo nunca tenha tocado (`async_active`).
+
+No obsMix:
+
+- Enquanto a barra de progresso está segurada, o vídeo fica pausado (os seeks só mostram imagem, sem picotar o som) e volta a tocar ao soltar.
+- **Auto Next desligado + Loop**: o item atual repete quando termina.
+- Restart num vídeo pausado volta ao começo e continua pausado.
+- Auto First não reinicia o item duas vezes.
+
+Testado com os vídeos de teste do usuário (List com 01 e 02, caminho com "Ã"): abre pausado em 0:00 com a imagem visível; seek pausado para 30000 ms → 30030 ms, para 47300 ms → 47313 ms; no ar toca; com Auto Next desligado e Loop ligado, no fim volta a 0:00 no mesmo item (3 execuções iguais). O som ao arrastar a barra não foi medido, só a lógica.
+
+## Áudio sem estalo no transporte (2026-11-11)
+
+Medido gravando a saída Master num arquivo e analisando a forma de onda (Play/Pause, clique e arraste na barra, Restart), com 3 vídeos de teste. Antes: 8 estalos e "gaguejos" (o som ia, cortava ~120 ms, voltava). Depois: nenhum.
+
+- **Relógio do mixer** = relógio do mix da libobs (`obs_get_audio_render_ts`, patch `obsmix`). Antes ele seguia o tempo das entradas, que pula em pause/seek/restart: os blocos de saída ficavam desalinhados ou repetidos. As saídas (Master, Headphones, barramentos) recebem silêncio contínuo quando nada toca, para os dispositivos não esvaziarem.
+- **Fades curtos por entrada** (8 ms): antes de pausar/buscar/reiniciar o som desce, a ação acontece ~25 ms depois (`Engine::withAudioFaded`), e o som volta com fade.
+- **Espera estabilizar**: depois de seek, restart, play ou troca de item, a libobs ainda pula um bloco ou insere silêncio; a entrada só volta (com fade) depois de ~150 ms de áudio contínuo, contados a partir do salto de verdade. Também ganha fade todo retorno do som depois de silêncio digital (a libobs tapa buracos com zeros).
+- **Barra de progresso**: um clique só abaixa o som e busca, sem pausar (o som volta ~0,3 s depois); arrastar pausa até soltar.
+
+## Mark In / Mark Out (vídeo)
+
+Como no programa de referência (guia p. 49): posicione a barra, **botão direito nela → Mark In / Mark Out** (e Limpar). Quadrado verde = In, vermelho = Out, faixa entre eles destacada.
+- Toca de In até Out e **para em Out**; Play de novo recomeça em In; com **Loop** volta para In (com fade).
+- Restart vai para In; o tempo restante conta até Out.
+- Testado: marcas 10 s–14 s no vídeo 01: parou em 14,05 s; Play recomeçou em 10 s; com Loop voltou de 14 s para 10 s seguidamente; sem estalos.
+- Também na **List**, por item: cada item guarda suas marcas. O item começa em In (o player abre/reinicia direto nesse ponto: `start_ms`, patch `obsmix`) e Out vale como o fim do item: com Auto Next vai para o próximo; sem Auto Next e com Loop volta para In; senão para. O tempo restante da lista desconta as marcas.
+- Testado na List (vídeos 01 e 02, In 10 s / Out 14 s no item 1): começou em 10,0 s, em 14,0 s passou para o item 2; com Auto Next desligado e Loop, ficou 10,3 s → 13,8 s → 10,3 s seguidamente (2 execuções). Menu no botão direito da barra do Preview e do Output.
+- Ainda não fica salvo entre sessões nem no M3U exportado.
+
+Não testado na tela: Add/Edit/Remove/Shuffle/Export/▲▼ e arrastar arquivos para o painel (conferidos só pelo código).
+
+## Fim sem Loop: fica pausado no último quadro (2026-11-12)
+
+Bug relatado: "quando acaba o último vídeo e o Loop está desativado, deveria apenas pausar... mas ele remove o vídeo e
+o input fica transparente".
+
+- **Causa**: o player do OBS (`ffmpeg_source`) limpa a imagem quando o arquivo termina (`clear_on_media_end`, ligado
+  por padrão). Desligar essa opção não serve: sem ela o player não pré-carrega o primeiro quadro e cada troca de item
+  da List piscaria.
+- **Correção (só no app)**: `Engine::stopPoint()` — quando nada mais vai tocar depois (último item da List sem Loop,
+  ou um Video sem Loop), o obsMix pausa `EndGuardMs` (150 ms) antes do fim real, pelo mesmo caminho do Mark Out
+  (`checkMarks`, com o fade do áudio). O player nunca chega ao fim e a imagem fica. Perde-se no máximo ~0,2 s do final.
+- **Play depois disso** recomeça do início (ou do Mark In) com `restart`, não com seek: perto do fim o player já leu o
+  arquivo até o fim, e seek + play terminava de novo na hora (achado no teste: estado "ended" com 33 ms).
+- Vale também para uma entrada **Video** sem Loop (antes também ficava transparente no fim).
+- **`--selftest`**: "fim da List sem Loop: pausa no último quadro", "fim do Video sem Loop: pausa no último quadro"
+  (estado pausado, a 133 ms do fim, imagem com alfa 255 lida nos pixels) e "Play depois do fim recomeça".
+- Não testado na tela (só pelo selftest, que lê a imagem da entrada).
+
+## Fotos na List: tempo configurável e as mesmas regras do vídeo (2026-11-12)
+
+Pedido: "quando identificar que é foto, passar por 10 s e pular para o próximo... a não ser que o Auto Next e o Loop
+estejam desativados... depende dessas funcionalidades... bom ter onde configurar esse tempo, por padrão 10 s".
+
+- **Image duration** no painel List (linha própria, embaixo de Auto Next / Auto First / Loop / Interlaced): 1 a 3600 s,
+  padrão 10 s, por List, salvo no projeto (`imageSeconds`, `Engine::setListImageSeconds`). Mudar com uma foto no ar
+  conta o tempo novo a partir dali; a coluna de duração e o tempo restante da lista acompanham.
+- Ao fim do tempo, a foto **termina como um vídeo** e vale a regra da List (`listItemEnded`): com Auto Next vai ao
+  próximo (com Loop, do último volta ao primeiro; sem Loop, no último para); sem Auto Next, com Loop fica na mesma foto;
+  sem Auto Next e sem Loop fica nela e a List para (o Play volta a valer). Antes, sem Auto Next, a foto ficava sem
+  "terminar".
+- `--selftest`: "List: foto fica o tempo e vai ao próximo" (1 s, no Output) e "List: foto sem Auto Next nem Loop fica e
+  para" (num overlay). Na tela (`--demo`): o campo aparece; 3 → 7 s mudou a duração das duas fotos e o tempo restante.
+
+## Tempo da lista inteira embaixo do Preview / Output (2026-11-12)
+
+Pedido: "no programa de referência, o tempo embaixo do Program se comporta diferente quando está com Auto Next: ele conta a playlist
+toda... não precisa ter lá embaixo 'tempo restante da playlist', liberando mais espaço".
+
+- Com **Auto Next ligado**, o tempo embaixo do Preview e do Output de uma List mostra a **lista inteira** (itens
+  ativos): decorrido / total / restante (`Engine::listTimes`, que substituiu `listRemainingMs`). Sem Auto Next mostra o
+  item, como antes. A barra de posição continua sendo a do item (o clique busca dentro dele).
+- Saiu a linha "Tempo restante da lista" do painel List.
+- `--selftest` "List: tempo da lista inteira" (foto de 1 s + vídeo de 53,3 s: total 54 319 ms, decorrido depois da
+  foto). Na tela (`--demo`, List com foto 3 s + áudio 5 s + foto 3 s, Play no Preview): "00:00:05 / 00:00:11 /
+  -00:00:06" no segundo item.
+- Observação: nesse teste o contador mostrou 10 quadros perdidos no render depois de trazer a janela do obsMix de trás
+  do programa de referência (minimizado para o teste); o mesmo número já tinha aparecido em outros momentos sem relação com a mudança —
+  causa ainda não achada (ver docs/09).
+- No programa de referência, a List "ANIMAIS" no Preview mostrou o tempo do item (00:00:06 / 00:00:52 / 00:00:46); não
+  conferi lá o caso com Auto Next ligado (seria preciso mexer na configuração da List do usuário).
+
+### Aviso de fim (tempo restante vermelho)
+
+- O tempo restante embaixo do Preview/Output é amarelo. Sem **Loop** na entrada (fim de verdade: o fim de um vídeo, ou
+  da List inteira com Auto Next), nos **últimos 10 s** ele fica **vermelho** e **pisca** enquanto toca (400 ms aceso,
+  400 ms apagado); parado, fica vermelho fixo. Com Loop continua amarelo. (`timeText` em `MainWindow.cpp`; o refresh
+  da interface já roda a cada 200 ms.)
+- Na tela (`--demo`, Ring05.wav de 12 s sem Loop, Play no Preview): amarelo até -00:00:11, vermelho piscando de
+  -00:00:08 a -00:00:05, vermelho fixo em -00:00:00 no fim; ligando o Loop, amarelo em -00:00:06. Não testado com uma
+  List com Auto Next chegando ao fim (mesmo caminho de código, `ending = !in->looping`).
+
+### Bug: a List disparava sozinha com Mark Out curto (corrigido em 2026-11-15)
+
+- **Sintoma** (relatado pelo usuário, marcando Out em vários itens): a List passava por todos os itens seguintes em
+  ~190 ms cada, até o fim.
+- **Causa**, achada com o log novo `[obsMix List] ... ended (motivo) at T of D ms`:
+  - Ao trocar de item, o `listIndex` muda na hora, mas por alguns instantes o player ainda informa o **tempo, a
+    duração e o "fim" do arquivo anterior**. Exemplo do log: "item 7 ended (Mark Out) at 1201 of 70537 ms", sendo
+    70537 a duração do item 6.
+  - (1) O `checkMarks` comparava o Out do item novo com o tempo antigo: com Outs curtos, o item "terminava" na hora.
+  - (2) Isso disparava duas vezes seguidas (15 ms) antes de a troca chegar ao player.
+  - (3) O `media_ended` do arquivo substituído era lido como o fim do item novo ("item 9 ended (media ended) at 21 of
+    65115 ms", a duração do item 8), e virava a cascata até o fim da lista.
+- **Correção** (`Engine::listItemReady`):
+  - A List guarda qual item o player recebeu (`listLoadedIndex`, -1 enquanto a troca está a caminho) e quando
+    (`listLoadedAtMs`).
+  - Mark Out e "fim de mídia" só contam depois de 300 ms e com a duração informada batendo com a do item
+    (`durationMs`, ±1 s).
+  - Um fim ignorado é registrado ("end of the previous file ignored").
+- **Testado**:
+  - `--selftest` "List: Mark Out curto não dispara a lista": item 1 Out 1,5 s, item 2 Out 0,8 s; 3 s depois está no
+    item 3 tocando (68 verificações, todas PASS).
+  - Na lista real do usuário (39 vídeos de ~1 min, Outs de 0,7–5 s), ele repetiu o que fazia e não disparou mais.
+  - O log mostrou um "fim do arquivo anterior" sendo ignorado no momento em que antes começava a cascata.
+- **Observação para medir**: nos testes, com saídas NDI e OMT ligadas, apareceram ~350 quadros atrasados (~2%).
+
+## Itens no menu do botão direito com rolagem (2026-11-16)
+
+- Antes, o botão direito numa List com muitos itens enchia a tela (um item por linha do menu). No Photos, acima de 30
+  fotos elas iam para um submenu.
+- Agora os itens da List e as fotos do Photos ficam numa **caixa com rolagem dentro do menu**:
+  - no máximo 12 linhas visíveis;
+  - o item atual destacado e centralizado;
+  - itens desligados aparecem apagados e não respondem;
+  - um clique pula para o item (a List continua tocando se estava tocando ou no ar);
+  - o resto do menu (Edit Items, Input Settings...) fica sempre visível embaixo.
+- Testado na tela com uma List de 22 fotos (solta do Explorer): 12 linhas visíveis com barra de rolagem; o clique no
+  item 10 pulou para ele, e ao reabrir o menu a lista já veio rolada com ele no meio.
+- Não testado na tela: o menu de uma entrada Photos (usa o mesmo código).
+
+## Troca de vídeo sem tela preta e com o som na hora (2026-11-18)
+
+Reclamação do usuário: "quando troca de vídeo entre um e outro dá uma tela preta"; o som demora a
+entrar (a locução começa cortada). Era a proteção contra estalos: o canal ficava mudo 150 ms
+depois de cada troca, mais o fade.
+
+**Causa:**
+- A List tem um player só. Na troca, ele fechava o arquivo, abria o próximo e só mostrava algo
+  quando o primeiro quadro era decodificado. Entre um e outro, a imagem ficava preta.
+- O som do arquivo novo chegava com uma linha de tempo diferente da do antigo. Se a diferença
+  ficava abaixo de 2 s, a libobs encaixava o áudio no lugar errado (atrasado, ou cortando um
+  pedaço), e daí vinham os estalos. A espera de 150 ms escondia isso.
+
+**Como ficou** (patch 0008 do OBS, `EngineList.cpp`, `AudioEngine::releaseInputAt`):
+- **Próximo arquivo aberto antes:** o player abre o próximo item da List, na ordem do Auto Next /
+  Loop, parado no primeiro quadro e mudo (`next_file`, `next_start_ms`; `setNextListFile`).
+  Imagens não: o StillImage já decodifica a próxima antes.
+- **Troca sem buraco:** quando a List vai para esse item, o player passa para o arquivo já aberto
+  e não limpa a imagem. O último quadro fica até o primeiro do novo. Um item que termina também
+  segura o último quadro (`clear_on_media_end` desligado).
+- **Instante combinado:** o obsMix escolhe o instante em que o novo começa (agora + 45 ms;
+  `next_play_at`). O player aplica a troca no próximo quadro de vídeo e marca som e imagem do
+  arquivo novo a partir desse instante, pelo relógio (`media_playback_play_at`).
+- **O mixer abre no ponto certo:** o som antigo esmaece em 25 ms. O canal fica mudo até o instante
+  combinado + 45 ms (a libobs junta o resto do som antigo ao novo com um trecho de silêncio) e
+  abre com o fade de 8 ms. Nada do arquivo antigo toca depois da troca.
+
+**Medido** (selftest novo "List troca de vídeo sem tela preta, som na hora, sem estalos":
+vídeos do usuário, Next duas vezes no ar, imagem a cada 16 ms e Master gravado):
+
+| | Antes | Agora |
+|---|---|---|
+| quadros pretos na troca | 8–11 por teste (~150 ms) | 0 (em 13 rodadas; uma rodada isolada teve 59, não repetiu) |
+| silêncio na troca | 270–520 ms | 100–140 ms |
+| estalos | às vezes | 0 |
+
+**Não testado:**
+- a List do usuário no projeto real, ao vivo;
+- troca automática no fim de um item (Auto Next): o caminho é o mesmo, mas o teste usa Next;
+- itens com Mark In, e velocidade diferente de 100 % (o próximo é reaberto na velocidade nova).
+
+## Som ao ir ao ar (Video e List) e buffer de áudio da libobs (2026-11-19)
+
+Reclamação: ao cortar um vídeo ou uma List para o ar, o som começa mudo e só depois entra.
+
+**Medido** (selftest novo "Video/List vai ao ar com o som na hora": vídeo parado no primeiro
+quadro, Cut, tempo até o som aparecer no Master, no relógio do mixer):
+
+| | Antes | Agora |
+|---|---|---|
+| ir ao ar (Video e List) | 182–204 ms | **42–86 ms**, sem estalos (14 rodadas) |
+| troca de item na List | 100–140 ms | 98–130 ms, sem estalos (8 rodadas) |
+
+- **Ir ao ar:** a espera de estabilização ao dar Play depois de uma pausa caiu de 150 ms
+  (`SeekSettleMs`, que continua para seek e restart) para 30 ms (`UnpauseSettleMs`). Sem
+  estalos nas medições.
+- **Tentado e retirado:** dar Play "num instante combinado" (`play_at` no player, linha de tempo
+  pelo relógio). Começava em ~40 ms, mas misturava as linhas de tempo da libobs: depois de um seek
+  ou restart no mesmo vídeo, a libobs via o áudio "atrasado" e aumentava o buffer de áudio até
+  ~960 ms (medido no selftest: 960 ms em 7 rodadas seguidas). Não entra.
+- **Troca da List com instante combinado:** só quando o buffer de áudio da libobs está pequeno
+  (< 80 ms; `Engine::timedStartsOk`). Com buffer grande, o player troca para o arquivo já aberto
+  (sem tela preta) com a linha de tempo normal, e o som volta com a estabilização antiga.
+- **Abertura do canal:** testada na amostra exata, mas deu estalos ocasionais na junção. Ficou
+  por bloco, como já estava medido.
+
+**Buffer de áudio da libobs** (`AudioEngine::bufferingNs`):
+- Quando uma fonte entrega áudio com tempos errados, a libobs aumenta o buffer, e ele não volta a
+  diminuir até reiniciar. Todo o som passa a sair atrasado em relação à imagem (monitor e fone).
+- Nos logs do usuário (17/11) chegou a 853–960 ms, por causa do input "CAMERA 1" (NDI): o áudio
+  pulava 115 ms a cada pacote, e cada pulo aumentava o buffer. **Pendente**, é o próximo passo:
+  corrigir os tempos de áudio da entrada NDI.
+
+**Ainda aberto:**
+- 3 vezes em ~45 rodadas, o teste da List viu de 40 a 59 quadros pretos com o vídeo já tocando
+  (não na troca). Não reproduzido de propósito; causa não achada.
+- "seek exato" falha às vezes ("got 0"), desde 12/11. É antigo, não destas mudanças.
+
+## Começo do som perdido ao tocar do início (vídeo mal intercalado) (2026-11-19)
+
+Reclamação: "tocar o vídeo do início... o áudio entra com delay; se o vídeo estiver no
+meio parece ok".
+
+**Causa** (achada com log temporário no player):
+- O som não chegava atrasado. O começo **sumia**: o que se ouvia aos 1,26 s já era o trecho de
+  1,28 s do arquivo, em sincronia com a imagem.
+- No seek com o vídeo pausado (abrir, Restart pausado, Mark In), o player (`seek_to` em
+  `shared/media-playback/media.c`, código original do OBS) faz assim:
+  1. lê pacotes até decodificar o primeiro quadro;
+  2. **só depois** limpa o decodificador de áudio.
+
+  O áudio lido no passo 1, que já era da posição nova, ia fora.
+- O vídeo é mal intercalado: os primeiros 23 s de áudio estão todos antes do primeiro pacote
+  de vídeo. Por isso o passo 1 lia 1,25 s de áudio, e esse 1,25 s se perdia. Num arquivo normal a
+  perda é pequena.
+- Do meio dava certo porque Play depois de uma pausa não faz seek.
+
+**Correção:** patch 0009 do OBS, que limpa o áudio antes de preparar o quadro.
+
+**Medido com esse vídeo** (tempo até o som no Master):
+
+| | Antes | Agora |
+|---|---|---|
+| recém-aberto, Cut | 1346 ms | 52 ms |
+| tocado, pausado no meio, Restart, Cut | 1262 ms | 46–66 ms |
+| terminado, Cut ou Play | 192–214 ms | 214 ms (igual) |
+| tocando, Restart | 256 ms | 256 ms (igual) |
+
+- Os dois últimos casos são a espera de estabilização de 150 ms (`SeekSettleMs`) depois de
+  restart ou seek tocando, posta contra estalos. Não foi mexida.
+- Selftest: verificação nova "Video pausado e voltado ao inicio vai ao ar com o som na hora".
+  - Com esse vídeo como vídeo 2: 96 PASS.
+  - Com os vídeos de sempre: tudo PASS, menos o "seek exato" antigo e intermitente.
+  - Numa rodada falharam "velocidade" e "video call"; passaram na seguinte.
+
+## Som do vídeo anterior por cima do novo ao trocar na List (2026-11-19)
+
+Reclamação: ao trocar o vídeo na playlist, um pouco do áudio do vídeo anterior toca por cima do novo.
+
+**Causa:**
+- No projeto do usuário, o buffer de áudio da libobs chega a ~0,9 s por causa da CAMERA 1 (NDI).
+  Todo o som que o mixer recebe é de 0,9 s atrás.
+- O mixer segurava o input pelo **relógio**: calava no clique e soltava ~0,65 s depois.
+- Com o buffer grande, ele calava um trecho do vídeo antigo que ainda não tinha tocado e soltava
+  antes de o resto do antigo, ainda no buffer, acabar.
+
+Medido com o buffer fixo em 900 ms (A tocando, Next para B; posição na trilha conferida por
+correlação):
+
+| | O que tocou |
+|---|---|
+| Antes | A, ~0,45 s mudo, **A de novo ~0,4 s**, só então B |
+| Agora | A até o ponto da troca, ~0,16 s mudo, B do começo |
+
+**Correção** (`AudioEngine::holdInput`):
+- O som volta **pela marca de tempo do áudio**: não antes do áudio carimbado `settleMs` depois da
+  liberação. A espera de estabilização também passou a contar a partir desse carimbo.
+- Na troca da List para **outro arquivo**, a parada também vai pela marca de tempo (`byStamp`): o
+  antigo toca até a troca.
+- Seek, arrastar, restart e "mesmo arquivo de novo" (Loop) continuam calando **na hora**.
+  - Motivo: num seek a libobs descarta o áudio do input que estava no buffer.
+  - Calando pela marca de tempo, esse corte vira estalo (medido: 2 estalos no teste de transporte
+    com buffer de 900 ms).
+- A espera por um salto nos tempos do áudio caiu de 0,5 s para 0,2 s: o áudio antigo já é calado
+  pela marca de tempo.
+
+**Testado:**
+
+| Buffer | Selftest completo | Troca da List |
+|---|---|---|
+| normal | 100 PASS | 98–122 ms mudo |
+| fixo em 900 ms (`obs_reset_audio2` com buffer fixo, só no teste) | 100 PASS | sem estalos |
+
+- O buffer fixo serviu só para medir e não ficou no código.
+- **Não testado:** no projeto do usuário, ao vivo.
+- O buffer grande ainda atrasa todo o som em relação à imagem: isso só se resolve na origem (NDI,
+  próximo passo).

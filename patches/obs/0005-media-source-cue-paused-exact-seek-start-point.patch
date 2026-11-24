@@ -1,0 +1,271 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Wed, 11 Nov 2026 10:11:50 -0300
+Subject: [PATCH] media source: cue paused, exact seek, start point
+
+For switcher-style video playback in obsMix:
+- ffmpeg_source "start_paused": a new file opens paused on its first
+  frame (no frame played, no sound - no 'micro play' when cueing).
+- media-playback: after a seek, decode and drop frames up to the
+  requested time instead of starting at the keyframe before it.
+- ffmpeg_source "start_ms": playback starts there when a file opens
+  and on restart (Mark In).
+- a seek sent together with a restart is no longer lost.
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GgfurQPivZL16WZdaYH2zt
+---
+ plugins/obs-ffmpeg/obs-ffmpeg-source.c        | 29 +++++++++-
+ .../media-playback/media-playback.c           | 13 +++++
+ .../media-playback/media-playback.h           |  2 +
+ shared/media-playback/media-playback/media.c  | 57 ++++++++++++++++++-
+ shared/media-playback/media-playback/media.h  |  8 +++
+ 5 files changed, 105 insertions(+), 4 deletions(-)
+
+diff --git a/plugins/obs-ffmpeg/obs-ffmpeg-source.c b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+index 26241152a..28b46849a 100644
+--- a/plugins/obs-ffmpeg/obs-ffmpeg-source.c
++++ b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+@@ -49,6 +49,8 @@ struct ffmpeg_source {
+ 	bool is_clear_on_media_end;
+ 	bool restart_on_activate;
+ 	bool close_when_inactive;
++	bool start_paused; /* obsMix: a new file opens paused on its first frame */
++	int64_t start_ms;  /* obsMix: playback (open, restart) starts here - Mark In */
+ 	bool seekable;
+ 	bool is_stinger;
+ 	bool is_track_matte;
+@@ -324,6 +326,8 @@ static void ffmpeg_source_start(struct ffmpeg_source *s)
+ 		return;
+ 
+ 	media_playback_play(s->media, s->is_looping, s->reconnecting);
++	if (s->start_ms > 0 && s->is_local_file)
++		media_playback_seek(s->media, s->start_ms);
+ 	if (s->is_local_file && media_playback_has_video(s->media) && (s->is_clear_on_media_end || s->is_looping))
+ 		obs_source_show_preloaded_video(s->source);
+ 	else
+@@ -332,6 +336,21 @@ static void ffmpeg_source_start(struct ffmpeg_source *s)
+ 	obs_source_media_started(s->source);
+ }
+ 
++/* obsMix: like ffmpeg_source_start, but holds the first frame without playing (cueing) */
++static void ffmpeg_source_start_paused(struct ffmpeg_source *s)
++{
++	if (!s->media)
++		ffmpeg_source_open(s);
++
++	if (!s->media)
++		return;
++
++	media_playback_play_paused(s->media, s->is_looping);
++	if (s->start_ms > 0)
++		media_playback_seek(s->media, s->start_ms);
++	set_media_state(s, OBS_MEDIA_STATE_PAUSED);
++}
++
+ static void *ffmpeg_source_reconnect(void *data)
+ {
+ 	struct ffmpeg_source *s = data;
+@@ -452,6 +471,8 @@ static void ffmpeg_source_update(void *data, obs_data_t *settings)
+ 
+ 	s->is_looping = is_looping;
+ 	s->close_when_inactive = obs_data_get_bool(settings, "close_when_inactive");
++	s->start_paused = obs_data_get_bool(settings, "start_paused");
++	s->start_ms = obs_data_get_int(settings, "start_ms");
+ 	s->input = input ? bstrdup(input) : NULL;
+ 	s->input_format = input_format ? bstrdup(input_format) : NULL;
+ 	s->is_hw_decoding = is_hw_decoding;
+@@ -489,8 +510,12 @@ static void ffmpeg_source_update(void *data, obs_data_t *settings)
+ 		ffmpeg_source_open(s);
+ 
+ 	dump_source_info(s, input, input_format);
+-	if ((!s->restart_on_activate || active) && should_restart_media)
+-		ffmpeg_source_start(s);
++	if ((!s->restart_on_activate || active) && should_restart_media) {
++		if (s->start_paused && s->is_local_file)
++			ffmpeg_source_start_paused(s);
++		else
++			ffmpeg_source_start(s);
++	}
+ }
+ 
+ static const char *ffmpeg_source_getname(void *unused)
+diff --git a/shared/media-playback/media-playback/media-playback.c b/shared/media-playback/media-playback/media-playback.c
+index 41ae9d242..1e4333e86 100644
+--- a/shared/media-playback/media-playback/media-playback.c
++++ b/shared/media-playback/media-playback/media-playback.c
+@@ -74,6 +74,19 @@ void media_playback_play_pause(media_playback_t *mp, bool pause)
+ 		mp_media_play_pause(&mp->media, pause);
+ }
+ 
++void media_playback_play_paused(media_playback_t *mp, bool looping)
++{
++	if (!mp)
++		return;
++
++	if (mp->is_cached) {
++		mp_cache_play(&mp->cache, looping);
++		mp_cache_play_pause(&mp->cache, true);
++	} else {
++		mp_media_play_paused(&mp->media, looping);
++	}
++}
++
+ void media_playback_stop(media_playback_t *mp)
+ {
+ 	if (!mp)
+diff --git a/shared/media-playback/media-playback/media-playback.h b/shared/media-playback/media-playback/media-playback.h
+index 812287b84..2036584a3 100644
+--- a/shared/media-playback/media-playback/media-playback.h
++++ b/shared/media-playback/media-playback/media-playback.h
+@@ -53,6 +53,8 @@ extern void media_playback_destroy(media_playback_t *mp);
+ 
+ extern void media_playback_play(media_playback_t *mp, bool looping, bool reconnecting);
+ extern void media_playback_play_pause(media_playback_t *mp, bool pause);
++/* obsMix: open on the first frame, paused (no audio until play) */
++extern void media_playback_play_paused(media_playback_t *mp, bool looping);
+ extern void media_playback_stop(media_playback_t *mp);
+ extern void media_playback_set_looping(media_playback_t *mp, bool looping);
+ extern void media_playback_set_is_linear_alpha(media_playback_t *mp, bool is_linear_alpha);
+diff --git a/shared/media-playback/media-playback/media.c b/shared/media-playback/media-playback/media.c
+index 9211fcea8..5b5a1826a 100644
+--- a/shared/media-playback/media-playback/media.c
++++ b/shared/media-playback/media-playback/media.c
+@@ -261,10 +261,31 @@ static bool mp_media_init_scaling(mp_media_t *m)
+ 	return true;
+ }
+ 
++/* obsMix: drops decoded frames that end before the seek target; true if any was dropped */
++static bool mp_media_skip_to_seek_target(mp_media_t *m)
++{
++	if (!m->skip_until_ns)
++		return false;
++
++	bool dropped = false;
++	if (m->has_video && m->v.frame_ready && !m->v.eof && m->v.frame_pts + m->v.last_duration <= m->skip_until_ns) {
++		m->v.frame_ready = false;
++		dropped = true;
++	}
++	if (m->has_audio && m->a.frame_ready && !m->a.eof && m->a.frame_pts + m->a.last_duration <= m->skip_until_ns) {
++		m->a.frame_ready = false;
++		dropped = true;
++	}
++	if (!dropped)
++		m->skip_until_ns = 0;
++	return dropped;
++}
++
+ bool mp_media_prepare_frames(mp_media_t *m)
+ {
+ 	bool actively_seeking = m->seek_next_ts && m->pause;
+ 
++again:
+ 	while (!mp_media_ready_to_start(m)) {
+ 		if (!m->eof) {
+ 			int ret = mp_media_next_packet(m);
+@@ -293,6 +314,9 @@ bool mp_media_prepare_frames(mp_media_t *m)
+ 			return false;
+ 	}
+ 
++	if (mp_media_skip_to_seek_target(m))
++		goto again;
++
+ 	if (m->has_video && m->v.frame_ready && !m->swscale) {
+ 		m->scale_format = closest_format(m->v.frame->format);
+ 		if (m->scale_format != m->v.frame->format) {
+@@ -586,7 +610,10 @@ bool mp_media_reset(mp_media_t *m)
+ 		m->next_ns = 0;
+ 	}
+ 
+-	m->pause = false;
++	pthread_mutex_lock(&m->mutex);
++	if (!m->hold_pause)
++		m->pause = false;
++	pthread_mutex_unlock(&m->mutex);
+ 
+ 	if (!active && m->is_local_file && m->v_preload_cb)
+ 		mp_media_next_video(m, true);
+@@ -790,11 +817,13 @@ static inline bool mp_media_thread(mp_media_t *m)
+ 		}
+ 		if (reset) {
+ 			mp_media_reset(m);
+-			continue;
++			if (!seek) /* obsMix: a seek sent with a restart (start point) still applies */
++				continue;
+ 		}
+ 
+ 		if (seek) {
+ 			m->seek_next_ts = true;
++			m->skip_until_ns = m->is_local_file && seek_pos > 0 ? seek_pos * 1000 : 0;
+ 			seek_to(m, seek_pos);
+ 			continue;
+ 		}
+@@ -957,6 +986,7 @@ void mp_media_play(mp_media_t *m, bool loop, bool reconnecting)
+ 	m->looping = loop;
+ 	m->active = true;
+ 	m->reconnecting = reconnecting;
++	m->hold_pause = false;
+ 
+ 	pthread_mutex_unlock(&m->mutex);
+ 
+@@ -969,12 +999,35 @@ void mp_media_play_pause(mp_media_t *m, bool pause)
+ 	if (m->active) {
+ 		m->pause = pause;
+ 		m->reset_ts = !pause;
++		m->hold_pause = false;
+ 	}
+ 	pthread_mutex_unlock(&m->mutex);
+ 
+ 	os_sem_post(m->sem);
+ }
+ 
++void mp_media_play_paused(mp_media_t *m, bool loop)
++{
++	pthread_mutex_lock(&m->mutex);
++
++	if (m->active)
++		m->reset = true;
++
++	m->looping = loop;
++	m->active = true;
++	m->reconnecting = false;
++	m->pause = true;
++	m->hold_pause = true;
++	m->reset_ts = false;
++	/* a seek to the start while paused decodes and shows the first frame (v_seek_cb) */
++	m->seek = true;
++	m->seek_pos = 0;
++
++	pthread_mutex_unlock(&m->mutex);
++
++	os_sem_post(m->sem);
++}
++
+ void mp_media_preload_frame(mp_media_t *m)
+ {
+ 	if (m->request_preload && m->thread_valid && m->v_preload_cb) {
+diff --git a/shared/media-playback/media-playback/media.h b/shared/media-playback/media-playback/media.h
+index 281d4e098..c40338d7e 100644
+--- a/shared/media-playback/media-playback/media.h
++++ b/shared/media-playback/media-playback/media.h
+@@ -103,6 +103,12 @@ struct mp_media {
+ 	bool seek;
+ 	bool seek_next_ts;
+ 	int64_t seek_pos;
++
++	/* obsMix: started with mp_media_play_paused(); the thread's first reset must not unpause */
++	bool hold_pause;
++	/* obsMix: after a seek, frames that end before this time (ns) are decoded and dropped, so a
++	 * seek lands on the requested frame instead of the keyframe before it; 0 = off */
++	int64_t skip_until_ns;
+ };
+ 
+ typedef struct mp_media mp_media_t;
+@@ -113,6 +119,8 @@ extern void mp_media_free(mp_media_t *media);
+ extern void mp_media_play(mp_media_t *media, bool loop, bool reconnecting);
+ extern void mp_media_stop(mp_media_t *media);
+ extern void mp_media_play_pause(mp_media_t *media, bool pause);
++/* obsMix: start paused, showing the first frame (no audio, no frames played) */
++extern void mp_media_play_paused(mp_media_t *media, bool loop);
+ extern void mp_media_preload_frame(mp_media_t *media);
+ extern int64_t mp_media_get_current_time(mp_media_t *m);
+ extern int64_t mp_media_get_frames(mp_media_t *m);

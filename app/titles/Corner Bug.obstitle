@@ -1,0 +1,84 @@
+{
+  "format": "obsmix-title",
+  "version": 1,
+  "width": 1920,
+  "height": 1080,
+  "elements": [
+    {
+      "type": "rectangle",
+      "name": "Box",
+      "x": 1600,
+      "y": 40,
+      "w": 280,
+      "h": 90,
+      "fill": {
+        "linear": [
+          [
+            0,
+            "#ff2f80ed"
+          ],
+          [
+            1,
+            "#ff1b4fa0"
+          ]
+        ],
+        "from": [
+          0,
+          0
+        ],
+        "to": [
+          1,
+          1
+        ]
+      },
+      "radius": 12,
+      "shadow": {
+        "blur": 6,
+        "offset": [
+          0,
+          3
+        ],
+        "color": "#99000000"
+      }
+    },
+    {
+      "type": "text",
+      "name": "Title",
+      "x": 1610,
+      "y": 44,
+      "w": 260,
+      "h": 48,
+      "text": "CHANNEL",
+      "font": "Arial",
+      "size": 34,
+      "weight": 900,
+      "align": "center",
+      "valign": "center",
+      "wrap": false,
+      "shrink": true,
+      "fill": {
+        "color": "#ffffffff"
+      }
+    },
+    {
+      "type": "text",
+      "name": "Subtitle",
+      "x": 1610,
+      "y": 88,
+      "w": 260,
+      "h": 36,
+      "text": "live",
+      "font": "Arial",
+      "size": 22,
+      "weight": 600,
+      "align": "center",
+      "valign": "center",
+      "wrap": false,
+      "shrink": true,
+      "fill": {
+        "color": "#ffd8e6ff"
+      }
+    }
+  ],
+  "storyboards": []
+}

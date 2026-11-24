@@ -1,0 +1,462 @@
+#include "Shortcuts.hpp"
+
+#include "ApiFunctions.hpp"
+#include "Engine.hpp"
+#include "Theme.hpp"
+#include "TitleDesigner.hpp"
+#include "Widgets.hpp"
+
+#include <obs.h>
+
+#include <QAbstractSpinBox>
+#include <QApplication>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QJsonObject>
+#include <QKeyEvent>
+#include <QKeySequenceEdit>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QStandardItemModel>
+#include <QTextEdit>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+
+Shortcuts *Shortcuts::current = nullptr;
+
+namespace {
+
+// Typing goes to the text box, not to a shortcut (a "1" in a title's text must not cut).
+bool typing(QWidget *focus)
+{
+	if (!focus)
+		return false;
+	if (qobject_cast<QLineEdit *>(focus) || qobject_cast<QTextEdit *>(focus) || qobject_cast<QPlainTextEdit *>(focus) ||
+	    qobject_cast<QAbstractSpinBox *>(focus) || qobject_cast<QKeySequenceEdit *>(focus))
+		return true;
+	if (auto *combo = qobject_cast<QComboBox *>(focus))
+		return combo->isEditable();
+	return false;
+}
+
+QString inputLabel(Engine *engine, const QString &input)
+{
+	if (input.isEmpty())
+		return QString();
+	if (input == QLatin1String("0"))
+		return QObject::tr("Preview");
+	if (input == QLatin1String("-1"))
+		return QObject::tr("Output");
+	for (const auto &in : engine->inputs())
+		if (in->key == input)
+			return QStringLiteral("%1  %2").arg(engine->numberOf(in.get())).arg(in->name);
+	return QObject::tr("(input removed)");
+}
+
+// Add / edit one shortcut: the key (press it), the function, the input and the value.
+class ShortcutEditor : public QDialog {
+public:
+	ShortcutEditor(Engine *engine, Shortcuts *shortcuts, const Shortcut &start, QWidget *parent)
+		: QDialog(parent), engine(engine), shortcuts(shortcuts)
+	{
+		setWindowTitle(tr("Shortcut"));
+		setStyleSheet(Theme::styleSheet());
+		auto *l = new QVBoxLayout(this);
+		auto *form = new QFormLayout;
+		key = new QKeySequenceEdit(start.key, this);
+		key->setMaximumSequenceLength(1);
+		form->addRow(tr("Key (press it)"), key);
+		// MIDI: Learn listens to every controller; the next button / fader moved is this shortcut's.
+		midi = start;
+		auto *midiRow = new QHBoxLayout;
+		midiLabel = new QLabel(this);
+		learn = new QPushButton(tr("Learn"), this);
+		learn->setCheckable(true);
+		auto *clear = new QPushButton(tr("Clear"), this);
+		midiRow->addWidget(midiLabel, 1);
+		midiRow->addWidget(learn);
+		midiRow->addWidget(clear);
+		form->addRow(tr("MIDI"), midiRow);
+		showMidi();
+		connect(learn, &QPushButton::toggled, this, [this](bool on) {
+			this->shortcuts->setLearning(on);
+			if (on)
+				midiLabel->setText(tr("Press a button or move a fader on the MIDI controller..."));
+			else
+				showMidi();
+		});
+		connect(clear, &QPushButton::clicked, this, [this] {
+			learn->setChecked(false);
+			midi.midiKind = 0;
+			midi.midiPort.clear();
+			showMidi();
+		});
+		connect(shortcuts, &Shortcuts::learned, this, [this](const MidiInput::Message &m) {
+			if (!learn->isChecked())
+				return;
+			midi.midiPort = m.port;
+			midi.midiKind = m.kind;
+			midi.midiChannel = m.channel;
+			midi.midiNumber = m.number;
+			learn->setChecked(false); // shows it
+		});
+		function = new QComboBox(this);
+		auto *model = qobject_cast<QStandardItemModel *>(function->model());
+		for (const auto &[group, names] : ApiFunctions::functionGroups()) {
+			function->addItem(QStringLiteral("— %1 —").arg(group));
+			if (model)
+				model->item(function->count() - 1)->setEnabled(false); // a heading
+			for (const QString &name : names)
+				function->addItem(name, name);
+		}
+		const int at = function->findData(start.function);
+		function->setCurrentIndex(at >= 0 ? at : 1);
+		function->setMaxVisibleItems(24);
+		form->addRow(tr("Function"), function);
+		input = new QComboBox(this);
+		input->addItem(tr("(none)"), QString());
+		input->addItem(tr("Preview"), QStringLiteral("0"));
+		input->addItem(tr("Output"), QStringLiteral("-1"));
+		for (const auto &in : engine->inputs())
+			input->addItem(QStringLiteral("%1  %2").arg(engine->numberOf(in.get())).arg(in->name), in->key);
+		input->setCurrentIndex(std::max(0, input->findData(start.input)));
+		form->addRow(tr("Input"), input);
+		value = new QLineEdit(start.value, this);
+		form->addRow(tr("Value"), value);
+		auto *hint = new QLabel(tr("Value only where the function uses one: a volume 0-100, an item number, a text, a "
+					   "duration in ms..."),
+					this);
+		hint->setWordWrap(true);
+		hint->setStyleSheet(QStringLiteral("color: #9AA5B1;"));
+		form->addRow(QString(), hint);
+		description = new QLineEdit(start.description, this);
+		description->setPlaceholderText(tr("Optional: your own note to find it in the list"));
+		form->addRow(tr("Description"), description);
+		l->addLayout(form);
+
+		auto *buttons = new QHBoxLayout;
+		auto *test = new QPushButton(tr("Test"), this);
+		buttons->addWidget(test);
+		buttons->addStretch();
+		auto *ok = new QPushButton(tr("OK"), this);
+		auto *cancel = new QPushButton(tr("Cancel"), this);
+		buttons->addWidget(ok);
+		buttons->addWidget(cancel);
+		l->addLayout(buttons);
+		connect(test, &QPushButton::clicked, this, [this] {
+			QString error;
+			if (!this->shortcuts->run(result(), &error))
+				showMessage(this, tr("Shortcut"), error);
+		});
+		connect(ok, &QPushButton::clicked, this, [this] {
+			if (key->keySequence().isEmpty() && !midi.midiKind) {
+				showMessage(this, tr("Shortcut"), tr("Press a key for this shortcut, or Learn a MIDI button / fader."));
+				return;
+			}
+			accept();
+		});
+		connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
+		resize(520, sizeHint().height());
+	}
+
+	~ShortcutEditor() override { shortcuts->setLearning(false); }
+
+	Shortcut result() const
+	{
+		Shortcut s;
+		s.key = key->keySequence();
+		s.midiPort = midi.midiPort;
+		s.midiKind = midi.midiKind;
+		s.midiChannel = midi.midiChannel;
+		s.midiNumber = midi.midiNumber;
+		s.function = function->currentData().toString();
+		s.input = input->currentData().toString();
+		s.value = value->text().trimmed();
+		s.description = description->text().trimmed();
+		return s;
+	}
+
+private:
+	void showMidi()
+	{
+		const QString text = Shortcuts::midiText(midi);
+		midiLabel->setText(text.isEmpty() ? tr("(none)") : text);
+	}
+
+	Shortcut midi; // only its MIDI fields are used
+	QLabel *midiLabel = nullptr;
+	QPushButton *learn = nullptr;
+	Engine *engine;
+	Shortcuts *shortcuts;
+	QKeySequenceEdit *key = nullptr;
+	QComboBox *function = nullptr;
+	QComboBox *input = nullptr;
+	QLineEdit *value = nullptr;
+	QLineEdit *description = nullptr;
+};
+
+// The list: Key, Function, Input, Value; Add, Edit, Remove.
+class ShortcutsWindow : public QDialog {
+public:
+	ShortcutsWindow(Engine *engine, Shortcuts *shortcuts, QWidget *parent) : QDialog(parent), engine(engine), shortcuts(shortcuts)
+	{
+		setWindowTitle(tr("Shortcuts"));
+		setStyleSheet(Theme::styleSheet() + QStringLiteral("QTreeWidget { background: #0A0F14; border: 1px solid #404B56; }"));
+		auto *l = new QVBoxLayout(this);
+		tree = new QTreeWidget(this);
+		tree->setColumnCount(6);
+		tree->setHeaderLabels({tr("Key"), tr("MIDI"), tr("Function"), tr("Input"), tr("Value"), tr("Description")});
+		tree->setRootIsDecorated(false);
+		tree->header()->setSectionResizeMode(QHeaderView::Stretch);
+		l->addWidget(tree, 1);
+		auto *buttons = new QHBoxLayout;
+		auto *add = new QPushButton(tr("Add"), this);
+		auto *editButton = new QPushButton(tr("Edit"), this);
+		auto *remove = new QPushButton(tr("Remove"), this);
+		auto *close = new QPushButton(tr("Close"), this);
+		buttons->addWidget(add);
+		buttons->addWidget(editButton);
+		buttons->addWidget(remove);
+		buttons->addStretch();
+		buttons->addWidget(close);
+		l->addLayout(buttons);
+		connect(add, &QPushButton::clicked, this, [this] { edit(-1); });
+		connect(editButton, &QPushButton::clicked, this, [this] { edit(tree->indexOfTopLevelItem(tree->currentItem())); });
+		connect(tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *item) { edit(tree->indexOfTopLevelItem(item)); });
+		connect(remove, &QPushButton::clicked, this, [this] {
+			const int row = tree->indexOfTopLevelItem(tree->currentItem());
+			if (row < 0)
+				return;
+			QVector<Shortcut> list = this->shortcuts->list();
+			list.removeAt(row);
+			this->shortcuts->setList(list);
+		});
+		connect(close, &QPushButton::clicked, this, &QDialog::close);
+		connect(shortcuts, &Shortcuts::changed, this, &ShortcutsWindow::refresh);
+		refresh();
+		resize(760, 460);
+	}
+
+private:
+	void refresh()
+	{
+		const int row = tree->indexOfTopLevelItem(tree->currentItem());
+		tree->clear();
+		for (const Shortcut &s : shortcuts->list())
+			tree->addTopLevelItem(new QTreeWidgetItem(
+				{s.key.toString(QKeySequence::NativeText), Shortcuts::midiText(s), s.function, inputLabel(engine, s.input), s.value,
+				 s.description}));
+		if (row >= 0 && row < tree->topLevelItemCount())
+			tree->setCurrentItem(tree->topLevelItem(row));
+		else if (tree->topLevelItemCount())
+			tree->setCurrentItem(tree->topLevelItem(0));
+	}
+
+	void edit(int row)
+	{
+		QVector<Shortcut> list = shortcuts->list();
+		if (row >= list.size())
+			return;
+		ShortcutEditor editor(engine, shortcuts, row >= 0 ? list[row] : Shortcut(), this);
+		if (editor.exec() != QDialog::Accepted)
+			return;
+		const Shortcut s = editor.result();
+		// One key / MIDI control, one shortcut: the same one elsewhere is replaced.
+		for (int i = 0; i < list.size(); i++) {
+			const bool sameKey = !s.key.isEmpty() && list[i].key == s.key;
+			const bool sameMidi = s.midiKind && list[i].midiKind == s.midiKind && list[i].midiPort == s.midiPort &&
+					      list[i].midiChannel == s.midiChannel && list[i].midiNumber == s.midiNumber;
+			if (i == row || (!sameKey && !sameMidi))
+				continue;
+			const QString what = sameKey ? s.key.toString(QKeySequence::NativeText) : Shortcuts::midiText(s);
+			if (!confirmDestructive(this, tr("Shortcuts"), tr("%1 is already %2. Replace it?").arg(what, list[i].function),
+						tr("Replace")))
+				return;
+			list.removeAt(i);
+			if (row > i)
+				row--;
+			i--;
+		}
+		if (row >= 0)
+			list[row] = s;
+		else
+			list.push_back(s);
+		shortcuts->setList(list);
+	}
+
+	Engine *engine;
+	Shortcuts *shortcuts;
+	QTreeWidget *tree = nullptr;
+};
+
+} // namespace
+
+Shortcuts::Shortcuts(Engine *engine, QObject *parent) : QObject(parent), engine(engine)
+{
+	current = this;
+	qApp->installEventFilter(this);
+	connect(&midiInput, &MidiInput::message, this, &Shortcuts::onMidi);
+}
+
+QString Shortcuts::midiText(const Shortcut &s)
+{
+	if (!s.midiKind)
+		return QString();
+	return QStringLiteral("%1 %2 ch %3 (%4)")
+		.arg(s.midiKind == MidiInput::Message::Note ? tr("Note") : tr("Control"))
+		.arg(s.midiNumber)
+		.arg(s.midiChannel)
+		.arg(s.midiPort);
+}
+
+void Shortcuts::setLearning(bool on)
+{
+	if (learning == on)
+		return;
+	learning = on;
+	midiInput.setListenAll(on);
+}
+
+void Shortcuts::onMidi(const MidiInput::Message &m)
+{
+	if (learning) {
+		emit learned(m);
+		return;
+	}
+	const QString id = QStringLiteral("%1/%2/%3").arg(m.port).arg(m.channel).arg(m.number);
+	const int before = lastCc.value(id, 0);
+	if (m.kind == MidiInput::Message::Control)
+		lastCc.insert(id, m.value);
+	for (const Shortcut &s : items) {
+		if (s.midiKind != m.kind || s.midiPort != m.port || s.midiChannel != m.channel || s.midiNumber != m.number)
+			continue;
+		if (m.kind == MidiInput::Message::Note) {
+			run(s);
+			continue;
+		}
+		// A fader / knob on a volume, with no Value: its position is the value (0-100, SetFader 0-255).
+		const bool level = s.function.compare(QLatin1String("SetVolume"), Qt::CaseInsensitive) == 0 ||
+				   s.function.compare(QLatin1String("SetMasterVolume"), Qt::CaseInsensitive) == 0 ||
+				   s.function.compare(QLatin1String("SetFader"), Qt::CaseInsensitive) == 0;
+		if (level && s.value.isEmpty()) {
+			Shortcut moved = s;
+			const int top = s.function.compare(QLatin1String("SetFader"), Qt::CaseInsensitive) == 0 ? 255 : 100;
+			moved.value = QString::number((m.value * top + 63) / 127);
+			run(moved, nullptr, false);
+		} else if (before < 64 && m.value >= 64) {
+			run(s); // a control change used as a button: fires on the way up
+		}
+	}
+}
+
+Shortcuts::~Shortcuts()
+{
+	if (current == this)
+		current = nullptr;
+}
+
+void Shortcuts::setList(const QVector<Shortcut> &list)
+{
+	items = list;
+	// Only the controllers used are opened (Windows lets one program have each).
+	QSet<QString> ports;
+	for (const Shortcut &s : items)
+		if (s.midiKind)
+			ports.insert(s.midiPort);
+	midiInput.setWanted(ports);
+	emit changed();
+}
+
+QJsonArray Shortcuts::toJson() const
+{
+	QJsonArray array;
+	for (const Shortcut &s : items) {
+		QJsonObject o{{"key", s.key.toString(QKeySequence::PortableText)},
+			      {"function", s.function},
+			      {"input", s.input},
+			      {"value", s.value},
+			      {"description", s.description}};
+		if (s.midiKind)
+			o["midi"] = QJsonObject{{"port", s.midiPort}, {"kind", s.midiKind}, {"channel", s.midiChannel}, {"number", s.midiNumber}};
+		array.append(o);
+	}
+	return array;
+}
+
+void Shortcuts::fromJson(const QJsonArray &array)
+{
+	QVector<Shortcut> list;
+	for (const QJsonValue &v : array) {
+		const QJsonObject o = v.toObject();
+		Shortcut s;
+		s.key = QKeySequence(o["key"].toString(), QKeySequence::PortableText);
+		s.function = o["function"].toString();
+		s.input = o["input"].toString();
+		s.value = o["value"].toString();
+		s.description = o["description"].toString();
+		const QJsonObject midi = o["midi"].toObject();
+		s.midiPort = midi["port"].toString();
+		s.midiKind = midi["kind"].toInt();
+		s.midiChannel = midi["channel"].toInt();
+		s.midiNumber = midi["number"].toInt();
+		if ((!s.key.isEmpty() || s.midiKind) && !s.function.isEmpty())
+			list.push_back(s);
+	}
+	setList(list);
+}
+
+bool Shortcuts::run(const Shortcut &shortcut, QString *error, bool log)
+{
+	QMap<QString, QString> params;
+	if (!shortcut.input.isEmpty())
+		params.insert(QStringLiteral("Input"), shortcut.input);
+	if (!shortcut.value.isEmpty())
+		params.insert(QStringLiteral("Value"), shortcut.value);
+	const ApiFunctions::Result result = ApiFunctions::run(engine, shortcut.function, params);
+	if (!result.ok && error)
+		*error = result.text;
+	if (log || !result.ok) // a fader moving runs it many times a second
+		blog(result.ok ? LOG_INFO : LOG_WARNING, "[obsMix shortcut] %s%s %s: %s", shortcut.key.toString().toUtf8().constData(),
+		     midiText(shortcut).toUtf8().constData(), shortcut.function.toUtf8().constData(), result.text.toUtf8().constData());
+	return result.ok;
+}
+
+bool Shortcuts::eventFilter(QObject *watched, QEvent *event)
+{
+	if (event->type() != QEvent::KeyPress || items.isEmpty())
+		return QObject::eventFilter(watched, event);
+	auto *key = static_cast<QKeyEvent *>(event);
+	// Each key press reaches the filter once per widget on its way up: act on the first only.
+	QWidget *focus = QApplication::focusWidget();
+	if (key->isAutoRepeat() || !watched->isWidgetType() || (focus && watched != focus))
+		return QObject::eventFilter(watched, event);
+	if (typing(QApplication::focusWidget()) || QApplication::activeModalWidget() ||
+	    qobject_cast<TitleDesigner *>(QApplication::activeWindow()))
+		return QObject::eventFilter(watched, event);
+	const int k = key->key();
+	if (k == Qt::Key_Shift || k == Qt::Key_Control || k == Qt::Key_Alt || k == Qt::Key_Meta || k == Qt::Key_unknown)
+		return QObject::eventFilter(watched, event);
+	const QKeySequence pressed(key->keyCombination());
+	for (const Shortcut &s : items)
+		if (!s.key.isEmpty() && s.key == pressed) {
+			run(s);
+			return true; // the key is the shortcut's, not the widget's
+		}
+	return QObject::eventFilter(watched, event);
+}
+
+void Shortcuts::showWindow(QWidget *parent)
+{
+	if (!window) {
+		window = new ShortcutsWindow(engine, this, parent);
+		window->setAttribute(Qt::WA_DeleteOnClose);
+	}
+	window->show();
+	window->raise();
+	window->activateWindow();
+}

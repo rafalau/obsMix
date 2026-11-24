@@ -1,0 +1,23 @@
+# OBS Studio source tree: separate git repository (branch "obsmix").
+# Our changes to it are kept in patches/obs-studio-obsmix.patch.
+/obs-studio/
+
+# REA reverse-engineering tool: separate clone, not part of obsMix.
+/rea/
+
+# Build output and editor files
+build*/
+out/
+.vs/
+.vscode/
+*.user
+*.suo
+CMakeUserPresets.json
+
+# OS junk
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Video Call server dependencies (npm install)
+/server/node_modules/

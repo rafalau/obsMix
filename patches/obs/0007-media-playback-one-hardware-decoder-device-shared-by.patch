@@ -1,0 +1,95 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Mon, 16 Nov 2026 17:11:22 -0300
+Subject: [PATCH] media-playback: one hardware decoder device shared by all
+ media sources; 4 decoding threads with hardware decoding
+
+Each media source created its own hardware device (a CUDA context first on
+NVIDIA), and its decoder opened one thread per core (21 here) even when the
+GPU decodes. With 14 videos loaded (paused) obsMix had 366 threads, 6.3 GB
+of RAM and 3.6 GB of GPU memory; with this: 153 threads, 2.4 GB and 1.4 GB.
+
+- av_hwdevice_ctx_create once per device type, shared (refcounted) by
+  every decoder; a type that failed is not tried again
+- thread_count 4 when hardware decoding (measured: 1 made the sound after
+  a restart click in 7 of 20 runs of obsMix's audio check, 4 in 0 of 20,
+  the default in 3 of 20); at most 8 in software
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GgfurQPivZL16WZdaYH2zt
+---
+ shared/media-playback/media-playback/decode.c | 40 ++++++++++++++++---
+ 1 file changed, 35 insertions(+), 5 deletions(-)
+
+diff --git a/shared/media-playback/media-playback/decode.c b/shared/media-playback/media-playback/decode.c
+index fea698a69..237cd4b01 100644
+--- a/shared/media-playback/media-playback/decode.c
++++ b/shared/media-playback/media-playback/decode.c
+@@ -19,6 +19,8 @@
+ #include "media-playback.h"
+ #include "media.h"
+ #include <libavutil/mastering_display_metadata.h>
++#include <libavutil/cpu.h>
++#include <util/threading.h>
+ 
+ enum AVHWDeviceType hw_priority[] = {
+ 	AV_HWDEVICE_TYPE_CUDA,  AV_HWDEVICE_TYPE_D3D11VA, AV_HWDEVICE_TYPE_DXVA2,        AV_HWDEVICE_TYPE_VAAPI,
+@@ -42,6 +44,29 @@ static bool has_hw_type(const AVCodec *c, enum AVHWDeviceType type, enum AVPixel
+ 	return false;
+ }
+ 
++/* obsMix: one hardware device per type, shared by every media source. A device of its own per
++ * source cost hundreds of MB (a CUDA context each) for every video loaded, even paused. A type that
++ * failed is not tried again. */
++static pthread_mutex_t hw_devices_mutex = PTHREAD_MUTEX_INITIALIZER;
++static AVBufferRef *hw_devices[32];
++static bool hw_devices_failed[32];
++
++static AVBufferRef *shared_hw_device(enum AVHWDeviceType type)
++{
++	if ((int)type <= 0 || (int)type >= 32)
++		return NULL;
++	pthread_mutex_lock(&hw_devices_mutex);
++	if (!hw_devices[type] && !hw_devices_failed[type]) {
++		if (av_hwdevice_ctx_create(&hw_devices[type], type, NULL, NULL, 0) < 0) {
++			hw_devices[type] = NULL;
++			hw_devices_failed[type] = true;
++		}
++	}
++	AVBufferRef *ref = hw_devices[type] ? av_buffer_ref(hw_devices[type]) : NULL;
++	pthread_mutex_unlock(&hw_devices_mutex);
++	return ref;
++}
++
+ static void init_hw_decoder(struct mp_decode *d, AVCodecContext *c)
+ {
+ 	enum AVHWDeviceType *priority = hw_priority;
+@@ -49,8 +74,8 @@ static void init_hw_decoder(struct mp_decode *d, AVCodecContext *c)
+ 
+ 	while (*priority != AV_HWDEVICE_TYPE_NONE) {
+ 		if (has_hw_type(d->codec, *priority, &d->hw_format)) {
+-			int ret = av_hwdevice_ctx_create(&hw_ctx, *priority, NULL, NULL, 0);
+-			if (ret == 0)
++			hw_ctx = shared_hw_device(*priority);
++			if (hw_ctx)
+ 				break;
+ 		}
+ 
+@@ -85,9 +110,14 @@ static int mp_open_codec(struct mp_decode *d, bool hw)
+ 	if (hw)
+ 		init_hw_decoder(d, c);
+ 
+-	if (c->thread_count == 1 && c->codec_id != AV_CODEC_ID_PNG && c->codec_id != AV_CODEC_ID_TIFF &&
+-	    c->codec_id != AV_CODEC_ID_JPEG2000 && c->codec_id != AV_CODEC_ID_MPEG4 && c->codec_id != AV_CODEC_ID_WEBP)
+-		c->thread_count = 0;
++	/* obsMix: one thread per core for every video loaded (21 here, each with its frames) cost a
++	 * lot of memory. With the GPU decoding, 4 keep a seek / restart as quick as before (1 made the
++	 * sound after a restart click now and then: measured); in software, at most 8. */
++	if (d->hw)
++		c->thread_count = 4;
++	else if (c->thread_count == 1 && c->codec_id != AV_CODEC_ID_PNG && c->codec_id != AV_CODEC_ID_TIFF &&
++		 c->codec_id != AV_CODEC_ID_JPEG2000 && c->codec_id != AV_CODEC_ID_MPEG4 && c->codec_id != AV_CODEC_ID_WEBP)
++		c->thread_count = av_cpu_count() < 8 ? 0 : 8;
+ 
+ 	ret = avcodec_open2(c, d->codec, NULL);
+ 	if (ret < 0)

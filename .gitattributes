@@ -1,0 +1,6 @@
+# Patches must keep LF line endings or "git apply" fails on a Windows checkout.
+*.patch text eol=lf
+*.png binary
+# Shell and Python scripts run on Linux: always LF, also in a Windows checkout.
+*.sh text eol=lf
+*.py text eol=lf

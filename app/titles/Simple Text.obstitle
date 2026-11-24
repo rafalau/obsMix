@@ -1,0 +1,36 @@
+{
+  "format": "obsmix-title",
+  "version": 1,
+  "width": 1920,
+  "height": 1080,
+  "elements": [
+    {
+      "type": "text",
+      "name": "Text",
+      "x": 160,
+      "y": 340,
+      "w": 1600,
+      "h": 400,
+      "text": "Simple Text",
+      "font": "Arial",
+      "size": 110,
+      "weight": 700,
+      "align": "center",
+      "valign": "center",
+      "wrap": true,
+      "shrink": true,
+      "fill": {
+        "color": "#ffffffff"
+      },
+      "shadow": {
+        "blur": 8,
+        "offset": [
+          4,
+          4
+        ],
+        "color": "#cc000000"
+      }
+    }
+  ],
+  "storyboards": []
+}

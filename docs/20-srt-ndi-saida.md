@@ -1,0 +1,93 @@
+# 20 — SRT (entrada e saída) e saída NDI
+
+## Como é no programa de referência (visto no programa de referência em 2026-11-13; guia p. 57–59, 163–167, 33–34)
+
+- **Add Input → Stream / SRT**:
+  - Stream Type: RTSP (UDP/TCP), Transport Stream (UDP/TCP/TCP Pull), VLC, **SRT (Caller / Listener / Rendezvous)**.
+  - Campos do SRT: Hostname, Port, Latency (ms), Decoder Delay, Stream ID, Passphrase, Key Length, Audio Track e
+    Use Hardware Decoder, mais uma lista das conexões recentes.
+- **Settings → Outputs / NDI / OMT / SRT**:
+  - Fullscreen 1/2, e os Outputs 1–4, cada um com Source e os botões **NDI / OMT / SRT** On/Off mais uma engrenagem.
+  - O Output 1 é o "Record / Stream / External".
+  - A engrenagem abre o **Output Settings**:
+    - Audio Channels, 20 dB Boost, Alpha Channel e Resolution;
+    - OMT Quality;
+    - **SRT Settings**: Enable SRT, Type (Caller/Listener/Rendezvous), IPv6, Hostname, Port, Latency (padrão 200),
+      Passphrase, Key Length (32), Quality (H264 de 1,5 a 10 Mbps, HEVC de 500 kbps a 8 Mbps), Use Hardware
+      Encoder e Use Low Power Encoder.
+  - Com o SRT ligado, aparece um botão laranja **"SRT"** na barra de cima.
+- **NDI de saída**: o Output 1 (Program) vai com o áudio Master, como fonte "MÁQUINA (programa de referência - Output 1)".
+
+## Como ficou no obsMix
+
+- **Entrada SRT** (`AddInputStream.cpp`, `EngineNetwork.cpp`):
+  - Add Input → **Stream / SRT** (ícone de antena): Caller, Listener e Rendezvous.
+  - Campos: Hostname (desligado no Listener), Port, Latency, Passphrase (10 a 79 caracteres), Key Length,
+    Stream ID e Use Hardware Decoder, mais a lista de conexões recentes (clicar preenche, duplo clique adiciona).
+  - Quem recebe é o media source do OBS (FFmpeg com libsrt), sem buffer extra (`buffering_mb` 1) e religando
+    2 s depois que a conexão cai.
+  - Enquanto não chega imagem, o título da entrada diz "waiting for the stream".
+  - Um Listener esperando conexão é interrompido na hora ao ser fechado: o media source tem interrupção.
+  - É salva no projeto (configurações em `obsmix_srt`), e o Input Settings mostra "SRT Caller host:porta".
+- **Settings → Outputs / NDI / SRT** (`SettingsOutputs.cpp`):
+  - Só existe o **Output 1** (Program + Master), com NDI On/Off, SRT On/Off e a engrenagem (Output Settings com as
+    SRT Settings: Enable, Type, Hostname, Port, Latency, Passphrase, Key Length, Stream ID, Quality H264 e Hardware
+    Encoder).
+  - Fica salvo no QSettings (`netOutputs`) e volta ligado ao abrir o app.
+  - O indicador **"SRT"** aparece na barra de cima, ao lado do Pause Inputs (no meio ele apertava o Fullscreen):
+    laranja enquanto espera ou conecta, verde quando há alguém conectado. O tooltip diz o que está fazendo, e o clique
+    abre essa página.
+- **Saída SRT nossa** (`SrtSender.cpp`, `SrtOutput.cpp`):
+  - **A saída SRT do OBS (`ffmpeg_mpegts_muxer`) não serve.** Quando uma tentativa de conexão falha, ela chama
+    `srt_cleanup()` duas vezes e solta um epoll que não é dela. A libsrt é uma só no programa, então isso
+    **derrubava as entradas SRT** a cada tentativa (medido: o input do programa de referência caía a cada ~3 s, com "All sockets
+    removed from epoll").
+  - Por isso a `obsmix_srt_output` é uma saída codificada nossa: usa os encoders do OBS (NVENC H.264, ou x264
+    zerolatency, mais AAC), faz MPEG-TS e manda pelo SRT do **FFmpeg**, o mesmo que as entradas usam.
+  - Conectar (ou esperar como Listener) roda numa thread própria e é interrompido na hora no stop.
+  - Os pacotes são escritos por outra thread; se a rede não acompanha, mais de 600 pacotes na fila são descartados
+    e contados nos Drops.
+  - A `SrtOutput` cuida dela numa thread própria: liga, religa 2 s depois de cair (Caller chama de novo, Listener
+    escuta de novo) e reconfigura.
+  - Keyframe a cada 1 s e headers repetidos, para quem entra no meio.
+  - Com a saída NDI e o formato de vídeo: ao trocar o formato, as duas param e voltam sozinhas.
+- **Saída NDI** (`NdiOutput.cpp`):
+  - Fonte **"obsMix - Output 1"**: o Program em NV12, sem conversão, e o Master (mix 0).
+  - As funções de retorno do libobs só copiam para buffers já alocados: vídeo com "o mais novo ganha", áudio num
+    anel de 64 blocos, sem alocar na thread de áudio.
+  - Uma thread própria entrega ao NDI, que comprime ali mesmo.
+  - Timecode "synthesize": com o horário do libobs, o NDI quase não entregava o áudio (1 bloco em 4 s).
+  - Usa o runtime NDI já carregado pela entrada NDI (`NdiRuntime.hpp`).
+- **Fora (por enquanto)**:
+  - os Outputs 2–4 e o OMT;
+  - HEVC na saída (só H.264);
+  - IPv6 e Low Power Encoder;
+  - Decoder Delay e Audio Track da entrada;
+  - os outros tipos do Stream (RTSP, Transport Stream), que o media source também abriria.
+
+## Testado
+
+- **Na tela**:
+  - Add Input → Stream / SRT → Caller 127.0.0.1:9001 recebeu o Program que o programa de referência estava mandando por SRT (Listener
+    9001), com imagem e áudio no mixer.
+  - O aviso de Hostname vazio aparece, e a conexão recente adicionou o input com duplo clique.
+  - Settings → Outputs / NDI / SRT: NDI e SRT On, engrenagem → Listener 9002. O indicador SRT ficou laranja,
+    esperando conexão.
+  - **Saída Caller para uma porta sem ninguém** (7 falhas em 25 s) com a entrada SRT do programa de referência aberta: **a entrada não
+    caiu nenhuma vez**. Com a saída SRT do OBS, ela caía a cada ~3 s.
+  - O Fullscreen voltou à largura inteira, com o SRT ao lado do Pause Inputs.
+- **`--selftest`** (63 verificações, todas PASS):
+  - a saída SRT (Listener 9911) chega a uma entrada SRT Caller do próprio app em 1920x1080, e continua conectada
+    8 s depois;
+  - a saída NDI chega a uma entrada NDI do próprio app (cerca de 120 quadros de vídeo e 188 blocos de áudio);
+  - nenhum quadro perdido durante isso;
+  - desligar a saída levou 16 ms; fechar um input Listener esperando conexão levou 2 ms;
+  - no fim, as configurações de saída voltam ao que eram.
+- **Não testado**:
+  - mandar o nosso SRT para o programa de referência (não mexi no preset dele);
+  - SRT pela internet, com Passphrase ou Rendezvous;
+  - saída NDI vista em outro programa;
+  - uso de CPU e GPU com SRT e NDI ligados ao mesmo tempo que gravação e transmissão (NVENC: GeForce tem limite de
+    sessões).
+- Observação: nas rodadas do selftest de hoje, a "audio sem estalos" falhou em várias (é intermitente, roda antes e
+  com as saídas desligadas). Continua pendente (docs/09).

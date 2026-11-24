@@ -1,0 +1,78 @@
+#pragma once
+
+#include <obs.hpp>
+
+#include <QWidget>
+
+#include <atomic>
+#include <atomic>
+#include <memory>
+#include <mutex>
+
+class ScopeRenderer;
+
+// Native child window that libobs renders into. Shows either one source (Preview, input
+// thumbnails) or the composited program output (Output monitor).
+class ObsDisplay : public QWidget {
+	Q_OBJECT
+
+public:
+	enum class Mode { Source, Program };
+
+	explicit ObsDisplay(Mode mode, QWidget *parent = nullptr);
+	~ObsDisplay() override;
+
+	void setSource(obs_source_t *source);
+	void setBaseSize(uint32_t width, uint32_t height);
+	// Source mode: fit the source by its own size (any size), instead of the output canvas.
+	void setFitSource(bool on) { fitSource = on; }
+	// A picture drawn behind the source (Placeholder::Kind; 0 = none): inputs with sound only.
+	void setPlaceholder(int kind) { placeholder = kind; }
+	// Safe areas / guides drawn over the picture (SafeAreas::Flag bits; 0 = none). Never in the output.
+	void setGuides(uint32_t flags) { guides = flags; }
+	// Waveform / vectorscope (Scopes::Mode; 0 = none), the colour-bars icon on the monitor's header.
+	void setScope(int mode);
+	// The shared placeholder textures: free them before libobs shuts down.
+	static void releaseShared();
+
+	QPaintEngine *paintEngine() const override { return nullptr; }
+
+signals:
+	void clicked();
+	void clickedAt(const QPointF &fraction); // 0..1 across / down the widget
+	// Dragging with the left button (the fraction of the widget the mouse is at now) and the wheel
+	// (in notches: + away from the user; fine = Ctrl held, for small steps). Used to place a
+	// picture with the mouse.
+	void draggedTo(const QPointF &fraction);
+	void released();
+	void wheelTurned(double notches, bool fine);
+	void doubleClicked();
+	void contextMenuRequested(const QPoint &globalPos);
+
+protected:
+	void paintEvent(QPaintEvent *event) override;
+	void resizeEvent(QResizeEvent *event) override;
+	void mousePressEvent(QMouseEvent *event) override;
+	void mouseDoubleClickEvent(QMouseEvent *event) override;
+	void mouseMoveEvent(QMouseEvent *event) override;
+	void mouseReleaseEvent(QMouseEvent *event) override;
+	void wheelEvent(QWheelEvent *event) override;
+
+private:
+	void createDisplay();
+	QSize pixelSize() const;
+	static void draw(void *param, uint32_t cx, uint32_t cy);
+
+	Mode mode;
+	OBSDisplay display;
+	std::mutex sourceMutex;
+	OBSSource source;
+	// 0 = follow the output size (Settings > Display); set for a source shown at its own size.
+	std::atomic<uint32_t> baseWidth{0};
+	std::atomic<uint32_t> baseHeight{0};
+	std::atomic<bool> fitSource{false};
+	std::atomic<int> placeholder{0};
+	std::atomic<uint32_t> guides{0};
+	std::unique_ptr<ScopeRenderer> scopeOwner;      // made the first time a scope is chosen
+	std::atomic<ScopeRenderer *> scope{nullptr};    // what the draw callback uses
+};

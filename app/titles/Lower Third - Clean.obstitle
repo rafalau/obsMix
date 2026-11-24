@@ -1,0 +1,79 @@
+{
+  "format": "obsmix-title",
+  "version": 1,
+  "width": 1920,
+  "height": 1080,
+  "elements": [
+    {
+      "type": "rectangle",
+      "name": "Card",
+      "x": 120,
+      "y": 850,
+      "w": 900,
+      "h": 130,
+      "fill": {
+        "color": "#f2ffffff"
+      },
+      "radius": 14,
+      "shadow": {
+        "blur": 6,
+        "offset": [
+          0,
+          3
+        ],
+        "color": "#99000000"
+      }
+    },
+    {
+      "type": "rectangle",
+      "name": "Accent",
+      "x": 120,
+      "y": 850,
+      "w": 14,
+      "h": 130,
+      "fill": {
+        "color": "#ff2f80ed"
+      },
+      "radius": 4
+    },
+    {
+      "type": "text",
+      "name": "Name",
+      "x": 160,
+      "y": 860,
+      "w": 830,
+      "h": 64,
+      "text": "NAME SURNAME",
+      "font": "Arial",
+      "size": 48,
+      "weight": 800,
+      "align": "left",
+      "valign": "center",
+      "wrap": false,
+      "shrink": true,
+      "fill": {
+        "color": "#ff15181c"
+      }
+    },
+    {
+      "type": "text",
+      "name": "Role",
+      "x": 160,
+      "y": 922,
+      "w": 830,
+      "h": 44,
+      "text": "Role / description",
+      "font": "Arial",
+      "size": 30,
+      "weight": 500,
+      "align": "left",
+      "valign": "center",
+      "wrap": false,
+      "shrink": true,
+      "fill": {
+        "color": "#ff4a5563"
+      }
+    }
+  ],
+  "storyboards": []
+}

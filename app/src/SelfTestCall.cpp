@@ -1,0 +1,276 @@
+// --selftest: Video Call (docs/25). Runs when this machine has Node.js (for the call server in
+// server/) and Chrome or Edge (the guest, headless, on the page's test mode): a guest joins, its
+// picture and sound arrive, and the delay is measured from the clock the test page draws.
+
+#include "SelfTest.hpp"
+
+#include "AudioEngine.hpp"
+#include "Engine.hpp"
+#include "VideoCall.hpp"
+
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
+#include <QImage>
+#include <QProcess>
+#include <QStandardPaths>
+#include <QTimer>
+
+#include <algorithm>
+#include <vector>
+
+namespace {
+
+constexpr int ServerPort = 8097;
+
+QString findServerDir()
+{
+	const QString env = qEnvironmentVariable("OBSMIX_CALL_SERVER_DIR");
+	if (!env.isEmpty())
+		return env;
+	// The source tree: obs-studio/build_x64/rundir/<config>/bin/64bit -> ../../../../../../server
+	QDir dir(QCoreApplication::applicationDirPath());
+	for (int i = 0; i < 7; i++) {
+		if (QFileInfo::exists(dir.filePath(QStringLiteral("server/server.js"))) &&
+		    QFileInfo::exists(dir.filePath(QStringLiteral("server/node_modules/ws"))))
+			return dir.filePath(QStringLiteral("server"));
+		if (!dir.cdUp())
+			break;
+	}
+	return QString();
+}
+
+QString findBrowser()
+{
+	const QStringList candidates = {
+		QStringLiteral("C:/Program Files/Google/Chrome/Application/chrome.exe"),
+		QStringLiteral("C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"),
+		QStringLiteral("C:/Program Files/Microsoft/Edge/Application/msedge.exe"),
+	};
+	for (const QString &c : candidates)
+		if (QFileInfo::exists(c))
+			return c;
+	for (const char *name : {"google-chrome", "chromium", "chromium-browser", "microsoft-edge"})
+		if (const QString path = QStandardPaths::findExecutable(QString::fromLatin1(name)); !path.isEmpty())
+			return path;
+	return QString();
+}
+
+// The test page's clock: 32 blocks of 40 px along the top of a 1280x720 picture, white = 1.
+bool readClock(const QImage &image, quint32 *value)
+{
+	if (image.isNull())
+		return false;
+	quint32 v = 0;
+	for (int i = 0; i < 32; i++) {
+		const int x = (i * 40 + 20) * image.width() / 1280;
+		const int y = 20 * image.height() / 720;
+		const int grey = qGray(image.pixel(x, y));
+		if (grey > 90 && grey < 165)
+			return false; // not a block (no picture yet)
+		v = (v << 1) | (grey >= 165 ? 1u : 0u);
+	}
+	*value = v;
+	return true;
+}
+
+void stopProcessTree(QProcess *process)
+{
+	if (!process || process->state() == QProcess::NotRunning)
+		return;
+#ifdef _WIN32
+	// Chrome starts helper processes: stop the whole tree it made, nothing else.
+	const int code = QProcess::execute(QStringLiteral("taskkill"), {QStringLiteral("/F"), QStringLiteral("/T"), QStringLiteral("/PID"),
+								      QString::number(process->processId())});
+	blog(LOG_INFO, "[selftest] video call: stopped process %lld (taskkill %d)", (long long)process->processId(), code);
+#else
+	process->kill();
+#endif
+	process->waitForFinished(3000);
+}
+
+} // namespace
+
+void SelfTest::addCallChecks()
+{
+	callMusicFile = files.value(0);
+	const QString serverDir = findServerDir();
+	const QString node = QStandardPaths::findExecutable(QStringLiteral("node"));
+	const QString browser = findBrowser();
+	if (serverDir.isEmpty() || node.isEmpty() || browser.isEmpty()) {
+		blog(LOG_INFO, "[selftest] video call skipped (needs server/ with node_modules, Node.js and Chrome or Edge)");
+		return;
+	}
+	add(0, [this, serverDir, node] {
+		callServer = new QProcess(this);
+		callServer->setWorkingDirectory(serverDir);
+		QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+		env.insert(QStringLiteral("PORT"), QString::number(ServerPort));
+		env.insert(QStringLiteral("HOST"), QStringLiteral("127.0.0.1"));
+		env.insert(QStringLiteral("ACCESS_KEY"), QStringLiteral("selftest-access-key"));
+		callServer->setProcessEnvironment(env);
+		callServer->start(node, {QStringLiteral("server.js")});
+	});
+	add(1500, [this] {
+		callInput = engine->addCallInput(QStringLiteral("http://127.0.0.1:%1").arg(ServerPort), QStringLiteral("selftest call"),
+						 QStringLiteral("selftest-access-key"));
+		// The same server with a wrong key: refused (checked at the end).
+		wrongKeyCall = engine->addCallInput(QStringLiteral("http://127.0.0.1:%1").arg(ServerPort), QStringLiteral("selftest wrong key"),
+						    QStringLiteral("not-the-key"));
+		// The delay is measured first without a return picture (the test guest, a browser without a
+		// GPU, slows down decoding one); the return goes on during the call.
+		if (callInput)
+			engine->setCallSetting(callInput, "call_video_source", 0);
+	});
+	add(1500, [this, browser] {
+		if (!callInput)
+			return;
+		callProfile = QDir::temp().filePath(QStringLiteral("obsmix-selftest-call"));
+		callGuest = new QProcess(this);
+		callGuest->start(browser, {QStringLiteral("--headless=new"), QStringLiteral("--user-data-dir=") + callProfile,
+					   QStringLiteral("--autoplay-policy=no-user-gesture-required"), QStringLiteral("--no-first-run"),
+					   VideoCall::guestLink(callInput->source) + QStringLiteral("?test=1")});
+		callLagBefore = engine->frameStats().renderLagged;
+	});
+	// 8 s of call, then the delay: the clock in the picture against this machine's clock, read
+	// 10 times (the median: one read may fall on a frame being replaced).
+	add(8000, [this] {
+		callDelays.clear();
+		for (int i = 0; i < 10; i++)
+			QTimer::singleShot(i * 150, this, [this] {
+				if (!callInput)
+					return;
+				const QImage picture = engine->snapshot(callInput->source, 1280, 720);
+				const quint32 nowMs = quint32(QDateTime::currentMSecsSinceEpoch() & 0xFFFFFFFFu);
+				quint32 shown = 0;
+				if (readClock(picture, &shown))
+					callDelays.push_back(qint32(nowMs - shown));
+			});
+	});
+	add(1800, [this] {
+		const bool connected = callInput && VideoCall::guestConnected(callInput->source);
+		const quint64 video = callInput ? VideoCall::videoFrames(callInput->source) : 0;
+		const quint64 audio = callInput ? VideoCall::audioFrames(callInput->source) : 0;
+		std::vector<int> delays = callDelays;
+		std::sort(delays.begin(), delays.end());
+		const int delay = delays.empty() ? -1 : delays[delays.size() / 2];
+		const uint32_t lagged = engine->frameStats().renderLagged - callLagBefore;
+		check(QStringLiteral("video call: convidado chega (imagem e som), atraso medido"),
+		      connected && video > 150 && audio > 200 && delay >= 0 && delay < 400 && lagged <= 2,
+		      QStringLiteral("connected %1, %2 video / %3 audio frames, delay %4 ms (%5 reads), %6 frame(s) lost")
+			      .arg(connected)
+			      .arg(video)
+			      .arg(audio)
+			      .arg(delay)
+			      .arg(delays.size())
+			      .arg(lagged));
+		// Return feed: the guest's own tone goes to Master (audio on), so Master has it - the
+		// guest's return (Master minus their voice) must not. The input goes on air (tally).
+		if (callInput) {
+			engine->audio()->setFollow(callInput->source, false);
+			engine->audio()->setOn(callInput->source, true);
+			engine->cutDirect(callInput);
+			engine->setCallSetting(callInput, "call_video_source", 1); // Output 1, during the call
+		}
+		// Something else in Master, which the return must carry: a video with sound, playing.
+		OBSDataAutoRelease st = obs_data_create();
+		obs_data_set_string(st, "local_file", callMusicFile.toUtf8().constData());
+		obs_data_set_bool(st, "restart_on_activate", false);
+		obs_data_set_bool(st, "close_when_inactive", false);
+		callMusic = engine->addInput(InputType::Video, QStringLiteral("selftest call music"), st);
+		if (callMusic) {
+			engine->audio()->setFollow(callMusic->source, false);
+			engine->audio()->setOn(callMusic->source, true);
+			engine->togglePlay(callMusic);
+		}
+	});
+	add(4000, [this] {
+		const VideoCall::Guest g = callInput ? VideoCall::guest(callInput->source) : VideoCall::Guest{};
+		const QJsonObject r = g.report;
+		const float masterDb = engine->audio()->masterPeak().left;
+		const bool video = r["videoFrames"].toInt() > 30 && r["width"].toInt() == 1280 && r["height"].toInt() == 720;
+		const bool audio = r["audioPackets"].toInt() > 50;
+		// The guest's tone (a sharp 440 Hz peak, -12 dB) is gone: what is left at 440 Hz is below the
+		// music's own loudest frequency.
+		const double tone = r["tone440Db"].toDouble(), other = r["otherDb"].toDouble();
+		const bool minus = masterDb > -30.0f && other > -60.0 && tone < other;
+		check(QStringLiteral("video call: retorno (Output 1 720p e audio sem a propria voz) e tally"),
+		      video && audio && minus && r["tally"].toString() == QLatin1String("program"),
+		      QStringLiteral("return %1x%2, %3 frames, %4 audio packets; Master %5 dB; in the return: 440 Hz %6 dB, music %8 dB; tally %7")
+			      .arg(r["width"].toInt())
+			      .arg(r["height"].toInt())
+			      .arg(r["videoFrames"].toInt())
+			      .arg(r["audioPackets"].toInt())
+			      .arg(double(masterDb), 0, 'f', 1)
+			      .arg(r["tone440Db"].toDouble(), 0, 'f', 1)
+			      .arg(r["tally"].toString())
+			      .arg(other, 0, 'f', 1));
+		// "Green room" (a bus enabled with no output device): the guest and the video only on
+		// Bus A, the guest's return is Bus A - they hear the video, not themself, and nothing is
+		// on air (Master). Bus A is put back as it was afterwards.
+		AudioEngine *mixer = engine->audio();
+		callBusWasEnabled = mixer->bus(0).enabled;
+		mixer->setBusEnabled(0, true);
+		const uint32_t busA = 1u << 1;
+		if (callInput) {
+			mixer->setRouting(callInput->source, busA);
+			engine->setCallSetting(callInput, "call_audio_source", 1);
+		}
+		if (callMusic)
+			mixer->setRouting(callMusic->source, busA);
+	});
+	add(4000, [this] {
+		const VideoCall::Guest g = callInput ? VideoCall::guest(callInput->source) : VideoCall::Guest{};
+		const QJsonObject r = g.report;
+		const float masterDb = engine->audio()->masterPeak().left;
+		const double tone = r["tone440Db"].toDouble(), other = r["otherDb"].toDouble();
+		check(QStringLiteral("video call: sala verde (Bus A ligado sem dispositivo): ouve o video, nao a si, nada no Master"),
+		      masterDb < -60.0f && other > -60.0 && tone < other,
+		      QStringLiteral("Master %1 dB; in the return (Bus A): 440 Hz %2 dB, video %3 dB")
+			      .arg(double(masterDb), 0, 'f', 1)
+			      .arg(tone, 0, 'f', 1)
+			      .arg(other, 0, 'f', 1));
+		engine->audio()->setBusEnabled(0, callBusWasEnabled);
+		if (callInput) {
+			engine->audio()->setRouting(callInput->source, AudioEngine::MasterBit);
+			engine->setCallSetting(callInput, "call_audio_source", 0);
+		}
+		if (callMusic)
+			engine->removeInput(callMusic);
+		callMusic = nullptr;
+		// Control: the operator turns the guest's microphone off.
+		if (callInput) {
+			engine->setCallFlag(callInput, "call_mic", false);
+			engine->setCallFlag(callInput, "call_self_view", false); // and hides their own picture
+		}
+	});
+	add(1500, [this] {
+		const VideoCall::Guest g = callInput ? VideoCall::guest(callInput->source) : VideoCall::Guest{};
+		check(QStringLiteral("video call: operador desliga o microfone e a propria imagem do convidado"),
+		      g.state.contains("mic") && !g.state["mic"].toBool() && g.state["cam"].toBool() && !g.state["selfView"].toBool(),
+		      QStringLiteral("guest state: mic %1, cam %2, own picture %3")
+			      .arg(g.state["mic"].toBool())
+			      .arg(g.state["cam"].toBool())
+			      .arg(g.state["selfView"].toBool()));
+		stopProcessTree(callGuest);
+	});
+	// The guest leaves: the input goes black and waits (nothing else is touched).
+	add(2500, [this] {
+		const bool waiting = callInput && !VideoCall::guestConnected(callInput->source) &&
+				     VideoCall::state(callInput->source).contains(QLatin1String("Waiting"));
+		check(QStringLiteral("video call: convidado sai, entrada espera o proximo"), waiting,
+		      callInput ? VideoCall::state(callInput->source) : QStringLiteral("no input"));
+		const QString refused = wrongKeyCall ? VideoCall::state(wrongKeyCall->source) : QStringLiteral("no input");
+		check(QStringLiteral("video call: servidor recusa obsMix com chave de acesso errada"),
+		      refused.contains(QLatin1String("wrong access key")), refused);
+		if (wrongKeyCall)
+			engine->removeInput(wrongKeyCall);
+		wrongKeyCall = nullptr;
+		if (callInput)
+			engine->removeInput(callInput);
+		callInput = nullptr;
+		stopProcessTree(callServer);
+		QDir(callProfile).removeRecursively();
+	});
+}

@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Wed, 11 Nov 2026 10:11:49 -0300
+Subject: [PATCH] obsMix: build the app from ../app
+
+The obsMix app (a live production switcher) lives next to this tree and is
+built with it, against the same libobs, when ../app exists.
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GgfurQPivZL16WZdaYH2zt
+---
+ CMakeLists.txt | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 7ae561131..a5baa6198 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -34,4 +34,9 @@ add_subdirectory(test/test-input)
+ 
+ add_subdirectory(frontend)
+ 
++# obsMix (a live production switcher) lives next to this tree and builds against the same libobs.
++if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../app/CMakeLists.txt")
++  add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../app" "${CMAKE_BINARY_DIR}/obsmix")
++endif()
++
+ message_configuration()

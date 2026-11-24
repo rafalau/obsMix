@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Wed, 11 Nov 2026 10:11:49 -0300
+Subject: [PATCH] libobs: expose the audio mix clock (obs_get_audio_render_ts)
+
+A composite source's audio_render can follow the mix clock instead of
+its children's timestamps, which jump when media pauses, seeks or
+restarts (clicks/stutter in obsMix's mixer outputs).
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GgfurQPivZL16WZdaYH2zt
+---
+ libobs/obs-audio.c    | 7 +++++++
+ libobs/obs-internal.h | 1 +
+ libobs/obs.h          | 4 ++++
+ 3 files changed, 12 insertions(+)
+
+diff --git a/libobs/obs-audio.c b/libobs/obs-audio.c
+index f016c0505..7040c801a 100644
+--- a/libobs/obs-audio.c
++++ b/libobs/obs-audio.c
+@@ -552,6 +552,12 @@ static inline void clear_audio_output_buf(obs_source_t *source, struct obs_core_
+ 	}
+ }
+ 
++/* obsMix: lets a composite source's audio_render follow the mix clock exactly */
++uint64_t obs_get_audio_render_ts(void)
++{
++	return obs ? obs->audio.render_ts : 0;
++}
++
+ bool audio_callback(void *param, uint64_t start_ts_in, uint64_t end_ts_in, uint64_t *out_ts, uint32_t mixers,
+ 		    struct audio_output_data *mixes)
+ {
+@@ -570,6 +576,7 @@ bool audio_callback(void *param, uint64_t start_ts_in, uint64_t end_ts_in, uint6
+ 	deque_push_back(&audio->buffered_timestamps, &ts, sizeof(ts));
+ 	deque_peek_front(&audio->buffered_timestamps, &ts, sizeof(ts));
+ 	min_ts = ts.start;
++	audio->render_ts = ts.start;
+ 
+ 	audio_size = AUDIO_OUTPUT_FRAMES * sizeof(float);
+ 
+diff --git a/libobs/obs-internal.h b/libobs/obs-internal.h
+index 04a0af4f8..bfdd5d7ff 100644
+--- a/libobs/obs-internal.h
++++ b/libobs/obs-internal.h
+@@ -447,6 +447,7 @@ struct obs_core_audio {
+ 
+ 	uint64_t buffered_ts;
+ 	struct deque buffered_timestamps;
++	volatile uint64_t render_ts; /* obsMix: start of the block being rendered (audio thread) */
+ 	uint64_t buffering_wait_ticks;
+ 	int total_buffering_ticks;
+ 	int max_buffering_ticks;
+diff --git a/libobs/obs.h b/libobs/obs.h
+index 64431773f..b80102c23 100644
+--- a/libobs/obs.h
++++ b/libobs/obs.h
+@@ -708,6 +708,10 @@ EXPORT void obs_leave_graphics(void);
+ /** Gets the main audio output handler for this OBS context */
+ EXPORT audio_t *obs_get_audio(void);
+ 
++/** obsMix: start timestamp of the audio block being rendered; only meaningful when called from
++ * an audio_render callback (audio thread) */
++EXPORT uint64_t obs_get_audio_render_ts(void);
++
+ /** Gets the main video output handler for this OBS context */
+ EXPORT video_t *obs_get_video(void);
+ 

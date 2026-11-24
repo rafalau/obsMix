@@ -1,0 +1,116 @@
+{
+  "format": "obsmix-title",
+  "version": 1,
+  "width": 1920,
+  "height": 1080,
+  "elements": [
+    {
+      "type": "rectangle",
+      "name": "Board",
+      "x": 660,
+      "y": 40,
+      "w": 600,
+      "h": 70,
+      "fill": {
+        "color": "#ee111418"
+      },
+      "radius": 10,
+      "shadow": {
+        "blur": 6,
+        "offset": [
+          0,
+          3
+        ],
+        "color": "#99000000"
+      }
+    },
+    {
+      "type": "text",
+      "name": "Home",
+      "x": 680,
+      "y": 40,
+      "w": 200,
+      "h": 70,
+      "text": "HOME",
+      "font": "Arial",
+      "size": 30,
+      "weight": 800,
+      "align": "left",
+      "valign": "center",
+      "wrap": false,
+      "shrink": true,
+      "fill": {
+        "color": "#ffffffff"
+      }
+    },
+    {
+      "type": "text",
+      "name": "Home Score",
+      "x": 880,
+      "y": 40,
+      "w": 70,
+      "h": 70,
+      "text": "0",
+      "font": "Arial",
+      "size": 40,
+      "weight": 900,
+      "align": "center",
+      "valign": "center",
+      "wrap": false,
+      "shrink": true,
+      "fill": {
+        "color": "#ffffffff"
+      }
+    },
+    {
+      "type": "text",
+      "name": "Away Score",
+      "x": 970,
+      "y": 40,
+      "w": 70,
+      "h": 70,
+      "text": "0",
+      "font": "Arial",
+      "size": 40,
+      "weight": 900,
+      "align": "center",
+      "valign": "center",
+      "wrap": false,
+      "shrink": true,
+      "fill": {
+        "color": "#ffffffff"
+      }
+    },
+    {
+      "type": "text",
+      "name": "Away",
+      "x": 1040,
+      "y": 40,
+      "w": 200,
+      "h": 70,
+      "text": "AWAY",
+      "font": "Arial",
+      "size": 30,
+      "weight": 800,
+      "align": "right",
+      "valign": "center",
+      "wrap": false,
+      "shrink": true,
+      "fill": {
+        "color": "#ffffffff"
+      }
+    },
+    {
+      "type": "rectangle",
+      "name": "Divider",
+      "x": 957,
+      "y": 55,
+      "w": 6,
+      "h": 40,
+      "fill": {
+        "color": "#ffff8c00"
+      }
+    }
+  ],
+  "storyboards": []
+}

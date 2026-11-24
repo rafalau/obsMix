@@ -1,0 +1,161 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Wed, 11 Nov 2026 10:11:49 -0300
+Subject: [PATCH] libobs: 8 audio mixes and a monitoring device per source
+
+obsMix needs Master + buses A-G (8 mixes) and plays each of them on its
+own sound device (Master, Headphones and each bus can go to different
+outputs).
+
+- MAX_AUDIO_MIXES 6 -> 8 (changing it needs a full rebuild).
+- obs_source_set_monitoring_device(): monitor a source on its own
+  device instead of the global one; the WASAPI, CoreAudio and
+  PulseAudio backends use obs_source_monitoring_device_id().
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GgfurQPivZL16WZdaYH2zt
+---
+ .../audio-monitoring/osx/coreaudio-output.c   |  2 +-
+ .../pulse/pulseaudio-output.c                 |  2 +-
+ libobs/audio-monitoring/win32/wasapi-output.c |  4 ++--
+ libobs/media-io/audio-io.h                    |  3 ++-
+ libobs/obs-internal.h                         |  4 ++++
+ libobs/obs-source.c                           | 24 +++++++++++++++++++
+ libobs/obs.h                                  |  2 ++
+ 7 files changed, 36 insertions(+), 5 deletions(-)
+
+diff --git a/libobs/audio-monitoring/osx/coreaudio-output.c b/libobs/audio-monitoring/osx/coreaudio-output.c
+index 9f5449c24..b81cb0d65 100644
+--- a/libobs/audio-monitoring/osx/coreaudio-output.c
++++ b/libobs/audio-monitoring/osx/coreaudio-output.c
+@@ -165,7 +165,7 @@ static bool audio_monitor_init(struct audio_monitor *monitor, obs_source_t *sour
+ 
+ 	pthread_mutex_init_value(&monitor->mutex);
+ 
+-	const char *uid = obs->audio.monitoring_device_id;
++	const char *uid = obs_source_monitoring_device_id(source);
+ 	if (!uid || !*uid) {
+ 		return false;
+ 	}
+diff --git a/libobs/audio-monitoring/pulse/pulseaudio-output.c b/libobs/audio-monitoring/pulse/pulseaudio-output.c
+index 580efcd85..ac9f2b515 100644
+--- a/libobs/audio-monitoring/pulse/pulseaudio-output.c
++++ b/libobs/audio-monitoring/pulse/pulseaudio-output.c
+@@ -352,7 +352,7 @@ static bool audio_monitor_init(struct audio_monitor *monitor, obs_source_t *sour
+ 
+ 	monitor->source = source;
+ 
+-	const char *id = obs->audio.monitoring_device_id;
++	const char *id = obs_source_monitoring_device_id(source);
+ 	if (!id)
+ 		return false;
+ 
+diff --git a/libobs/audio-monitoring/win32/wasapi-output.c b/libobs/audio-monitoring/win32/wasapi-output.c
+index 643d63746..ec6b7b438 100644
+--- a/libobs/audio-monitoring/win32/wasapi-output.c
++++ b/libobs/audio-monitoring/win32/wasapi-output.c
+@@ -163,7 +163,7 @@ static bool audio_monitor_init_wasapi(struct audio_monitor *monitor)
+ 	}
+ 
+ 	IMMDevice *device = NULL;
+-	const char *const id = obs->audio.monitoring_device_id;
++	const char *const id = obs_source_monitoring_device_id(monitor->source);
+ 	if (strcmp(id, "default") == 0) {
+ 		hr = immde->lpVtbl->GetDefaultAudioEndpoint(immde, eRender, eConsole, &device);
+ 	} else {
+@@ -375,7 +375,7 @@ static bool audio_monitor_init(struct audio_monitor *monitor, obs_source_t *sour
+ {
+ 	monitor->source = source;
+ 
+-	const char *id = obs->audio.monitoring_device_id;
++	const char *id = obs_source_monitoring_device_id(source);
+ 	if (!id) {
+ 		warn("%s: No device ID set", __FUNCTION__);
+ 		return false;
+diff --git a/libobs/media-io/audio-io.h b/libobs/media-io/audio-io.h
+index 6f2d92745..5b0487f3e 100644
+--- a/libobs/media-io/audio-io.h
++++ b/libobs/media-io/audio-io.h
+@@ -25,7 +25,8 @@
+ extern "C" {
+ #endif
+ 
+-#define MAX_AUDIO_MIXES 6
++/* obsMix: 8 mixes = Master + buses A-G (upstream OBS uses 6). */
++#define MAX_AUDIO_MIXES 8
+ #define MAX_AUDIO_CHANNELS 8
+ #define MAX_DEVICE_INPUT_CHANNELS 64
+ #define AUDIO_OUTPUT_FRAMES 1024
+diff --git a/libobs/obs-internal.h b/libobs/obs-internal.h
+index ca5bdac88..04a0af4f8 100644
+--- a/libobs/obs-internal.h
++++ b/libobs/obs-internal.h
+@@ -991,6 +991,7 @@ struct obs_source {
+ 	/* audio monitoring */
+ 	struct audio_monitor *monitor;
+ 	enum obs_monitoring_type monitoring_type;
++	char *monitoring_device_id; /* obsMix: per-source device, NULL = global device */
+ 
+ 	/* media action queue */
+ 	DARRAY(struct media_action) media_actions;
+@@ -1533,3 +1534,6 @@ extern void source_profiler_source_render_end(obs_source_t *source, uint64_t sta
+ 
+ /* Remove source from profiler hashmaps */
+ extern void source_profiler_remove_source(obs_source_t *source);
++
++/* obsMix: monitoring device of a source (its own if set, otherwise the global one) */
++extern const char *obs_source_monitoring_device_id(const obs_source_t *source);
+diff --git a/libobs/obs-source.c b/libobs/obs-source.c
+index 2e99d9f6d..5087e4a9f 100644
+--- a/libobs/obs-source.c
++++ b/libobs/obs-source.c
+@@ -780,6 +780,7 @@ static void obs_source_destroy_defer(struct obs_source *source)
+ 	blog(LOG_DEBUG, "%ssource '%s' destroyed", source->context.private ? "private " : "", source->context.name);
+ 
+ 	audio_monitor_destroy(source->monitor);
++	bfree(source->monitoring_device_id);
+ 
+ 	obs_hotkey_unregister(source->push_to_talk_key);
+ 	obs_hotkey_unregister(source->push_to_mute_key);
+@@ -5589,6 +5590,29 @@ void obs_source_set_monitoring_type(obs_source_t *source, enum obs_monitoring_ty
+ 	source->monitoring_type = type;
+ }
+ 
++/* obsMix: lets each output (Master, Headphones, buses) play on its own device. */
++void obs_source_set_monitoring_device(obs_source_t *source, const char *id)
++{
++	if (!obs_source_valid(source, "obs_source_set_monitoring_device"))
++		return;
++
++	/* Tear the monitor down first: it reads the device id when it (re)connects. */
++	enum obs_monitoring_type type = source->monitoring_type;
++	obs_source_set_monitoring_type(source, OBS_MONITORING_TYPE_NONE);
++
++	bfree(source->monitoring_device_id);
++	source->monitoring_device_id = (id && *id) ? bstrdup(id) : NULL;
++
++	obs_source_set_monitoring_type(source, type);
++}
++
++const char *obs_source_monitoring_device_id(const obs_source_t *source)
++{
++	if (source && source->monitoring_device_id)
++		return source->monitoring_device_id;
++	return obs->audio.monitoring_device_id;
++}
++
+ enum obs_monitoring_type obs_source_get_monitoring_type(const obs_source_t *source)
+ {
+ 	return obs_source_valid(source, "obs_source_get_monitoring_type") ? source->monitoring_type
+diff --git a/libobs/obs.h b/libobs/obs.h
+index 4e51eb448..64431773f 100644
+--- a/libobs/obs.h
++++ b/libobs/obs.h
+@@ -1364,6 +1364,8 @@ enum obs_monitoring_type {
+ };
+ 
+ EXPORT void obs_source_set_monitoring_type(obs_source_t *source, enum obs_monitoring_type type);
++/** obsMix: monitor this source on its own device (NULL/"" = the global monitoring device) */
++EXPORT void obs_source_set_monitoring_device(obs_source_t *source, const char *id);
+ EXPORT enum obs_monitoring_type obs_source_get_monitoring_type(const obs_source_t *source);
+ 
+ /** Gets private front-end settings data.  This data is saved/loaded

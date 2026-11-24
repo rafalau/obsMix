@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Wed, 11 Nov 2026 10:11:49 -0300
+Subject: [PATCH] libobs: draw a frame set with obs_source_set_video_frame
+
+The frame is drawn even if the source never played one before (a
+video opened paused, or a seek while paused); before, it stayed black.
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GgfurQPivZL16WZdaYH2zt
+---
+ libobs/obs-source.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/libobs/obs-source.c b/libobs/obs-source.c
+index 5087e4a9f..1958b3f0c 100644
+--- a/libobs/obs-source.c
++++ b/libobs/obs-source.c
+@@ -3810,6 +3810,9 @@ static void obs_source_set_video_frame_internal(obs_source_t *source, const stru
+ 	copy_frame_data(source->async_preload_frame, frame);
+ 	set_async_texture_size(source, source->async_preload_frame);
+ 	update_async_textures(source, source->async_preload_frame, source->async_textures, source->async_texrender);
++	/* obsMix: a frame set while paused (seek, or a file opened paused) must be drawn even if the
++	 * source never played a frame before */
++	source->async_active = true;
+ 
+ 	source->last_frame_ts = frame->timestamp;
+ 

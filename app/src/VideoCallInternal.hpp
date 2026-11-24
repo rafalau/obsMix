@@ -1,0 +1,181 @@
+#pragma once
+
+// Video Call internals (VideoCall.cpp, VideoCallMedia.cpp). See VideoCall.hpp and docs/25.
+//
+// Threads, per input:
+// - control thread (a QThread with its own event loop): all the call logic - the link to the call
+//   server (Server-Sent Events in, POSTs out), guests joining and leaving, offer / answer /
+//   candidates, the control channel with the guest page, keyframe requests. Connections are
+//   created and closed only here.
+// - libdatachannel's threads run the WebRTC connection; its callbacks only queue: events to the
+//   control thread, encoded media to the decode thread.
+// - decode thread: the guest's H.264 and Opus through FFmpeg, then obs_source_output_video/_audio.
+// - return audio thread: the guest's return mix (an AudioTap) to Opus, sent to the guest.
+// - the return video arrives already encoded (CallReturnVideo, libobs' encoder thread) and is
+//   only handed to libdatachannel.
+
+#include "AudioTap.hpp"
+#include "VideoCall.hpp"
+
+#include <obs.h>
+
+#include <rtc/rtc.hpp>
+
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QUrl>
+
+#include <array>
+#include <atomic>
+#include <condition_variable>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+class QNetworkAccessManager;
+class QNetworkReply;
+class QObject;
+class QThread;
+class QTimer;
+
+namespace VideoCallImpl {
+
+constexpr int VideoPayloadType = 96;        // guest -> obsMix
+constexpr int AudioPayloadType = 111;
+constexpr int ReturnVideoPayloadType = 102; // obsMix -> guest
+constexpr int ReturnAudioPayloadType = 112;
+constexpr size_t MaxQueuedPackets = 300;            // a stuck decoder never grows memory without end
+constexpr uint64_t ReconnectDelayNs = 2000000000;   // server lost: try again after 2 s
+constexpr uint64_t ServerSilenceNs = 45000000000;   // the server sends a keep-alive every 15 s
+constexpr uint64_t KeyframeIntervalNs = 500000000;  // ask for a keyframe at most every 0.5 s
+constexpr int64_t ReanchorNs = 300000000;           // sender clock this far from arrival: re-anchor
+constexpr uint64_t ConnectTimeoutNs = 12000000000;  // a connection not up by then is tried again
+
+uint64_t now();
+
+struct Packet {
+	bool video = false;
+	rtc::binary data;
+	uint32_t rtp = 0;
+	uint64_t arrival = 0;
+};
+
+// RTP time -> obsMix time (ns), anchored at the first packet's arrival; re-anchored when the two
+// drift apart (sender clock drift, a long gap).
+struct Clock {
+	explicit Clock(uint32_t rate_) : rate(rate_) {}
+	uint32_t rate;
+	bool set = false;
+	uint32_t last = 0;
+	int64_t ticks = 0;
+	int64_t base = 0;
+	uint64_t map(uint32_t rtp, uint64_t arrival);
+	void reset() { set = false; }
+};
+
+struct Call : std::enable_shared_from_this<Call> {
+	~Call();
+
+	obs_source_t *source = nullptr;
+
+	// Settings (from the UI thread) and what the UI reads - guarded by mutex.
+	std::mutex mutex;
+	std::string server, room, key;
+	std::string access; // the server's access key (its ACCESS_KEY): sent as X-Access-Key
+	bool settingsChanged = false;
+	bool p2pOnly = false;
+	QJsonObject guestConfig; // what the guest page is told (mic, cam, devices, quality...)
+	std::string stateText = "Not connected";
+	std::string guestNameShown;
+	QJsonObject guestState, guestReport;
+	QStringList chat;
+	std::string videoStats, audioStats;
+	std::atomic<bool> guestConnected{false};
+
+	// Control thread: everything below is used there only.
+	QThread *thread = nullptr;
+	QObject *context = nullptr; // lives in `thread`; the target of post()
+	QNetworkAccessManager *net = nullptr;
+	QTimer *tick = nullptr;
+	QNetworkReply *events = nullptr; // the server's message stream
+	QByteArray eventBuffer;
+	bool hosting = false;
+	uint64_t lastServerData = 0;
+	uint64_t reconnectAt = 0;
+	QJsonArray outbox; // messages to send, in order
+	bool sending = false;
+	std::shared_ptr<rtc::PeerConnection> pc;
+	std::shared_ptr<rtc::Track> videoTrack, audioTrack;
+	std::shared_ptr<rtc::DataChannel> control;
+	std::string guestId, guestName;
+	std::deque<std::pair<std::string, std::string>> waiting; // guests in the room, not on this input
+	uint64_t lastKeyframeAsk = 0;
+	uint64_t retryPeerAt = 0;
+	uint64_t connectDeadline = 0; // not connected by then: offer again (0 = connected / none)
+	bool haveAnswer = false;
+	std::vector<std::pair<std::string, std::string>> earlyCandidates; // before the answer: kept for after it
+	uint64_t lastStats = 0;
+	std::array<quint64, 4> lastCounts{}; // video / audio bytes, video / audio frames at lastStats
+	std::vector<rtc::IceServer> iceServers; // from the call server ('hosting'): STUN and TURN
+	int tally = 0;                          // 1 program, 2 preview (sent to the guest page)
+
+	// Return tracks: used by the control thread and by the senders (encoder / return audio
+	// threads) - guarded by returnMutex.
+	std::mutex returnMutex;
+	std::shared_ptr<rtc::Track> returnVideo, returnAudio;
+	bool returnVideoNeedsKeyframe = true;
+	std::shared_ptr<AudioTap> returnTap;
+
+	// Decode thread
+	std::thread decoder;
+	std::mutex packetMutex;
+	std::condition_variable packetWake;
+	std::deque<Packet> packets;
+	std::atomic<bool> stop{false};
+	std::atomic<bool> resetDecoders{false};
+	std::atomic<bool> wantKeyframe{true};
+	std::atomic<quint64> videoFrames{0}, audioFrames{0};
+	std::atomic<quint64> videoBytes{0}, audioBytes{0};
+	std::atomic<int> videoWidth{0}, videoHeight{0};
+
+	// Return audio thread
+	std::thread returnAudioThread;
+
+	// Runs `f` on the control thread (from any thread; dropped once the input is gone).
+	void post(std::function<void(Call *)> f);
+	void setState(const std::string &text);
+	void push(Packet packet);
+
+	// Control thread (VideoCall.cpp)
+	void start();
+	void shutdown();
+	void onTick();
+	void connectServer();
+	void disconnectServer();
+	void onServerData();
+	void onServerLost(const char *why = nullptr); // why: shown instead of "unreachable"
+	void handleMessage(const QJsonObject &m);
+	void send(const QJsonObject &m);
+	void flush();
+	QUrl endpoint(const char *path) const;
+	void startPeer();
+	void dropPeer(bool takeNext);
+	void onPeerState(const std::string &guest, rtc::PeerConnection::State state);
+	void onControl(const std::string &text);
+	void sendControl(const QJsonObject &m);
+	void sendConfig();
+	void updateStats();
+
+	// Media (VideoCallMedia.cpp)
+	void decodeLoop();
+	void returnAudioLoop();
+	void sendReturnVideo(const uint8_t *data, size_t size, double seconds, bool keyframe);
+};
+
+Call *callOf(obs_source_t *source);
+
+} // namespace VideoCallImpl

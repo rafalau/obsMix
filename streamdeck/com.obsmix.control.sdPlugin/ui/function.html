@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>obsMix Function</title>
+<style>
+	body { background: #2D2D2D; color: #D8D8D8; font: 9pt "Segoe UI", Arial, sans-serif; margin: 0; padding: 8px 12px; }
+	.row { display: flex; align-items: center; margin: 6px 0; }
+	.row label { width: 82px; flex: none; color: #969696; }
+	.row input[type=text], .row select { flex: 1; background: #3D3D3D; color: #D8D8D8; border: 1px solid #555; border-radius: 3px; padding: 4px 6px; font: inherit; min-width: 0; }
+	.row button { background: #3D3D3D; color: #D8D8D8; border: 1px solid #555; border-radius: 3px; padding: 4px 10px; font: inherit; }
+	.note { color: #969696; margin: 2px 0 6px 82px; font-size: 8pt; }
+	.status { margin-left: 82px; font-size: 8pt; }
+	.ok { color: #5EC26A; } .bad { color: #E06464; }
+</style>
+</head>
+<body>
+	<div class="row"><label>Function</label><select id="function"></select></div>
+	<div class="row"><label>Input</label><select id="input"></select></div>
+	<div class="row"><label>Value</label><input type="text" id="value" placeholder="only if the function uses one" /></div>
+	<div class="note">Value: a volume 0-100, an item number, a text, a duration in ms...</div>
+	<div class="row"><label>Tally</label><input type="checkbox" id="tally" checked /><span style="margin-left:6px">red on air, green in Preview</span></div>
+	<div class="note">Tally needs an input of its own (e.g. PreviewInput or CutDirect with CAMERA 1); a key set to Preview / Output has none.</div>
+	<div class="row"><label>obsMix</label><input type="text" id="host" placeholder="127.0.0.1" style="flex:2" /><input type="text" id="port" placeholder="8088" style="flex:1; margin-left:6px" /></div>
+	<div class="row"><label></label><button id="refresh">Refresh inputs</button></div>
+	<div class="status" id="status"></div>
+<script>
+// The obsMix functions by group (the same as obsMix's Shortcuts, the API's Function= names).
+const FUNCTIONS = [
+	'Cut', 'Fade', 'Merge', 'Wipe', 'Slide', 'Swipe', 'Zoom', 'CubeZoom', 'Fly', 'Transition1', 'Transition2', 'Transition3',
+	'Transition4', 'QuickPlay', 'CutDirect', 'PreviewInput', 'ActiveInput', 'FadeToBlack', 'SetFader',
+	...[1, 2, 3, 4, 5, 6, 7, 8].flatMap((n) => ['', 'In', 'Out', 'Off', 'Last'].map((m) => `OverlayInput${n}${m}`)), 'OverlayInputAllOff',
+	'Play', 'Pause', 'PlayPause', 'Restart', 'Loop', 'LoopOn', 'LoopOff',
+	'NextItem', 'PreviousItem', 'SelectIndex', 'NextPicture', 'PreviousPicture', 'AutoPlayNext', 'AutoPlayNextOn', 'AutoPlayNextOff',
+	'Audio', 'AudioOn', 'AudioOff', 'SetVolume', 'MasterAudio', 'MasterAudioOn', 'MasterAudioOff', 'SetMasterVolume',
+	'SetText', 'SetImage', 'TitleBeginAnimation', 'StartCountdown', 'PauseCountdown', 'StopCountdown',
+	'DataSourceNextRow', 'DataSourcePreviousRow', 'DataSourceSelectRow',
+	'StartStopRecording', 'StartRecording', 'StopRecording', 'StartStopStreaming', 'StartStreaming', 'StopStreaming',
+	'PTZMoveUp', 'PTZMoveDown', 'PTZMoveLeft', 'PTZMoveRight', 'PTZMoveUpLeft', 'PTZMoveUpRight', 'PTZMoveDownLeft',
+	'PTZMoveDownRight', 'PTZMoveStop', 'PTZZoomIn', 'PTZZoomOut', 'PTZZoomStop', 'PTZFocusNear', 'PTZFocusFar', 'PTZFocusStop',
+	'PTZFocusAuto', 'PTZFocusManual', 'PTZHome', 'PTZMoveToVirtualInputPosition',
+];
+// A real list (it scrolls), grouped like obsMix's Shortcuts.
+const GROUP_OF = [['Transition', 'Cut'], ['Overlay', 'OverlayInput1'], ['Playback', 'Play'], ['List / Photos', 'NextItem'],
+	['Audio', 'Audio'], ['Title', 'SetText'], ['Data Sources', 'DataSourceNextRow'], ['Recording / Streaming', 'StartStopRecording'],
+	['PTZ', 'PTZMoveUp']];
+let html = '<option value="">(choose)</option>', open = false;
+for (const f of FUNCTIONS) {
+	const starts = GROUP_OF.find((g) => g[1] === f);
+	if (starts) {
+		if (open)
+			html += '</optgroup>';
+		html += `<optgroup label="${starts[0]}">`;
+		open = true;
+	}
+	html += `<option value="${f}">${f}</option>`;
+}
+document.getElementById('function').innerHTML = html + (open ? '</optgroup>' : '');
+
+let socket = null, uuid = '', action = '', settings = {};
+const $ = (id) => document.getElementById(id);
+
+function fillInputs(inputs) {
+	const select = $('input');
+	const current = settings.input || '';
+	const options = [['', '(none)'], ['0', 'Preview'], ['-1', 'Output']];
+	for (const i of inputs)
+		options.push([i.key || i.number, `${i.number}  ${i.title}`]);
+	if (current && !options.some((o) => o[0] === current))
+		options.push([current, `${current} (not in obsMix now)`]);
+	select.innerHTML = options.map(([v, t]) => `<option value="${v.replace(/"/g, '&quot;')}">${t.replace(/</g, '&lt;')}</option>`).join('');
+	select.value = current;
+}
+
+function load() {
+	// A function saved before that is not in the list (typed by hand) stays as it is.
+	const f = settings.function || '';
+	if (f && ![...$('function').options].some((o) => o.value === f))
+		$('function').insertAdjacentHTML('beforeend', `<option value="${f}">${f}</option>`);
+	$('function').value = f;
+	$('value').value = settings.value || '';
+	$('host').value = settings.host || '';
+	$('port').value = settings.port || '';
+	$('tally').checked = settings.tally !== false;
+	fillInputs([]);
+}
+
+function save() {
+	settings = {
+		function: $('function').value.trim(),
+		input: $('input').value,
+		value: $('value').value.trim(),
+		host: $('host').value.trim(),
+		port: $('port').value.trim(),
+		tally: $('tally').checked,
+	};
+	if (socket)
+		socket.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings }));
+}
+
+function refresh() {
+	if (socket)
+		socket.send(JSON.stringify({ event: 'sendToPlugin', action, context: uuid, payload: { refresh: true, settings } }));
+}
+
+for (const id of ['value', 'host', 'port'])
+	$(id).addEventListener('change', save);
+$('function').addEventListener('change', save);
+$('input').addEventListener('change', save);
+$('tally').addEventListener('change', save);
+$('host').addEventListener('change', refresh);
+$('port').addEventListener('change', refresh);
+$('refresh').addEventListener('click', refresh);
+
+// Called by the Stream Deck app.
+function connectElgatoStreamDeckSocket(port, propertyInspectorUUID, registerEvent, info, actionInfo) {
+	uuid = propertyInspectorUUID;
+	const ai = JSON.parse(actionInfo);
+	action = ai.action;
+	settings = (ai.payload && ai.payload.settings) || {};
+	load();
+	socket = new WebSocket(`ws://127.0.0.1:${port}`);
+	socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }));
+	socket.onmessage = (e) => {
+		const msg = JSON.parse(e.data);
+		if (msg.event === 'sendToPropertyInspector' && msg.payload) {
+			fillInputs(msg.payload.inputs || []);
+			$('status').className = 'status ' + (msg.payload.connected ? 'ok' : 'bad');
+			$('status').textContent = msg.payload.connected ? `Connected: ${(msg.payload.inputs || []).length} inputs`
+				: 'obsMix not found (is it open? Settings > Web Controller / API)';
+		}
+	};
+}
+</script>
+</body>
+</html>

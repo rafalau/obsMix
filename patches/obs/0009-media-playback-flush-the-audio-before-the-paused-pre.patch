@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Thu, 19 Nov 2026 08:26:08 -0300
+Subject: [PATCH] media-playback: flush the audio before the paused preload,
+ not after it
+
+seek_to() flushed the audio decoder after preparing the paused picture.
+The preload reads packets until the first picture is decoded, and the
+audio packets read meanwhile already belong to the new position, so
+they were thrown away: after a paused seek or start, the first moments
+of sound were missing while the picture played from the start. With a
+file whose audio is stored well ahead of its video (all the first 23 s
+of audio before the first video packet) 1.25 s of sound was lost.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GgfurQPivZL16WZdaYH2zt
+---
+ shared/media-playback/media-playback/media.c | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/shared/media-playback/media-playback/media.c b/shared/media-playback/media-playback/media.c
+index 358fced14..f6323b2ac 100644
+--- a/shared/media-playback/media-playback/media.c
++++ b/shared/media-playback/media-playback/media.c
+@@ -563,13 +563,17 @@ static void seek_to(mp_media_t *m, int64_t pos)
+ 		}
+ 	}
+ 
++	/* obsMix: the audio is flushed before the paused preload below, not after it: the preload reads
++	 * packets until the first picture is decoded, and the audio read meanwhile belongs to the new
++	 * position. Flushed after, it was lost - the first moments of sound after a paused seek or
++	 * start (up to 1.25 s with a file whose audio is stored well ahead of its video). */
++	if (m->has_audio && m->is_local_file)
++		mp_decode_flush(&m->a);
+ 	if (m->has_video && m->is_local_file) {
+ 		mp_decode_flush(&m->v);
+ 		if (m->seek_next_ts && m->pause && m->v_preload_cb && mp_media_prepare_frames(m))
+ 			mp_media_next_video(m, true);
+ 	}
+-	if (m->has_audio && m->is_local_file)
+-		mp_decode_flush(&m->a);
+ }
+ 
+ bool mp_media_reset(mp_media_t *m)

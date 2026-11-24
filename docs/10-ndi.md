@@ -1,0 +1,126 @@
+# Etapa 10 — Entrada NDI
+
+Primeira das entradas de rede pedidas (NDI, SRT, OMT). Equivale à entrada **NDI** do programa de referência.
+
+## Como usar
+
+- Requer o **NDI Runtime** instalado na máquina (vem com o NDI Tools — https://ndi.video/tools/ — ou o runtime avulso http://ndi.link/NDIRedistV6). Sem ele o obsMix funciona normalmente; só o item NDI avisa onde baixar.
+- **Add Input ▴ → NDI...**: lista as fontes NDI encontradas na rede (atualiza sozinha a cada segundo). Escolha e OK (ou duplo clique). A entrada recebe o nome da fonte: `MAQUINA (Camera 1)` → `Camera 1`.
+- **IPs extras**: câmera em outra sub-rede (esta máquina tem Ethernet 192.168.100.x e Wi-Fi 192.168.68.x) ou que não aparece sozinha → digite o IP dela (vários separados por vírgula). Fica salvo.
+- **Low Bandwidth**: recebe a versão leve do sinal (rede fraca / muitas câmeras).
+- **Tally**: a câmera NDI recebe vermelho quando a entrada está no ar (Output ou overlay) e verde quando está no Preview.
+- O áudio da fonte NDI entra no mixer como qualquer entrada (Auto, barramentos, solo...).
+
+## Como funciona (`app/src/Ndi.cpp`)
+
+- Usa os headers oficiais do NDI SDK 6.3 (`app/third_party/ndi`, licença MIT nos headers) e carrega o runtime instalado em tempo de execução (`NDIlib_v6_load`, pasta `NDI_RUNTIME_DIR_V6`) — o obsMix não distribui a biblioteca NDI.
+- A descoberta de fontes roda em segundo plano desde a abertura do obsMix (as fontes demoram alguns segundos para aparecer na rede).
+- Cada entrada NDI recebe numa **thread própria** (`recv_capture_v3`, espera de 100 ms) — nunca nas threads de vídeo, áudio ou interface. Formato pedido: UYVY (ou BGRA quando a fonte tem transparência), sem campos entrelaçados; áudio float planar até 8 canais.
+- **Fluidez**: os quadros são exibidos pelo **timecode do remetente**, que vem espaçado por igual (33,4 ms a 29,97 fps, medido no programa de referência), e não pela hora em que chegam. A libobs põe os quadros numa fila (modo com buffer) e solta um quadro novo por quadro do Output. O áudio usa o mesmo relógio, então fica em sincronia. Se o remetente mandar um timecode que não avança, o obsMix volta a exibir cada quadro na chegada e registra isso no log.
+- Se a fonte cair, o NDI reconecta sozinho e a imagem fica no último quadro.
+
+## Testado (2026-11-11)
+
+`--selftest` ganhou 2 verificações: o próprio obsMix envia um sinal NDI de teste (barra se movendo + tom de 1 kHz), acha na rede, recebe como entrada e põe no ar.
+
+- Runtime encontrado: NDI 6.3.2.
+- Fonte achada na rede; recebida em 1280×720 a **30,0 fps**, áudio chegando, **0 quadros perdidos** no Output. Conexão levou ~4 s (na troca para o ar a câmera já está conectada desde que a entrada foi criada).
+- `--selftest` 10/10 PASS em duas rodadas.
+- Janela "Adicionar entrada NDI" conferida na tela.
+
+**Não testado com a câmera NDI real**: na hora do teste nenhuma câmera apareceu na rede (só o sinal de teste). Para conferir: ligar a câmera, Add Input → NDI; se não aparecer, digitar o IP dela em "IPs extras".
+
+## Fluidez — "não está 100% fluido, umas dropadas" (2026-11-11)
+
+Fonte do teste: programa de referência nesta máquina mandando NDI (`programa de referência - Output 1`, 1080p 29,97).
+
+- **Causa**: a primeira versão exibia cada quadro assim que ele chegava (`async_unbuffered` + hora da chegada). Os quadros do programa de referência chegam com intervalo de 30 a 40 ms, quando o normal é 33,4. Quando a chegada cai perto do instante em que o obsMix desenha o quadro do Output, um atraso de poucos ms faz um quadro sair duas vezes e o seguinte ser pulado. A fase muda a cada conexão, então às vezes acontece e às vezes não ("quase imperceptível").
+- **Como foi medido**:
+  - O sinal NDI de teste ganhou atraso aleatório por quadro (`startTestSender(name, jitterMs)`).
+  - `Ndi::startOutputWatch` lê **cada quadro que sai do Output** e decodifica a posição da barra: barra parada = quadro repetido, barra que andou mais de um passo = quadro pulado. Também mede a latência remetente → Output.
+  - A primeira tentativa de medir usava `obs_source_get_frame` num `video_tick`. Isso não serve: essa função **retira** o quadro atual da fonte e atrapalha a exibição. Nunca usar para diagnóstico.
+
+| Sinal | Antes (exibe na chegada) | Depois (timecode do remetente) |
+|---|---|---|
+| sem atraso | 0 repetidos / 0 pulados, latência 19 ms | 0 / 0, latência 50 ms |
+| atraso aleatório até 30 ms | **13–20 repetidos e 13–20 pulados a cada 5 s** | 0 / 0 em 4 rodadas, latência 58–113 ms (constante em cada sessão) |
+
+- **Custo**: em torno de 1 quadro a mais de atraso (~30 ms) com rede normal. É o mesmo tipo de compromisso de outros receptores de NDI.
+- **No selftest**: verificação nova "NDI: fluido com rede irregular", com o sinal de teste mandado até 20 ms atrasado. Passa com 0 repetidos e 0 pulados.
+- **Visto junto, mas é outro problema**: de vez em quando a renderização inteira do obsMix para ~300 ms (~10 quadros em "Drops: render"). Acontece com ou sem NDI e no modo antigo também. Com o programa de referência aberto na mesma máquina, o teste de "áudio sem estalos" falhou em 1 de 4 rodadas também na versão anterior (sem esta mudança) e em 3 de 5 na nova. Sem o programa de referência aberto, passava sempre. A suspeita é disputa de CPU/GPU com o programa de referência, mas a causa não foi achada.
+
+## Próximos
+
+- SRT e OMT (pedidos).
+- Opção "baixa latência" por entrada (exibir na chegada) se algum uso precisar dos ~30 ms.
+- Investigar as paradas de ~300 ms da renderização e o estalo com a máquina carregada (programa de referência aberto).
+- Configurações da entrada NDI depois de criada (trocar fonte, Low Bandwidth) — programa de referência Input Settings.
+- ~~PTZ das câmeras NDI~~ — feito na etapa 26 (docs/26-ptz.md): VISCA over IP e NDI PTZ.
+
+## Processo preso ao fechar (2026-11-17)
+
+- Sintoma: com uma entrada NDI (câmera NDI HX2), fechar o obsMix deixava o processo `obsmix.exe`
+  vivo, sem janela, com 1 thread, impossível de matar ("o processo já está terminando"): a última
+  thread ficava presa no kernel. O processo segurava o `obsmix.exe` (o build não conseguia copiar) e
+  a porta 8088 da API. Sem entrada NDI (`--demo`) fechava normal.
+- Causa: o runtime NDI nunca era finalizado; o processo terminava com trabalho do NDI (rede /
+  decodificação do HX) ainda aberto.
+- Correção: `Ndi::shutdown()` no fim do `Engine::shutdown()` (depois do `obs_shutdown`, quando todas
+  as entradas/saídas NDI já fecharam): destrói a descoberta e chama `NDIlib_destroy`.
+- Medido: `--demo` + câmera NDI + PTZ conectado, fechar com a confirmação: processo some em < 2 s
+  (3 de 3); antes ficava preso sempre (3 de 3 hoje).
+
+## Áudio NDI enchia o buffer de áudio de todo o obsMix (2026-11-19)
+
+**Sintoma no projeto do usuário:**
+- O buffer de áudio da libobs chegava a ~0,9–1 s ("adding ... audio buffering (source: CAMERA 1)"
+  nos logs de 17/11).
+- Esse buffer é um só para o obsMix inteiro e não diminui até reiniciar.
+- Todo o som saía atrasado em relação à imagem, e a troca de vídeo da List sofria (docs/07).
+
+**Causa:**
+- O áudio NDI era carimbado com o timecode do **remetente**. A libobs alinha esse relógio ao nosso
+  uma vez, no primeiro pacote.
+- Depois, um pacote que chega mais tarde que o primeiro chegou (rede), ou um remetente cujos
+  timecodes de áudio pulam (a CAMERA 1 pulava ~115 ms por pacote), parece "atrasado". A libobs
+  então aumenta o buffer de todos.
+
+**Correção** (`NetClock.hpp`, usado pelo NDI e pelo OMT):
+- Áudio e vídeo vão para o **nosso** relógio com **um** deslocamento só: hora do remetente +
+  deslocamento, 40 ms à frente da chegada.
+  - A libobs guarda um único ajuste de relógio por fonte, para áudio e vídeo juntos.
+  - Uma primeira versão (áudio no nosso relógio, vídeo no do remetente) fazia os dois brigarem por
+    esse ajuste: numa de 3 rodadas o buffer voltou a 962 ms.
+- Se um pacote ficar atrás da chegada (a rede atrasou, ou os relógios das máquinas escorregam um do
+  outro), o deslocamento anda. Antes, era a libobs que aumentava o buffer.
+- Mais de 400 ms à frente (o remetente reiniciou): volta para a chegada.
+- O vídeo continua espaçado pelo timecode do remetente.
+- O áudio corre contínuo no tempo do remetente (cada pacote onde o anterior terminou), ignorando
+  pulos de até 200 ms do timecode.
+
+**Selftest:**
+- O remetente NDI de teste agora manda timecodes de áudio errados em até ±60 ms por pacote
+  (`startTestSender(..., audioTimecodeJitterMs)`).
+- Verificação nova: "NDI: timecode de áudio irregular não aumenta o buffer de áudio".
+
+| | Antes | Agora (3 rodadas completas, com `NetClock` no NDI e no OMT) |
+|---|---|---|
+| Buffer no fim do teste NDI | 964 ms (FAIL) | 4 / 3 / 61 ms (PASS) |
+| Aumentos de buffer no log | 386 | 0 / 0 / 1 (este do Audio Input de teste) |
+| "audio is lagging" | 336 | 0 |
+
+Falhas nessas rodadas, nenhuma de NDI ou OMT:
+- "List troca de vídeo... sem estalos" (1 estalo a ~3,1 s), em 2 de 3. É intermitente e já
+  aparecia antes destas mudanças.
+- "List sem perder quadros" (7), em 1 de 3. Também intermitente.
+
+- A entrada NDI que recebe a própria saída do obsMix também enchia o buffer; corrigida pelo mesmo
+  motivo.
+- Rodada completa: só falharam o "seek exato" e o "SRT/NDI: sem perder quadros" (7), os dois
+  intermitentes e antigos.
+
+**Não testado / atenção:**
+- Com a CAMERA 1 do usuário de verdade.
+- A sincronia de lábios do NDI não foi medida. O áudio pode ter ficado algumas dezenas de ms
+  diferente da imagem (a folga de 40 ms). Conferir de olho e de ouvido.
+- O buffer só volta ao normal ao reiniciar o obsMix (é da libobs).

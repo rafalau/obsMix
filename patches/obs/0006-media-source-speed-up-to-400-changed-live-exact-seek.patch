@@ -1,0 +1,195 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Sun, 15 Nov 2026 13:37:06 -0300
+Subject: [PATCH] media source: speed up to 400 %, changed live, exact seek at
+ any speed
+
+obsMix has a PlayBack Speed (0-400 %, presets 25-400 %):
+
+- the player's speed limit goes from 200 % to 400 % (plugin and
+  media-playback);
+- a new speed for an open local file no longer reopens it (that showed a
+  flash and went back to the start point): media_playback_set_speed()
+  hands it to the media thread, which applies it with an exact seek to
+  the current position, playing or paused as it was; the frame times
+  already read are rescaled so the current time does not jump;
+- the exact seek (skip to the seek target) compared frame times, which
+  the decoder scales by 100 / speed, with the unscaled target: at 200 %
+  a seek landed at twice the position, at 50 % on the keyframe before
+  it. The target is now scaled the same way.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GgfurQPivZL16WZdaYH2zt
+---
+ plugins/obs-ffmpeg/obs-ffmpeg-source.c        | 12 ++++--
+ .../media-playback/media-playback.c           |  7 ++++
+ .../media-playback/media-playback.h           |  2 +
+ shared/media-playback/media-playback/media.c  | 37 ++++++++++++++++++-
+ shared/media-playback/media-playback/media.h  |  4 ++
+ 5 files changed, 56 insertions(+), 6 deletions(-)
+
+diff --git a/plugins/obs-ffmpeg/obs-ffmpeg-source.c b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+index 28b46849a..9a20163c1 100644
+--- a/plugins/obs-ffmpeg/obs-ffmpeg-source.c
++++ b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+@@ -197,7 +197,7 @@ static obs_properties_t *ffmpeg_source_getproperties(void *data)
+ 
+ 	obs_property_set_long_description(prop, obs_module_text("CloseFileWhenInactive.ToolTip"));
+ 
+-	prop = obs_properties_add_int_slider(props, "speed_percent", obs_module_text("SpeedPercentage"), 1, 200, 1);
++	prop = obs_properties_add_int_slider(props, "speed_percent", obs_module_text("SpeedPercentage"), 1, 400, 1);
+ 	obs_property_int_set_suffix(prop, "%");
+ 
+ 	prop = obs_properties_add_list(props, "color_range", obs_module_text("ColorRange"), OBS_COMBO_TYPE_LIST,
+@@ -450,14 +450,18 @@ static void ffmpeg_source_update(void *data, obs_data_t *settings)
+ 	is_hw_decoding = obs_data_get_bool(settings, "hw_decode");
+ 	range = obs_data_get_int(settings, "color_range");
+ 	speed_percent = (int)obs_data_get_int(settings, "speed_percent");
+-	if (speed_percent < 1 || speed_percent > 200)
++	if (speed_percent < 1 || speed_percent > 400)
+ 		speed_percent = 100;
+ 	ffmpeg_options = obs_data_get_string(settings, "ffmpeg_options");
+ 
+ 	/* Restart media source if these properties are changed */
+-	if (s->is_hw_decoding != is_hw_decoding || s->range != range || s->speed_percent != speed_percent ||
++	if (s->is_hw_decoding != is_hw_decoding || s->range != range ||
+ 	    (s->ffmpeg_options && strcmp(s->ffmpeg_options, ffmpeg_options) != 0))
+ 		should_restart_media = true;
++	/* obsMix: a new speed for an open local file applies live (no reopen, no flash) */
++	if (s->speed_percent != speed_percent && !should_restart_media &&
++	    !(s->media && media_playback_set_speed(s->media, speed_percent)))
++		should_restart_media = s->media != NULL;
+ 
+ 	/* If media has ended and user enables looping, user expects that it restarts.
+ 	 * Should still check if is_looping was changed, because users may stop them
+@@ -493,7 +497,7 @@ static void ffmpeg_source_update(void *data, obs_data_t *settings)
+ 	s->is_track_matte = is_track_matte;
+ 	s->log_changes = obs_data_get_bool(settings, "log_changes");
+ 
+-	if (s->speed_percent < 1 || s->speed_percent > 200)
++	if (s->speed_percent < 1 || s->speed_percent > 400)
+ 		s->speed_percent = 100;
+ 
+ 	if (s->media && should_restart_media) {
+diff --git a/shared/media-playback/media-playback/media-playback.c b/shared/media-playback/media-playback/media-playback.c
+index 1e4333e86..87304f85f 100644
+--- a/shared/media-playback/media-playback/media-playback.c
++++ b/shared/media-playback/media-playback/media-playback.c
+@@ -144,6 +144,13 @@ void media_playback_seek(media_playback_t *mp, int64_t pos)
+ 		mp_media_seek(&mp->media, pos);
+ }
+ 
++bool media_playback_set_speed(media_playback_t *mp, int speed)
++{
++	if (!mp || mp->is_cached)
++		return false;
++	return mp_media_set_speed(&mp->media, speed);
++}
++
+ int64_t media_playback_get_frames(media_playback_t *mp)
+ {
+ 	if (!mp)
+diff --git a/shared/media-playback/media-playback/media-playback.h b/shared/media-playback/media-playback/media-playback.h
+index 2036584a3..d06b3ffa1 100644
+--- a/shared/media-playback/media-playback/media-playback.h
++++ b/shared/media-playback/media-playback/media-playback.h
+@@ -61,6 +61,8 @@ extern void media_playback_set_is_linear_alpha(media_playback_t *mp, bool is_lin
+ extern void media_playback_preload_frame(media_playback_t *mp);
+ extern int64_t media_playback_get_current_time(media_playback_t *mp);
+ extern void media_playback_seek(media_playback_t *mp, int64_t pos);
++/* obsMix: change the speed without reopening the file; false = it has to be reopened */
++extern bool media_playback_set_speed(media_playback_t *mp, int speed);
+ extern int64_t media_playback_get_frames(media_playback_t *mp);
+ extern int64_t media_playback_get_duration(media_playback_t *mp);
+ extern bool media_playback_has_video(media_playback_t *mp);
+diff --git a/shared/media-playback/media-playback/media.c b/shared/media-playback/media-playback/media.c
+index 5b5a1826a..b705835ea 100644
+--- a/shared/media-playback/media-playback/media.c
++++ b/shared/media-playback/media-playback/media.c
+@@ -805,6 +805,15 @@ static inline bool mp_media_thread(mp_media_t *m)
+ 		pause = m->pause;
+ 		seek_pos = m->seek_pos;
+ 		seek = m->seek;
++		if (seek && m->next_speed) {
++			/* obsMix: frame times are kept scaled by the speed; rescale the ones already read
++			 * so the current time stays where it is until the seek's frames arrive */
++			const int old_speed = m->speed;
++			m->speed = m->next_speed;
++			m->v.next_pts = m->v.next_pts * old_speed / m->speed;
++			m->a.next_pts = m->a.next_pts * old_speed / m->speed;
++		}
++		m->next_speed = 0;
+ 		reset_time = m->reset_ts;
+ 		m->preload_frame = false;
+ 		m->seek = false;
+@@ -823,7 +832,8 @@ static inline bool mp_media_thread(mp_media_t *m)
+ 
+ 		if (seek) {
+ 			m->seek_next_ts = true;
+-			m->skip_until_ns = m->is_local_file && seek_pos > 0 ? seek_pos * 1000 : 0;
++			/* obsMix: frame times are scaled by the speed (decode.c), so is the target */
++			m->skip_until_ns = m->is_local_file && seek_pos > 0 ? seek_pos * 1000 * 100 / m->speed : 0;
+ 			seek_to(m, seek_pos);
+ 			continue;
+ 		}
+@@ -920,7 +930,7 @@ bool mp_media_init(mp_media_t *media, const struct mp_media_info *info)
+ 	media->is_local_file = info->is_local_file;
+ 	da_init(media->packet_pool);
+ 
+-	if (!info->is_local_file || media->speed < 1 || media->speed > 200)
++	if (!info->is_local_file || media->speed < 1 || media->speed > 400)
+ 		media->speed = 100;
+ 
+ 	static bool initialized = false;
+@@ -1092,6 +1102,29 @@ int64_t mp_media_get_duration(mp_media_t *m)
+ 	return m->fmt ? m->fmt->duration : 0;
+ }
+ 
++/* obsMix: a new speed for the open file, without reopening it (no black or first frame shown):
++ * decoded frames are scaled by the speed (decode.c), so the media thread applies it together with
++ * an exact seek to the current position, playing or paused as it was. */
++bool mp_media_set_speed(mp_media_t *m, int speed)
++{
++	if (speed < 1 || speed > 400 || !m->is_local_file)
++		return false;
++
++	pthread_mutex_lock(&m->mutex);
++	const bool active = m->active;
++	if (active) {
++		const int64_t pos = m->seek ? m->seek_pos : mp_media_get_current_time(m) * 1000;
++		m->next_speed = speed;
++		m->seek = true;
++		m->seek_pos = pos;
++	}
++	pthread_mutex_unlock(&m->mutex);
++
++	if (active)
++		os_sem_post(m->sem);
++	return active;
++}
++
+ void mp_media_seek(mp_media_t *m, int64_t pos)
+ {
+ 	pthread_mutex_lock(&m->mutex);
+diff --git a/shared/media-playback/media-playback/media.h b/shared/media-playback/media-playback/media.h
+index c40338d7e..88b97c64f 100644
+--- a/shared/media-playback/media-playback/media.h
++++ b/shared/media-playback/media-playback/media.h
+@@ -103,6 +103,8 @@ struct mp_media {
+ 	bool seek;
+ 	bool seek_next_ts;
+ 	int64_t seek_pos;
++	/* obsMix: a new speed, applied by the media thread with the seek that goes with it; 0 = none */
++	int next_speed;
+ 
+ 	/* obsMix: started with mp_media_play_paused(); the thread's first reset must not unpause */
+ 	bool hold_pause;
+@@ -126,6 +128,8 @@ extern int64_t mp_media_get_current_time(mp_media_t *m);
+ extern int64_t mp_media_get_frames(mp_media_t *m);
+ extern int64_t mp_media_get_duration(mp_media_t *m);
+ extern void mp_media_seek(mp_media_t *m, int64_t pos);
++/* obsMix: change the speed of the open file without reopening it */
++extern bool mp_media_set_speed(mp_media_t *m, int speed);
+ 
+ /* #define DETAILED_DEBUG_INFO */
+ 

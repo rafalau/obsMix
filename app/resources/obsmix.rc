@@ -1,0 +1,3 @@
+// Windows executable icon (Explorer, taskbar, shortcuts). Regenerate obsmix.ico with:
+//   obsmix.exe --write-icon app/resources/obsmix.ico
+IDI_ICON1 ICON "obsmix.ico"

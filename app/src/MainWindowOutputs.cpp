@@ -1,0 +1,585 @@
+// MainWindow: transitions menu, recording/stream, fullscreen output and the floating mixer.
+
+#include "MainWindow.hpp"
+#include "PtzPositions.hpp"
+
+#include "BigPreview.hpp"
+
+#include "AudioMixer.hpp"
+#include "Engine.hpp"
+#include "FlowLayout.hpp"
+#include "Icons.hpp"
+#include "InputTile.hpp"
+#include "TitleDesigner.hpp"
+#include "ListPanel.hpp"
+#include "ObsDisplay.hpp"
+#include "Theme.hpp"
+#include "SettingsDialog.hpp"
+#include "Widgets.hpp"
+#include "PerformanceWindow.hpp"
+
+#include <QCloseEvent>
+#include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
+#include <QUrl>
+#include <QPointer>
+#include <QColorDialog>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QCheckBox>
+#include <QTabWidget>
+#include <QGridLayout>
+#include <QGuiApplication>
+#include <QHBoxLayout>
+#include <QInputDialog>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QScreen>
+#include <QSettings>
+#include <QApplication>
+#include <QComboBox>
+#include <QElapsedTimer>
+#include <QSpinBox>
+#include <QStandardPaths>
+#include <QWindow>
+#include <QScrollArea>
+#include <QSlider>
+#include <QSplitter>
+#include <QStackedWidget>
+#include <QTimer>
+#include <QVBoxLayout>
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+
+// ---------------------------------------------------------------------------
+// Transitions
+
+void MainWindow::showSlotMenu(int slot, QPushButton *anchor)
+{
+	QMenu menu(this);
+	const TransitionSlot &current = engine->slot(slot);
+	for (const auto &type : Engine::transitionTypes()) {
+		QAction *a = menu.addAction(type.label);
+		a->setCheckable(true);
+		a->setChecked(current.typeId == type.id);
+		a->setData(QString::fromUtf8(type.id));
+	}
+	menu.addSeparator();
+	QAction *duration = menu.addAction(tr("Duração: %1 ms...").arg(current.durationMs));
+
+	QAction *chosen = menu.exec(anchor->mapToGlobal(QPoint(anchor->width(), 0)));
+	if (!chosen)
+		return;
+	if (chosen == duration) {
+		bool ok = false;
+		int ms = QInputDialog::getInt(this, tr("Duração da transição"), tr("Milissegundos:"),
+					      current.durationMs, 0, 10000, 100, &ok);
+		if (ok)
+			engine->setSlotDuration(slot, ms);
+	} else {
+		engine->setSlotType(slot, chosen->data().toString());
+	}
+}
+
+void MainWindow::onTBarMoved(int value)
+{
+	// The bar rests at either end; moving it all the way across completes the transition.
+	float t = float(std::abs(value - tbarRest)) / 100.0f;
+	engine->setTBar(t);
+	if (t >= 1.0f)
+		tbarRest = value;
+}
+
+// ---------------------------------------------------------------------------
+// Outputs
+
+void MainWindow::toggleRecord()
+{
+	if (engine->recording()) {
+		engine->stopRecording();
+		return;
+	}
+	QString error;
+	if (!engine->startRecording(&error))
+		showMessage(this, tr("Gravação"), error);
+	refreshState();
+}
+
+void MainWindow::toggleStream()
+{
+	if (engine->streaming()) {
+		// Ending a live stream by a slip of the mouse must not happen: ask first.
+		QStringList live;
+		for (int c = 0; c < StreamSettings::Count; c++)
+			if (engine->streaming(c)) {
+				const StreamSettings &st = engine->streamSettings(c);
+				live << (st.name.isEmpty() ? tr("Stream %1").arg(c + 1) : st.name);
+			}
+		if (!confirmDestructive(this, tr("Streaming"), tr("Stop streaming?"), tr("Stop"),
+					tr("On air now: %1").arg(live.join(QStringLiteral(", ")))))
+			return;
+		engine->stopStreaming();
+		return;
+	}
+	// Stream starts the enabled channels with the saved settings; only asks when none is
+	// configured yet.
+	bool ready = false;
+	for (int c = 0; c < StreamSettings::Count; c++)
+		ready = ready || (engine->streamSettings(c).enabled && engine->streamSettings(c).configured());
+	if (!ready && !showStreamSettings(true)) {
+		refreshState();
+		return;
+	}
+	QString error;
+	if (!engine->startStreaming(&error))
+		showMessage(this, tr("Streaming"), error);
+	refreshState();
+}
+
+void MainWindow::showRecordingSettings()
+{
+	RecordingSettings current = engine->recordingSettings();
+	QDialog dialog(this);
+	dialog.setWindowTitle(tr("Recording Settings"));
+	auto *form = new QFormLayout(&dialog);
+
+	auto *folderRow = new QWidget(&dialog);
+	auto *fl = new QHBoxLayout(folderRow);
+	fl->setContentsMargins(0, 0, 0, 0);
+	auto *folder = new QLineEdit(current.folder.isEmpty()
+					     ? QStandardPaths::writableLocation(QStandardPaths::MoviesLocation)
+					     : current.folder,
+				     folderRow);
+	folder->setMinimumWidth(360);
+	auto *browse = new QPushButton(tr("Procurar..."), folderRow);
+	connect(browse, &QPushButton::clicked, &dialog, [&dialog, folder] {
+		QString dir = QFileDialog::getExistingDirectory(&dialog, tr("Pasta de gravação"), folder->text());
+		if (!dir.isEmpty())
+			folder->setText(QDir::toNativeSeparators(dir));
+	});
+	fl->addWidget(folder, 1);
+	fl->addWidget(browse);
+	form->addRow(tr("Pasta"), folderRow);
+
+	auto *format = new QComboBox(&dialog);
+	format->addItem(tr("MP4 (H.264 + AAC)"), QStringLiteral("mp4"));
+	format->addItem(tr("MKV (seguro contra quedas de energia)"), QStringLiteral("mkv"));
+	format->addItem(tr("MOV"), QStringLiteral("mov"));
+	format->setCurrentIndex(std::max(0, format->findData(current.format)));
+	form->addRow(tr("Formato"), format);
+
+	auto *video = new QSpinBox(&dialog);
+	video->setRange(1000, 100000);
+	video->setSingleStep(1000);
+	video->setSuffix(tr(" kbps"));
+	video->setValue(current.videoKbps);
+	form->addRow(tr("Vídeo"), video);
+
+	auto *audio = new QComboBox(&dialog);
+	for (int kbps : {128, 160, 192, 256, 320})
+		audio->addItem(tr("%1 kbps").arg(kbps), kbps);
+	audio->setCurrentIndex(std::max(0, audio->findData(current.audioKbps)));
+	form->addRow(tr("Áudio"), audio);
+
+	if (engine->recording())
+		form->addRow(new QLabel(tr("A gravação em andamento continua; as mudanças valem para a próxima."), &dialog));
+
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+	connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+	connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+	form->addRow(buttons);
+	if (dialog.exec() != QDialog::Accepted)
+		return;
+
+	RecordingSettings updated;
+	updated.folder = QDir::fromNativeSeparators(folder->text().trimmed());
+	updated.format = format->currentData().toString();
+	updated.videoKbps = video->value();
+	updated.audioKbps = audio->currentData().toInt();
+	engine->setRecordingSettings(updated);
+}
+
+// showStreamSettings: MainWindowStreamSettings.cpp
+
+void MainWindow::showSettings(int page)
+{
+	SettingsDialog dialog(engine, SettingsDialog::Page(page), this);
+	if (dialog.exec() == QDialog::Accepted) {
+		for (int d = 0; d < int(fullscreenWindows.size()); d++) {
+			if (!fullscreenWindows[size_t(d)])
+				continue;
+			if (fullscreenTarget(d))
+				placeFullscreen(d); // the monitor may have changed
+			else
+				fullscreenWindows[size_t(d)]->close(); // that Fullscreen was switched off (None)
+		}
+	}
+	mixer->refresh();
+}
+
+void MainWindow::showPerformance()
+{
+	PerformanceWindow::showWindow(engine, systemStats.get(), this);
+}
+
+// Camera button: the Output picture as JPG (Pictures/obsMix). The button flashes green when saved,
+// red if it failed; right click opens the folder.
+void MainWindow::takeSnapshot()
+{
+	QPointer<QPushButton> button = snapshotButton;
+	engine->saveSnapshot(QString(), this, [button](const QString &file) {
+		if (!button)
+			return;
+		button->setStyleSheet(file.isEmpty() ? QStringLiteral("background: #B00000;") : QStringLiteral("background: #2EA043;"));
+		QTimer::singleShot(700, button, [button] {
+			if (button)
+				button->setStyleSheet(QString());
+		});
+	});
+}
+
+// The lock: what changes the list of inputs stops (Add Input, close, clone, Change, moving, files
+// dropped). The button turns red and shows a closed lock while on; kept between sessions.
+void MainWindow::setInputsLocked(bool on)
+{
+	inputsLocked = on;
+	QSettings().setValue("inputsLocked", on);
+	if (lockButton) {
+		lockButton->setIcon(Icons::icon(on ? Icons::Glyph::Lock : Icons::Glyph::Unlock));
+		lockButton->setStyleSheet(on ? QStringLiteral("background: #B00000;") : QString());
+	}
+	for (QPushButton *b : addInputButtons)
+		b->setEnabled(!on);
+	for (auto &[input, tile] : tiles)
+		tile->setLocked(on);
+}
+
+bool MainWindow::fullscreenOn() const
+{
+	for (const auto &window : fullscreenWindows)
+		if (window)
+			return true;
+	return false;
+}
+
+// Fullscreen 1 and 2: the button opens every Fullscreen that has a monitor, or closes them.
+void MainWindow::toggleFullscreen()
+{
+	if (fullscreenOn()) {
+		for (auto &window : fullscreenWindows)
+			if (window)
+				window->close();
+		return;
+	}
+	for (int d = 0; d < int(fullscreenWindows.size()); d++) {
+		if (!fullscreenTarget(d))
+			continue;
+		// The Output, or what the arrow next to Fullscreen chose (Preview, MultiView, an input); it
+		// follows changes while open (refreshState).
+		auto *window = new ObsDisplay(ObsDisplay::Mode::Program);
+		window->setSource(engine->fullscreenSource(d));
+		window->setAttribute(Qt::WA_DeleteOnClose);
+		window->setWindowTitle(tr("obsMix — Fullscreen %1").arg(d + 1));
+		// Only a triple click leaves fullscreen, so a stray click or key press during a show cannot.
+		// Qt reports the 2nd click of a fast series as a double click, so count both as presses.
+		auto presses = std::make_shared<std::pair<int, QElapsedTimer>>();
+		auto press = [window, presses] {
+			auto &[count, timer] = *presses;
+			count = (timer.isValid() && timer.elapsed() <= QApplication::doubleClickInterval()) ? count + 1 : 1;
+			timer.restart();
+			if (count >= 3)
+				window->close();
+		};
+		connect(window, &ObsDisplay::clicked, window, press);
+		connect(window, &ObsDisplay::doubleClicked, window, press);
+		connect(window, &QObject::destroyed, this, [this] {
+			QTimer::singleShot(0, this, [this] { fullscreenButton->setChecked(fullscreenOn()); });
+		});
+		fullscreenWindows[size_t(d)] = window;
+		placeFullscreen(d);
+	}
+	fullscreenButton->setChecked(fullscreenOn());
+}
+
+// ---------------------------------------------------------------------------
+// Audio mixer: resizable, can float in its own window (another monitor) and dock back
+
+namespace {
+
+// Top-level window that hosts the mixer while it floats. Closing it docks the mixer back.
+class FloatingPanelWindow : public QWidget {
+public:
+	FloatingPanelWindow() : QWidget(nullptr, Qt::Window) {}
+	std::function<void()> onClose;
+
+protected:
+	void closeEvent(QCloseEvent *event) override
+	{
+		if (onClose)
+			onClose();
+		event->accept();
+	}
+};
+
+} // namespace
+
+void MainWindow::updateMixerPin()
+{
+	mixerPin->setIcon(Icons::icon(Icons::Glyph::Pin));
+}
+
+QWidget *MainWindow::sideWidget(SidePage page) const
+{
+	switch (page) {
+	case SideList:
+		return listPanel;
+	case SidePtz:
+		return ptzPanel;
+	default:
+		return mixer;
+	}
+}
+
+static const char *panelKey(int page)
+{
+	return page == 1 ? "list" : page == 2 ? "ptz" : "mixer"; // SideList / SidePtz / SideMixer
+}
+
+void MainWindow::syncSidePanel()
+{
+	// The docked panel shows the chosen page if it is docked (and open), else another docked one.
+	auto docked = [this](SidePage p) { return !floating(p) && (p != SidePtz || ptzOpen); };
+	if (!docked(sidePage))
+		for (SidePage p : {SideMixer, SideList, SidePtz})
+			if (docked(p)) {
+				sidePage = p;
+				break;
+			}
+	const bool anyDocked = docked(SideList) || docked(SideMixer) || docked(SidePtz);
+	if (anyDocked && !floating(sidePage))
+		sideStack->setCurrentWidget(sideWidget(sidePage));
+	mixerPanel->setVisible(anyDocked && sideVisible);
+	updateSideTabs();
+}
+
+void MainWindow::detachPanel(SidePage page)
+{
+	if (floating(page))
+		return;
+	QSettings settings;
+	settings.setValue("mixer/splitter", inputSplitter->saveState());
+	const QPoint where = mixerPanel->mapToGlobal(QPoint(0, 0));
+	const QSize size = mixerPanel->size();
+
+	QWidget *content = sideWidget(page);
+	sideStack->removeWidget(content);
+	auto *window = new FloatingPanelWindow;
+	window->setWindowTitle(page == SideList ? tr("obsMix — List")
+					    : page == SidePtz ? tr("obsMix — PTZ Positions")
+							      : tr("obsMix — Audio Mixer"));
+	window->setWindowIcon(windowIcon());
+	window->setStyleSheet(Theme::styleSheet());
+	auto *layout = new QHBoxLayout(window);
+	layout->setContentsMargins(4, 4, 4, 4);
+	layout->setSpacing(2);
+	// Its own pin: back into the main window.
+	auto *side = new QVBoxLayout;
+	side->setContentsMargins(0, 2, 0, 0);
+	auto *pin = new QPushButton(window);
+	pin->setFixedSize(24, 24);
+	pin->setIconSize(QSize(16, 16));
+	pin->setFocusPolicy(Qt::NoFocus);
+	pin->setIcon(Icons::icon(Icons::Glyph::Unpinned));
+	connect(pin, &QPushButton::clicked, this, [this, page] { attachPanel(page, false); });
+	side->addWidget(pin);
+	side->addStretch();
+	layout->addLayout(side);
+	layout->addWidget(content, 1);
+	content->show();
+
+	const QByteArray geometry = settings.value(QStringLiteral("%1/windowGeometry").arg(QLatin1String(panelKey(page)))).toByteArray();
+	if (geometry.isEmpty() || !window->restoreGeometry(geometry)) {
+		// First time: where the panel was, a little larger.
+		window->resize(std::max(size.width(), 480), std::max(size.height(), 420));
+		window->move(where);
+	}
+	// Closing the floating PTZ panel closes it (Manage opens it again); the others dock back.
+	if (page == SidePtz)
+		window->onClose = [this] { QTimer::singleShot(0, this, [this] { closePtzPanel(); }); };
+	else
+		window->onClose = [this, page] { attachPanel(page, false); };
+	floatWindows[size_t(page)] = window;
+	window->show();
+	settings.setValue(QStringLiteral("%1/floating").arg(QLatin1String(panelKey(page))), true);
+	syncSidePanel();
+}
+
+void MainWindow::attachPanel(SidePage page, bool keepFloatingSetting)
+{
+	auto *window = static_cast<FloatingPanelWindow *>(floatWindows[size_t(page)].data());
+	if (!window)
+		return;
+	QSettings settings;
+	settings.setValue(QStringLiteral("%1/windowGeometry").arg(QLatin1String(panelKey(page))), window->saveGeometry());
+	if (!keepFloatingSetting)
+		settings.setValue(QStringLiteral("%1/floating").arg(QLatin1String(panelKey(page))), false);
+	window->onClose = nullptr;
+	QWidget *content = sideWidget(page);
+	sideStack->addWidget(content);
+	floatWindows[size_t(page)] = nullptr;
+	window->hide();
+	window->deleteLater();
+	if (!keepFloatingSetting) {
+		sidePage = page; // docked back: it shows
+		sideVisible = true;
+		const QByteArray state = settings.value("mixer/splitter").toByteArray();
+		if (!state.isEmpty())
+			inputSplitter->restoreState(state);
+	}
+	syncSidePanel();
+}
+
+void MainWindow::restoreMixerLayout()
+{
+	QSettings settings;
+	const QByteArray state = settings.value("mixer/splitter").toByteArray();
+	if (state.isEmpty() || !inputSplitter->restoreState(state))
+		inputSplitter->setSizes({1400, 420});
+	for (SidePage page : {SideMixer, SideList, SidePtz})
+		if ((page != SidePtz || ptzOpen) &&
+		    settings.value(QStringLiteral("%1/floating").arg(QLatin1String(panelKey(page))), false).toBool())
+			QTimer::singleShot(0, this, [this, page] { detachPanel(page); });
+	syncSidePanel();
+}
+
+void MainWindow::showPtzPositions(Input *camera)
+{
+	ptzPanel->setCamera(camera);
+	ptzOpen = true;
+	QSettings().setValue("ptz/open", true);
+	// Where it was last time: floating in its window, or the tab beside List / Audio Mixer.
+	if (!floating(SidePtz) && QSettings().value("ptz/floating", false).toBool())
+		detachPanel(SidePtz);
+	showSidePage(SidePtz);
+}
+
+void MainWindow::closePtzPanel()
+{
+	if (!ptzOpen)
+		return;
+	if (floating(SidePtz))
+		attachPanel(SidePtz, true); // its window goes; it opens floating again next time
+	ptzOpen = false;
+	QSettings().setValue("ptz/open", false);
+	syncSidePanel();
+}
+
+QScreen *MainWindow::fullscreenTarget(int display) const
+{
+	// Settings > Display > Fullscreen 1 / 2.
+	const QString chosen = QSettings().value(display == 0 ? "fullscreen/screen" : "fullscreen2/screen").toString();
+	const QList<QScreen *> screens = QGuiApplication::screens();
+	for (QScreen *screen : screens)
+		if (screen->name() == chosen)
+			return screen;
+	if (display > 0)
+		return nullptr; // Fullscreen 2: off unless it has a monitor that is connected
+	// Nothing chosen (or that monitor is gone): prefer a second screen.
+	for (QScreen *screen : screens)
+		if (screen != QGuiApplication::primaryScreen())
+			return screen;
+	return QGuiApplication::primaryScreen();
+}
+
+void MainWindow::placeFullscreen(int display)
+{
+	QWidget *window = fullscreenWindows[size_t(display)];
+	QScreen *screen = fullscreenTarget(display);
+	if (!window || !screen)
+		return;
+	window->showNormal();
+	if (window->windowHandle())
+		window->windowHandle()->setScreen(screen);
+	window->setGeometry(screen->geometry());
+	window->showFullScreen();
+}
+
+// The arrow next to Fullscreen chooses what it shows (the monitor is in Settings > Display).
+void MainWindow::showFullscreenMenu(QPushButton *anchor)
+{
+	QMenu menu(this);
+	const NetOutputSettings &config = engine->netOutputSettings();
+	// Display 1, and Display 2 when Fullscreen 2 has a monitor (Settings > Display).
+	for (int d = 0; d < NetOutputSettings::FullscreenCount; d++) {
+		if (d > 0 && !fullscreenTarget(d))
+			continue;
+		QMenu *display = menu.addMenu(tr("Display %1").arg(d + 1));
+		auto add = [&](const QString &text, OutputSettings::Source source, int input) {
+			QAction *a = display->addAction(text);
+			a->setCheckable(true);
+			a->setChecked(config.fullscreen[size_t(d)] == source &&
+				      (source != OutputSettings::Source::Input || config.fullscreenInput[size_t(d)] == input));
+			a->setData(QVariantList{d, int(source), input});
+		};
+		add(tr("Output"), OutputSettings::Source::Program, 0);
+		add(tr("Preview"), OutputSettings::Source::Preview, 0);
+		add(tr("MultiView"), OutputSettings::Source::MultiView, 0);
+		display->addSeparator();
+		for (int n = 1; n <= int(engine->inputs().size()); n++)
+			add(tr("Input %1  %2").arg(n).arg(engine->inputs()[size_t(n - 1)]->name), OutputSettings::Source::Input, n);
+	}
+
+	QAction *chosen = menu.exec(anchor->mapToGlobal(QPoint(0, anchor->height())));
+	if (!chosen || chosen->data().toList().size() != 3)
+		return;
+	const QVariantList v = chosen->data().toList();
+	const int d = v[0].toInt();
+	engine->setFullscreenSource(d, OutputSettings::Source(v[1].toInt()), v[2].toInt());
+	if (auto *window = qobject_cast<ObsDisplay *>(fullscreenWindows[size_t(d)].data()))
+		window->setSource(engine->fullscreenSource(d));
+}
+
+void MainWindow::showBigPreview(Input *input)
+{
+	// One preview inside this window (not a window per click, which went behind).
+	bigPreview->showInput(input, engine->baseWidth(), engine->baseHeight());
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+	// Always ask: closing by mistake during a live production takes everything off air.
+	const QString question = engine->recording() || engine->streaming()
+					 ? tr("Recording or streaming is still on. Close obsMix anyway?")
+					 : tr("Close obsMix?");
+	if (!confirmDestructive(this, QStringLiteral("obsMix"), question, tr("Close"))) {
+		event->ignore();
+		return;
+	}
+	// The Title Designer closes with obsMix (it would keep the app running), asking about unsaved work.
+	if (!TitleDesigner::closeWindow()) {
+		event->ignore();
+		return;
+	}
+	for (auto &window : fullscreenWindows)
+		if (window)
+			window->close();
+	// Remember the mixer layout, then bring a floating mixer home so it is destroyed with this
+	// window (before libobs shuts down) while still reopening floating next time.
+	// Bring floating panels home so they are destroyed with this window (before libobs shuts
+	// down) while still reopening floating next time.
+	if (!floating(SideList) && !floating(SideMixer) && !floating(SidePtz))
+		QSettings().setValue("mixer/splitter", inputSplitter->saveState());
+	for (SidePage page : {SideMixer, SideList, SidePtz})
+		attachPanel(page, true);
+	event->accept();
+}

@@ -1,0 +1,506 @@
+// --selftest: title animations (docs/14): obsMix's own animations (on each element: in, out, loop,
+// change), GT's storyboards turned into them with the numbers measured, and a title
+// really animating on Overlay 1.
+
+#include "SelfTest.hpp"
+
+#include "Engine.hpp"
+#include "Title.hpp"
+#include "TitleAnim.hpp"
+#include "TitleEditor.hpp"
+#include "TitleSource.hpp"
+
+#include <QDir>
+#include <QElapsedTimer>
+#include <QTimer>
+#include <QFile>
+#include <QListWidget>
+#include <QPlainTextEdit>
+#include <QJsonDocument>
+#include <QStandardPaths>
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+
+namespace {
+
+// A bar with a headline, in the old format (version 1, GT's storyboards): the bar fades in (0.6 s)
+// and out (0.4 s); its fill runs (FillOffset); the headline fades out and in when its text changes.
+constexpr const char *AnimatedTitle = R"({"format":"obsmix-title","version":1,"width":1920,"height":1080,"elements":[
+  {"type":"rectangle","name":"Bar","x":160,"y":880,"w":1600,"h":120,
+   "fill":{"linear":[[0,"#ff3772a6"],[1,"#ff010a26"]],"from":[0,0],"to":[1,0]}},
+  {"type":"text","name":"Headline","x":200,"y":890,"w":1300,"h":100,"text":"HEADLINE","font":"Arial","size":70,
+   "fill":{"color":"#ffffffff"}},
+  {"type":"rectangle","name":"Box","x":100,"y":100,"w":200,"h":100,"fill":{"color":"#ffff0000"}}],
+ "storyboards":[
+  {"type":"TransitionIn","animations":[{"type":"Fade","object":"Bar","duration":0.6},
+                                       {"type":"Fly","object":"Box","duration":0.5},
+                                       {"type":"Reveal","object":"Headline","direction":"Right"}]},
+  {"type":"TransitionOut","animations":[{"type":"Fade","object":"Bar","duration":0.4}]},
+  {"type":"Continuous","animations":[{"type":"FillOffset","object":"Bar"},
+                                     {"type":"RotateContinuous","object":"Box","speed":0.25}]},
+  {"type":"DataChangeOut","field":"Headline.Text","animations":[{"type":"Fade","object":"Headline","duration":0.3}]},
+  {"type":"DataChangeIn","field":"Headline.Text","animations":[{"type":"Fade","object":"Headline","duration":0.3}]}]})";
+
+// obsMix's own animations (version 2): a group whose name tag slides up 200 px, a logo that zooms
+// in with "backOut" and pulses, a bar that grows to the left, a badge that turns 90 degrees in; the
+// group fades out and in when the text inside it changes.
+// Two tickers: "Pass" right to left at 300 px/s, and "Loop" continuous (gap 60) in a wide box.
+constexpr const char *TickerTitle = R"({"format":"obsmix-title","version":2,"width":1920,"height":1080,"elements":[
+  {"type":"text","name":"Pass","x":200,"y":300,"w":1500,"h":90,"text":"TICKER","size":60,"weight":700,
+   "valign":"center","wrap":false,"shrink":false,"fill":{"color":"#ffffffff"},
+   "ticker":{"direction":"left","speed":300,"mode":"pass","gap":0}},
+  {"type":"text","name":"Loop","x":200,"y":600,"w":1500,"h":90,"text":"NEWS","size":60,"weight":700,
+   "valign":"center","wrap":false,"shrink":false,"fill":{"color":"#ffffffff"},
+   "ticker":{"direction":"left","speed":120,"mode":"continuous","gap":60}}]})";
+
+constexpr const char *OwnTitle = R"({"format":"obsmix-title","version":2,"width":1920,"height":1080,"elements":[
+  {"type":"group","name":"Tag","x":100,"y":800,"w":800,"h":200,
+   "animations":{"changeOut":[{"effect":"fade","duration":0.2}],"changeIn":[{"effect":"fade","duration":0.2}]},
+   "children":[
+    {"type":"rectangle","name":"Plate","x":100,"y":800,"w":800,"h":200,"fill":{"color":"#ff112233"},
+     "animations":{"in":[{"effect":"slide","direction":"down","amount":200,"duration":0.4,"easing":"cubicOut"},
+                         {"effect":"fade","duration":0.4}],
+                   "out":[{"effect":"wipe","direction":"left","duration":0.5}]}},
+    {"type":"text","name":"Name","x":120,"y":820,"w":760,"h":160,"text":"NAME","fill":{"color":"#ffffffff"}}]},
+  {"type":"rectangle","name":"Logo","x":1500,"y":100,"w":200,"h":200,"fill":{"color":"#ffff8800"},
+   "animations":{"in":[{"effect":"zoom","duration":0.5,"easing":"backOut"}],"loop":[{"effect":"pulse","amount":0.1,"speed":1}]}},
+  {"type":"rectangle","name":"Bar","x":0,"y":1000,"w":1920,"h":80,"fill":{"color":"#ff0000ff"},
+   "animations":{"in":[{"effect":"grow","direction":"left","duration":1}]}},
+  {"type":"rectangle","name":"Badge","x":50,"y":50,"w":100,"h":100,"fill":{"color":"#ff00ff00"},
+   "animations":{"in":[{"effect":"rotate","amount":90,"duration":1}]}}]})";
+
+// A price that changes on air: fades out (0.4 s) with its old value, then the new one fades in.
+constexpr const char *PriceTitle = R"({"format":"obsmix-title","version":2,"width":1920,"height":1080,"elements":[
+  {"type":"text","name":"Price","x":100,"y":400,"w":1720,"h":240,"text":"200","font":"Arial","size":150,
+   "weight":700,"align":"left","valign":"center","wrap":false,"fill":{"color":"#ffffffff"},
+   "animations":{"changeOut":[{"effect":"fade","duration":0.4}],"changeIn":[{"effect":"fade","duration":0.4}]}},
+  {"type":"text","name":"Other","x":100,"y":820,"w":800,"h":120,"text":"AAA","font":"Arial","size":80,
+   "align":"left","valign":"center","wrap":false,"fill":{"color":"#ffffffff"},
+   "animations":{"changeOut":[{"effect":"fade","duration":0.4}],"changeIn":[{"effect":"fade","duration":0.4}]}}]})";
+
+// Highest alpha in a part of the title (0-255).
+int maxAlpha(const QImage &image, const QRect &area)
+{
+	int best = 0;
+	for (int y = area.top(); y <= area.bottom(); y += 4)
+		for (int x = area.left(); x <= area.right(); x += 4)
+			best = std::max(best, qAlpha(image.pixel(x, y)));
+	return best;
+}
+
+bool near(double a, double b, double tolerance = 0.01)
+{
+	return std::abs(a - b) <= tolerance;
+}
+
+// Alpha of the bar (the title alone, as it shows on Output).
+int barAlpha(obs_source_t *source)
+{
+	const QImage image = SelfTest::render(source, 1920, 1080);
+	return image.isNull() ? -1 : qAlpha(image.pixel(1720, 980)); // right end of the bar, no text there
+}
+
+} // namespace
+
+void SelfTest::addTitleAnimationChecks()
+{
+	// Tickers (docs/14): the text runs across its box at its speed, and a continuous one repeats.
+	struct TickerRun {
+		Input *input = nullptr;
+		QElapsedTimer clock;
+		int firstEdge = -1;
+		qint64 firstMs = 0;
+	};
+	auto tick = std::make_shared<TickerRun>();
+	// The leftmost column with text in a band of the picture (-1: none).
+	auto leftEdge = [](const QImage &image, int y0, int y1, int x0, int x1) {
+		for (int x = x0; x < x1; x++)
+			for (int y = y0; y < y1; y += 2)
+				if (qAlpha(image.pixel(x, y)) > 128)
+					return x;
+		return -1;
+	};
+	add(0, [this, tick] {
+		const QString file = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
+					     .filePath(QStringLiteral("obsmix-selftest-ticker.obstitle"));
+		QFile out(file);
+		if (out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+			out.write(TickerTitle);
+		out.close();
+		tick->input = engine->addTitleInput(file);
+		if (tick->input)
+			engine->toggleOverlay(0, tick->input);
+	});
+	add(1500, [this, tick, leftEdge] {
+		const QImage image = tick->input ? SelfTest::render(tick->input->source, 1920, 1080) : QImage();
+		tick->clock.start();
+		tick->firstEdge = image.isNull() ? -1 : leftEdge(image, 300, 390, 200, 1700);
+	});
+	add(1000, [this, tick, leftEdge] {
+		const qint64 ms = tick->clock.elapsed();
+		const QImage image = tick->input ? SelfTest::render(tick->input->source, 1920, 1080) : QImage();
+		const int edge = image.isNull() ? -1 : leftEdge(image, 300, 390, 200, 1700);
+		const double moved = tick->firstEdge >= 0 && edge >= 0 ? double(tick->firstEdge - edge) : 0.0;
+		const double expected = 300.0 * double(ms) / 1000.0;
+		// Continuous: text near both ends of its box at once (it repeats), nothing outside it.
+		const bool nearStart = !image.isNull() && maxAlpha(image, QRect(200, 600, 260, 90)) > 200;
+		const bool nearEnd = !image.isNull() && maxAlpha(image, QRect(1440, 600, 260, 90)) > 200;
+		const bool outside = !image.isNull() && (maxAlpha(image, QRect(0, 600, 190, 90)) > 10 ||
+							 maxAlpha(image, QRect(1710, 600, 210, 90)) > 10);
+		check(QStringLiteral("título: ticker corre na velocidade e direção certas (pass) e repete (contínuo), só dentro da caixa"),
+		      std::abs(moved - expected) < 40.0 && nearStart && nearEnd && !outside,
+		      QStringLiteral("pass: left edge %1 -> %2 in %3 ms (moved %4 px, expected %5); continuous near start %6, near end %7, "
+				     "outside the box %8")
+			      .arg(tick->firstEdge)
+			      .arg(edge)
+			      .arg(ms)
+			      .arg(moved, 0, 'f', 0)
+			      .arg(expected, 0, 'f', 0)
+			      .arg(nearStart)
+			      .arg(nearEnd)
+			      .arg(outside));
+		if (tick->input) {
+			engine->toggleOverlay(0, tick->input);
+			engine->removeInput(tick->input);
+		}
+		tick->input = nullptr;
+	});
+	// The math, against measured references (docs/14).
+	add(0, [this] {
+		Title::Document doc;
+		QString error;
+		const bool loaded = Title::fromJson(QJsonDocument::fromJson(AnimatedTitle).object(), &doc, &error);
+		const TitleAnim::Plan plan(doc);
+		const QRectF box(100, 100, 200, 100);
+		const TitleAnim::Pose fade = plan.pose(QStringLiteral("Bar"), QRectF(160, 880, 1600, 120), TitleAnim::Phase::In, 0.3, 0.0);
+		const TitleAnim::Pose flyStart = plan.pose(QStringLiteral("Box"), box, TitleAnim::Phase::In, 0.0, 0.0);
+		const TitleAnim::Pose flyHalf = plan.pose(QStringLiteral("Box"), box, TitleAnim::Phase::In, 0.25, 0.0);
+		const TitleAnim::Pose reveal = plan.pose(QStringLiteral("Headline"), box, TitleAnim::Phase::In, 0.25, 0.0);
+		const TitleAnim::Pose spin = plan.pose(QStringLiteral("Box"), box, TitleAnim::Phase::Still, 0.0, 1.0);
+		const TitleAnim::Pose fill = plan.pose(QStringLiteral("Bar"), box, TitleAnim::Phase::Still, 0.0, 2.0);
+		const TitleAnim::Pose out = plan.pose(QStringLiteral("Bar"), box, TitleAnim::Phase::Out, 0.1, 0.0);
+		const TitleAnim::Pose outKept = plan.pose(QStringLiteral("Box"), box, TitleAnim::Phase::Out, 0.3, 0.0);
+		bool old = false;
+		const TitleAnim::Pose changeOut =
+			plan.changePose(QStringLiteral("Headline"), box, QStringLiteral("Headline.Text"), 0.15, 0.0, &old);
+		const bool oldFirst = old;
+		const TitleAnim::Pose changeIn =
+			plan.changePose(QStringLiteral("Headline"), box, QStringLiteral("Headline.Text"), 0.45, 0.0, &old);
+		const bool ok = loaded && near(fade.opacity, 0.5) && near(flyStart.dx, -300.0) && near(flyHalf.dx, -150.0) &&
+				near(reveal.left, 0.75) && near(spin.sx, 0.0) && near(fill.fillShift, 2.0) &&
+				near(out.opacity, 0.75) && near(outKept.opacity, 1.0) && near(plan.inLength(), 1.0) &&
+				near(plan.outLength(), 0.4) && oldFirst && near(changeOut.opacity, 0.5) && !old &&
+				near(changeIn.opacity, 0.5) && near(TitleAnim::ease(QStringLiteral("cubicIn"), 0.5), 0.125);
+		check(QStringLiteral("título: animações (Fade, Fly, Reveal, giro, fundo correndo, troca de texto)"),
+		      ok,
+		      QStringLiteral("loaded %1, fade %2, fly %3/%4, reveal %5, spin %6, fill %7, out %8/%9, lengths %10/%11, "
+				     "change %12/%13")
+			      .arg(loaded)
+			      .arg(fade.opacity)
+			      .arg(flyStart.dx)
+			      .arg(flyHalf.dx)
+			      .arg(reveal.left)
+			      .arg(spin.sx)
+			      .arg(fill.fillShift)
+			      .arg(out.opacity)
+			      .arg(outKept.opacity)
+			      .arg(plan.inLength())
+			      .arg(plan.outLength())
+			      .arg(changeOut.opacity)
+			      .arg(changeIn.opacity));
+	});
+	// obsMix's own animations, and the same after saving and reading the file again.
+	add(0, [this] {
+		Title::Document doc, again;
+		QString error;
+		const bool loaded = Title::fromJson(QJsonDocument::fromJson(OwnTitle).object(), &doc, &error);
+		const bool reloaded = loaded && Title::fromJson(Title::toJson(doc), &again, &error);
+		QStringList results;
+		bool ok = loaded && reloaded;
+		for (const Title::Document *d : {&doc, &again}) {
+			const TitleAnim::Plan plan(*d);
+			const QRectF plate(100, 800, 800, 200), logo(1500, 100, 200, 200), bar(0, 1000, 1920, 80);
+			const TitleAnim::Pose slide = plan.pose(QStringLiteral("Plate"), plate, TitleAnim::Phase::In, 0.0, 0.0);
+			const TitleAnim::Pose slideHalf = plan.pose(QStringLiteral("Plate"), plate, TitleAnim::Phase::In, 0.2, 0.0);
+			const TitleAnim::Pose wipe = plan.pose(QStringLiteral("Plate"), plate, TitleAnim::Phase::Out, 0.25, 0.0);
+			const TitleAnim::Pose zoom = plan.pose(QStringLiteral("Logo"), logo, TitleAnim::Phase::In, 0.3, 0.0);
+			const TitleAnim::Pose pulse = plan.pose(QStringLiteral("Logo"), logo, TitleAnim::Phase::Still, 0.0, 0.5);
+			const TitleAnim::Pose grow = plan.pose(QStringLiteral("Bar"), bar, TitleAnim::Phase::In, 0.5, 0.0);
+			const TitleAnim::Pose turn = plan.pose(QStringLiteral("Badge"), bar, TitleAnim::Phase::In, 0.5, 0.0);
+			bool old = false;
+			const TitleAnim::Pose change =
+				plan.changePose(QStringLiteral("Tag"), plate, QStringLiteral("Name.Text"), 0.1, 0.0, &old);
+			// slide: 200 px below at the start, cubicOut at half time = 1 - 0.5^3 of the way (25 px left)
+			ok = ok && near(slide.dy, 200.0) && near(slide.opacity, 0.0) && near(slideHalf.dy, 25.0) &&
+			     near(wipe.left, 0.5) && zoom.sx > 1.0 && near(pulse.sx, 1.1) && near(grow.sx, 0.5) &&
+			     near(grow.ax, 1.0) && near(turn.rotate, 45.0) && old && near(change.opacity, 0.5) &&
+			     plan.hasChange(QStringLiteral("Name.Text")) && near(plan.inLength(), 1.0) && near(plan.outLength(), 0.5);
+			results << QStringLiteral("slide %1/%2, wipe %3, zoom %4 (backOut overshoots), pulse %5, grow %6, turn %7, change %8")
+					   .arg(slide.dy)
+					   .arg(slideHalf.dy)
+					   .arg(wipe.left)
+					   .arg(zoom.sx, 0, 'f', 3)
+					   .arg(pulse.sx)
+					   .arg(grow.sx)
+					   .arg(turn.rotate)
+					   .arg(change.opacity);
+		}
+		check(QStringLiteral("título: animações próprias (slide, zoom, grow, wipe, rotate, pulse, troca no grupo), salvas e lidas de novo"),
+		      ok, QStringLiteral("loaded %1, reloaded %2; %3").arg(loaded).arg(reloaded).arg(results.join(QStringLiteral(" | "))));
+	});
+	// A value change on air: the old value fades out first, and the new one is not seen until it
+	// comes in (it used to flash before the fade). Sampled every frame: "200" -> "1200000000", the
+	// right part of the line only has the new value.
+	struct PriceRun {
+		Input *input = nullptr;
+		QTimer *sampler = nullptr;
+		QElapsedTimer clock;
+		std::vector<std::pair<qint64, int>> oldPart, newPart; // ms after the change, max alpha
+	};
+	auto run = std::make_shared<PriceRun>();
+	add(0, [this, run] {
+		const QString file = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
+					     .filePath(QStringLiteral("obsmix-selftest-price.obstitle"));
+		QFile out(file);
+		if (out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+			out.write(PriceTitle);
+		out.close();
+		run->input = engine->addTitleInput(file);
+	});
+	add(1500, [this, run] {
+		if (run->input)
+			engine->toggleOverlay(0, run->input);
+	});
+	add(1500, [this, run] {
+		if (!run->input)
+			return;
+		run->clock.start();
+		engine->setTitleValues(run->input, {{QStringLiteral("Price.Text"), QStringLiteral("1200000000")}});
+		run->sampler = new QTimer(this);
+		run->sampler->setInterval(16);
+		connect(run->sampler, &QTimer::timeout, this, [run] {
+			const QImage image = SelfTest::render(run->input->source, 1920, 1080);
+			if (image.isNull())
+				return;
+			const qint64 ms = run->clock.elapsed();
+			run->oldPart.push_back({ms, maxAlpha(image, QRect(110, 420, 240, 200))});  // where "200" is
+			run->newPart.push_back({ms, maxAlpha(image, QRect(900, 420, 800, 200))}); // only "1200000000"
+		});
+		run->sampler->start();
+	});
+	add(1300, [this, run] {
+		if (run->sampler) {
+			run->sampler->stop();
+			run->sampler->deleteLater();
+		}
+		// Until the old value has faded out (0.4 s, less a frame of slack), nothing of the new one.
+		int earlyNew = 0, oldMid = -1, newEnd = 0;
+		qint64 firstNew = -1;
+		for (const auto &[ms, a] : run->newPart) {
+			if (ms < 370 && a > 10)
+				earlyNew = std::max(earlyNew, a);
+			if (a > 10 && firstNew < 0)
+				firstNew = ms;
+			newEnd = a;
+		}
+		for (const auto &[ms, a] : run->oldPart)
+			if (ms >= 150 && ms <= 250 && oldMid < 0)
+				oldMid = a;
+		check(QStringLiteral("título: troca de valor sai com o antigo e só depois entra o novo"),
+		      run->input && earlyNew == 0 && oldMid > 20 && oldMid < 240 && newEnd > 240,
+		      QStringLiteral("new value first seen at %1 ms (max alpha %2 before 370 ms); old value alpha %3 at ~0.2 s; "
+				     "new at the end %4; %5 samples")
+			      .arg(firstNew)
+			      .arg(earlyNew)
+			      .arg(oldMid)
+			      .arg(newEnd)
+			      .arg(run->newPart.size()));
+		if (run->input) {
+			engine->toggleOverlay(0, run->input);
+			engine->removeInput(run->input);
+		}
+	});
+	// Two values of the same title changing 150 ms apart (the bid and the phone numbers' Auto Next):
+	// each one must fade its own old value out. The second change used to take the "old" picture
+	// of the first, which already had the new price in it: the new price showed before its effect.
+	auto both = std::make_shared<PriceRun>();
+	add(0, [this, both] {
+		const QString file = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
+					     .filePath(QStringLiteral("obsmix-selftest-price.obstitle"));
+		both->input = engine->addTitleInput(file);
+	});
+	add(1500, [this, both] {
+		if (both->input)
+			engine->toggleOverlay(0, both->input);
+	});
+	add(1500, [this, both] {
+		if (!both->input)
+			return;
+		both->clock.start();
+		engine->setTitleValues(both->input, {{QStringLiteral("Price.Text"), QStringLiteral("1200000000")}});
+		QTimer::singleShot(150, this, [this, both] {
+			engine->setTitleValues(both->input, {{QStringLiteral("Other.Text"), QStringLiteral("BBB")}});
+		});
+		both->sampler = new QTimer(this);
+		both->sampler->setInterval(16);
+		connect(both->sampler, &QTimer::timeout, this, [both] {
+			const QImage image = SelfTest::render(both->input->source, 1920, 1080);
+			if (image.isNull())
+				return;
+			const qint64 ms = both->clock.elapsed();
+			both->oldPart.push_back({ms, maxAlpha(image, QRect(110, 420, 240, 200))});
+			both->newPart.push_back({ms, maxAlpha(image, QRect(900, 420, 800, 200))});
+		});
+		both->sampler->start();
+	});
+	add(1300, [this, both] {
+		if (both->sampler) {
+			both->sampler->stop();
+			both->sampler->deleteLater();
+		}
+		int earlyNew = 0, newEnd = 0;
+		for (const auto &[ms, a] : both->newPart) {
+			if (ms < 370)
+				earlyNew = std::max(earlyNew, a);
+			newEnd = a;
+		}
+		check(QStringLiteral("título: duas trocas quase juntas, cada valor sai antes do novo entrar"),
+		      both->input && earlyNew <= 10 && newEnd > 240,
+		      QStringLiteral("new price alpha before 370 ms: max %1; at the end %2").arg(earlyNew).arg(newEnd));
+		if (both->input) {
+			engine->toggleOverlay(0, both->input);
+			engine->removeInput(both->input);
+		}
+	});
+	// The same change typed in the Title Editor with Live on (a key every 120 ms): the title must
+	// keep the old value, whole, while typing, then play out -> in once with the whole new value
+	// (it used to take each key: "9", "99"... showing half-typed values before the effect).
+	struct TypeRun {
+		Input *input = nullptr;
+		TitleEditor *editor = nullptr;
+		QTimer *sampler = nullptr;
+		QElapsedTimer clock;
+		std::vector<std::pair<qint64, int>> oldPart, newPart;
+		qint64 typedAt = 0;
+	};
+	auto typing = std::make_shared<TypeRun>();
+	add(0, [this, typing] {
+		const QString file = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
+					     .filePath(QStringLiteral("obsmix-selftest-price.obstitle"));
+		typing->input = engine->addTitleInput(file);
+	});
+	add(1500, [this, typing] {
+		if (typing->input)
+			engine->toggleOverlay(0, typing->input);
+	});
+	add(1500, [this, typing] {
+		if (!typing->input)
+			return;
+		typing->editor = new TitleEditor(engine, typing->input);
+		typing->editor->show();
+		typing->clock.start();
+		typing->sampler = new QTimer(this);
+		typing->sampler->setInterval(16);
+		connect(typing->sampler, &QTimer::timeout, this, [typing] {
+			const QImage image = SelfTest::render(typing->input->source, 1920, 1080);
+			if (image.isNull())
+				return;
+			const qint64 ms = typing->clock.elapsed();
+			typing->oldPart.push_back({ms, maxAlpha(image, QRect(110, 420, 240, 200))});
+			typing->newPart.push_back({ms, maxAlpha(image, QRect(900, 420, 800, 200))});
+		});
+		typing->sampler->start();
+		// Select all and type "1200000000" a key at a time.
+		auto *edit = typing->editor->findChild<QPlainTextEdit *>();
+		if (!edit)
+			return;
+		// The Price field (the title has two).
+		if (auto *list = typing->editor->findChild<QListWidget *>())
+			for (int r = 0; r < list->count(); r++)
+				if (list->item(r)->text().contains(QLatin1String("Price")))
+					list->setCurrentRow(r);
+		edit->selectAll();
+		const QString keys = QStringLiteral("1200000000");
+		for (int i = 0; i < keys.size(); i++)
+			QTimer::singleShot(120 * i, edit, [edit, typing, key = keys.mid(i, 1), last = i == keys.size() - 1] {
+				edit->insertPlainText(key);
+				if (last)
+					typing->typedAt = typing->clock.elapsed();
+			});
+	});
+	add(3000, [this, typing] {
+		if (typing->sampler) {
+			typing->sampler->stop();
+			typing->sampler->deleteLater();
+		}
+		// While typing and the pause after it: the old value whole; nothing of the new one.
+		int oldLowest = 255, earlyNew = 0, newEnd = 0;
+		for (size_t i = 0; i < typing->oldPart.size(); i++) {
+			const qint64 ms = typing->oldPart[i].first;
+			if (ms < typing->typedAt + 500) {
+				oldLowest = std::min(oldLowest, typing->oldPart[i].second);
+				earlyNew = std::max(earlyNew, typing->newPart[i].second);
+			}
+			newEnd = typing->newPart[i].second;
+		}
+		check(QStringLiteral("título: digitar no Title Editor (Live) não mostra o valor pela metade"),
+		      typing->input && typing->typedAt > 0 && oldLowest > 240 && earlyNew == 0 && newEnd > 240,
+		      QStringLiteral("typed in %1 ms; until 0.5 s after: old value alpha >= %2, new value alpha <= %3; at the end new %4")
+			      .arg(typing->typedAt)
+			      .arg(oldLowest)
+			      .arg(earlyNew)
+			      .arg(newEnd));
+		if (typing->editor)
+			typing->editor->deleteLater();
+		if (typing->input) {
+			engine->toggleOverlay(0, typing->input);
+			engine->removeInput(typing->input);
+		}
+	});
+	// On Overlay 1: the bar fades in when the title goes on, fades out before the overlay takes
+	// it away, then shows its design again (Preview); a text change on air animates; no frames lost.
+	add(0, [this] {
+		const QString file = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
+					     .filePath(QStringLiteral("obsmix-selftest-animated.obstitle"));
+		QFile out(file);
+		if (out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+			out.write(AnimatedTitle);
+		out.close();
+		animTitle = engine->addTitleInput(file);
+	});
+	add(1500, [this] {
+		animLag = engine->frameStats().renderLagged;
+		if (animTitle)
+			engine->toggleOverlay(0, animTitle);
+	});
+	add(120, [this] { animAlpha[0] = animTitle ? barAlpha(animTitle->source) : -1; });
+	add(900, [this] {
+		animAlpha[1] = animTitle ? barAlpha(animTitle->source) : -1;
+		check(QStringLiteral("título: anima ao entrar no Overlay"), animAlpha[0] >= 0 && animAlpha[0] < 120 && animAlpha[1] > 240,
+		      QStringLiteral("bar alpha %1 just after, %2 at the end").arg(animAlpha[0]).arg(animAlpha[1]));
+		if (animTitle)
+			engine->setTitleValues(animTitle, {{QStringLiteral("Headline.Text"), QStringLiteral("LOTE 2")}});
+	});
+	add(1000, [this] {
+		if (animTitle)
+			engine->toggleOverlay(0, animTitle); // Out: 0.4 s, then the overlay goes
+	});
+	add(200, [this] { animAlpha[2] = animTitle ? barAlpha(animTitle->source) : -1; });
+	add(350, [this] { animAlpha[3] = animTitle ? barAlpha(animTitle->source) : -1; });
+	add(1200, [this] {
+		animAlpha[4] = animTitle ? barAlpha(animTitle->source) : -1;
+		const uint32_t lagged = engine->frameStats().renderLagged - animLag;
+		check(QStringLiteral("título: sai do Overlay animando, volta ao desenho; sem perder quadros"),
+		      animAlpha[2] > 30 && animAlpha[2] < 220 && animAlpha[3] < 20 && animAlpha[4] > 240 && lagged == 0,
+		      QStringLiteral("bar alpha %1 during the Out, %2 at its end, %3 off air; %4 frames lost")
+			      .arg(animAlpha[2])
+			      .arg(animAlpha[3])
+			      .arg(animAlpha[4])
+			      .arg(lagged));
+		if (animTitle)
+			engine->removeInput(animTitle);
+		animTitle = nullptr;
+	});
+}

@@ -1,0 +1,9 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+  <qresource prefix="/obsmix">
+    <file alias="logo.svg">obsmix-logo.svg</file>
+    <file>check.svg</file>
+    <file>chevron.svg</file>
+    <file>chevron-up.svg</file>
+  </qresource>
+</RCC>

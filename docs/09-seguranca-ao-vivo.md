@@ -1,0 +1,189 @@
+# Etapa 9 — Segurança ao vivo, selftest e organização do código
+
+Regra do projeto: **produção ao vivo não pode travar nem fazer barulho**. Esta etapa mediu os riscos apontados na auditoria (CLAUDE.md), corrigiu o que travava e deixou um teste automático para não regredir.
+
+## Medido antes de corrigir
+
+List com 3 vídeos de teste e 2 fotos de 24 MP (tamanho de foto de câmera), no ar, trocando de item a cada 1,5 s, 16 trocas:
+
+| Troca para | Quadros perdidos no Output (render atrasado) |
+|---|---|
+| vídeo | 0 em todas |
+| foto 24 MP | +9 a +10 por troca (~0,3 s congelado) e uma de **+347** (segundos) |
+
+Conclusão: abrir vídeo local não trava; **foto trava**. O `image_source` do OBS decodifica a foto inteira e sobe uma textura de ~96 MB para a GPU **na thread de vídeo**.
+
+## Correção: fonte de imagem própria (`StillImage.cpp`, id `obsmix_still`)
+
+- Decodifica numa thread separada, já reduzida ao tamanho do canvas durante a decodificação (o JPEG reduz enquanto decodifica — bem mais rápido), corrige a rotação EXIF das fotos de câmera, sobe uma textura pequena e troca quando está pronta.
+- Usada pela entrada **Image** e pelas imagens da **List**; a List decodifica antes a **próxima** imagem, então a troca é instantânea.
+- Ao fechar, o obsMix espera as imagens em decodificação antes de desligar a libobs.
+- GIF animado mostra só o primeiro quadro (antes animava).
+
+Depois: **0 quadros perdidos** em 16 trocas vídeo/foto 24 MP (eram 376).
+
+## Indicador de quadros perdidos
+
+Barra de status: **`Drops: render / encode / saída`** — render atrasado (thread de vídeo perdeu quadro), encoder pulou quadro, gravação/transmissão descartou quadro (rede). Fica vermelho por 10 s sempre que aumenta, para o operador perceber no ar.
+
+## `obsmix.exe --selftest <vídeo1> <vídeo2> [foto]`
+
+Refaz automaticamente as medições feitas à mão nas etapas 7 e 9 e termina com PASS/FAIL (relatório no log e em `%APPDATA%\obsMix\obsMix\selftest.txt`; código de saída 0 = tudo passou):
+
+1. vídeo abre pausado no 1º quadro (sem "micro play");
+2. seek exato (pedido 20 000 ms → no máximo 100 ms de erro);
+3. toca ao ir para o ar;
+4. **áudio sem estalos**: grava o Master na memória durante clique na barra, pause, play, arraste e restart, e procura saltos amostra-a-amostra;
+5. Mark In / Mark Out;
+6. List trocando vídeo/foto no ar **sem perder quadros**;
+7. List: Out de um item passa ao próximo.
+
+Usar depois de mexer no motor e depois de atualizar o OBS (docs/08). Resultado em 2026-11-11, com os vídeos 01/02 e 02/03 e fotos de 24 MP: **8/8 PASS** nas duas rodadas.
+
+```powershell
+obsmix.exe --selftest "D:\...\video1.mp4" "D:\...\video2.mp4" "C:\fotos\foto.jpg"
+```
+
+## Organização do código
+
+Os dois arquivos grandes foram divididos por assunto (código movido sem mudar):
+
+| Antes | Depois |
+|---|---|
+| `Engine.cpp` (1652 linhas) | `Engine.cpp` (início, entradas, corte, overlays) · `EngineMedia.cpp` (transporte com fades, Mark In/Out) · `EngineList.cpp` (List) · `EngineOutputs.cpp` (gravação, stream, estatísticas) |
+| `MainWindow.cpp` (1643) | `MainWindow.cpp` (montagem e atualização) · `MainWindowInputs.cpp` (adicionar entradas, barra de entradas, menus) · `MainWindowOutputs.cpp` (transições, gravação/stream, fullscreen, mixer solto) |
+
+## O que ainda fica
+
+- Abrir/fechar vídeo na thread de vídeo do OBS: medido sem perda com arquivos locais (inclusive Dropbox sincronizado); não medido com disco de rede.
+- Salvar/abrir projeto (Presets) e recuperação depois de uma queda.
+
+## Barra de status: CPU, GPU e memória como o monitor do sistema (2026-11-13)
+
+Pedido: "a leitura do uso da CPU e GPU, memória não bate com o monitor do sistema"; "o ideal: mostrar o sistema ou o
+que o programa está consumindo? ... se puder deixar as duas, melhor".
+
+- Antes: "CPU" era só o processo do obsMix pela libobs (tempo de processador, sem a correção de turbo que o Gerenciador
+  de Tarefas do Windows 11 usa), "GPU" mostrava só o nome da placa, e não havia memória.
+- Agora (`SystemStats.cpp`, contadores do Windows — os mesmos do Gerenciador de Tarefas, pelos nomes em inglês, que
+  funcionam com o Windows em português):
+  - **CPU obsMix / Total**: o total é "% Processor Utility"; o do obsMix é o tempo dele em todos os núcleos, ajustado
+    pela mesma proporção utility/time (como a coluna do Gerenciador).
+  - **GPU obsMix / Total**: por motor da placa (3D, cópia, vídeo...), a soma de todos os processos; a placa é o motor mais
+    ocupado (como o Gerenciador); o do obsMix é o motor dele mais ocupado.
+  - **GPU Mem**: memória de vídeo dedicada usada pelo obsMix (MB, ou GB acima de 1 GB). **RAM**: conjunto de trabalho
+    privado do obsMix (a coluna "Memória" do Gerenciador).
+  - O nome da placa passou para a dica da barra de status.
+- Os contadores são lidos **numa thread própria, uma vez por segundo** (alguns levam dezenas de ms para ler); a barra
+  só pega o último valor. Linux: ainda só a CPU da libobs (a fazer com /proc e a API da placa).
+- Conferido com as classes WMI do próprio Windows na mesma hora: RAM 169 MB (barra 168), memória de vídeo 49 MB (barra
+  49), GPU 3D 23 % (barra 21–22 %). `--selftest` 48/48 com a leitura rodando (sem quadros perdidos na List e no NDI).
+  Na abertura em 1080p60 o contador mostrou 1 quadro perdido no render (não medido se é da abertura a 60 fps).
+
+## Revisão de desempenho e de riscos de queda (2026-11-16)
+
+Medido com o obsMix rodando: CPU por thread (nome e módulo de cada thread), memória do processo e da placa, e o
+motor de decodificação da GPU. Ferramentas no scratchpad da sessão (`threadcpu.ps1`, `mem.ps1`, `gpueng.ps1`).
+
+### Corrigido
+- **Cada vídeo carregado custava ~20 threads, ~420 MB de RAM e ~250 MB de memória da placa, mesmo pausado.**
+  - Causas, no player do OBS:
+    - cada fonte criava o próprio dispositivo de decodificação por hardware (um contexto CUDA cada, na NVIDIA);
+    - o decodificador abria uma thread por núcleo (21 nesta máquina), mesmo com a decodificação na placa.
+  - Correção (patch 0007 do OBS, `shared/media-playback/decode.c`):
+    - um dispositivo por tipo, compartilhado por todas as fontes; um tipo que falhou não é tentado de novo;
+    - 4 threads quando a placa decodifica, e no máximo 8 em software.
+  - Com 14 vídeos carregados:
+
+    | | Antes | Depois |
+    |---|---|---|
+    | Threads | 366 | **153** |
+    | RAM | 6,3 GB | **2,4 GB** |
+    | Memória da placa | 3,6 GB | **1,4 GB** |
+
+  - **Por que 4 threads, e não 1** (medido com a verificação "áudio sem estalos", rodada só ela, 20 vezes cada):
+
+    | Threads | Estalos |
+    |---|---|
+    | 1 | 7 em 20 |
+    | Padrão (uma por núcleo) | 3 em 20 |
+    | **4** | **0 em 20** |
+
+    Com 1 thread, o Restart demorava a encher e o som estalava logo depois (sempre no mesmo ponto do teste). Com
+    1 thread o ganho de memória era maior (97 threads, 2,1 GB e 1,2 GB), mas estalar no ar não é aceitável.
+  - Sumiu também o erro "Failed setup for format cuda".
+  - A decodificação continua na placa: o motor de vídeo da GPU trabalha durante a reprodução.
+  - `--selftest` com 81 PASS (seek exato, áudio sem estalos, List sem perder quadros, velocidade).
+- **Video Call: apagar a entrada com o convidado conectado** mandava um quadro preto para a fonte que estava sendo
+  destruída, e o decodificador podia estar entregando um quadro nessa hora. Agora a ordem é:
+  1. marca "parando";
+  2. espera as threads de mídia;
+  3. fecha as conexões.
+- **Log do NDI**: "output 1 not started (NDI runtime missing?)" aparecia quando **dois obsMix rodavam ao mesmo tempo**
+  (o segundo não consegue o mesmo nome NDI). A mensagem agora diz isso.
+
+### Revisado, sem problema
+- **Mixer**: nenhum caminho da interface chama a libobs com a trava do mixer segura. Só a thread de áudio lê
+  valores da libobs com ela, então não há espera cruzada (deadlock).
+- **Threads soltas** (`detach`): todas voltam por id do input, `QPointer` ou aviso de "ainda vivo". As que usam a placa
+  de vídeo (imagem, título, MultiView) são esperadas antes de a libobs desligar.
+- **Autosave**: uma thread só, gravações em ordem e arquivo temporário (uma queda no meio não corrompe o projeto).
+- **Sem ganchos de teste** (variáveis de ambiente) nem TODOs esquecidos no código.
+
+### Medido, sem mudança
+- **Projeto real do usuário** (5 entradas, saída OMT ligada): ~60% de um núcleo no total, 3% da máquina.
+  - Placa de vídeo (libobs): ~15%.
+  - **Codificador OMT (libvmx): ~15%**, o custo de enviar OMT. Só existe enquanto a saída OMT está ligada.
+  - Interface: ~2%.
+- **31 entradas** (`--demo` com 14 vídeos): interface ~2% de um núcleo.
+- **Pendente**:
+  - textos antigos ainda em português na interface ("Enviar ao Preview", "Renomear...", "(ainda sem imagem)"...),
+    para a passagem para o inglês;
+  - o Video Call decodifica o convidado por software (alguns % de CPU por convidado). Dá para passar para a placa,
+    se for preciso.
+- **Selftest**: numa rodada, "video call: convidado chega" perdeu 10 quadros. Nas duas seguintes, 0. Intermitente,
+  com a máquina ocupada.
+
+## Fechar sempre libera câmeras, placas e microfones (2026-11-22)
+
+"Quando eu fecho o app precisa se certificar que vai liberar as placas de captura (câmeras) e microfones." Visto em
+21/11: um obsMix fechando parou logo depois de soltar o microfone (Studio 2+) e ficou vivo, sem janela, mais de 20 min,
+segurando o que ainda não tinha soltado (o próximo era provavelmente a câmera).
+- `Engine::shutdown`: as entradas com dispositivo (câmera/placa, Audio Input, captura de tela/janela) saem antes de
+  todas as outras, cada uma no log ("closing: giving back the device of 'CAMERA'"); as linhas "destroyed" /
+  "Terminated" da libobs vêm logo depois (medido: Studio 2+ 4 ms, CAMERA 16 ms depois).
+- `ShutdownWatchdog`: a partir do fim da janela, se fechar passar de 12 s o processo termina e o Windows solta tudo
+  que ele segurava (o log diz qual dispositivo estava sendo solto). Não vale em `--demo`/`--selftest`.
+- Testado (executável de teste com o projeto do usuário, `last.obsmix` e configurações guardados e devolvidos):
+  fechamento normal em 2 s, dispositivos primeiro; com um driver travado simulado (gancho temporário, removido) o log
+  parou em "CAMERA" e o processo terminou sozinho 13 s depois. Selftest: tudo PASS menos "atalhos: não enquanto
+  digita" (intermitente de foco, já falhava antes).
+- Não testado: um driver de verdade travando (não há como provocar).
+
+## Dispositivo desconectado aparece OFFLINE (2026-11-22)
+
+"Se abrir e tiver dispositivos ausentes (não conectados), aparecer em algum lugar do input que está OFFLINE... uma
+imagem de fundo igual fizemos com canal de áudio e arquivos de música."
+- `EngineDevices.cpp`: a cada 3 s, numa thread (COM própria), lista as câmeras/placas e as entradas de som que o
+  sistema tem; entrada Camera ou Audio Input (dispositivo) cujo aparelho não está na lista fica `deviceMissing`.
+  Câmera: vale o id ou o nome (outra porta USB muda o id). Quando o aparelho volta, a entrada se reconecta sozinha
+  (o mesmo que Reset) e o log diz "is back: reconnecting".
+- `Placeholder`: imagens OFFLINE (vermelhas, ícone riscado, "OFFLINE · DEVICE NOT CONNECTED") para câmera e áudio,
+  nas miniaturas e no Preview (nunca no ar); offline, o último quadro congelado não é desenhado por cima.
+- O fechamento espera uma verificação em andamento (`waitForDeviceCheck`).
+- Testado: projeto do usuário com a placa UC3300S1 e a Studio 2+ desconectadas: CAMERA e LINE IN mostraram OFFLINE
+  (miniatura e Preview), TRILHAS (dispositivo presente) normal. Selftest novo "dispositivo desconectado aparece
+  OFFLINE" (id inexistente) PASS. **Não testado**: religar o aparelho (volta sozinho) — não havia como plugar aqui.
+
+## Avisos (Toast) no canto de baixo à direita (2026-11-23)
+
+- Pedido do usuário: "esses toasts é bom aparecer em algum lugar que não atrapalhe… canto inferior direito em cima
+  dos ícones… todos os toasts". `Toast.cpp`: todos aparecem no canto inferior direito da janela, logo acima da
+  fileira de ícones (no Title Designer, no mesmo canto). Conferido na tela com um aviso de erro de streaming.
+
+## Queda do selftest não reproduzida (2026-11-23)
+
+- Uma rodada do `--selftest` caiu (falha de segmentação) logo depois de "SRT/NDI: desligar a saída não trava", na
+  passagem para os testes de Photos. As duas rodadas seguintes, com o mesmo executável, deram 115 PASS. Não tem
+  relação com o streaming (o selftest não transmite). Causa não achada; ficar de olho.
+
