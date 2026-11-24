@@ -10,6 +10,10 @@
 
 #include <QByteArray>
 #include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStandardPaths>
 
 #include <atomic>
 #include <chrono>
@@ -37,8 +41,55 @@ const NDIlib_v6 *ndi = nullptr;
 QString loadError;
 std::once_flag loadOnce;
 
+#ifdef _WIN32
+// Windows: NDI senders on other machines (an obsMix on Linux, for one) send their picture over UDP
+// (Reliable UDP, unicast or multicast), which the Windows firewall drops for a program with no inbound
+// rule - obsMix has none, unlike NDI Tools: only a little sound got through, no picture (measured
+// 2026-11-24: 0 video / 7 audio frames in 8 s; with TCP only, the full 1080p). So obsMix receives over
+// TCP (the connection goes out from here, no rule needed): the machine's NDI configuration is copied
+// for this process only (groups, extra IPs kept) with the UDP and multicast receive turned off.
+// An NDI_CONFIG_DIR already set is left alone.
+void receiveOverTcp()
+{
+	if (qEnvironmentVariableIsSet("NDI_CONFIG_DIR"))
+		return;
+	QJsonObject config;
+	QFile machine(QDir(qEnvironmentVariable("ProgramData")).filePath(QStringLiteral("NDI/ndi-config.v1.json")));
+	if (machine.open(QIODevice::ReadOnly))
+		config = QJsonDocument::fromJson(machine.readAll()).object();
+	QJsonObject ndiObject = config["ndi"].toObject();
+	auto receive = [&ndiObject](const char *transport, bool on) {
+		QJsonObject t = ndiObject[QLatin1String(transport)].toObject();
+		QJsonObject recv = t["recv"].toObject();
+		recv["enable"] = on;
+		t["recv"] = recv;
+		ndiObject[QLatin1String(transport)] = t;
+	};
+	receive("tcp", true);
+	receive("rudp", false);
+	receive("unicast", false);
+	receive("multicast", false);
+	config["ndi"] = ndiObject;
+	const QString folder = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/ndi");
+	QFile file(QDir(folder).filePath(QStringLiteral("ndi-config.v1.json")));
+	if (!QDir().mkpath(folder) || !file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+		blog(LOG_WARNING, "[obsMix NDI] could not write %s: receiving with the machine's settings",
+		     QDir::toNativeSeparators(file.fileName()).toUtf8().constData());
+		return;
+	}
+	file.write(QJsonDocument(config).toJson());
+	file.close();
+	qputenv("NDI_CONFIG_DIR", QDir::toNativeSeparators(folder).toUtf8());
+	blog(LOG_INFO, "[obsMix NDI] receiving over TCP (UDP is blocked by the firewall without a rule): %s",
+	     QDir::toNativeSeparators(file.fileName()).toUtf8().constData());
+}
+#endif
+
 void loadRuntime()
 {
+#ifdef _WIN32
+	receiveOverTcp(); // before the runtime reads its configuration
+#endif
 	typedef const NDIlib_v6 *(*LoadFn)(void);
 	LoadFn load = nullptr;
 	const QString folder = qEnvironmentVariable(NDILIB_REDIST_FOLDER);

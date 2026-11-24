@@ -124,3 +124,21 @@ Falhas nessas rodadas, nenhuma de NDI ou OMT:
 - A sincronia de lábios do NDI não foi medida. O áudio pode ter ficado algumas dezenas de ms
   diferente da imagem (a folga de 40 ms). Conferir de olho e de ouvido.
 - O buffer só volta ao normal ao reiniciar o obsMix (é da libobs).
+
+## NDI de outra máquina: só som, tela preta (2026-11-24)
+
+- Sintoma: o obsMix no Linux mandando NDI ("OBSMIXCASTER (obsMix - Output 1)"); no próprio Linux chegava; no
+  Windows, só o som, imagem preta.
+- Medido com uma sonda (runtime NDI direto, fora do obsMix): em 8 s, **0 quadros de vídeo e 7 blocos de áudio**;
+  rede boa (ping < 1 ms, sem perda, 1 Gbps). O remetente manda a mídia por UDP (Reliable UDP / unicast), e o
+  firewall do Windows descarta UDP de entrada para programa sem regra: o obsmix.exe não tem regra (as NDI
+  Tools têm, por isso funcionam), e a rede estava como Pública. Com a mesma sonda só em TCP: 1920x1080 UYVY
+  29,97, vídeo e áudio normais.
+- Correção (`Ndi.cpp`, `receiveOverTcp`): no Windows, antes de carregar o runtime, o obsMix copia a
+  configuração NDI da máquina (`%ProgramData%\NDI\ndi-config.v1.json`: grupos e IPs extras mantidos) para
+  `%APPDATA%\obsMix\obsMix\ndi\` com a recepção RUDP / unicast / multicast desligada e TCP ligado, e aponta
+  `NDI_CONFIG_DIR` para ela (só o processo do obsMix). A conexão TCP sai daqui: não precisa de regra no
+  firewall. Um `NDI_CONFIG_DIR` já definido é respeitado. Envio NDI não muda.
+- Testado: no app do usuário, a entrada do OBSMIXCASTER passou a mostrar a imagem; selftest com NDI todo PASS.
+- Não testado: rede muito carregada (o TCP do NDI é um pouco mais pesado que o RUDP, irrelevante em rede local
+  gigabit); câmeras NDI|HX continuam funcionando (vistas no log do usuário).
