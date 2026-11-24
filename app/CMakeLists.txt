@@ -38,6 +38,9 @@ target_sources(
     src/NdiRuntime.hpp
     src/Omt.cpp
     src/RtspSource.cpp
+    src/SrtLink.cpp
+    src/SrtLink.hpp
+    src/SrtInput.hpp
     src/RtspSource.hpp
     src/Omt.hpp
     src/NetOutputs.hpp

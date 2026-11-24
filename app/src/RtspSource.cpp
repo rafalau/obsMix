@@ -1,17 +1,22 @@
 #include "RtspSource.hpp"
 #include "NetClock.hpp"
+#include "SrtLink.hpp"
+#include "SrtInput.hpp"
+#include "Engine.hpp" // SrtSettings
 
 #include <obs-module.h>
 #include <util/platform.h>
 #include <util/threading.h>
 
 #include <QByteArray>
+#include <QJsonDocument>
 #include <QUrl>
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -30,11 +35,17 @@ struct Config {
 	std::string host, path, user, password, protocol = "tcp", decoder = "auto";
 	int port = 554;
 	bool lowDelay = true, freeze = true, audio = true;
+	// An SRT input (SrtInput.hpp) instead of RTSP: MPEG-TS over SrtLink.
+	bool srt = false;
+	SrtLink::Options srtOptions;
 
 	bool operator==(const Config &o) const
 	{
+		const SrtLink::Options &a = srtOptions, &b = o.srtOptions;
 		return host == o.host && path == o.path && user == o.user && password == o.password && protocol == o.protocol &&
-		       decoder == o.decoder && port == o.port && lowDelay == o.lowDelay && audio == o.audio;
+		       decoder == o.decoder && port == o.port && lowDelay == o.lowDelay && audio == o.audio && srt == o.srt &&
+		       a.mode == b.mode && a.host == b.host && a.port == b.port && a.latencyMs == b.latencyMs &&
+		       a.passphrase == b.passphrase && a.keyLength == b.keyLength && a.streamId == b.streamId;
 	}
 };
 
@@ -329,6 +340,44 @@ int64_t nsOf(int64_t pts, AVRational base)
 	return av_rescale_q(pts, base, AVRational{1, 1000000000});
 }
 
+// SRT: FFmpeg reads the MPEG-TS from our SrtLink (custom I/O).
+struct SrtReader {
+	Receiver *r = nullptr;
+	SrtLink link;
+	AVIOContext *io = nullptr;
+	uint8_t message[1500];
+	int have = 0, used = 0;
+
+	~SrtReader()
+	{
+		if (io) {
+			av_freep(&io->buffer);
+			avio_context_free(&io);
+		}
+	}
+};
+
+int srtRead(void *opaque, uint8_t *buffer, int size)
+{
+	auto *s = static_cast<SrtReader *>(opaque);
+	while (s->used >= s->have) {
+		if (s->r->stop || s->r->restart)
+			return AVERROR_EXIT;
+		const int64_t deadline = s->r->deadline;
+		if (deadline && int64_t(os_gettime_ns()) > deadline)
+			return AVERROR(ETIMEDOUT);
+		const int n = s->link.read(s->message, int(sizeof(s->message)));
+		if (n < 0)
+			return AVERROR_EOF; // the other side went away
+		s->have = n;
+		s->used = 0;
+	}
+	const int n = std::min(size, s->have - s->used);
+	std::memcpy(buffer, s->message + s->used, size_t(n));
+	s->used += n;
+	return n;
+}
+
 // --- The receive thread -----------------------------------------------------------------------
 
 // One connection, until it drops, the settings change or the source goes away.
@@ -340,9 +389,37 @@ void runConnection(Receiver *r, const Config &c)
 		return;
 	fmt->interrupt_callback = {interruptCallback, r};
 	AVDictionary *opts = nullptr;
-	if (c.protocol == "tcp" || c.protocol == "udp")
-		av_dict_set(&opts, "rtsp_transport", c.protocol.c_str(), 0);
-	av_dict_set(&opts, "timeout", "5000000", 0); // socket timeout (us)
+	std::unique_ptr<SrtReader> srt;
+	const AVInputFormat *format = nullptr;
+	if (c.srt) {
+		// SRT: our own connection; FFmpeg only demuxes the MPEG-TS it carries (custom I/O).
+		srt = std::make_unique<SrtReader>();
+		srt->r = r;
+		std::string error;
+		const int64_t timeout = c.srtOptions.mode == SrtLink::Mode::Listener ? 0 : OpenTimeoutNs;
+		if (!srt->link.open(c.srtOptions, [r] { return r->stop || r->restart; }, timeout, &error)) {
+			if (!r->stop && !r->restart)
+				blog(LOG_WARNING, "[obsMix SRT] '%s': could not connect (%s)", name, error.c_str());
+			avformat_free_context(fmt);
+			return;
+		}
+		blog(LOG_INFO, "[obsMix SRT] '%s': connected", name);
+		const int size = 64 * 1024;
+		auto *buffer = static_cast<unsigned char *>(av_malloc(size));
+		fmt->pb = avio_alloc_context(buffer, size, 0, srt.get(), srtRead, nullptr, nullptr);
+		if (!fmt->pb) {
+			av_free(buffer);
+			avformat_free_context(fmt);
+			return;
+		}
+		srt->io = fmt->pb;
+		fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
+		format = av_find_input_format("mpegts");
+	} else {
+		if (c.protocol == "tcp" || c.protocol == "udp")
+			av_dict_set(&opts, "rtsp_transport", c.protocol.c_str(), 0);
+		av_dict_set(&opts, "timeout", "5000000", 0); // socket timeout (us)
+	}
 	if (c.lowDelay) {
 		av_dict_set(&opts, "fflags", "nobuffer", 0);
 		av_dict_set(&opts, "flags", "low_delay", 0);
@@ -352,18 +429,19 @@ void runConnection(Receiver *r, const Config &c)
 	av_dict_set(&opts, "probesize", "1000000", 0);
 	av_dict_set(&opts, "analyzeduration", "1000000", 0);
 
-	const std::string url = urlOf(c);
+	const std::string url = c.srt ? std::string() : urlOf(c);
 	r->deadline = int64_t(os_gettime_ns()) + OpenTimeoutNs;
-	int err = avformat_open_input(&fmt, url.c_str(), nullptr, &opts); // frees fmt on failure
+	int err = avformat_open_input(&fmt, c.srt ? nullptr : url.c_str(), format, &opts); // frees fmt on failure
 	av_dict_free(&opts);
 	if (err < 0) {
 		if (!r->stop && !r->restart)
-			blog(LOG_WARNING, "[obsMix RTSP] '%s': could not connect to %s (%s)", name, safeUrlOf(c).c_str(),
-			     errorText(err).c_str());
-		return;
+			blog(LOG_WARNING, "[obsMix %s] '%s': could not connect to %s (%s)", c.srt ? "SRT" : "RTSP", name,
+			     c.srt ? "the stream" : safeUrlOf(c).c_str(), errorText(err).c_str());
+		return; // `srt` (and its I/O) goes with this scope
 	}
 	if ((err = avformat_find_stream_info(fmt, nullptr)) < 0) {
-		blog(LOG_WARNING, "[obsMix RTSP] '%s': no stream description (%s)", name, errorText(err).c_str());
+		blog(LOG_WARNING, "[obsMix %s] '%s': no stream description (%s)", c.srt ? "SRT" : "RTSP", name,
+		     errorText(err).c_str());
 		avformat_close_input(&fmt);
 		return;
 	}
@@ -389,8 +467,8 @@ void runConnection(Receiver *r, const Config &c)
 		return;
 	}
 	if (video)
-		blog(LOG_INFO, "[obsMix RTSP] '%s': connected to %s - %s %dx%d, decoded on the %s%s%s", name,
-		     safeUrlOf(c).c_str(), avcodec_get_name(video->codec_id), video->width, video->height,
+		blog(LOG_INFO, "[obsMix %s] '%s': connected to %s - %s %dx%d, decoded on the %s%s%s", c.srt ? "SRT" : "RTSP", name,
+		     c.srt ? "the stream" : safeUrlOf(c).c_str(), avcodec_get_name(video->codec_id), video->width, video->height,
 		     gpu.empty() ? "CPU" : "GPU (", gpu.c_str(), gpu.empty() ? "" : ")");
 	if (audio)
 		blog(LOG_INFO, "[obsMix RTSP] '%s': sound %s, %d Hz, %d channels", name, avcodec_get_name(audio->codec_id),
@@ -410,7 +488,7 @@ void runConnection(Receiver *r, const Config &c)
 	while (!r->stop && !r->restart) {
 		err = av_read_frame(fmt, packet);
 		if (int64_t(os_gettime_ns()) > r->deadline) {
-			blog(LOG_WARNING, "[obsMix RTSP] '%s': nothing received for %d s: connecting again", name,
+			blog(LOG_WARNING, "[obsMix %s] '%s': nothing received for %d s: connecting again", c.srt ? "SRT" : "RTSP", name,
 			     int(ReadTimeoutNs / 1000000000LL));
 			if (err >= 0)
 				av_packet_unref(packet);
@@ -418,7 +496,7 @@ void runConnection(Receiver *r, const Config &c)
 		}
 		if (err < 0) {
 			if (!r->stop && !r->restart)
-				blog(LOG_WARNING, "[obsMix RTSP] '%s': the stream stopped (%s)", name, errorText(err).c_str());
+				blog(LOG_WARNING, "[obsMix %s] '%s': the stream stopped (%s)", c.srt ? "SRT" : "RTSP", name, errorText(err).c_str());
 			break;
 		}
 		if (packet->size > 0 && (packet->stream_index == videoIndex || packet->stream_index == audioIndex))
@@ -542,6 +620,42 @@ void rtspUpdate(void *data, obs_data_t *settings)
 	}
 }
 
+// SRT input: the settings Add Input > Stream / SRT keeps in "obsmix_srt" (SrtSettings, docs/20).
+void srtUpdate(void *data, obs_data_t *settings)
+{
+	auto *r = static_cast<Receiver *>(data);
+	OBSDataAutoRelease json = obs_data_get_obj(settings, "obsmix_srt");
+	const char *text = json ? obs_data_get_json(json) : nullptr;
+	const SrtSettings srt = SrtSettings::fromJson(QJsonDocument::fromJson(QByteArray(text ? text : "{}")).object());
+	Config c;
+	c.srt = true;
+	c.host = "srt"; // anything: an empty host means "not set up"
+	c.decoder = srt.hardwareDecoder ? "auto" : "cpu";
+	c.audio = !obs_data_get_bool(settings, "obsmix_no_audio");
+	c.srtOptions = srt.linkOptions();
+	r->freeze = c.freeze;
+	obs_source_set_async_unbuffered(r->source, false); // shown on the stream's own timestamps (smooth)
+	std::lock_guard<std::mutex> lock(r->mutex);
+	if (!(c == r->config)) {
+		r->config = c;
+		r->restart = true;
+	}
+}
+
+void *srtCreate(obs_data_t *settings, obs_source_t *source)
+{
+	auto *r = new Receiver;
+	r->source = source;
+	srtUpdate(r, settings);
+	r->thread = std::thread(receiveLoop, r);
+	return r;
+}
+
+const char *srtName(void *)
+{
+	return "obsMix SRT";
+}
+
 void *rtspCreate(obs_data_t *settings, obs_source_t *source)
 {
 	auto *r = new Receiver;
@@ -572,7 +686,10 @@ void rtspDefaults(obs_data_t *settings)
 
 Receiver *receiverOf(obs_source_t *source)
 {
-	if (!source || std::strcmp(obs_source_get_unversioned_id(source), Rtsp::SourceId) != 0)
+	if (!source)
+		return nullptr;
+	const char *id = obs_source_get_unversioned_id(source);
+	if (std::strcmp(id, Rtsp::SourceId) != 0 && std::strcmp(id, SrtInput::SourceId) != 0)
 		return nullptr;
 	return static_cast<Receiver *>(obs_obj_get_data(source));
 }
@@ -615,4 +732,28 @@ unsigned long long Rtsp::audioFrames(obs_source_t *source)
 {
 	Receiver *r = receiverOf(source);
 	return r ? r->audioFrames.load() : 0;
+}
+
+void SrtInput::registerSource()
+{
+	obs_source_info info = {};
+	info.id = SourceId;
+	info.type = OBS_SOURCE_TYPE_INPUT;
+	info.output_flags = OBS_SOURCE_ASYNC_VIDEO | OBS_SOURCE_AUDIO | OBS_SOURCE_DO_NOT_DUPLICATE;
+	info.get_name = srtName;
+	info.create = srtCreate;
+	info.destroy = rtspDestroy;
+	info.update = srtUpdate;
+	obs_register_source(&info);
+}
+
+void SrtInput::reconnect(obs_source_t *source)
+{
+	Rtsp::reconnect(source);
+}
+
+bool SrtInput::receiving(obs_source_t *source)
+{
+	Receiver *r = receiverOf(source);
+	return r && r->connected && r->videoFrames + r->audioFrames > 0;
 }

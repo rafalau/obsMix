@@ -8,6 +8,7 @@
 #include "Ndi.hpp"
 #include "Omt.hpp"
 #include "RtspSource.hpp"
+#include "SrtInput.hpp"
 #include "VideoCall.hpp"
 #include "DataSource.hpp"
 #include "StillImage.hpp"
@@ -99,7 +100,11 @@ const char *sourceIdFor(InputType type)
 	case InputType::Photos:
 		return "fade_transition"; // EnginePhotos.cpp swaps it for the chosen effect
 	case InputType::Stream:
+#ifdef __linux__
+		return SrtInput::SourceId; // SRT on our own connection (SrtInput.hpp)
+#else
 		return "ffmpeg_source"; // an SRT URL (EngineNetwork.cpp)
+#endif
 	case InputType::OMT:
 		return Omt::SourceId;
 	case InputType::Call:
@@ -286,6 +291,9 @@ bool Engine::start(QString *error, const Progress &progress)
 	Ndi::registerSource();
 	Omt::registerSource();
 	Rtsp::registerSource();
+#ifdef __linux__
+	SrtInput::registerSource();
+#endif
 	VideoCall::registerSource();
 	SrtSender::registerOutput();
 	NetSender::registerType();
@@ -723,7 +731,7 @@ QString Engine::inputLabel(const Input *input) const
 	if (input->type == InputType::List && input->listIndex >= 0 && input->listIndex < int(input->list.size()))
 		return QStringLiteral("%1 - %2").arg(input->name, input->list[size_t(input->listIndex)].title);
 	// A stream not receiving yet says so (connecting, or a listener waiting for the other side).
-	if (input->type == InputType::Stream && obs_source_media_get_state(input->source) != OBS_MEDIA_STATE_PLAYING)
+	if (input->type == InputType::Stream && !streamReceiving(input))
 		return QStringLiteral("%1 - %2").arg(input->name, tr("waiting for the stream"));
 	// Photos: "folder - photo".
 	if (input->photos && input->photos->index < input->photos->files.size())

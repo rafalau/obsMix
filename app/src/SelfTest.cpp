@@ -1,4 +1,5 @@
 #include "SelfTest.hpp"
+#include "RtspSource.hpp"
 
 #include "AudioEngine.hpp"
 #include "Engine.hpp"
@@ -730,14 +731,21 @@ void SelfTest::start()
 	});
 	add(6000, [this] {
 		const bool picture = srtIn && obs_source_get_width(srtIn->source) > 0 &&
-				     obs_source_media_get_state(srtIn->source) == OBS_MEDIA_STATE_PLAYING;
+				     Engine::streamReceiving(srtIn);
 		check(QStringLiteral("SRT: a saida chega a uma entrada SRT"),
 		      picture && engine->srtState() == Engine::SrtState::Connected,
 		      QStringLiteral("input %1x%2 state %3, output: %4")
 			      .arg(srtIn ? obs_source_get_width(srtIn->source) : 0)
 			      .arg(srtIn ? obs_source_get_height(srtIn->source) : 0)
-			      .arg(srtIn ? int(obs_source_media_get_state(srtIn->source)) : -1)
+			      .arg(Engine::streamReceiving(srtIn) ? 1 : 0)
 			      .arg(engine->srtStatusText()));
+		// A second SRT input calling a port nobody listens on fails again and again: with FFmpeg's SRT
+		// each failure dropped the other SRT inputs (2026-11-24, TriCaster). SrtLink keeps them apart.
+		SrtSettings dead;
+		dead.host = QStringLiteral("127.0.0.1");
+		dead.port = 9918;
+		srtDead = engine->addSrtInput(dead, QStringLiteral("selftest SRT nobody"));
+		srtFrames = srtIn ? Rtsp::videoFrames(srtIn->source) : 0;
 		if (!Ndi::available())
 			return;
 		auto receive = [this](const QString &output, const QString &name) -> Input * {
@@ -761,8 +769,13 @@ void SelfTest::start()
 	add(8000, [this] {
 		// Still playing 8 s later: the SRT input did not drop (OBS's own SRT output used to drop it).
 		// NDI takes about 4 s to connect to a new source, then sends.
-		const bool steady = srtIn && obs_source_media_get_state(srtIn->source) == OBS_MEDIA_STATE_PLAYING;
-		check(QStringLiteral("SRT: entrada continua conectada"), steady, QString());
+		const unsigned long long frames = srtIn ? Rtsp::videoFrames(srtIn->source) - srtFrames : 0;
+		const bool steady = srtIn && Engine::streamReceiving(srtIn) && frames >= 200;
+		check(QStringLiteral("SRT: entrada continua conectada (outra SRT falhando ao lado)"), steady,
+		      QStringLiteral("%1 frames in 8 s").arg(frames));
+		if (srtDead)
+			engine->removeInput(srtDead);
+		srtDead = nullptr;
 		if (Ndi::available())
 			check(QStringLiteral("NDI: a saida chega a uma entrada NDI"),
 			      ndiBack && Ndi::videoFrames(ndiBack->source) > 30 && Ndi::audioFrames(ndiBack->source) > 30,

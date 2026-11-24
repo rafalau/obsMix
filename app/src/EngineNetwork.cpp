@@ -3,6 +3,7 @@
 #include "Engine.hpp"
 
 #include "Ndi.hpp"
+#include "SrtInput.hpp"
 #include "VideoCall.hpp"
 
 #include "Multiview.hpp"
@@ -48,6 +49,19 @@ QString SrtSettings::url() const
 	if (!streamId.isEmpty())
 		u += QStringLiteral("&streamid=%1").arg(QString::fromUtf8(QUrl::toPercentEncoding(streamId)));
 	return u;
+}
+
+SrtLink::Options SrtSettings::linkOptions() const
+{
+	SrtLink::Options o;
+	o.mode = mode == Mode::Listener ? SrtLink::Mode::Listener : mode == Mode::Rendezvous ? SrtLink::Mode::Rendezvous : SrtLink::Mode::Caller;
+	o.host = host.trimmed().toStdString();
+	o.port = port;
+	o.latencyMs = latencyMs;
+	o.passphrase = passphrase.toStdString();
+	o.keyLength = keyLength;
+	o.streamId = streamId.toStdString();
+	return o;
 }
 
 QString SrtSettings::describe() const
@@ -161,6 +175,17 @@ Input *Engine::addRtspInput(const RtspCamera &camera, const QString &name)
 	if (!camera.sound)
 		obs_data_set_bool(settings, "obsmix_no_audio", true); // no mixer channel
 	return addInput(InputType::Rtsp, name.isEmpty() ? camera.host : name, settings);
+}
+
+bool Engine::streamReceiving(const Input *input)
+{
+	if (!input || input->type != InputType::Stream)
+		return false;
+#ifdef __linux__
+	return SrtInput::receiving(input->source);
+#else
+	return obs_source_media_get_state(input->source) == OBS_MEDIA_STATE_PLAYING;
+#endif
 }
 
 Input *Engine::addSrtInput(const SrtSettings &srt, const QString &name)

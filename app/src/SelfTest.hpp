@@ -111,6 +111,8 @@ private:
 	int speedBackwards = 0;
 	qint64 speedLast = 0;
 	Input *srtIn = nullptr, *ndiBack = nullptr, *ndiView = nullptr, *omtBack = nullptr;
+	Input *srtDead = nullptr;          // an SRT caller with nobody listening: must not drop srtIn
+	unsigned long long srtFrames = 0;
 	NetOutputSettings savedNet;
 	uint32_t netLag = 0;
 	// Photos input check

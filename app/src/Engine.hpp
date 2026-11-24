@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "AudioEngine.hpp"
+#include "SrtLink.hpp"
 
 class QImage;
 class QPointF;
@@ -307,6 +308,7 @@ struct SrtSettings {
 	// srt://... as FFmpeg's and OBS's SRT take it (latency in microseconds).
 	QString url() const;
 	QString describe() const; // "Listener 9001", "Caller 192.168.0.5:9001"
+	SrtLink::Options linkOptions() const; // for obsMix's own SRT connection (SrtLink.hpp)
 	QJsonObject toJson() const;
 	static SrtSettings fromJson(const QJsonObject &json);
 };
@@ -535,6 +537,7 @@ public:
 	Input *addColourInput(const QColor &colour, const QString &name = {}); // alpha 0 = transparent
 	// Stream / SRT (EngineNetwork.cpp, docs/20): an SRT stream received by FFmpeg (hardware decoding
 	// when asked). Connecting, waiting for a caller and reconnecting happen on the player's thread.
+	static bool streamReceiving(const Input *input); // an SRT input connected, picture / sound arriving
 	Input *addSrtInput(const SrtSettings &settings, const QString &name = {});
 	// Blank: a transparent input named "Blank", a canvas to build on with its Layers (docs/16).
 	Input *addBlankInput();

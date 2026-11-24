@@ -1,4 +1,8 @@
 #include "SrtSender.hpp"
+#include "Engine.hpp" // SrtSettings
+#include "SrtLink.hpp"
+
+#include <QJsonDocument>
 
 #include <obs-module.h>
 #include <obs.hpp>
@@ -10,6 +14,7 @@ extern "C" {
 #include <libavutil/mem.h>
 }
 
+#include <algorithm>
 #include <atomic>
 #include <condition_variable>
 #include <cstring>
@@ -25,6 +30,10 @@ constexpr size_t MaxQueued = 600; // about 4-5 s of packets: beyond that the net
 struct Sender {
 	obs_output_t *output = nullptr;
 	std::string url;
+	bool own = false;          // Linux: our own SRT connection (SrtLink) instead of FFmpeg's, see SrtLink.hpp
+	SrtLink::Options options;
+	SrtLink link;
+	uint8_t *ioBuffer = nullptr; // own: FFmpeg writes the MPEG-TS through it (custom I/O)
 	std::thread connectThread, writeThread;
 	std::atomic<bool> stopping{false};
 	std::atomic<bool> capturing{false}; // data capture began (connected)
@@ -41,6 +50,19 @@ struct Sender {
 int interrupted(void *data)
 {
 	return static_cast<Sender *>(data)->stopping.load() ? 1 : 0;
+}
+
+// Own connection: FFmpeg's muxer hands over 1316-byte groups of TS packets, one SRT message each.
+int writeToLink(void *opaque, const uint8_t *data, int size)
+{
+	auto *s = static_cast<Sender *>(opaque);
+	for (int done = 0; done < size;) {
+		const int n = std::min(1316, size - done);
+		if (!s->link.write(data + done, n))
+			return AVERROR(EPIPE);
+		done += n;
+	}
+	return size;
 }
 
 void copyExtraData(obs_encoder_t *encoder, AVCodecParameters *par)
@@ -126,7 +148,26 @@ void connectLoop(Sender *s)
 	s->audio->time_base = AVRational{1, s->audio->codecpar->sample_rate};
 
 	// Blocks until connected (a listener: until a caller comes); stop interrupts it at once.
-	int ret = avio_open2(&s->fmt->pb, s->url.c_str(), AVIO_FLAG_WRITE, &s->fmt->interrupt_callback, nullptr);
+	int ret = 0;
+	if (s->own) {
+		std::string error;
+		if (!s->link.open(s->options, [s] { return s->stopping.load(); }, 0, &error)) {
+			if (!s->stopping)
+				blog(LOG_INFO, "[obsMix SRT] not connected: %s", error.c_str());
+			reportStop(s, OBS_OUTPUT_CONNECT_FAILED);
+			return;
+		}
+		s->ioBuffer = static_cast<uint8_t *>(av_malloc(1316));
+		s->fmt->pb = avio_alloc_context(s->ioBuffer, 1316, 1, s, nullptr, writeToLink, nullptr);
+		if (!s->fmt->pb) {
+			reportStop(s, OBS_OUTPUT_ERROR);
+			return;
+		}
+		s->fmt->pb->max_packet_size = 1316;
+		s->fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
+	} else {
+		ret = avio_open2(&s->fmt->pb, s->url.c_str(), AVIO_FLAG_WRITE, &s->fmt->interrupt_callback, nullptr);
+	}
 	if (ret >= 0)
 		ret = avformat_write_header(s->fmt, nullptr);
 	if (ret < 0) {
@@ -157,12 +198,20 @@ void cleanup(Sender *s)
 		s->writeThread.join();
 	freeQueue(s);
 	if (s->fmt) {
-		if (s->fmt->pb)
+		if (s->own && s->fmt->pb) {
+			av_freep(&s->fmt->pb->buffer); // the buffer FFmpeg may have swapped for its own
+			avio_context_free(&s->fmt->pb);
+			s->ioBuffer = nullptr;
+		} else if (s->fmt->pb) {
 			avio_closep(&s->fmt->pb);
+		}
 		avformat_free_context(s->fmt);
 		s->fmt = nullptr;
 	}
 	s->video = s->audio = nullptr;
+	if (s->ioBuffer) // allocated, the I/O context never made
+		av_freep(&s->ioBuffer);
+	s->link.close();
 }
 
 const char *senderName(void *)
@@ -192,6 +241,11 @@ bool senderStart(void *data)
 		return false;
 	OBSDataAutoRelease settings = obs_output_get_settings(s->output);
 	s->url = obs_data_get_string(settings, "url");
+	OBSDataAutoRelease srt = obs_data_get_obj(settings, "obsmix_srt");
+	const char *json = srt ? obs_data_get_json(srt) : nullptr;
+	s->own = json && SrtLink::available();
+	if (s->own)
+		s->options = SrtSettings::fromJson(QJsonDocument::fromJson(QByteArray(json)).object()).linkOptions();
 	s->stopping = false;
 	s->capturing = false;
 	s->signalled = false;

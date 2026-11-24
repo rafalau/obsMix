@@ -91,3 +91,25 @@
     sessões).
 - Observação: nas rodadas do selftest de hoje, a "audio sem estalos" falhou em várias (é intermitente, roda antes e
   com as saídas desligadas). Continua pendente (docs/09).
+
+## Várias SRT ao mesmo tempo: conexão própria (`SrtLink`, 2026-11-24, TriCaster)
+
+- **Problema** (relatado com duas entradas Caller em portas diferentes): uma SRT que não conecta (Caller sem ninguém
+  ouvindo do outro lado) **derrubava as outras SRT** a cada tentativa (~3 s): "EID:N no sockets to check, this would
+  deadlock" / "All sockets removed from epoll" na entrada que estava funcionando.
+- **Causa**: o próprio SRT do **FFmpeg** (7.1, `libsrt.c`) com a libsrt 1.5.4 — reproduzido fora do obsMix com um
+  programa de teste: duas conexões pelo FFmpeg no mesmo processo, a que falha esvazia o epoll da outra. Com a libsrt
+  usada direto, sem epoll, a boa recebeu 523 KB enquanto a outra falhou 4 vezes. (Não é o `srt_cleanup`: um
+  `srt_startup` a mais não resolve.)
+- **Solução**: `SrtLink` (`SrtLink.cpp/.hpp`) — a libsrt direto, sem epoll: conectar consulta o estado do socket
+  (não bloqueante), ler/mandar esperam com timeout curto (100 / 200 ms), então parar é imediato. A libsrt é a mesma
+  cópia que o FFmpeg já carregou (procurada em tempo de execução: `dlopen` + `dlsym`, nunca uma segunda cópia);
+  `srt_startup` uma vez e nunca `srt_cleanup`; log da libsrt só para erro crítico (ela escrevia cada timeout).
+  - **Entrada SRT** = fonte nossa `obsmix_srt_input` (`SrtInput.hpp`, no `RtspSource.cpp`): o FFmpeg só separa o
+    MPEG-TS (I/O próprio) e decodifica como a câmera RTSP — thread própria, NVDEC, quadros no tempo do stream (fluido),
+    reconecta sozinha. Projetos antigos abrem com ela (mesmas configurações `obsmix_srt`). Reset reconecta.
+  - **Saída SRT** (`SrtSender`): no Linux também pelo `SrtLink` (mensagens de 1316 bytes = 7 pacotes TS); senão, a URL
+    pelo FFmpeg como antes.
+  - Windows/Mac: continuam no FFmpeg (o `SrtLink` é só Linux por enquanto).
+- **Selftest**: "SRT: entrada continua conectada (outra SRT falhando ao lado)" — uma segunda entrada chama uma porta
+  vazia enquanto a primeira recebe; tem que chegar ≥ 200 quadros em 8 s (deu 237–238).

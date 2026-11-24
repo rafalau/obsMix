@@ -2,6 +2,8 @@
 
 #include "SrtSender.hpp"
 
+#include <QJsonDocument>
+
 #include <obs.hpp>
 #include <util/platform.h>
 
@@ -159,6 +161,9 @@ void SrtOutput::run()
 			audio = obs_audio_encoder_create("ffmpeg_aac", "SRT Audio", as, 0, nullptr);
 			OBSDataAutoRelease os = obs_data_create();
 			obs_data_set_string(os, "url", current.url().toUtf8().constData());
+			OBSDataAutoRelease srtJson = obs_data_create_from_json(
+				QJsonDocument(current.toJson()).toJson(QJsonDocument::Compact).constData());
+			obs_data_set_obj(os, "obsmix_srt", srtJson); // SrtSender's own connection (Linux)
 			output = obs_output_create(SrtSender::OutputId, "SRT Output", os, nullptr);
 			if (!video || !audio || !output) {
 				drop();

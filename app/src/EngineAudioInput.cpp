@@ -3,6 +3,7 @@
 // capture sources; channels 1 + 2 or one of them as mono, and Mute in Headphones, in the mixer.
 
 #include "Engine.hpp"
+#include "SrtInput.hpp"
 
 #include "Ndi.hpp"
 #include "Omt.hpp"
@@ -149,7 +150,11 @@ void Engine::resetInput(Input *input)
 		Omt::reconnect(source);
 		break;
 	case InputType::Stream:
+#ifdef __linux__
+		SrtInput::reconnect(source); // its receive thread connects again
+#else
 		obs_source_media_restart(source); // the player reconnects on its thread
+#endif
 		break;
 	case InputType::Rtsp:
 		Rtsp::reconnect(source); // its receive thread connects again
