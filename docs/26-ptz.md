@@ -209,3 +209,18 @@ abrindo de novo em Manage".
   próprio clique, e o código ainda lia o nome do cartão já apagado. Agora o nome é lido antes, o redesenho vem depois
   do clique (fila) e, quando só a moldura azul muda, os cartões não são recriados. Selftest "clicar na posição" agora
   clica num cartão de verdade (duas vezes seguidas).
+
+## PTZ conectado sozinho ao adicionar NDI ou RTSP (2026-11-24, TriCaster)
+
+Ao criar uma entrada **NDI** ou **RTSP** pelo Add Input, o PTZ já fica conectado, sem ir à página PTZ
+(`PtzManager::autoConnect`, chamado só pelo Add Input — não pela API, selftest nem ao abrir projeto):
+
+- **NDI**: espera até 8 s a conexão NDI dizer se o remetente oferece PTZ (`Ndi::ptzSupported`); oferecendo,
+  protocolo NDI. Não oferecendo, tenta VISCA no IP do remetente (como abaixo);
+- **RTSP**: VISCA no IP da câmera, nesta ordem: VISCA over IP (Sony, UDP 52381), TCP 5678, UDP 1259. Cada
+  tentativa é uma câmera própria na thread de PTZ (`makeCamera`); a primeira que responde (ou 3 s sem
+  resposta → próxima) fica gravada como se o operador tivesse escolhido;
+- nada respondeu: PTZ continua desligado, como antes. Se o operador mexer na página PTZ enquanto isso, a busca
+  não sobrescreve. O log diz o que conectou (`[obsMix PTZ] '...': ... connected by itself`).
+
+A NEOiD PTZ NDI 20X (192.168.1.4) responde aos três VISCA (conferido por fora do app); fica Sony 52381.

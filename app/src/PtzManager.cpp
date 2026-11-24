@@ -2,6 +2,7 @@
 
 #include "Engine.hpp"
 #include "Ndi.hpp"
+#include "NdiRuntime.hpp"
 #include "PtzView.hpp"
 
 #include <QBuffer>
@@ -13,6 +14,7 @@
 #include <QTimer>
 #include <QUuid>
 
+#include <iterator>
 #include <thread>
 
 namespace {
@@ -134,6 +136,86 @@ QString PtzManager::suggestedHost(const Input *input) const
 	if (!input || input->type != InputType::NDI)
 		return {};
 	return Ndi::hostOf(stringSetting(input->source, "ndi_name"));
+}
+
+Input *PtzManager::inputByKey(const QString &key) const
+{
+	for (const auto &in : engine->inputs())
+		if (in->key == key)
+			return in.get();
+	return nullptr;
+}
+
+void PtzManager::autoConnect(Input *input)
+{
+	if (!input || settings(input).protocol != Ptz::Protocol::None)
+		return;
+	if (input->type == InputType::NDI)
+		waitForNdiPtz(input->key, 16); // the NDI connection needs a moment before it knows
+	else if (input->type == InputType::Rtsp)
+		probeVisca(input->key, stringSetting(input->source, "rtsp_host"), 0);
+}
+
+void PtzManager::waitForNdiPtz(const QString &key, int triesLeft)
+{
+	Input *input = inputByKey(key);
+	if (!input || settings(input).protocol != Ptz::Protocol::None)
+		return; // removed, or the operator set PTZ meanwhile
+	if (Ndi::ptzSupported(input->source)) {
+		Ptz::Settings s;
+		s.protocol = Ptz::Protocol::Ndi;
+		setSettings(input, s);
+		blog(LOG_INFO, "[obsMix PTZ] '%s': NDI PTZ connected by itself", input->name.toUtf8().constData());
+		return;
+	}
+	if (triesLeft > 0) {
+		QTimer::singleShot(500, this, [this, key, triesLeft] { waitForNdiPtz(key, triesLeft - 1); });
+		return;
+	}
+	probeVisca(key, suggestedHost(input), 0); // no NDI PTZ: maybe the camera speaks VISCA
+}
+
+void PtzManager::probeVisca(const QString &key, const QString &host, int step)
+{
+	static constexpr Ptz::Protocol order[] = {Ptz::Protocol::ViscaSony, Ptz::Protocol::ViscaTcp, Ptz::Protocol::ViscaUdp};
+	probes.erase(key);
+	Input *input = inputByKey(key);
+	if (!input || host.isEmpty() || step >= int(std::size(order)) || settings(input).protocol != Ptz::Protocol::None)
+		return;
+	Ptz::Settings s;
+	s.protocol = order[step];
+	s.host = host;
+	s.port = Ptz::defaultPort(s.protocol);
+	auto probe = makeCamera(s);
+	Ptz::Camera *camera = probe.get();
+	// One answer settles it; no answer (or still connecting after 3 s) tries the next protocol.
+	auto settled = std::make_shared<bool>(false);
+	auto settle = [this, key, host, step, s, settled](bool found) {
+		if (*settled)
+			return;
+		*settled = true;
+		QTimer::singleShot(0, this, [this, key, host, step, s, found] {
+			probes.erase(key);
+			Input *in = inputByKey(key);
+			if (!in || settings(in).protocol != Ptz::Protocol::None)
+				return;
+			if (found) {
+				setSettings(in, s);
+				blog(LOG_INFO, "[obsMix PTZ] '%s': %s at %s connected by itself", in->name.toUtf8().constData(),
+				     Ptz::protocolName(s.protocol).toUtf8().constData(), host.toUtf8().constData());
+			} else {
+				probeVisca(key, host, step + 1);
+			}
+		});
+	};
+	connect(camera, &Ptz::Camera::stateChanged, this, [camera, settle] {
+		if (camera->state() == Ptz::Camera::State::Connected)
+			settle(true);
+		else if (camera->state() == Ptz::Camera::State::NoAnswer)
+			settle(false);
+	});
+	QTimer::singleShot(3000, camera, [settle] { settle(false); });
+	probes[key] = std::move(probe);
 }
 
 void PtzManager::sync()

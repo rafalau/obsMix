@@ -2,6 +2,7 @@
 #include "Widgets.hpp"
 
 #include "Engine.hpp"
+#include "PtzManager.hpp"
 #include "FlowLayout.hpp"
 #include "Icons.hpp"
 #include "Ndi.hpp"
@@ -779,6 +780,8 @@ QWidget *AddInputDialog::ndiPage()
 		Input *in = omt ? engine->addOmtInput(selected->mid(4)) : engine->addNdiInput(*selected, low->isChecked());
 		if (!in)
 			*problem = omt ? tr("Could not create the OMT input.") : tr("Could not create the NDI input.");
+		else if (!omt)
+			engine->ptz()->autoConnect(in); // a PTZ camera is ready to move at once
 		return in;
 	};
 	return w;

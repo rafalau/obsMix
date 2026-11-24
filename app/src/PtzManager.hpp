@@ -49,6 +49,10 @@ public:
 	Ptz::Camera *camera(const Input *input) const;
 	// A guess for the camera's IP: the address of an NDI input's sender.
 	QString suggestedHost(const Input *input) const;
+	// Add Input: an NDI or RTSP camera gets its PTZ control by itself, with no trip to the PTZ page. NDI: the
+	// sender's own NDI PTZ once the connection says it offers it; else (and for RTSP) VISCA at the camera's
+	// address - over IP (Sony), TCP, UDP - the first that answers stays. Nothing answers: PTZ stays off.
+	void autoConnect(Input *input);
 
 	// --- Saved positions --------------------------------------------------------------------------
 	QList<SavedPosition> positions(const Input *cameraInput) const;
@@ -85,6 +89,9 @@ private:
 	QJsonObject positionsJson(const Input *cameraInput) const;
 	void setPositionsJson(Input *cameraInput, const QJsonObject &json);
 	int freeNdiPreset(const Input *cameraInput) const;
+	Input *inputByKey(const QString &key) const;
+	void waitForNdiPtz(const QString &key, int triesLeft);
+	void probeVisca(const QString &key, const QString &host, int step);
 	// Where the camera is and its picture now; `done` on the UI thread (picture may be empty).
 	void readCamera(Input *cameraInput, int ndiPreset,
 			std::function<void(const Ptz::Position &position, const QByteArray &jpeg)> done);
@@ -93,6 +100,7 @@ private:
 	QThread *thread;
 	obs_source_t *snapper = nullptr;                          // takes the pictures (PtzView, never shown)
 	std::map<QString, std::unique_ptr<Ptz::Camera>> cameras; // by the input's key
+	std::map<QString, std::unique_ptr<Ptz::Camera>> probes; // autoConnect: a VISCA try per input key
 	QHash<QString, QString> atPosition;                       // camera key -> position id it was sent to
 	bool migrating = false;
 };

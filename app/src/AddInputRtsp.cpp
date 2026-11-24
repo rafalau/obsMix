@@ -3,6 +3,7 @@
 #include "AddInputDialog.hpp"
 
 #include "Engine.hpp"
+#include "PtzManager.hpp"
 #include "Onvif.hpp"
 
 #include <QCheckBox>
@@ -159,6 +160,8 @@ QWidget *AddInputDialog::rtspPage()
 		Input *in = engine->addRtspInput(camera, title);
 		if (!in)
 			*problem = tr("Could not create the camera input.");
+		else
+			engine->ptz()->autoConnect(in); // a PTZ camera is ready to move at once
 		return in;
 	};
 	return w;
