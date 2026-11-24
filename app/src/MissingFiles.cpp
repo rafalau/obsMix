@@ -10,6 +10,9 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QJsonArray>
+#include <QLocale>
+#include <QSettings>
+#include <QTimer>
 #include <QLabel>
 #include <QPointer>
 #include <QPushButton>
@@ -25,6 +28,7 @@ const char *Style = R"(
 QDialog { background: #15191E; }
 QLabel { color: #E6EAEE; background: transparent; }
 QLabel#name { font-weight: 700; font-size: 11pt; }
+QLabel#status { font-weight: 600; }
 QPushButton { background: #2A323B; color: #FFFFFF; border: 1px solid #36404A; border-radius: 6px; padding: 7px 18px;
 	font-weight: 600; min-width: 90px; }
 QPushButton:hover { background: #333C46; }
@@ -33,7 +37,7 @@ QPushButton#open { background: #3B8EF0; border: none; }
 QPushButton#open:hover { background: #5AA2F5; }
 QTreeWidget { background: #FFFFFF; color: #111111; border: 1px solid #2C343C; outline: none; }
 QTreeWidget::item { padding: 2px; }
-QTreeWidget::item:selected { background: #CFE3FB; color: #111111; }
+QTreeWidget::item:selected { background: #CFE3FB; }
 QHeaderView::section { background: #F2F4F6; color: #111111; border: none; border-right: 1px solid #DADDE1; padding: 3px 6px; }
 )";
 
@@ -158,14 +162,49 @@ QJsonObject MissingFiles::relink(const QJsonObject &project, const QHash<QString
 
 struct MissingFilesDialog::Search {
 	std::atomic<bool> cancel{false};
+	std::atomic<qint64> scanned{0};
 };
 
 namespace {
 
+// A folder that moved: every path under `from` is now under `to` (both cleaned, '/').
+struct Move {
+	QString from, to;
+};
+
+// The move one found file shows: the path parts they do not share at the end
+// ("D:/Dropbox/X/a.mp4" → "C:/Users/me/Dropbox/X/a.mp4": D:/Dropbox → C:/Users/me/Dropbox).
+Move moveOf(const QString &oldPath, const QString &newPath)
+{
+	const QStringList a = parts(oldPath), b = parts(newPath);
+	const int shared = sharedTail(a, b);
+	return {a.mid(0, a.size() - shared).join(QLatin1Char('/')), b.mid(0, b.size() - shared).join(QLatin1Char('/'))};
+}
+
+// Worker thread: the missing paths that exist under a known move (no folder walk: one check each).
+void applyMoves(const QList<Move> &moves, const QList<MissingFiles::Ref> &wanted, QHash<QString, QString> *found)
+{
+	for (const MissingFiles::Ref &r : wanted) {
+		const QString k = MissingFiles::key(r.path);
+		if (found->contains(k))
+			continue;
+		const QString path = QDir::cleanPath(QDir::fromNativeSeparators(r.path));
+		for (const Move &m : moves) {
+			if (m.from.isEmpty() || !path.startsWith(m.from + QLatin1Char('/'), Qt::CaseInsensitive))
+				continue;
+			const QString candidate = m.to + path.mid(m.from.size());
+			if (exists(candidate, r.folder)) {
+				found->insert(k, candidate);
+				break;
+			}
+		}
+	}
+}
+
 // Worker thread: every entry of `root` and its subfolders (hidden ones skipped: system and app
 // data), matched by name to the missing paths; the best match shares the most path parts.
-QHash<QString, QString> searchFolder(const QString &root, const QList<MissingFiles::Ref> &wanted,
-				     const std::atomic<bool> &cancel, int *scanned)
+void searchFolder(const QString &root, const QList<MissingFiles::Ref> &wanted, MissingFilesDialog *,
+		  std::atomic<bool> &cancel, std::atomic<qint64> &scanned, QHash<QString, QString> *found)
 {
 	QHash<QString, QList<int>> byName; // lower-case name → wanted indexes
 	QList<QStringList> wantedParts;
@@ -176,10 +215,9 @@ QHash<QString, QString> searchFolder(const QString &root, const QList<MissingFil
 	QVector<int> bestScore(wanted.size(), -1);
 	QVector<QString> best(wanted.size());
 	QDirIterator it(root, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::System, QDirIterator::Subdirectories);
-	qint64 count = 0;
-	while (it.hasNext() && !cancel && count < MaxEntries) {
+	while (it.hasNext() && !cancel && scanned < MaxEntries) {
 		const QString path = it.next();
-		count++;
+		scanned++;
 		const auto match = byName.constFind(it.fileName().toLower());
 		if (match == byName.constEnd())
 			continue;
@@ -195,12 +233,38 @@ QHash<QString, QString> searchFolder(const QString &root, const QList<MissingFil
 			}
 		}
 	}
-	*scanned = int(qMin<qint64>(count, INT_MAX));
-	QHash<QString, QString> found;
 	for (int i = 0; i < wanted.size(); i++)
 		if (!best[i].isEmpty())
-			found.insert(MissingFiles::key(wanted[i].path), best[i]);
-	return found;
+			found->insert(MissingFiles::key(wanted[i].path), best[i]);
+}
+
+// The moves found before (any project), so the next project with the same old folders opens
+// relinked: "missing/moves" = ["old|new", ...], newest first.
+QList<Move> savedMoves()
+{
+	QList<Move> moves;
+	for (const QString &s : QSettings().value(QStringLiteral("missing/moves")).toStringList()) {
+		const qsizetype bar = s.indexOf(QLatin1Char('|'));
+		if (bar > 0)
+			moves.push_back({s.left(bar), s.mid(bar + 1)});
+	}
+	return moves;
+}
+
+void saveMoves(const QList<Move> &moves)
+{
+	QStringList list;
+	for (const Move &m : moves) {
+		const QString s = m.from + QLatin1Char('|') + m.to;
+		if (!m.from.isEmpty() && !list.contains(s, Qt::CaseInsensitive))
+			list << s;
+	}
+	for (const Move &m : savedMoves()) {
+		const QString s = m.from + QLatin1Char('|') + m.to;
+		if (!list.contains(s, Qt::CaseInsensitive))
+			list << s;
+	}
+	QSettings().setValue(QStringLiteral("missing/moves"), list.mid(0, 30));
 }
 
 } // namespace
@@ -212,7 +276,7 @@ MissingFilesDialog::MissingFilesDialog(const QString &projectName, const QJsonOb
 {
 	setWindowTitle(tr("Missing Files"));
 	setStyleSheet(QString::fromLatin1(Style));
-	resize(1040, 560);
+	resize(1100, 600);
 
 	auto *outer = new QVBoxLayout(this);
 	outer->setContentsMargins(14, 12, 14, 12);
@@ -220,10 +284,11 @@ MissingFilesDialog::MissingFilesDialog(const QString &projectName, const QJsonOb
 	auto *name = new QLabel(projectName, this);
 	name->setObjectName("name");
 	outer->addWidget(name);
-	auto *text = new QLabel(tr("%n file(s) of this project were not found: moved or renamed. Click Locate Folder "
-				   "and choose the folder where they are now: obsMix looks in it and in all its "
-				   "subfolders and puts them back.",
-				   nullptr, int(refs.size())),
+	auto *text = new QLabel(tr("Files of this project were not found: they were moved or renamed. Click Locate Folder "
+				   "and choose a folder where they are now: obsMix looks in it and in all its subfolders, "
+				   "and also tries the same move for the others. Found files turn green; the ones still in "
+				   "red can be located in another folder, as many times as needed, or one by one with "
+				   "Locate File (or a double click)."),
 				this);
 	text->setWordWrap(true);
 	outer->addWidget(text);
@@ -241,30 +306,47 @@ MissingFilesDialog::MissingFilesDialog(const QString &projectName, const QJsonOb
 	spinner = new Spinner(this);
 	spinner->stop();
 	status = new QLabel(this);
+	status->setObjectName("status");
+	status->setWordWrap(true);
 	statusRow->addWidget(spinner);
 	statusRow->addWidget(status, 1);
 	outer->addLayout(statusRow);
 
 	auto *buttons = new QHBoxLayout;
 	locateButton = new QPushButton(tr("Locate Folder..."), this);
+	fileButton = new QPushButton(tr("Locate File..."), this);
 	openButton = new QPushButton(this);
 	openButton->setObjectName("open");
 	buttons->addWidget(locateButton);
+	buttons->addWidget(fileButton);
 	buttons->addStretch(1);
 	buttons->addWidget(openButton);
 	outer->addLayout(buttons);
 	for (QPushButton *b : findChildren<QPushButton *>())
 		b->setAutoDefault(false);
-	locateButton->setDefault(true);
 
+	progress = new QTimer(this);
+	progress->setInterval(250);
+	connect(progress, &QTimer::timeout, this, [this] {
+		if (running)
+			status->setText(searchingText + QLatin1Char(' ') +
+					tr("%1 items looked at...").arg(QLocale().toString(running->scanned.load())));
+	});
 	connect(locateButton, &QPushButton::clicked, this, [this] {
 		if (running)
 			running->cancel = true; // "Stop"
 		else
 			locateFolder();
 	});
+	connect(fileButton, &QPushButton::clicked, this, [this] { locateFile(list->currentItem()); });
+	connect(list, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *item) { locateFile(item); });
+	connect(list, &QTreeWidget::currentItemChanged, this, &MissingFilesDialog::updateButtons);
 	connect(openButton, &QPushButton::clicked, this, &QDialog::accept);
 	fill();
+	status->setText(summary());
+	// Folders that moved before (another project): tried first, one check per file.
+	if (!savedMoves().isEmpty())
+		startSearch(QString(), {}, tr("Trying the folders found before..."));
 }
 
 MissingFilesDialog::~MissingFilesDialog()
@@ -288,8 +370,11 @@ int MissingFilesDialog::stillMissing() const
 
 void MissingFilesDialog::fill()
 {
+	const int current = list->currentItem() ? list->indexOfTopLevelItem(list->currentItem()) : -1;
 	list->clear();
-	for (const MissingFiles::Ref &r : refs) {
+	int firstMissing = -1;
+	for (int i = 0; i < refs.size(); i++) {
+		const MissingFiles::Ref &r = refs[i];
 		const QString now = moved.value(MissingFiles::key(r.path));
 		const QFileInfo info(r.path);
 		auto *item = new QTreeWidgetItem(list, {info.fileName() + (r.folder ? QStringLiteral("  (folder)") : QString()),
@@ -297,41 +382,126 @@ void MissingFilesDialog::fill()
 							now.isEmpty() ? tr("Missing") : QDir::toNativeSeparators(now)});
 		for (int c = 0; c < 3; c++)
 			item->setForeground(c, now.isEmpty() ? MissingColour : FoundColour);
+		if (now.isEmpty() && firstMissing < 0)
+			firstMissing = i;
 	}
 	list->header()->resizeSection(0, 300);
-	list->header()->resizeSection(1, 330);
+	list->header()->resizeSection(1, 360);
+	const int pick = current >= 0 && current < refs.size() && !moved.contains(MissingFiles::key(refs[current].path))
+				 ? current
+				 : firstMissing;
+	if (pick >= 0)
+		list->setCurrentItem(list->topLevelItem(pick));
+	updateButtons();
+}
+
+void MissingFilesDialog::updateButtons()
+{
 	const int left = stillMissing();
-	openButton->setText(left ? tr("Open without them") : tr("Open"));
+	openButton->setText(left ? tr("Open without the %n missing", nullptr, left) : tr("Open"));
 	openButton->setDefault(left == 0);
-	locateButton->setDefault(left != 0);
+	locateButton->setDefault(left != 0 && !running);
+	locateButton->setEnabled(left != 0 || running);
+	QTreeWidgetItem *item = list->currentItem();
+	const int row = item ? list->indexOfTopLevelItem(item) : -1;
+	fileButton->setEnabled(!running && row >= 0 && row < refs.size() &&
+			       !moved.contains(MissingFiles::key(refs[row].path)));
+	openButton->setEnabled(!running);
+}
+
+QString MissingFilesDialog::summary() const
+{
+	const int left = stillMissing();
+	if (!left)
+		return tr("All %n file(s) found: click Open.", nullptr, int(refs.size()));
+	return tr("Found %1 of %2 - %3 still missing (in red): Locate Folder again with another folder, or Locate "
+		  "File for one.")
+		.arg(refs.size() - left)
+		.arg(refs.size())
+		.arg(left);
 }
 
 void MissingFilesDialog::locateFolder()
 {
-	const QString start = QDir::homePath();
+	const QString start = lastFolder.isEmpty() ? QDir::homePath() : lastFolder;
 	const QString root = QFileDialog::getExistingDirectory(this, tr("Folder where the files are now"), start);
 	if (root.isEmpty())
 		return;
+	lastFolder = QFileInfo(root).absolutePath(); // next time: next to this one
+	startSearch(root, {}, tr("Searching in %1 and its subfolders...").arg(QDir::toNativeSeparators(root)));
+}
+
+void MissingFilesDialog::locateFile(QTreeWidgetItem *item)
+{
+	const int row = item ? list->indexOfTopLevelItem(item) : -1;
+	if (running || row < 0 || row >= refs.size() || moved.contains(MissingFiles::key(refs[row].path)))
+		return;
+	const MissingFiles::Ref &r = refs[row];
+	const QString name = QFileInfo(r.path).fileName();
+	const QString start = lastFolder.isEmpty() ? QDir::homePath() : lastFolder;
+	const QString chosen = r.folder ? QFileDialog::getExistingDirectory(this, tr("Locate %1").arg(name), start)
+					: QFileDialog::getOpenFileName(this, tr("Locate %1").arg(name), start,
+								       tr("%1 (%1);;All (*)").arg(name));
+	if (chosen.isEmpty())
+		return;
+	lastFolder = QFileInfo(chosen).absolutePath();
+	// This one, and the same move tried for all the others.
+	QHash<QString, QString> seed;
+	seed.insert(MissingFiles::key(r.path), QDir::cleanPath(chosen));
+	startSearch(QString(), seed, tr("Trying the same folder for the others..."));
+}
+
+void MissingFilesDialog::startSearch(const QString &root, const QHash<QString, QString> &seed, const QString &text)
+{
 	QList<MissingFiles::Ref> wanted;
 	for (const MissingFiles::Ref &r : refs)
 		if (!moved.contains(MissingFiles::key(r.path)))
 			wanted.push_back(r);
 	if (wanted.isEmpty())
 		return;
+	// The moves already learnt (this dialog and before) go with every search.
+	QList<Move> moves;
+	for (auto it = moved.begin(); it != moved.end(); ++it)
+		for (const MissingFiles::Ref &r : refs)
+			if (MissingFiles::key(r.path) == it.key())
+				moves.push_back(moveOf(r.path, it.value()));
+	for (auto it = seed.begin(); it != seed.end(); ++it)
+		for (const MissingFiles::Ref &r : wanted)
+			if (MissingFiles::key(r.path) == it.key())
+				moves.push_front(moveOf(r.path, it.value()));
+	moves += savedMoves();
 
 	running = std::make_shared<Search>();
+	searchingText = text;
 	spinner->start();
-	status->setText(tr("Searching in %1 and its subfolders...").arg(QDir::toNativeSeparators(root)));
+	status->setText(text);
 	locateButton->setText(tr("Stop"));
-	openButton->setEnabled(false);
+	updateButtons();
+	progress->start();
 
 	// Disk reads off the UI thread; the result comes back queued (the dialog may be gone by then).
 	QPointer<MissingFilesDialog> self(this);
 	std::shared_ptr<Search> search = running;
-	std::thread([self, search, root, wanted] {
-		int scanned = 0;
-		const QHash<QString, QString> found = searchFolder(root, wanted, search->cancel, &scanned);
+	std::thread([self, search, root, wanted, seed, moves] {
+		QHash<QString, QString> found = seed;
+		applyMoves(moves, wanted, &found); // quick: the folders that moved, one check per file
+		if (!root.isEmpty()) {
+			QList<MissingFiles::Ref> rest;
+			for (const MissingFiles::Ref &r : wanted)
+				if (!found.contains(MissingFiles::key(r.path)))
+					rest.push_back(r);
+			if (!rest.isEmpty()) {
+				searchFolder(root, rest, nullptr, search->cancel, search->scanned, &found);
+				// What the walk found shows more moved folders: tried for the rest.
+				QList<Move> more;
+				for (const MissingFiles::Ref &r : rest)
+					if (found.contains(MissingFiles::key(r.path)))
+						more.push_back(moveOf(r.path, found.value(MissingFiles::key(r.path))));
+				applyMoves(more, wanted, &found);
+			}
+		}
 		const bool cancelled = search->cancel;
+		const qint64 scanned = search->scanned;
 		QMetaObject::invokeMethod(
 			qApp,
 			[self, found, scanned, cancelled] {
@@ -342,20 +512,31 @@ void MissingFilesDialog::locateFolder()
 	}).detach();
 }
 
-void MissingFilesDialog::searchDone(const QHash<QString, QString> &found, int scanned, bool cancelled)
+void MissingFilesDialog::searchDone(const QHash<QString, QString> &found, qint64 scanned, bool cancelled)
 {
 	running.reset();
+	progress->stop();
 	spinner->stop();
 	locateButton->setText(tr("Locate Folder..."));
-	openButton->setEnabled(true);
-	for (auto it = found.begin(); it != found.end(); ++it)
+	int added = 0;
+	QList<Move> learnt;
+	for (auto it = found.begin(); it != found.end(); ++it) {
+		if (moved.contains(it.key()))
+			continue;
 		moved.insert(it.key(), it.value());
+		added++;
+		for (const MissingFiles::Ref &r : refs)
+			if (MissingFiles::key(r.path) == it.key())
+				learnt.push_back(moveOf(r.path, it.value()));
+	}
+	if (!learnt.isEmpty())
+		saveMoves(learnt);
 	fill();
-	const int left = stillMissing();
-	QString text = cancelled ? tr("Search stopped. ") : QString();
-	text += tr("Found %1 of %2 (%3 items looked at).").arg(refs.size() - left).arg(refs.size()).arg(scanned);
-	if (left)
-		text += QLatin1Char(' ') + tr("Locate Folder again for the others, or open without them.");
+	QString text = cancelled ? tr("Search stopped.") + QLatin1Char(' ') : QString();
+	text += tr("%n more found", nullptr, added);
+	if (scanned > 0)
+		text += QLatin1Char(' ') + tr("(%1 items looked at)").arg(QLocale().toString(scanned));
+	text += QStringLiteral(". ") + summary();
 	status->setText(text);
 }
 

@@ -158,3 +158,24 @@ e ele reconecta tudo".
   automático gravaria o projeto sem esses inputs (foi o que aconteceu antes desta janela existir).
 - Testado pelo usuário: pastas movidas de `D:` para a pasta de usuário; o projeto voltou com os 22 caminhos
   certos e nenhum faltando. Não testado: busca cancelada no meio, pasta enorme (limite: 3 milhões de itens).
+
+### Vários apontamentos e mudança de pasta aprendida (2026-11-24)
+
+Reclamação: "alguns arquivos estavam numa pasta e alguns em outra... só dá direito a fazer um e aí não veio
+tudo". Visto no projeto: só a List VIDEOS voltou; títulos, vinhetas, EXTRAS e outros ficaram de fora (foi
+apontada só a pasta dos vídeos, e a busca só olhava dentro dela).
+
+- Cada arquivo achado mostra como a pasta mudou (as partes do caminho que não batem no começo:
+  `D:/Dropbox/…` → `C:/Users/<você>/Dropbox/…`). Essa mudança é testada em **todos** os que faltam (um teste
+  por arquivo, na thread de trabalho): apontar a pasta VIDEOS já traz as vizinhas (EXTRAS, vinhetas).
+- A janela fica aberta: achados em verde, os que faltam em vermelho; o texto diz "Found X of Y - Z still
+  missing"; Locate Folder pode ser usado quantas vezes for preciso (abre ao lado da última pasta escolhida);
+  **Locate File** (ou duplo clique) aponta um arquivo só, e a mudança dele também vale para os outros.
+  Durante a busca, contagem ao vivo e **Stop**.
+- As mudanças ficam lembradas (`missing/moves`, as 30 últimas): o próximo projeto com as mesmas pastas
+  antigas já abre a janela com tudo verde.
+- Testado (gancho temporário, pastas de teste no lugar das reais): 6 arquivos em duas pastas que mudaram
+  para lugares diferentes; 1º apontamento só na pasta VIDEOS → 4 de 6 (vídeos + EXTRAS + vinheta pela
+  mudança aprendida); 2º apontamento na outra pasta → 6 de 6, Open, projeto com os 6 caminhos certos;
+  reaberto sem apontar nada → 6 de 6 pelas mudanças lembradas. Não testado: Locate File (caixa de arquivo
+  do Windows) e Stop no meio de uma pasta grande.
