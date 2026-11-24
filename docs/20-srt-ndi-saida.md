@@ -113,3 +113,11 @@
   - Windows/Mac: continuam no FFmpeg (o `SrtLink` é só Linux por enquanto).
 - **Selftest**: "SRT: entrada continua conectada (outra SRT falhando ao lado)" — uma segunda entrada chama uma porta
   vazia enquanto a primeira recebe; tem que chegar ≥ 200 quadros em 8 s (deu 237–238).
+
+## SRT próprio também no Windows (2026-11-24)
+
+- O `SrtLink` (libsrt direto, sem o SRT do FFmpeg) e a entrada `obsmix_srt_input` valem agora no Windows também
+  (`OBSMIX_OWN_SRT` em `SrtLink.hpp`): usa o `srt.dll` do obs-deps, o mesmo que o FFmpeg carrega.
+- Testado no Windows: selftest 119 PASS. Entrada SRT conectada e decodificada na placa (D3D11VA); com outra
+  SRT chamando uma porta vazia ao lado, a primeira continuou recebendo (244 quadros em 8 s); saída SRT ok.
+- Não testado no Windows: SRT com senha (passphrase) e modo Rendezvous.

@@ -9,6 +9,7 @@
 #include "Omt.hpp"
 #include "RtspSource.hpp"
 #include "SrtInput.hpp"
+#include "SrtLink.hpp"
 #include "VideoCall.hpp"
 #include "DataSource.hpp"
 #include "StillImage.hpp"
@@ -100,7 +101,7 @@ const char *sourceIdFor(InputType type)
 	case InputType::Photos:
 		return "fade_transition"; // EnginePhotos.cpp swaps it for the chosen effect
 	case InputType::Stream:
-#ifdef __linux__
+#ifdef OBSMIX_OWN_SRT
 		return SrtInput::SourceId; // SRT on our own connection (SrtInput.hpp)
 #else
 		return "ffmpeg_source"; // an SRT URL (EngineNetwork.cpp)
@@ -291,7 +292,7 @@ bool Engine::start(QString *error, const Progress &progress)
 	Ndi::registerSource();
 	Omt::registerSource();
 	Rtsp::registerSource();
-#ifdef __linux__
+#ifdef OBSMIX_OWN_SRT
 	SrtInput::registerSource();
 #endif
 	VideoCall::registerSource();

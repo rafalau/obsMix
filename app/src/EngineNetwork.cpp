@@ -4,6 +4,7 @@
 
 #include "Ndi.hpp"
 #include "SrtInput.hpp"
+#include "SrtLink.hpp"
 #include "VideoCall.hpp"
 
 #include "Multiview.hpp"
@@ -181,7 +182,7 @@ bool Engine::streamReceiving(const Input *input)
 {
 	if (!input || input->type != InputType::Stream)
 		return false;
-#ifdef __linux__
+#ifdef OBSMIX_OWN_SRT
 	return SrtInput::receiving(input->source);
 #else
 	return obs_source_media_get_state(input->source) == OBS_MEDIA_STATE_PLAYING;

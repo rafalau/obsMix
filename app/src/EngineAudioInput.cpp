@@ -4,6 +4,7 @@
 
 #include "Engine.hpp"
 #include "SrtInput.hpp"
+#include "SrtLink.hpp"
 
 #include "Ndi.hpp"
 #include "Omt.hpp"
@@ -150,7 +151,7 @@ void Engine::resetInput(Input *input)
 		Omt::reconnect(source);
 		break;
 	case InputType::Stream:
-#ifdef __linux__
+#ifdef OBSMIX_OWN_SRT
 		SrtInput::reconnect(source); // its receive thread connects again
 #else
 		obs_source_media_restart(source); // the player reconnects on its thread

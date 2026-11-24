@@ -269,7 +269,7 @@ add_custom_command(
   VERBATIM)
 
 if(OS_WINDOWS)
-  target_link_libraries(obsmix PRIVATE dxgi pdh psapi shell32)
+  target_link_libraries(obsmix PRIVATE dxgi pdh psapi shell32 ws2_32)
   # Open Media Transport (MIT): libomt + its codec libvmx next to obsmix.exe, loaded at run time (docs/22).
   add_custom_command(
     TARGET obsmix

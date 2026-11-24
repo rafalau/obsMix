@@ -4,6 +4,11 @@
 #include <functional>
 #include <string>
 
+// Where obsMix's own SRT connection is used (SRT inputs and the SRT output); elsewhere FFmpeg's SRT.
+#if defined(__linux__) || defined(_WIN32)
+#define OBSMIX_OWN_SRT 1
+#endif
+
 // One SRT connection for an input (docs/20), straight on libsrt, without FFmpeg's SRT protocol: in one
 // program, FFmpeg's SRT lets a connection that fails (a caller with nobody listening) take the other SRT
 // inputs down with it ("no sockets to check, this would deadlock" on their epoll; reproduced outside

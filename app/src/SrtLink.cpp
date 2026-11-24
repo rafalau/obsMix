@@ -1,15 +1,21 @@
 #include "SrtLink.hpp"
 
-#ifdef __linux__ // other systems: SRT inputs stay on OBS's media source (Engine.cpp sourceIdFor)
+#ifdef OBSMIX_OWN_SRT // other systems: SRT inputs stay on OBS's media source (Engine.cpp sourceIdFor)
 
 #include <util/platform.h>
 
-#include <srt/srt.h>
-
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#else
 #include <dlfcn.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#endif
+
+#include <srt/srt.h>
 
 #include <chrono>
 #include <cstring>
@@ -44,6 +50,13 @@ const Api &api()
 	static Api a;
 	static std::once_flag once;
 	std::call_once(once, [] {
+#ifdef _WIN32
+		// srt.dll next to obsmix.exe (obs-deps): the copy FFmpeg's avformat uses.
+		HMODULE lib = GetModuleHandleW(L"srt.dll");
+		if (!lib)
+			lib = LoadLibraryW(L"srt.dll");
+		auto symbol = [lib](const char *name) { return reinterpret_cast<void *>(GetProcAddress(lib, name)); };
+#else
 		void *lib = nullptr;
 		for (const char *name : {"libsrt-gnutls.so.1.5", "libsrt-openssl.so.1.5", "libsrt.so.1.5", "libsrt.so.1"}) {
 			lib = dlopen(name, RTLD_NOW | RTLD_NOLOAD); // the copy FFmpeg loaded
@@ -55,13 +68,15 @@ const Api &api()
 				break;
 			lib = dlopen(name, RTLD_NOW);
 		}
+		auto symbol = [lib](const char *name) { return dlsym(lib, name); };
+#endif
 		if (!lib) {
 			a.why = "libsrt not found";
 			return;
 		}
 		bool ok = true;
-		auto get = [&](auto &fn, const char *symbol) {
-			fn = reinterpret_cast<std::remove_reference_t<decltype(fn)>>(dlsym(lib, symbol));
+		auto get = [&](auto &fn, const char *name) {
+			fn = reinterpret_cast<std::remove_reference_t<decltype(fn)>>(symbol(name));
 			ok = ok && fn;
 		};
 		get(a.startup, "srt_startup");
