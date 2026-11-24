@@ -1,6 +1,7 @@
 #include "ProjectStore.hpp"
 
 #include "Engine.hpp"
+#include "MissingFiles.hpp"
 
 #include <QDateTime>
 #include <QDir>
@@ -73,21 +74,37 @@ void ProjectStore::restore(QString *notice)
 		return;
 	}
 
+	// Files that moved: the operator can point to their new folder first (before the crash guard:
+	// the window waits for them). Still missing ones are left out, so a copy of the project as it
+	// was is kept next to it - the autosave would otherwise forget those inputs.
+	QJsonObject project = QJsonDocument::fromJson(saved).object();
+	const QString name = currentPreset.isEmpty() ? tr("Last project") : QFileInfo(currentPreset).completeBaseName();
+	if (locateMissing && !MissingFiles::find(project).isEmpty()) {
+		project = locateMissing(name, project);
+		if (!MissingFiles::find(project).isEmpty()) {
+			const QFileInfo info(path);
+			QFile::copy(path, info.absolutePath() + "/" + info.completeBaseName() + " (" + QStringLiteral("arquivos faltando ") +
+						  QDateTime::currentDateTime().toString("yyyy-MM-dd HH-mm-ss") + ")." + info.suffix());
+		}
+	}
 	settings.setValue(RestoringKey, true);
 	settings.sync();
-	load(saved, notice);
+	loadObject(project, notice, true);
 	lastSaved = saved; // the next check rewrites it in the current format if it differs
 	// Sources (cameras, NDI, videos) finish opening in the background: give them a moment before
 	// calling the reopen a success.
 	QTimer::singleShot(10000, this, [] { QSettings().remove(RestoringKey); });
 }
 
-bool ProjectStore::load(const QByteArray &json, QString *notice)
+bool ProjectStore::load(const QByteArray &json, const QString &name, QString *notice)
 {
 	const QJsonDocument doc = QJsonDocument::fromJson(json);
 	if (!doc.isObject())
 		return false;
-	loadObject(doc.object(), notice, true);
+	QJsonObject project = doc.object();
+	if (locateMissing && !MissingFiles::find(project).isEmpty())
+		project = locateMissing(name, project);
+	loadObject(project, notice, true);
 	return true;
 }
 
@@ -173,7 +190,7 @@ bool ProjectStore::openPreset(const QString &path, QString *notice)
 		return false;
 	}
 	engine->removeAllInputs();
-	load(json, notice);
+	load(json, QFileInfo(path).completeBaseName(), notice);
 	rememberPreset(path);
 	saveIfChanged();
 	return true;

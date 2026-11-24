@@ -3,6 +3,7 @@
 #include "Engine.hpp"
 #include "Widgets.hpp"
 #include "MainWindow.hpp"
+#include "MissingFiles.hpp"
 #include "ProjectStore.hpp"
 #include "SelfTest.hpp"
 #include "TitleDesigner.hpp"
@@ -264,6 +265,9 @@ int main(int argc, char *argv[])
 				project = std::make_unique<ProjectStore>(&engine);
 				project->uiState = [&window] { return window.uiState(); };
 				project->applyUiState = [&window](const QJsonObject &state) { window.applyUiState(state); };
+				project->locateMissing = [&window](const QString &name, const QJsonObject &p) {
+					return MissingFilesDialog::check(name, p, &window);
+				};
 				if (!args.contains(QStringLiteral("--blank"))) {
 					QString notice;
 					project->restore(&notice);

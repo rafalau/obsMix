@@ -24,6 +24,9 @@ public:
 	// Window state saved with the project (category names...).
 	std::function<QJsonObject()> uiState;
 	std::function<void(const QJsonObject &)> applyUiState;
+	// Before a project opens: lets the operator find files that moved (MissingFilesDialog) and
+	// returns the project with them relinked. Not set: missing files are left out.
+	std::function<QJsonObject(const QString &name, const QJsonObject &project)> locateMissing;
 
 	static QString lastProjectPath();
 	// Reopens the last project. *notice gets anything the operator should know (missing files,
@@ -52,7 +55,7 @@ signals:
 	void presetSaved(const QString &path); // savePreset finished writing (not the autosave)
 
 private:
-	bool load(const QByteArray &json, QString *notice);
+	bool load(const QByteArray &json, const QString &name, QString *notice);
 	void loadObject(const QJsonObject &project, QString *notice, bool withUi);
 	void rememberPreset(const QString &path);
 	QByteArray currentJson() const;

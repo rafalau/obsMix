@@ -5,6 +5,7 @@
 #include "Toast.hpp"
 
 #include "Engine.hpp"
+#include "MissingFiles.hpp"
 #include "OpenPresetDialog.hpp"
 #include "ProjectStore.hpp"
 #include "Widgets.hpp"
@@ -118,7 +119,9 @@ void MainWindow::openPreset(const QString &path)
 		showMessage(this, tr("Open Preset"), notice);
 		return;
 	}
-	// The inputs are listed first, missing files in red (docs/11).
+	// Files that moved can be found again first (Locate Folder), then the inputs are listed,
+	// the ones still missing in red (docs/11).
+	project = MissingFilesDialog::check(QFileInfo(path).completeBaseName(), project, this);
 	OpenPresetDialog dialog(path, project, this);
 	if (dialog.exec() != QDialog::Accepted)
 		return;

@@ -141,3 +141,20 @@ ele como o app de título." (`SingleInstance.cpp`)
   ritmos diferentes. Agora o aviso é uma janelinha própria (sem borda, sem foco, transparente ao mouse) sobre a
   janela do obsMix, que esmaece inteira (`windowOpacity`). Medido (só o retângulo do aviso, conferindo que era ele
   no topo): esquerda, meio e direita somem no mesmo quadro.
+
+## Arquivos que mudaram de lugar: Missing Files (2026-11-24)
+
+Pedido: "se abrir e ver que tem arquivos offline... uma janela perguntando se quero localizar... eu aponto a pasta
+e ele reconecta tudo".
+
+- Antes de um projeto abrir (ao iniciar, no Open e no Last), se faltam arquivos, a janela **Missing Files** lista
+  cada um (nome, onde estava, onde está agora). **Locate Folder...** procura na pasta escolhida e em todas as
+  subpastas (as ocultas ficam de fora), numa thread separada (a tela não trava; o botão vira **Stop**). Para cada
+  arquivo, fica o achado com o nome igual que mais combina com o caminho antigo (mais pastas iguais no fim).
+- Religa: arquivo dos inputs (Video, Image, Title, Browser local), itens de List, pasta de Photos, Assets e Data
+  Sources de arquivo (`MissingFiles.cpp`). Pode apontar outra pasta para os que faltarem; **Open without them**
+  segue como antes (inputs sem arquivo ficam de fora).
+- Ao iniciar, se ainda faltar algo, guarda antes uma cópia `last (arquivos faltando <data>).obsmix`: o salvamento
+  automático gravaria o projeto sem esses inputs (foi o que aconteceu antes desta janela existir).
+- Testado pelo usuário: pastas movidas de `D:` para a pasta de usuário; o projeto voltou com os 22 caminhos
+  certos e nenhum faltando. Não testado: busca cancelada no meio, pasta enorme (limite: 3 milhões de itens).

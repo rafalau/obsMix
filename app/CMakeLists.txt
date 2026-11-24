@@ -37,6 +37,8 @@ target_sources(
     src/Onvif.hpp
     src/NdiRuntime.hpp
     src/Omt.cpp
+    src/MissingFiles.cpp
+    src/MissingFiles.hpp
     src/RtspSource.cpp
     src/SrtLink.cpp
     src/SrtLink.hpp
