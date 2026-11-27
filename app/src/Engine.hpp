@@ -522,10 +522,14 @@ public:
 		bool lowLatency = true, freezeOnDrop = true, sound = true;
 	};
 	static constexpr const char *RtspSourceId = "obsmix_rtsp"; // Rtsp::SourceId
+	static constexpr const char *PortalSourceId = "pipewire-screen-capture-source"; // OBS's linux-pipewire
 	Input *addRtspInput(const RtspCamera &camera, const QString &name);
 	// Desktop capture (docs/29): a whole screen (`id` = OBS's monitor id) or one window (`id` =
 	// OBS's "title:class:exe"); `sound`: the window's own sound (Windows 10 2004 and later).
 	static const char *desktopSourceId(bool window);
+	// Linux on a Wayland session: X11 capture only sees XWayland windows, so screens and windows are
+	// captured over PipeWire, chosen in the system's own window (the portal) when the input is added.
+	static bool desktopPortal();
 	// A source type's properties (caller destroys them). Linux's v4l2 / X11 capture sources only
 	// fill their lists from a live instance, so a temporary one is made for them.
 	static obs_properties_t *sourceTypeProperties(const char *sourceId);

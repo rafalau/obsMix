@@ -134,6 +134,18 @@ Input *Engine::addCallInput(const QString &server, const QString &name, const QS
 	return addInput(InputType::Call, name.isEmpty() ? QStringLiteral("Video Call") : name, settings);
 }
 
+bool Engine::desktopPortal()
+{
+#if defined(_WIN32) || defined(__APPLE__)
+	return false;
+#else
+	// Asked once libobs has its plugins (the PipeWire one registers only when the portal answers).
+	static const bool portal = qEnvironmentVariable("XDG_SESSION_TYPE") == QLatin1String("wayland") &&
+				   obs_source_get_display_name(PortalSourceId) != nullptr;
+	return portal;
+#endif
+}
+
 const char *Engine::desktopSourceId(bool window)
 {
 #if defined(_WIN32)
@@ -142,6 +154,8 @@ const char *Engine::desktopSourceId(bool window)
 	(void)window;
 	return "screen_capture";
 #else
+	if (desktopPortal())
+		return PortalSourceId; // screen or window, the system asks which
 	return window ? "xcomposite_input" : "xshm_input";
 #endif
 }
@@ -149,6 +163,11 @@ const char *Engine::desktopSourceId(bool window)
 QList<QPair<QString, QString>> Engine::desktopTargets(bool window)
 {
 	QList<QPair<QString, QString>> out;
+	if (desktopPortal()) {
+		if (!window) // one entry: the screen or window is chosen in the system's window
+			out.append({QStringLiteral("portal"), QObject::tr("Screen or window (chosen when added)")});
+		return out;
+	}
 	obs_properties_t *props = sourceTypeProperties(desktopSourceId(window));
 #if defined(_WIN32) || defined(__APPLE__)
 	const char *key = window ? "window" : "monitor_id";
@@ -172,8 +191,15 @@ Input *Engine::addDesktopInput(bool window, const QString &id, const QString &na
 {
 	OBSDataAutoRelease settings = obs_data_create();
 #if !defined(_WIN32) && !defined(__APPLE__)
-	// X11 capture (xcomposite_input / xshm_input): no window sound.
 	(void)sound;
+	if (desktopPortal()) {
+		// PipeWire: the portal asks which screen or window; its answer is kept in the settings
+		// ("RestoreToken"), so the project opens again without asking.
+		(void)id;
+		obs_data_set_bool(settings, "ShowCursor", cursor);
+		return addInput(InputType::Screen, name, settings);
+	}
+	// X11 capture (xcomposite_input / xshm_input): no window sound.
 	if (window)
 		obs_data_set_string(settings, "capture_window", id.toUtf8().constData());
 	else

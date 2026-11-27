@@ -42,6 +42,9 @@ std::mutex logMutex;
 
 void logHandler(int level, const char *format, va_list args, void *)
 {
+	// Debug lines stay out (like OBS Studio): some plugins write one per frame (Linux PipeWire capture).
+	if (level > LOG_INFO)
+		return;
 	char message[8192];
 	vsnprintf(message, sizeof(message), format, args);
 

@@ -1,5 +1,5 @@
 // Add Input > Desktop Capture (docs/29): a whole screen or one window, with OBS's own capture
-// (Windows: DXGI duplication / Windows Graphics Capture; Linux: X11 for now).
+// (Windows: DXGI duplication / Windows Graphics Capture; Linux: X11, or PipeWire on a Wayland session).
 #include "AddInputDialog.hpp"
 
 #include "Engine.hpp"
@@ -44,6 +44,16 @@ QWidget *AddInputDialog::desktopPage()
 	auto *sound = new QCheckBox(tr("Capture the window's sound"), w);
 	form->addRow(QString(), sound);
 	l->addLayout(form);
+	// Wayland: the system shows its own window to pick the screen or window (Engine::desktopPortal).
+	if (Engine::desktopPortal()) {
+		form->setRowVisible(kind, false);
+		refresh->hide();
+		auto *portal = new QLabel(tr("When you click Add, the system asks which screen or window to show. "
+					     "The choice is kept with the project."),
+					  w);
+		portal->setWordWrap(true);
+		l->addWidget(portal);
+	}
 	l->addStretch(1);
 
 	auto fill = [kind, target, sound] {
@@ -75,6 +85,8 @@ QWidget *AddInputDialog::desktopPage()
 				name = name.mid(1).trimmed();
 			if (name.isEmpty())
 				name = target->currentText();
+		} else if (Engine::desktopPortal()) {
+			name = tr("Screen Capture");
 		} else {
 			name = tr("Screen %1").arg(target->currentIndex() + 1);
 		}

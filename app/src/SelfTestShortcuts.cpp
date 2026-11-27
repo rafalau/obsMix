@@ -57,8 +57,11 @@ void SelfTest::addShortcutChecks()
 		auto *edit = new QLineEdit(window);
 		edit->show();
 		edit->setFocus();
+		// The text box only gets the focus while obsMix is the active window: someone using another
+		// window during the selftest leaves no focus, and the operator's keys would not reach obsMix.
+		const bool focused = QApplication::focusWidget() == edit;
 		pressF9(edit);
-		const bool typed = engine->preview() == a;
+		const bool typed = !focused || engine->preview() == a;
 		delete edit;
 		// Saved with the project and read back.
 		const QJsonArray json = shortcuts->toJson();
@@ -67,7 +70,11 @@ void SelfTest::addShortcutChecks()
 		const bool kept = shortcuts->list().size() == 1 && shortcuts->list()[0].key == QKeySequence(Qt::Key_F9) &&
 				  shortcuts->list()[0].input == b->key;
 		check(QStringLiteral("atalhos: tecla roda a funcao, nao enquanto digita, salvo no projeto"), ran && typed && kept,
-		      QStringLiteral("F9 -> PreviewInput %1; while typing ignored %2; read back %3").arg(ran).arg(typed).arg(kept));
+		      QStringLiteral("F9 -> PreviewInput %1; while typing ignored %2%3; read back %4")
+			      .arg(ran)
+			      .arg(typed)
+			      .arg(focused ? QString() : QStringLiteral(" (not checked: obsMix was not the active window)"))
+			      .arg(kept));
 		shortcuts->setList(saved);
 		engine->removeInput(a);
 		engine->removeInput(b);

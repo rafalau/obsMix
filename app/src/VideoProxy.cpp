@@ -231,10 +231,14 @@ uint32_t proxyHeight(void *data)
 // Draws the target the way libobs draws an sRGB-aware source: with sRGB writes on, so a picture
 // libobs keeps linear (10-bit video: HEVC Main 10, P010) is encoded back to sRGB instead of being
 // stored as is - which showed it much darker and more saturated.
+// A plain source that is not sRGB-aware (Linux PipeWire screen capture) samples its texture as is:
+// libobs draws it with sRGB writes off, or its colours are encoded twice (washed out, desaturated).
 void renderSrgb(obs_source_t *t)
 {
+	const uint32_t flags = obs_source_get_output_flags(t);
+	const bool plain = !(flags & (OBS_SOURCE_SRGB | OBS_SOURCE_ASYNC | OBS_SOURCE_CUSTOM_DRAW));
 	const bool previous = gs_framebuffer_srgb_enabled();
-	gs_enable_framebuffer_srgb(true);
+	gs_enable_framebuffer_srgb(!plain);
 	obs_source_video_render(t);
 	gs_enable_framebuffer_srgb(previous);
 }

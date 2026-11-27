@@ -47,14 +47,41 @@ scripts/obs-export-patches.sh          # versão bash do .ps1
 (precisa do `ffmpeg` instalado para o servidor de teste), NDI (runtime não instalado), MIDI (sem porta de loopback),
 Video Call (sem Node/Chromium).
 
-**Achado nesta máquina:** com uma janela do obsMix em foco, o X (XWayland) dizia que a tecla de código 97 (`slash`,
-a `/?` do ABNT2) estava apertada (medido com `XQueryKeymap`); fora do obsMix, nenhuma. Quando o Title Editor pegava
-o foco, a repetição do teclado escrevia `////` no campo e o teste "digitar no Title Editor" falhava. Sem o IBus
-(`QT_IM_MODULE=`) não aconteceu. Causa ainda não confirmada (tecla presa, dispositivo que manda `KEY_RO`, ou
-IBus/GNOME).
+**Tecla fantasma (2026-11-27, não reproduzida depois):** em duas rodadas do selftest, com uma janela do obsMix em
+foco, o XWayland dizia que a tecla de código 97 (`slash`) estava apertada (medido com `XQueryKeymap`): a repetição
+escrevia `////` no Title Editor. O teclado do usuário nem tem essa tecla ali. Em todas as rodadas seguintes não voltou
+(vigiado). Provavelmente o usuário mexendo na máquina enquanto o selftest rodava (o selftest abre janelas e pega o
+foco). O teste de atalhos agora diz quando a janela do obsMix não estava ativa, em vez de acusar falha.
 
-**Ainda não feito/testado no Linux:** gravação/streaming (NVENC e x264) medindo CPU; câmera v4l2 real; Audio Input
-(Pulse/PipeWire) com dispositivo real; saídas de áudio por dispositivo; RTSP; NDI; OMT; Video Call; MIDI.
+## Wayland (sessão GNOME em Wayland) — 2026-11-27
+
+- **O app roda pelo XWayland** (`main.cpp` força `xcb`). Testado pelo usuário: Preview/Output certos, segundo monitor
+  no Fullscreen (inclusive monitor girado, em pé).
+- **Wayland nativo foi tentado e desfeito:** com `QT_QPA_PLATFORM=wayland` e o `ObsDisplay` usando o `wl_surface`
+  (como o OBS Studio), a libobs desenha, mas as miniaturas das entradas (telas de vídeo nativas dentro do
+  `QScrollArea`) aparecem deslocadas ~11 px em relação ao lugar delas (subsuperfícies do Wayland; visto num GNOME
+  headless de teste com escala 1,5). O usuário preferiu o XWayland, que funciona sem defeito visual.
+- **Captura de tela no Wayland:** a do X11 (`xshm`) só vê janelas do XWayland. Na sessão Wayland
+  (`XDG_SESSION_TYPE=wayland`) o Desktop Capture usa `pipewire-screen-capture-source` (`Engine::desktopPortal`):
+  ao clicar Add, o GNOME pergunta qual tela ou janela (aba "Janela"); a escolha fica no projeto (`RestoreToken`).
+  Testado pelo usuário: tela inteira e só a janela de um app. O selftest pula (precisa da escolha do operador).
+- **Cor da captura:** saía dessaturada. A fonte do PipeWire não é sRGB-aware e o `VideoProxy` desenhava tudo com
+  escrita sRGB ligada (cor codificada duas vezes). Agora fontes simples não sRGB-aware são desenhadas como a libobs
+  faz (sRGB desligado); fontes sRGB, assíncronas e de desenho próprio seguem como antes. Conferido pelo usuário.
+- **Placa híbrida:** o GNOME desenha na Intel e o obsMix na NVIDIA: a imagem da captura não passa por dmabuf
+  (`glEGLImageTargetTexture2DOES failed`) e vai pela memória (cópia na CPU). Funciona; custo de CPU não medido.
+- **"Forçar parada / Aguardar" do GNOME:** apareceu uma vez ao abrir o navegador com a captura ligada. Medido com um
+  vigia da thread da interface (ping a cada 50 ms): só uma parada, de 397 ms, na abertura (plugins carregando);
+  nenhuma durante a captura nem ao abrir o navegador. Alarme falso do GNOME (o mesmo visto antes em outra máquina).
+- Ao fechar, o plugin do PipeWire do OBS avisa `'loop->recurse > 0' failed ... pw_thread_loop_wait()`; não derruba.
+- **Log:** linhas de nível debug ficam fora do arquivo (o PipeWire escrevia uma por quadro).
+- **Câmeras desconectadas:** a checagem a cada 3 s lista os `/dev/video*` direto (`VIDIOC_QUERYCAP`), sem criar
+  uma fonte v4l2 de teste (que falhava e escrevia no log a cada 3 s).
+
+**Ainda não feito/testado no Linux:** gravação/streaming (NVENC e x264) medindo CPU; Audio Input (Pulse/PipeWire)
+com dispositivo real; saídas de áudio por dispositivo; NDI; OMT; Video Call; MIDI. "audio sem estalos" do selftest
+falhou em 3 de ~9 rodadas (um estalo, em pontos diferentes); nas 3 rodadas gravando o áudio para analisar, não
+apareceu. RTSP: ✅ com o servidor de teste.
 
 ## Como o projeto é montado (igual ao Windows)
 
@@ -119,7 +146,7 @@ IBus/GNOME).
 | Câmera / placa de captura | `dshow_input` | `v4l2_input` (já no código) | conferir o nome da propriedade do dispositivo (`device_id`), resolução/frame rate (o `cameraResolutions` / `cameraFrameRates` são `#if _WIN32`: no Linux voltam vazios), **Audio da captura** (o `use_custom_audio_device` é do dshow: no Linux o áudio vem por um Audio Input separado), o "Change" que solta o dispositivo (`releaseDevice` usa `activate(bool)` do dshow: no Linux não faz nada) |
 | Audio Input | `wasapi_input/output/process_output_capture` | `pulse_input/output_capture` (PipeWire responde como Pulse) | "Application Audio" não existe no Pulse; conferir lista de dispositivos e o "dispositivo padrão" |
 | Saídas de áudio / dispositivo padrão | WASAPI, `DefaultAudioDevice` (segue o padrão do Windows) | stub | conferir monitoramento/saídas por dispositivo no Pulse/PipeWire |
-| Desktop Capture | `monitor_capture` / `window_capture` | `xshm_input` / `xcomposite_input` (X11) | testar |
+| Desktop Capture | `monitor_capture` / `window_capture` | ✅ X11: `xshm_input` / `xcomposite_input`; ✅ Wayland: PipeWire (portal) | — |
 | External | DeckLink + câmera virtual do OBS (DLL do Windows) | DeckLink (driver Blackmagic Desktop Video para Linux) | câmera virtual: `v4l2loopback` (outro caminho) |
 | Encoder | `obs_nvenc_h264_tex`, senão `obs_x264` | o mesmo id existe no Linux com o driver NVIDIA; senão x264 | Intel integrado: VAAPI/QSV (não implementado) |
 | RTSP | fonte própria `obsmix_rtsp` (FFmpeg) | igual (VA-API no lugar de D3D11VA) | testar VA-API; `scripts/rtsp-test-server.py` + selftest |

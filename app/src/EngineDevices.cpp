@@ -16,7 +16,17 @@
 #include <QTimer>
 
 #include <atomic>
+#include <cstring>
 #include <thread>
+
+#if defined(__linux__)
+#include <QDir>
+
+#include <fcntl.h>
+#include <linux/videodev2.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+#endif
 
 namespace {
 
@@ -49,6 +59,31 @@ const char *videoKey()
 // type lists for its device property.
 void listed(const char *sourceId, const char *property, QSet<QString> *ids, QSet<QString> *names)
 {
+#if defined(__linux__)
+	// Cameras: the same list v4l2_input shows (/dev/videoN that capture video), read straight from the
+	// system. Asking the source type for it made a v4l2 source every 3 s (it fails to open a device).
+	if (strcmp(sourceId, "v4l2_input") == 0) {
+		const QStringList nodes = QDir(QStringLiteral("/sys/class/video4linux")).entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::System);
+		for (const QString &node : nodes) {
+			const QByteArray path = "/dev/" + node.toUtf8();
+			const int fd = ::open(path.constData(), O_RDWR | O_NONBLOCK);
+			if (fd < 0)
+				continue;
+			v4l2_capability cap{};
+			if (::ioctl(fd, VIDIOC_QUERYCAP, &cap) == 0) {
+				const uint32_t caps = (cap.capabilities & V4L2_CAP_DEVICE_CAPS) ? cap.device_caps : cap.capabilities;
+				if (caps & V4L2_CAP_VIDEO_CAPTURE) {
+					ids->insert(QString::fromUtf8(path));
+					if (names)
+						names->insert(QString::fromUtf8(path));
+				}
+			}
+			::close(fd);
+		}
+		(void)property;
+		return;
+	}
+#endif
 	obs_properties_t *props = Engine::sourceTypeProperties(sourceId);
 	obs_property_t *list = props ? obs_properties_get(props, property) : nullptr;
 	for (size_t i = 0; list && i < obs_property_list_item_count(list); i++) {

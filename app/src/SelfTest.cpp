@@ -1315,7 +1315,8 @@ void SelfTest::start()
 	// 9d2. Desktop capture (docs/29): a screen input gets the screen's picture (only its size is
 	// read: nothing of the screen is kept); External with nowhere to send says so.
 	add(0, [this] {
-		const auto targets = Engine::desktopTargets(false);
+		// Wayland: the capture needs the operator to pick a screen in the system's window.
+		const auto targets = Engine::desktopPortal() ? QList<QPair<QString, QString>>() : Engine::desktopTargets(false);
 		const QString id = targets.isEmpty() ? QString() : targets.first().first;
 		desktopInput = id.isEmpty() ? nullptr : engine->addDesktopInput(false, id, QStringLiteral("selftest screen"), true, false);
 		ExternalSettings saved = engine->externalSettings(), none;
@@ -1329,7 +1330,10 @@ void SelfTest::start()
 	add(2500, [this] {
 		const uint32_t w = desktopInput ? obs_source_get_width(desktopInput->source) : 0;
 		const uint32_t h = desktopInput ? obs_source_get_height(desktopInput->source) : 0;
-		check(QStringLiteral("captura de tela: o monitor chega como entrada"), w > 0 && h > 0, QStringLiteral("%1x%2").arg(w).arg(h));
+		if (Engine::desktopPortal())
+			report << QStringLiteral("SKIP  captura de tela  (Wayland: the screen is chosen in the system's window)");
+		else
+			check(QStringLiteral("captura de tela: o monitor chega como entrada"), w > 0 && h > 0, QStringLiteral("%1x%2").arg(w).arg(h));
 		if (desktopInput)
 			engine->removeInput(desktopInput);
 		desktopInput = nullptr;
