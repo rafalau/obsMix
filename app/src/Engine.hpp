@@ -526,6 +526,11 @@ public:
 	// Desktop capture (docs/29): a whole screen (`id` = OBS's monitor id) or one window (`id` =
 	// OBS's "title:class:exe"); `sound`: the window's own sound (Windows 10 2004 and later).
 	static const char *desktopSourceId(bool window);
+	// A source type's properties (caller destroys them). Linux's v4l2 / X11 capture sources only
+	// fill their lists from a live instance, so a temporary one is made for them.
+	static obs_properties_t *sourceTypeProperties(const char *sourceId);
+	// The screens or windows OBS can capture: (id, name), as its own capture source lists them.
+	static QList<QPair<QString, QString>> desktopTargets(bool window);
 	Input *addDesktopInput(bool window, const QString &id, const QString &name, bool cursor, bool sound);
 	Input *addAudioInput(AudioInputKind kind, const QString &id, const QString &name,
 			     AudioEngine::ChannelMode channels, bool muteInHeadphones);
@@ -633,6 +638,9 @@ public:
 	bool beginScrub(Input *input); // true if it was playing
 	void scrubDragging(Input *input);
 	void endScrub(Input *input, bool resume);
+	// A seek from the seek bar: waits until beginScrub's fade is in the mix (the player can drop the
+	// old audio within a few ms of a seek, which cut it with no fade: a click).
+	void scrubSeek(Input *input, qint64 ms);
 
 	// Mark In / Mark Out of a Video input or of the current List item: set at a position, or -1
 	// to clear.
@@ -919,6 +927,12 @@ private:
 	};
 	std::map<QString, CountdownState> countdowns; // "inputId/field"
 	int scrubPausedId = 0; // input paused by dragging the seek bar (resumed on release)
+	int scrubHoldId = 0;	       // input whose audio beginScrub faded out...
+	uint64_t scrubHoldNs = 0;      // ...and when
+	qint64 scrubTargetMs = -1;     // a seek waiting for that fade (the latest position wins)
+	bool scrubEndQueued = false;   // the release came while the seek waited: run it after
+	bool scrubEndResume = false;
+	qint64 scrubFadeLeftMs(const Input *input) const;
 	static void onMediaEnded(void *param, calldata_t *data);
 	static void onSpeedReopened(void *param, calldata_t *data);
 	void finishSpeedChange(Input *input);

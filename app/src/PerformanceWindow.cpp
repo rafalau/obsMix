@@ -152,7 +152,8 @@ void PerformanceWindow::refresh()
 	html += row(tr("GPU obsMix"), percent(sys.gpuProcess), bar(sys.gpuProcess));
 	html += row(tr("GPU total"), percent(sys.gpuTotal), bar(sys.gpuTotal));
 	html += row(tr("Video memory obsMix"), bytesText(sys.gpuMemory));
-	const qint64 total = qint64(os_get_sys_total_size()), free = qint64(os_get_sys_free_size());
+	const qint64 total = qint64(os_get_sys_total_size());
+	const qint64 free = sys.ramAvailable >= 0 ? sys.ramAvailable : qint64(os_get_sys_free_size());
 	const double usedRam = total > 0 ? 100.0 * double(total - free) / double(total) : -1;
 	html += row(tr("RAM obsMix"), bytesText(sys.ram));
 	html += row(tr("RAM system"), QStringLiteral("%1 of %2 (%3 free)").arg(bytesText(total - free), bytesText(total), bytesText(free)), bar(usedRam));

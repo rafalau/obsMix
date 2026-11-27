@@ -146,9 +146,40 @@ const char *Engine::desktopSourceId(bool window)
 #endif
 }
 
+QList<QPair<QString, QString>> Engine::desktopTargets(bool window)
+{
+	QList<QPair<QString, QString>> out;
+	obs_properties_t *props = sourceTypeProperties(desktopSourceId(window));
+#if defined(_WIN32) || defined(__APPLE__)
+	const char *key = window ? "window" : "monitor_id";
+#else
+	const char *key = window ? "capture_window" : "screen";
+#endif
+	obs_property_t *list = props ? obs_properties_get(props, key) : nullptr;
+	const bool isInt = list && obs_property_list_format(list) == OBS_COMBO_FORMAT_INT;
+	for (size_t i = 0; list && i < obs_property_list_item_count(list); i++) {
+		const QString id = isInt ? QString::number(obs_property_list_item_int(list, i))
+					 : QString::fromUtf8(obs_property_list_item_string(list, i));
+		const QString name = QString::fromUtf8(obs_property_list_item_name(list, i));
+		if (!id.isEmpty() && !name.isEmpty())
+			out.append({id, name});
+	}
+	obs_properties_destroy(props);
+	return out;
+}
+
 Input *Engine::addDesktopInput(bool window, const QString &id, const QString &name, bool cursor, bool sound)
 {
 	OBSDataAutoRelease settings = obs_data_create();
+#if !defined(_WIN32) && !defined(__APPLE__)
+	// X11 capture (xcomposite_input / xshm_input): no window sound.
+	(void)sound;
+	if (window)
+		obs_data_set_string(settings, "capture_window", id.toUtf8().constData());
+	else
+		obs_data_set_int(settings, "screen", id.toInt());
+	obs_data_set_bool(settings, "show_cursor", cursor);
+#else
 	if (window) {
 		obs_data_set_string(settings, "window", id.toUtf8().constData());
 		obs_data_set_bool(settings, "cursor", cursor);
@@ -157,6 +188,7 @@ Input *Engine::addDesktopInput(bool window, const QString &id, const QString &na
 		obs_data_set_string(settings, "monitor_id", id.toUtf8().constData());
 		obs_data_set_bool(settings, "capture_cursor", cursor);
 	}
+#endif
 	return addInput(window ? InputType::Window : InputType::Screen, name, settings);
 }
 

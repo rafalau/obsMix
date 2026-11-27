@@ -5,7 +5,11 @@ cmake_minimum_required(VERSION 3.28...3.30)
 # the plugins and the rundir layout.
 
 # CorePrivate: QZipReader, to read .gtzip titles (Qt is pinned by obs-deps).
-find_package(Qt6 REQUIRED Widgets Svg Network CorePrivate)
+# Before Qt 6.9 (Debian 13 has 6.8) the private target comes with Core and is not a separate component.
+find_package(Qt6 REQUIRED Widgets Svg Network)
+if(Qt6_VERSION VERSION_GREATER_EQUAL 6.9)
+  find_package(Qt6 REQUIRED CorePrivate)
+endif()
 find_package(FFmpeg REQUIRED COMPONENTS avformat avcodec avutil)
 find_package(LibDataChannel 0.20 REQUIRED)
 
@@ -40,6 +44,8 @@ target_sources(
     src/MissingFiles.cpp
     src/MissingFiles.hpp
     src/RtspSource.cpp
+    src/CameraModes.cpp
+    src/CameraModes.hpp
     src/SrtLink.cpp
     src/SrtLink.hpp
     src/SrtInput.hpp
@@ -177,6 +183,7 @@ target_sources(
     src/InputSettingsPtzPicture.cpp
     src/MonitorPtz.cpp
     src/SelfTestPtz.cpp
+    src/SelfTestCamera.cpp
     src/SelfTestRtsp.cpp
     src/Ptz.hpp
     src/PtzManager.hpp
@@ -269,6 +276,10 @@ add_custom_command(
   COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/titles"
           "${OBS_OUTPUT_DIR}/$<CONFIG>/${OBS_EXECUTABLE_DESTINATION}/titles"
   VERBATIM)
+# Linux runs the installed tree (scripts/linux-build.sh): the titles go next to the program there too.
+if(OS_LINUX)
+  install(DIRECTORY titles DESTINATION "${OBS_EXECUTABLE_DESTINATION}" COMPONENT Runtime)
+endif()
 
 if(OS_WINDOWS)
   target_link_libraries(obsmix PRIVATE dxgi pdh psapi shell32 ws2_32)

@@ -372,8 +372,7 @@ void AssetsWindow::refill()
 				item->setExpanded(expanded.contains(f->id));
 			}
 			for (Asset *a : engine->assetsIn(folderId)) {
-				QTreeWidgetItem *item =
-					make(0, a->id, a->name, Icons::icon(a->video ? Icons::Glyph::Video : Icons::Glyph::Image));
+				make(0, a->id, a->name, Icons::icon(a->video ? Icons::Glyph::Video : Icons::Glyph::Image));
 			}
 		};
 		fill(nullptr, 0);

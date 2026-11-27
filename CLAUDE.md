@@ -101,7 +101,16 @@ obs-studio\build_x64\rundir\RelWithDebInfo\bin\64bit\obsmix.exe --demo
 Rodar a partir da pasta `bin\64bit` (diretório de trabalho), senão a libobs não acha os `.effect` e fecha. Sem `--demo`/`--selftest` ele reabre o projeto do usuário (`%APPDATA%\obsMix\obsMix\last.obsmix`); em testes com projeto próprio, guardar e devolver esse arquivo.
 Log: `%APPDATA%\obsMix\obsMix\logs\` (o mais recente).
 
-Linux: ver `INSTALL-LINUX.md` (`scripts/obs-setup.sh`; rodar com `QT_QPA_PLATFORM=xcb ~/obsmix/bin/obsmix`).
+## Compilar e rodar (Linux, Debian 13)
+```bash
+scripts/linux-build.sh                  # compila a árvore toda (obs-studio/build_ubuntu) e instala em ~/obsmix
+scripts/obsmix-run.sh --demo            # roda de ~/obsmix/bin (LD_LIBRARY_PATH, NDI, NVIDIA no notebook híbrido)
+scripts/obsmix-run.sh --selftest <vídeo1> <vídeo2> [foto]
+```
+Máquina nova: `scripts/linux-setup.sh` (pacotes com sudo, OBS + patches, LibDataChannel, NDI, build). Patches do OBS:
+`scripts/obs-export-patches.sh`. Logs: `~/.local/share/obsMix/obsMix/logs/`. Wayland funciona pelo XWayland (o app
+força `xcb`). Tela: `xdotool search --name '^obsMix 1\.'` e `import -window <id>` (só a janela do obsMix).
+Estado e o que falta: `docs/31-linux.md`.
 
 ## Como testar (o que funcionou)
 - **Tela**: capturar só a janela do obsMix (achar pela janela cujo título começa com "obsMix 1." — o título mostra versão, formato e preset; a janela do mixer solto também é do processo) e clicar por coordenadas físicas (DPI 1,29 nesta máquina).

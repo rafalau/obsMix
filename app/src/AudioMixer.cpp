@@ -118,7 +118,6 @@ void FaderMeter::setFromY(int y)
 		update();
 		emit valueChanged(val);
 	}
-	float db = AudioEngine::faderToDb(val);
 }
 
 void FaderMeter::mousePressEvent(QMouseEvent *event)

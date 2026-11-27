@@ -1,6 +1,7 @@
 // Creating inputs from what the operator picked in Add Input ("Input Select"), or from files
 // dropped on the window; moving an input to another number. docs/12.
 #include "Engine.hpp"
+#include "CameraModes.hpp"
 #include "TitleSource.hpp"
 
 #include <QFileInfo>
@@ -93,9 +94,16 @@ Input *Engine::addCameraInput(const QString &name, const QString &deviceId, cons
 	Q_UNUSED(frameInterval);
 	obs_data_set_string(settings, "device", deviceId.toUtf8().constData());
 #else
-	Q_UNUSED(resolution);
-	Q_UNUSED(frameInterval);
 	obs_data_set_string(settings, "device_id", deviceId.toUtf8().constData());
+	// The size and frame rate chosen, in the pixel format that reaches them (CameraModes.hpp).
+	if (!resolution.isEmpty()) {
+		const CameraModes::Choice mode = CameraModes::choose(deviceId, resolution, frameInterval);
+		if (mode.valid) {
+			obs_data_set_int(settings, "pixelformat", mode.pixelFormat);
+			obs_data_set_int(settings, "resolution", mode.resolution);
+			obs_data_set_int(settings, "framerate", mode.frameRate);
+		}
+	}
 #endif
 	return addInput(InputType::Camera, name, settings);
 }

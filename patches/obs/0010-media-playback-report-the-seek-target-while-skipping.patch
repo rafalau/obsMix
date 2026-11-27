@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Sun, 22 Nov 2026 16:32:06 -0300
+Subject: [PATCH] media-playback: report the seek target while skipping to it
+
+An exact seek decodes from the keyframe before the target and drops the
+frames up to it (skip_until_ns). Meanwhile mp_media_get_current_time()
+reported the time of those dropped frames, so the time went back for a
+moment after a seek or a speed change (obsMix measured 320 ms back at a
+1080p speed change with software decoding; with hardware decoding the skip
+is too fast to see). While skipping, the target is reported instead.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ shared/media-playback/media-playback/media.c | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/shared/media-playback/media-playback/media.c b/shared/media-playback/media-playback/media.c
+index f6323b2ac..d7134e49b 100644
+--- a/shared/media-playback/media-playback/media.c
++++ b/shared/media-playback/media-playback/media.c
+@@ -1090,7 +1090,13 @@ void mp_media_stop(mp_media_t *m)
+ 
+ int64_t mp_media_get_current_time(mp_media_t *m)
+ {
+-	return mp_media_get_base_pts(m) * (int64_t)m->speed / 100000000LL;
++	/* obsMix: during an exact seek the frames from the keyframe up to the target are decoded and
++	 * dropped; report the target, not those frames (the time went back while they decode) */
++	int64_t base = mp_media_get_base_pts(m);
++	const int64_t skip_until = m->skip_until_ns;
++	if (skip_until > base)
++		base = skip_until;
++	return base * (int64_t)m->speed / 100000000LL;
+ }
+ 
+ int64_t mp_media_get_frames(mp_media_t *m)

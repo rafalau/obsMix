@@ -283,7 +283,6 @@ QWidget *InputSettingsDialog::generalPage(const QStringList &categoryNames)
 	page->addSpacing(12);
 
 	// Audio.
-	AudioEngine *audio = engine->audio();
 	if (input->hasTransport()) {
 		auto option = [this, page](const QString &text, bool Input::*flag) {
 			auto *box = new QCheckBox(text, page);

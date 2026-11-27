@@ -529,13 +529,13 @@ QWidget *MainWindow::buildMonitor(bool program, Monitor &m)
 		*resumeAfterScrub = 0;
 		engine->endScrub(in, in != nullptr);
 	});
-	connect(m.position, &SeekBar::seekRequested, this, [current](double fraction) {
+	connect(m.position, &SeekBar::seekRequested, this, [this, current](double fraction) {
 		Input *in = current();
 		if (!in || !in->isMedia() || Engine::listOnImage(in))
 			return;
 		const int64_t duration = obs_source_media_get_duration(in->source);
 		if (duration > 0)
-			obs_source_media_set_time(in->source, int64_t(fraction * double(duration)));
+			engine->scrubSeek(in, int64_t(fraction * double(duration)));
 	});
 	// Position the bar, then right click it for Mark In / Mark Out.
 	connect(m.position, &SeekBar::marksMenuRequested, this, [this, current](const QPoint &pos) {

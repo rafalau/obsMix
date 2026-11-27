@@ -25,6 +25,8 @@ void drawGlyph(QPainter &p, Icons::Glyph glyph, const QColor &c)
 	QPen stroke(c, 2.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
 
 	switch (glyph) {
+	default: // the Title Designer glyphs are drawn by drawDesignerGlyph
+		break;
 	case G::Play: {
 		QPainterPath path;
 		path.moveTo(7, 4);

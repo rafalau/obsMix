@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Run the installed obsMix (scripts/linux-build.sh) on Linux. Arguments go to obsmix
+# (e.g. --demo, --selftest <video1> <video2> [photo]).
+set -euo pipefail
+PREFIX="${OBSMIX_PREFIX:-$HOME/obsmix}"
+DEPS="${OBSMIX_DEPS:-$HOME/deps/install}"
+export LD_LIBRARY_PATH="$PREFIX/lib/x86_64-linux-gnu:$DEPS/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# NDI runtime (NDI SDK for Linux, unpacked in ~/deps/ndi; docs/31): Ndi.cpp opens libndi.so.6 from here.
+NDI_LIB="${OBSMIX_NDI_LIB:-$HOME/deps/ndi/NDI SDK for Linux/lib/x86_64-linux-gnu}"
+if [[ -z "${NDI_RUNTIME_DIR_V6:-}" && -f "$NDI_LIB/libndi.so.6" ]]; then
+	export NDI_RUNTIME_DIR_V6="$NDI_LIB"
+fi
+# Laptops with two GPUs (integrated + NVIDIA, PRIME): render on the NVIDIA card, where NVENC encodes
+# straight from the texture. OBSMIX_GPU=integrated keeps the integrated one.
+if [[ "${OBSMIX_GPU:-nvidia}" == nvidia && -f /usr/share/glvnd/egl_vendor.d/10_nvidia.json ]] \
+	&& command -v nvidia-smi > /dev/null && nvidia-smi -L > /dev/null 2>&1; then
+	export __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia
+	export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/10_nvidia.json
+fi
+cd "$PREFIX/bin" # like rundir on Windows
+exec ./obsmix "$@"

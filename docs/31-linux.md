@@ -6,6 +6,56 @@ Ao confirmar cada item, marcar ✅ aqui.
 
 **Para instalar: `INSTALL-LINUX.md`** (instruções para o agente de IA) e `scripts/obs-setup.sh` (2026-11-24).
 
+## Estado em 2026-11-27 — ✅ compila, abre e o selftest passa
+
+Primeiro build no Linux: notebook com Debian 13, **GNOME em Wayland** (o app roda pelo XWayland), placa híbrida
+Intel (Arrow Lake) + NVIDIA RTX 5070 Laptop (driver 620). As correções de Linux vieram de um build anterior do
+obsMix numa outra máquina Linux (mesmo código).
+
+**Como compilar e rodar** (substitui os comandos manuais mais abaixo):
+```bash
+scripts/linux-setup.sh packages        # pacotes (sudo apt); depois, sem sudo:
+scripts/linux-setup.sh obs             # OBS da versão de patches/obs/BASE + patches, branch obsmix
+scripts/linux-setup.sh datachannel     # LibDataChannel 0.24.2 da fonte em ~/deps/install (Debian não tem)
+scripts/linux-setup.sh ndi             # opcional: NDI SDK for Linux em ~/deps/ndi (aceitar a licença)
+scripts/linux-build.sh [--reconfigure] # configura, compila a árvore toda, instala em ~/obsmix (NVENC: OBSMIX_NVENC=ON)
+scripts/obsmix-run.sh --demo           # roda de ~/obsmix/bin com LD_LIBRARY_PATH e o runtime NDI
+scripts/obsmix-run.sh --selftest <v1> <v2> [foto]
+scripts/obs-export-patches.sh          # versão bash do .ps1
+```
+(`linux-setup.sh` sem argumento faz tudo; o `obs-setup.sh` antigo continua lá, mas os de cima são os testados.)
+
+**O que mudou no código para o Linux:**
+- `app/CMakeLists.txt`: Qt 6.8 (Debian) não tem o componente `CorePrivate` separado (só a partir do 6.9); títulos de
+  exemplo instalados ao lado do programa (o Linux roda da pasta instalada, não do `rundir`).
+- `main.cpp`: força `QT_QPA_PLATFORM=xcb` (o `ObsDisplay` só funciona em X11; numa sessão Wayland vai pelo XWayland).
+- `Engine::sourceTypeProperties`: `v4l2_input`, `xshm_input` e `xcomposite_input` derrubavam o app em
+  `obs_get_source_properties(id)`; para eles cria-se uma fonte temporária.
+- `Engine::desktopTargets` / `addDesktopInput`: nomes do X11; captura de janela sem som no Linux (a opção some).
+- Câmera: Resolution e Frame Rate lidos do próprio dispositivo V4L2 (`CameraModes.*`), com selftest
+  (`SelfTestCamera.cpp`, pulado sem câmera).
+- Barra de status: CPU, GPU, memória de vídeo e RAM no Linux (`SystemStats.cpp`: `/proc` e NVML).
+- GCC trata como erro avisos que o MSVC não dava: corrigidos. Build sem nenhum aviso no app.
+- OBS, patch **0010**: durante o seek exato o player informava o tempo dos quadros descartados; agora informa o alvo.
+- Estalo ao clicar/arrastar a barra de progresso: `Engine::scrubSeek` espera o fade estar na mixagem antes do seek.
+- Selftest: no Linux usa um `.wav` e um papel de parede do sistema (GNOME) quando não se passa foto.
+- `scripts/obsmix-run.sh`: em notebook híbrido renderiza na NVIDIA (PRIME offload; `OBSMIX_GPU=integrated` para a
+  integrada). Sem isso a libobs abria na Intel.
+
+**Testado:** `--demo` abre, imagem no Preview, Cut pela API manda para o Output, na Intel e na RTX (OpenGL NVIDIA
+3.3, NVENC 13.1 carregado). Selftest com dois vídeos próprios: **SELFTEST PASSED (107 checks)**; pulados: RTSP
+(precisa do `ffmpeg` instalado para o servidor de teste), NDI (runtime não instalado), MIDI (sem porta de loopback),
+Video Call (sem Node/Chromium).
+
+**Achado nesta máquina:** com uma janela do obsMix em foco, o X (XWayland) dizia que a tecla de código 97 (`slash`,
+a `/?` do ABNT2) estava apertada (medido com `XQueryKeymap`); fora do obsMix, nenhuma. Quando o Title Editor pegava
+o foco, a repetição do teclado escrevia `////` no campo e o teste "digitar no Title Editor" falhava. Sem o IBus
+(`QT_IM_MODULE=`) não aconteceu. Causa ainda não confirmada (tecla presa, dispositivo que manda `KEY_RO`, ou
+IBus/GNOME).
+
+**Ainda não feito/testado no Linux:** gravação/streaming (NVENC e x264) medindo CPU; câmera v4l2 real; Audio Input
+(Pulse/PipeWire) com dispositivo real; saídas de áudio por dispositivo; RTSP; NDI; OMT; Video Call; MIDI.
+
 ## Como o projeto é montado (igual ao Windows)
 
 - `obs-studio/` é um clone do OBS na versão de `patches/obs/BASE` (hoje **32.2.2**), branch `obsmix`, com a série de
@@ -73,11 +123,11 @@ Ao confirmar cada item, marcar ✅ aqui.
 | External | DeckLink + câmera virtual do OBS (DLL do Windows) | DeckLink (driver Blackmagic Desktop Video para Linux) | câmera virtual: `v4l2loopback` (outro caminho) |
 | Encoder | `obs_nvenc_h264_tex`, senão `obs_x264` | o mesmo id existe no Linux com o driver NVIDIA; senão x264 | Intel integrado: VAAPI/QSV (não implementado) |
 | RTSP | fonte própria `obsmix_rtsp` (FFmpeg) | igual (VA-API no lugar de D3D11VA) | testar VA-API; `scripts/rtsp-test-server.py` + selftest |
-| Estatísticas CPU/GPU/memória | `SystemStats.cpp` (PDH, D3DKMT) e `Gpu.cpp` (DXGI escolhe a melhor GPU) | sem implementação (zeros) | `/proc/stat`, `/proc/self/stat`, NVML para GPU NVIDIA |
+| Estatísticas CPU/GPU/memória | `SystemStats.cpp` (PDH, D3DKMT) e `Gpu.cpp` (DXGI escolhe a melhor GPU) | ✅ `/proc` e NVML (2026-11-27: GPU e memória de vídeo na barra com a RTX) | — |
 | Fechar travado | `ShutdownWatchdog` com `TerminateProcess` | tem `#else` | conferir que encerra |
 | Video Call | libdatachannel + FFmpeg | igual | conferir encoder H.264 do FFmpeg e o servidor (Node) |
 | MIDI | RtMidi WinMM | RtMidi ALSA (já no CMake) | testar |
-| Demo / selftest | `--demo` usa `C:/Windows/Media/Ring05.wav` | sem esse som | ok sem; selftest precisa de 2 vídeos |
+| Demo / selftest | `--demo` usa `C:/Windows/Media/Ring05.wav` | ✅ demo sem esse som; selftest com `.wav` e papel de parede do sistema | — |
 | Ícone, PrintWindow etc. | | | as ferramentas de teste de tela (PowerShell) não existem lá: usar `xdotool` / `import` (ImageMagick) só na janela do obsMix |
 
 ## Placas de captura sem driver Linux

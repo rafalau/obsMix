@@ -23,6 +23,7 @@ public:
 		double gpuProcess = -1, gpuTotal = -1; // %
 		qint64 gpuMemory = -1;                 // bytes of dedicated video memory used by obsMix
 		qint64 ram = -1;                       // bytes, obsMix's private working set
+		qint64 ramAvailable = -1;              // bytes the system can still give (Linux: MemAvailable); -1 = ask libobs
 	};
 
 	SystemStats();

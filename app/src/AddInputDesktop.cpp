@@ -13,27 +13,6 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-namespace {
-
-// The screens or windows OBS can capture: (id, name), as its own source lists them.
-QList<QPair<QString, QString>> captureTargets(bool window)
-{
-	QList<QPair<QString, QString>> out;
-	const char *sourceId = Engine::desktopSourceId(window);
-	obs_properties_t *props = obs_get_source_properties(sourceId);
-	obs_property_t *list = props ? obs_properties_get(props, window ? "window" : "monitor_id") : nullptr;
-	for (size_t i = 0; list && i < obs_property_list_item_count(list); i++) {
-		const QString id = QString::fromUtf8(obs_property_list_item_string(list, i));
-		const QString name = QString::fromUtf8(obs_property_list_item_name(list, i));
-		if (!id.isEmpty() && !name.isEmpty())
-			out.append({id, name});
-	}
-	obs_properties_destroy(props);
-	return out;
-}
-
-} // namespace
-
 QWidget *AddInputDialog::desktopPage()
 {
 	auto *w = new QWidget;
@@ -70,9 +49,13 @@ QWidget *AddInputDialog::desktopPage()
 	auto fill = [kind, target, sound] {
 		const bool window = kind->currentData().toBool();
 		target->clear();
-		for (const auto &[id, name] : captureTargets(window))
+		for (const auto &[id, name] : Engine::desktopTargets(window))
 			target->addItem(name, id);
+#if defined(_WIN32)
 		sound->setVisible(window);
+#else
+		sound->setVisible(false); // X11 window capture has no sound
+#endif
 	};
 	fill();
 	connect(kind, &QComboBox::currentIndexChanged, this, fill);

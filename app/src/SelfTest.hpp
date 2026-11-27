@@ -89,6 +89,7 @@ private:
 	int switchBlack = 0, switchFrames = 0;
 	qint64 switchFirstBlack = -1, switchLastBlack = -1;
 	void addPtzChecks();              // SelfTestPtz.cpp
+	void addCameraModeChecks();       // SelfTestCamera.cpp
 	void addRtspChecks();             // SelfTestRtsp.cpp
 	Input *animTitle = nullptr;
 	uint32_t animLag = 0;

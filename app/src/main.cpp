@@ -156,6 +156,11 @@ protected:
 
 int main(int argc, char *argv[])
 {
+#if !defined(_WIN32) && !defined(__APPLE__)
+	// The video displays (ObsDisplay) only work on X11: on a Wayland session run through XWayland.
+	if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
+		qputenv("QT_QPA_PLATFORM", "xcb");
+#endif
 	QApplication app(argc, argv);
 	app.installEventFilter(new NoToolTips(&app));
 	QApplication::setApplicationName(QStringLiteral("obsMix"));

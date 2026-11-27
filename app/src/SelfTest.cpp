@@ -180,7 +180,18 @@ void SelfTest::start()
 		return;
 	}
 	const QString video1 = files[0], video2 = files[1];
-	QString photo = files.size() > 2 ? files[2] : QStringLiteral("C:/Windows/Web/Wallpaper/Windows/img0.jpg");
+	// No photo given: a large wallpaper that comes with the system (Windows, or GNOME on Linux).
+	QString photo = files.size() > 2 ? files[2] : QString();
+	for (const QString &file : {QStringLiteral("C:/Windows/Web/Wallpaper/Windows/img0.jpg"),
+				    QStringLiteral("/usr/share/backgrounds/gnome/adwaita-l.jpg"),
+				    QStringLiteral("/usr/share/backgrounds/gnome/adwaita-d.jpg")})
+		if (photo.isEmpty() && QFileInfo::exists(file))
+			photo = file;
+	if (photo.isEmpty()) {
+		check(QStringLiteral("arguments"), false, QStringLiteral("no photo: pass one as the third argument"));
+		finish();
+		return;
+	}
 	for (const QString &f : {video1, video2, photo})
 		if (!QFileInfo::exists(f)) {
 			check(QStringLiteral("arguments"), false, QStringLiteral("file not found: %1").arg(f));
@@ -225,20 +236,20 @@ void SelfTest::start()
 	});
 	add(1500, [this] {
 		const bool resume = engine->beginScrub(video);
-		obs_source_media_set_time(video->source, 5000);
+		engine->scrubSeek(video, 5000);
 		QTimer::singleShot(100, this, [this, resume] { engine->endScrub(video, resume); });
 	});
 	add(2500, [this] { engine->togglePlay(video); });
 	add(1000, [this] { engine->togglePlay(video); });
 	add(2500, [this] {
 		const bool resume = engine->beginScrub(video);
-		obs_source_media_set_time(video->source, 12000);
+		engine->scrubSeek(video, 12000);
 		QTimer::singleShot(150, this, [this] {
 			engine->scrubDragging(video);
-			obs_source_media_set_time(video->source, 13000);
+			engine->scrubSeek(video, 13000);
 		});
 		QTimer::singleShot(450, this, [this, resume] {
-			obs_source_media_set_time(video->source, 14000);
+			engine->scrubSeek(video, 14000);
 			engine->endScrub(video, resume);
 		});
 	});
@@ -662,6 +673,8 @@ void SelfTest::start()
 	addCutToAirChecks();
 	// 9p. PTZ cameras (SelfTestPtz.cpp): a pretend VISCA camera on this machine.
 	addPtzChecks();
+	// 9s. A camera / capture card in the size and frame rate chosen (SelfTestCamera.cpp, Linux).
+	addCameraModeChecks();
 	// 9q. IP camera over RTSP (SelfTestRtsp.cpp): only with a test server.
 	addRtspChecks();
 	// 9j. Audio Input (docs/23): the computer's sound as an input, heard at once (no Auto), Mono L
@@ -1302,10 +1315,8 @@ void SelfTest::start()
 	// 9d2. Desktop capture (docs/29): a screen input gets the screen's picture (only its size is
 	// read: nothing of the screen is kept); External with nowhere to send says so.
 	add(0, [this] {
-		obs_properties_t *props = obs_get_source_properties(Engine::desktopSourceId(false));
-		obs_property_t *list = props ? obs_properties_get(props, "monitor_id") : nullptr;
-		const QString id = list && obs_property_list_item_count(list) ? QString::fromUtf8(obs_property_list_item_string(list, 0)) : QString();
-		obs_properties_destroy(props);
+		const auto targets = Engine::desktopTargets(false);
+		const QString id = targets.isEmpty() ? QString() : targets.first().first;
 		desktopInput = id.isEmpty() ? nullptr : engine->addDesktopInput(false, id, QStringLiteral("selftest screen"), true, false);
 		ExternalSettings saved = engine->externalSettings(), none;
 		none.virtualCam = false;

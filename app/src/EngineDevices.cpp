@@ -49,7 +49,7 @@ const char *videoKey()
 // type lists for its device property.
 void listed(const char *sourceId, const char *property, QSet<QString> *ids, QSet<QString> *names)
 {
-	obs_properties_t *props = obs_get_source_properties(sourceId);
+	obs_properties_t *props = Engine::sourceTypeProperties(sourceId);
 	obs_property_t *list = props ? obs_properties_get(props, property) : nullptr;
 	for (size_t i = 0; list && i < obs_property_list_item_count(list); i++) {
 		const QString id = QString::fromUtf8(obs_property_list_item_string(list, i));

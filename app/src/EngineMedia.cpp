@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cstring>
 #include <thread>
+#include <utility>
 
 void Engine::setLooping(Input *input, bool loop)
 {
@@ -131,7 +132,44 @@ bool Engine::beginScrub(Input *input)
 	if (!input || !input->isMedia() || listOnImage(input) || !isPlaying(input))
 		return false;
 	audioEngine->holdInput(input->source, true);
+	scrubHoldId = input->id;
+	scrubHoldNs = os_gettime_ns();
 	return true;
+}
+
+qint64 Engine::scrubFadeLeftMs(const Input *input) const
+{
+	if (!input || input->id != scrubHoldId || !scrubHoldNs)
+		return 0;
+	// The fade is rendered with the mix, which runs behind the clock by libobs's audio buffering;
+	// one more mix block (1024 samples, ~21 ms) for the block that was being mixed.
+	constexpr uint64_t BlockNs = 22000000ULL;
+	const uint64_t ready = scrubHoldNs + uint64_t(AudioEngine::HoldFadeMs) * 1000000ULL + BlockNs + audioEngine->bufferingNs();
+	const uint64_t now = os_gettime_ns();
+	return now >= ready ? 0 : qint64((ready - now + 999999) / 1000000);
+}
+
+void Engine::scrubSeek(Input *input, qint64 ms)
+{
+	if (!input || !input->isMedia() || listOnImage(input))
+		return;
+	const qint64 wait = scrubFadeLeftMs(input);
+	if (wait <= 0 && scrubTargetMs < 0) {
+		obs_source_media_set_time(input->source, ms);
+		return;
+	}
+	const bool queued = scrubTargetMs >= 0;
+	scrubTargetMs = ms;
+	if (queued)
+		return;
+	QTimer::singleShot(int(std::max<qint64>(wait, 0)), this, [this, id = input->id] {
+		const qint64 target = std::exchange(scrubTargetMs, -1);
+		Input *in = findInput(id);
+		if (in && target >= 0)
+			obs_source_media_set_time(in->source, target);
+		if (std::exchange(scrubEndQueued, false))
+			endScrub(in, scrubEndResume);
+	});
 }
 
 void Engine::scrubDragging(Input *input)
@@ -274,6 +312,12 @@ void Engine::endScrub(Input *input, bool resume)
 {
 	if (!input || !resume || listOnImage(input))
 		return;
+	if (scrubTargetMs >= 0) { // the last seek still waits for the fade: release after it
+		scrubEndQueued = true;
+		scrubEndResume = resume;
+		return;
+	}
+	scrubHoldId = 0;
 	// Queued after the final seek: plays on from the new point once its audio is steady. (The
 	// pause from dragging may still be queued too, so don't trust the player's state here.)
 	if (scrubPausedId == input->id || obs_source_media_get_state(input->source) != OBS_MEDIA_STATE_PLAYING)

@@ -1,4 +1,5 @@
 #include "Engine.hpp"
+#include "CameraModes.hpp"
 
 #include "ChromaKey.hpp"
 #include "VideoProxy.hpp"
@@ -631,11 +632,23 @@ void Engine::releaseDevice(Input *input, bool release)
 	emit stateChanged();
 }
 
+obs_properties_t *Engine::sourceTypeProperties(const char *sourceId)
+{
+#if !defined(_WIN32) && !defined(__APPLE__)
+	if (strcmp(sourceId, "v4l2_input") == 0 || strcmp(sourceId, "xshm_input") == 0 ||
+	    strcmp(sourceId, "xcomposite_input") == 0) {
+		OBSSourceAutoRelease probe = obs_source_create_private(sourceId, "obsMix device list", nullptr);
+		return probe ? obs_source_properties(probe) : nullptr;
+	}
+#endif
+	return obs_get_source_properties(sourceId);
+}
+
 QStringList Engine::cameraAudioDevices(QStringList *ids) const
 {
 	QStringList names;
 #if defined(_WIN32)
-	OBSProperties props = obs_get_source_properties(cameraSourceId());
+	OBSProperties props = sourceTypeProperties(cameraSourceId());
 	obs_property_t *list = props ? obs_properties_get(props, "audio_device_id") : nullptr;
 	for (size_t i = 0; list && i < obs_property_list_item_count(list); i++) {
 		const char *value = obs_property_list_item_string(list, i);
@@ -653,7 +666,7 @@ QStringList Engine::cameraAudioDevices(QStringList *ids) const
 QStringList Engine::cameraDevices(QStringList *ids) const
 {
 	QStringList names;
-	OBSProperties props = obs_get_source_properties(cameraSourceId());
+	OBSProperties props = sourceTypeProperties(cameraSourceId());
 	obs_property_t *list = props ? obs_properties_get(props, cameraDeviceProperty()) : nullptr;
 	if (!list)
 		return names;
@@ -675,7 +688,7 @@ QStringList Engine::cameraResolutions(const QString &deviceId) const
 {
 	QStringList out;
 #if defined(_WIN32)
-	OBSProperties props = obs_get_source_properties(cameraSourceId());
+	OBSProperties props = sourceTypeProperties(cameraSourceId());
 	OBSDataAutoRelease settings = obs_data_create();
 	obs_data_set_string(settings, cameraDeviceProperty(), deviceId.toUtf8().constData());
 	obs_data_set_int(settings, "res_type", 1); // custom
@@ -685,6 +698,8 @@ QStringList Engine::cameraResolutions(const QString &deviceId) const
 	for (size_t i = 0; list && i < obs_property_list_item_count(list); i++)
 		if (const char *res = obs_property_list_item_string(list, i); res && *res)
 			out << QString::fromUtf8(res);
+#elif defined(__linux__)
+	out = CameraModes::resolutions(deviceId); // asked straight from the device (V4L2)
 #else
 	Q_UNUSED(deviceId);
 #endif
@@ -695,7 +710,7 @@ QList<QPair<QString, qint64>> Engine::cameraFrameRates(const QString &deviceId, 
 {
 	QList<QPair<QString, qint64>> out;
 #if defined(_WIN32)
-	OBSProperties props = obs_get_source_properties(cameraSourceId());
+	OBSProperties props = sourceTypeProperties(cameraSourceId());
 	OBSDataAutoRelease settings = obs_data_create();
 	obs_data_set_string(settings, cameraDeviceProperty(), deviceId.toUtf8().constData());
 	obs_data_set_int(settings, "res_type", 1);
@@ -710,6 +725,8 @@ QList<QPair<QString, qint64>> Engine::cameraFrameRates(const QString &deviceId, 
 		if (interval > 0 && !obs_property_list_item_disabled(list, i))
 			out.append({QString::fromUtf8(obs_property_list_item_name(list, i)), interval});
 	}
+#elif defined(__linux__)
+	out = CameraModes::frameRates(deviceId, resolution);
 #else
 	Q_UNUSED(deviceId);
 	Q_UNUSED(resolution);

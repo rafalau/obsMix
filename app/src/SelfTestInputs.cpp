@@ -72,9 +72,14 @@ void SelfTest::addTransitionOptionChecks()
 	// A sound file comes in as an Audio input (the media player, marked as audio), also after the
 	// project is saved and opened; what a dropped folder's List takes.
 	add(0, [this] {
-		const QString wav = QStringLiteral("C:/Windows/Media/Alarm01.wav");
-		if (!QFileInfo::exists(wav)) {
-			blog(LOG_INFO, "[selftest] audio file check skipped (no %s)", wav.toUtf8().constData());
+		// A system sound: Windows, or one of the usual Linux ones (alsa-utils, speech-dispatcher).
+		QString wav;
+		for (const QString &file : {QStringLiteral("C:/Windows/Media/Alarm01.wav"), QStringLiteral("/usr/share/sounds/alsa/Front_Center.wav"),
+					    QStringLiteral("/usr/share/sounds/speech-dispatcher/test.wav")})
+			if (wav.isEmpty() && QFileInfo::exists(file))
+				wav = file;
+		if (wav.isEmpty()) {
+			blog(LOG_INFO, "[selftest] audio file check skipped (no system .wav)");
 			return;
 		}
 		Input *in = engine->addFileInput(wav);

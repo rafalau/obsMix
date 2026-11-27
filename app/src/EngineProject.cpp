@@ -240,7 +240,7 @@ QJsonObject Engine::projectJson() const
 
 Input *Engine::inputFromJson(const QJsonObject &o, QStringList *missingFiles)
 {
-	InputType type;
+	InputType type = InputType::Video; // set by typeFromName
 	const QString name = o["name"].toString();
 	if (!typeFromName(o["type"].toString(), &type) || name.isEmpty())
 		return nullptr;

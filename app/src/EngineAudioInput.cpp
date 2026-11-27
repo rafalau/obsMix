@@ -32,7 +32,7 @@ QStringList listOf(const char *sourceId, const char *property, QStringList *ids)
 	QStringList names;
 	if (!sourceId)
 		return names;
-	OBSProperties props = obs_get_source_properties(sourceId);
+	OBSProperties props = Engine::sourceTypeProperties(sourceId);
 	obs_property_t *list = props ? obs_properties_get(props, property) : nullptr;
 	if (!list)
 		return names;
