@@ -213,6 +213,7 @@ bool Engine::start(QString *error, const Progress &progress)
 		return false;
 	}
 	started = true;
+	openedAt.start();
 
 	{
 		// Output Size / Master Frame Rate chosen in Settings > Display (EngineOutputs.cpp).

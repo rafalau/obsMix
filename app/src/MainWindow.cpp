@@ -1256,7 +1256,7 @@ void MainWindow::updateStatus()
 
 	// Lost frames (render / encode / output). Red for 10 s after any new loss, so the operator
 	// notices a problem on air.
-	const Engine::FrameStats st = engine->frameStats();
+	const Engine::FrameStats st = engine->shownFrameStats();
 	const qint64 lost = qint64(st.renderLagged) + st.encodeSkipped + st.outputDropped;
 	if (lost != lastLostFrames) {
 		if (lost > lastLostFrames)

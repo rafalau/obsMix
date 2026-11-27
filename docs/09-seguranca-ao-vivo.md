@@ -24,7 +24,7 @@ Depois: **0 quadros perdidos** em 16 trocas vídeo/foto 24 MP (eram 376).
 
 ## Indicador de quadros perdidos
 
-Barra de status: **`Drops: render / encode / saída`** — render atrasado (thread de vídeo perdeu quadro), encoder pulou quadro, gravação/transmissão descartou quadro (rede). Fica vermelho por 10 s sempre que aumenta, para o operador perceber no ar.
+Barra de status: **`Drops: render / encode / saída`** — render atrasado (thread de vídeo perdeu quadro), encoder pulou quadro, gravação/transmissão descartou quadro (rede). Fica vermelho por 10 s sempre que aumenta, para o operador perceber no ar. Render e encode contam a partir de 30 s depois de abrir (a janela Performance também): o que se perde na abertura (primeiros quadros, encoders, dispositivos abrindo) não é problema do ar e vai só para o log ("frames lost while opening (not counted)"). O selftest mede com o contador desde o início.
 
 ## `obsmix.exe --selftest <vídeo1> <vídeo2> [foto]`
 

@@ -3,6 +3,7 @@
 #include <obs.hpp>
 
 #include <QColor>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -789,7 +790,7 @@ public:
 
 	double cpuUsage();
 
-	// Frames lost since start, for the status bar: render = the video
+	// Frames lost since libobs started (the selftest measures with it): render = the video
 	// thread missed a frame (lagged), encode = the encoder skipped one, output = recording /
 	// stream dropped one (network).
 	struct FrameStats {
@@ -798,6 +799,10 @@ public:
 		int outputDropped = 0;
 	};
 	FrameStats frameStats() const;
+	// The same as shown to the operator (status bar, Performance): render and encoding losses
+	// count from 30 s after opening, when the start (first frames, encoders, devices) is over.
+	// What was lost before that goes to the log.
+	FrameStats shownFrameStats();
 
 	// The performance report (PerformanceWindow): each recording / stream / network output.
 	struct OutputReport {
@@ -903,6 +908,11 @@ public:
 	void setTransitionOption(Input *input, bool Input::*flag, bool on);
 
 private:
+	static constexpr qint64 OpeningMs = 30000;
+	QElapsedTimer openedAt;
+	bool dropsCounting = false;
+	FrameStats dropsBase;
+
 	// Runs `action` with the input's audio faded out around it (no clicks): when the media is
 	// playing, the fade-out runs first and the action a moment later. The audio comes back once
 	// it has run settleMs without jumps, unless `release` is false (pause: it returns on play).

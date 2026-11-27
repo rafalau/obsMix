@@ -498,6 +498,26 @@ Engine::FrameStats Engine::frameStats() const
 	return st;
 }
 
+Engine::FrameStats Engine::shownFrameStats()
+{
+	FrameStats st = frameStats();
+	if (!dropsCounting) {
+		if (openedAt.isValid() && openedAt.elapsed() >= OpeningMs) {
+			dropsCounting = true;
+			if (dropsBase.renderLagged || dropsBase.encodeSkipped)
+				blog(LOG_INFO, "[obsMix] frames lost while opening (not counted): %u render, %u encoding",
+				     dropsBase.renderLagged, dropsBase.encodeSkipped);
+		} else {
+			dropsBase = st;
+		}
+	}
+	st.rendered -= dropsBase.rendered;
+	st.renderLagged -= dropsBase.renderLagged;
+	st.encoded -= dropsBase.encoded;
+	st.encodeSkipped -= dropsBase.encodeSkipped;
+	return st; // outputDropped is per running output already
+}
+
 std::vector<Engine::OutputReport> Engine::outputReport() const
 {
 	std::vector<OutputReport> out;

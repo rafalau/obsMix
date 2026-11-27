@@ -163,7 +163,7 @@ void PerformanceWindow::refresh()
 	html += row(tr("obsMix running for"), QStringLiteral("%1:%2:%3").arg(up / 3600).arg((up / 60) % 60, 2, 10, QLatin1Char('0')).arg(up % 60, 2, 10, QLatin1Char('0')));
 
 	// Video.
-	const Engine::FrameStats st = engine->frameStats();
+	const Engine::FrameStats st = engine->shownFrameStats();
 	obs_video_info ovi = {};
 	obs_get_video_info(&ovi);
 	const double target = ovi.fps_den ? double(ovi.fps_num) / double(ovi.fps_den) : 0;
