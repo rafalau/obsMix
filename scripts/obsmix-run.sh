@@ -17,5 +17,8 @@ if [[ "${OBSMIX_GPU:-nvidia}" == nvidia && -f /usr/share/glvnd/egl_vendor.d/10_n
 	export __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia
 	export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/10_nvidia.json
 fi
+# The Video Call server (server/, docs/25) lives in the source tree, not next to the installed program.
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+export OBSMIX_CALL_SERVER_DIR="${OBSMIX_CALL_SERVER_DIR:-$ROOT/server}"
 cd "$PREFIX/bin" # like rundir on Windows
 exec ./obsmix "$@"

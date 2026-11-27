@@ -93,9 +93,19 @@ um `ffmpeg -listen` local, 30 s:
   `PULSE_PROP_OVERRIDE` não sobrepõe). As saídas já têm nome próprio ("obsMix Output Headphones"). Cosmético.
 - MIDI: no Linux o selftest usa a porta "Midi Through" do ALSA como loopback.
 
-**Ainda não feito/testado no Linux:** gravação/streaming (NVENC e x264) medindo CPU; Audio Input (Pulse/PipeWire)
-com dispositivo real; saídas de áudio por dispositivo; NDI; Video Call; MIDI. "audio sem estalos" do selftest
-falhou em 3 de ~9 rodadas (um estalo, em pontos diferentes); nas 3 rodadas gravando o áudio para analisar, não
+## NDI e Video Call — 2026-11-27
+
+- ✅ **NDI** (NDI SDK for Linux 6, `~/deps/ndi`, pelo `scripts/linux-setup.sh`): selftest inteiro — saída NDI do
+  Output e do MultiView, fonte achada na rede, recebe vídeo e áudio no ar (29,6 fps, 0 perdidos), fluido com rede
+  irregular, timecode de áudio irregular não aumenta o buffer.
+- ✅ **Video Call** (Node.js + Chromium do Debian, `npm ci` em `server/`): selftest inteiro — convidado chega
+  (71 ms, 0 perdidos), retorno 720p sem a própria voz, tally, sala verde, operador desliga mic/imagem, convidado
+  sai, chave errada recusada. O `scripts/obsmix-run.sh` aponta `OBSMIX_CALL_SERVER_DIR` para `server/` (o
+  programa instalado em `~/obsmix` fica fora da pasta do código).
+- Selftest completo no Linux: **122 checks PASS** (MIDI incluso; captura de tela pulada no Wayland).
+
+**Ainda não feito/testado no Linux:** Audio Input com outros dispositivos (placa de áudio, mesa); NDI com câmera de
+verdade; câmera virtual (`v4l2loopback`); DeckLink. "audio sem estalos" do selftest falhou em 3 de ~15 rodadas (um estalo, em pontos diferentes); nas 3 rodadas gravando o áudio para analisar, não
 apareceu. RTSP: ✅ com o servidor de teste.
 
 ## Como o projeto é montado (igual ao Windows)
