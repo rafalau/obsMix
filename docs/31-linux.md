@@ -78,8 +78,25 @@ foco). O teste de atalhos agora diz quando a janela do obsMix não estava ativa,
 - **Câmeras desconectadas:** a checagem a cada 3 s lista os `/dev/video*` direto (`VIDIOC_QUERYCAP`), sem criar
   uma fonte v4l2 de teste (que falhava e escrevia no log a cada 3 s).
 
+## Gravação, stream e áudio — 2026-11-27
+
+Testado com projeto isolado (`XDG_CONFIG_HOME`/`XDG_DATA_HOME` próprios), vídeo no ar, gravação + stream RTMP para
+um `ffmpeg -listen` local, 30 s:
+- ✅ **NVENC** (`obs_nvenc_h264_tex`, renderizando na RTX): 0 quadros perdidos; obsMix 1 % da CPU total; GPU 7 %,
+  encoder 15 %. Arquivos: H.264 1080p 29,97, AAC 48 kHz estéreo, imagem em movimento e som (conferido com ffprobe).
+- ✅ Renderizando na Intel: o NVENC cai sozinho para o modo sem textura (cópia pela CPU) e grava certo.
+- ✅ **x264** (NVIDIA escondida do CUDA): gravação + stream "veryfast" usam 11 % da CPU total (2,2 núcleos).
+- ✅ Audio Input com o microfone do notebook (PipeWire): entra (ruído da sala, média −46 dB na gravação).
+- ✅ Saídas por dispositivo: Master num aparelho, fones em outro. **Corrigido (patch OBS 0011):** "padrão" não
+  seguia o dispositivo padrão do sistema, e um dispositivo escolhido era arrastado pelo PipeWire quando o padrão
+  mudava (o Master ia parar nos fones). Agora "padrão" conecta sem nome de dispositivo e um escolhido usa
+  `PA_STREAM_DONT_MOVE`. Medido com `wpctl status` trocando o padrão do sistema.
+- No controle de som do GNOME o obsMix aparece como "OBS" (nome que a libobs dá ao cliente PulseAudio;
+  `PULSE_PROP_OVERRIDE` não sobrepõe). As saídas já têm nome próprio ("obsMix Output Headphones"). Cosmético.
+- MIDI: no Linux o selftest usa a porta "Midi Through" do ALSA como loopback.
+
 **Ainda não feito/testado no Linux:** gravação/streaming (NVENC e x264) medindo CPU; Audio Input (Pulse/PipeWire)
-com dispositivo real; saídas de áudio por dispositivo; NDI; OMT; Video Call; MIDI. "audio sem estalos" do selftest
+com dispositivo real; saídas de áudio por dispositivo; NDI; Video Call; MIDI. "audio sem estalos" do selftest
 falhou em 3 de ~9 rodadas (um estalo, em pontos diferentes); nas 3 rodadas gravando o áudio para analisar, não
 apareceu. RTSP: ✅ com o servidor de teste.
 
@@ -135,9 +152,8 @@ apareceu. RTSP: ✅ com o servidor de teste.
   é só Windows (sem efeito lá).
 - NDI: `Ndi.cpp` carrega `libndi.so.6` por `dlopen` (pasta do runtime NDI ou o caminho do sistema) — instalar o
   "NDI SDK for Linux" e conferir o nome (`NDILIB_LIBRARY_NAME`).
-- OMT: `Omt.cpp` carrega `libomt.so` (+ `libvmx.so`) por `dlopen` da pasta do app — compilar para Linux (memória
-  `obsmix-omt`: scripts do app Electron do usuário) e copiar ao lado do executável (no Windows o CMake copia de
-  `third_party/omt/win-x64`; criar `linux-x64` e a regra de cópia).
+- OMT: **fora da versão Linux** (decisão do usuário, 2026-11-27). `Omt::Supported` é falso fora do Windows: a
+  biblioteca não é procurada, Add Input mostra só "NDI" e Settings > Outputs não tem a coluna OMT.
 
 ## Código só-Windows (o que muda / falta no Linux)
 

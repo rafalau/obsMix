@@ -299,6 +299,11 @@ Receiver *receiverOf(obs_source_t *source)
 
 bool Omt::available(QString *error)
 {
+	if (!Supported) {
+		if (error)
+			*error = QStringLiteral("OMT is not part of this version.");
+		return false;
+	}
 	std::call_once(loadOnce, loadRuntime);
 	if (!loaded && error)
 		*error = loadError;

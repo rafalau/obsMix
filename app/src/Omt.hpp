@@ -14,6 +14,12 @@ typedef struct obs_source obs_source_t;
 namespace Omt {
 
 constexpr const char *SourceId = "obsmix_omt";
+// Windows only: left out of the Linux version (2026-11-27), where libomt has no ready build.
+#if defined(_WIN32)
+constexpr bool Supported = true;
+#else
+constexpr bool Supported = false;
+#endif
 
 bool available(QString *error = nullptr); // loads libomt once
 QString version();

@@ -73,3 +73,8 @@ No programa de referência (Settings → Outputs / NDI / OMT / SRT) cada Output 
   - áudio e vídeo no relógio desta máquina com um deslocamento só, 40 ms à frente da chegada;
   - o deslocamento anda quando um quadro chega atrasado;
   - o áudio é contínuo.
+
+## Linux
+
+O OMT ficou fora da versão Linux (2026-11-27, decisão do usuário): não há libomt pronta para Linux (é .NET
+Native AOT). `Omt::Supported` é falso fora do Windows; a interface mostra só NDI.

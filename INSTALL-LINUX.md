@@ -118,15 +118,8 @@ Detalhes e estado na tabela da `docs/31-linux.md`. Ao terminar cada item, marque
    acrescentar na escolha do encoder.
 6. **RTSP**: a fonte é do obsMix e usa VA-API no Linux ("Automatic"); conferir no log
    (`decoded on the GPU (vaapi)`) e testar com uma câmera de verdade.
-7. **OMT** (Open Media Transport): `Omt.cpp` carrega `libomt.so` + `libvmx.so` da pasta do programa. Não há
-   binário pronto para Linux:
-   - `libomt`: biblioteca .NET Native AOT — `dotnet publish -r linux-x64 -c Release` no repositório libomt
-     (github.com/openmediatransport); precisa do .NET SDK 8+.
-   - `libvmx` (codec, C++): compila com CMake, mas o código é para MSVC: trocar `__declspec(align(N))` por
-     `alignas(N)` e, para rodar em CPUs antigas (sem BMI1/LZCNT), as intrínsecas `_tzcnt`/`_lzcnt` por
-     `__builtin_ctz`/`__builtin_clz`.
-   - Ponha os dois em `app/third_party/omt/linux-x64/` (o CMake copia e instala quando existem). Sem eles o
-     obsMix roda e só o OMT fica desligado.
+7. **OMT**: fora da versão Linux (decisão do usuário, 2026-11-27): `Omt::Supported` é falso fora do Windows,
+   a biblioteca não é procurada e a interface mostra só NDI.
 8. **NDI**: instalar o "NDI SDK for Linux" (runtime `libndi.so.6`); `Ndi.cpp` carrega por `dlopen`.
 9. **External**: câmera virtual do OBS no Linux = `v4l2loopback` (outro caminho que no Windows); DeckLink com o
    driver Blackmagic Desktop Video para Linux.

@@ -288,7 +288,8 @@ QWidget *SettingsDialog::outputsPage()
 
 	// The 4 outputs
 	grid->addWidget(heading(tr("NDI")), 3, 2);
-	grid->addWidget(heading(tr("OMT")), 3, 3);
+	if (Omt::Supported)
+		grid->addWidget(heading(tr("OMT")), 3, 3);
 	grid->addWidget(heading(tr("SRT")), 3, 4);
 	grid->addWidget(heading(tr("Description"), Qt::AlignLeft | Qt::AlignVCenter), 3, 6);
 	struct Row {
@@ -322,6 +323,7 @@ QWidget *SettingsDialog::outputsPage()
 		grid->addWidget(source, r, 1);
 		grid->addWidget(ndi, r, 2);
 		grid->addWidget(omt, r, 3);
+		omt->setVisible(Omt::Supported);
 		grid->addWidget(srt, r, 4);
 		grid->addWidget(gear, r, 5);
 		grid->addWidget(new QLabel(i == 0 ? tr("Record / Stream / External") : QString(), page), r, 6);

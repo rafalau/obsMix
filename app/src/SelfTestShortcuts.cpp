@@ -80,8 +80,9 @@ void SelfTest::addShortcutChecks()
 		engine->removeInput(b);
 	});
 
-	// MIDI: through Windows's loopback ports (what goes out on "A" comes in on "B"), a note runs its
-	// shortcut and a fader on SetMasterVolume sets the volume. Skipped without a loopback.
+	// MIDI: through a loopback port (Windows: "Loopback (A)" out, "(B)" in; Linux: ALSA's "Midi Through",
+	// whatever goes out on it comes back in), a note runs its shortcut and a fader on SetMasterVolume
+	// sets the volume. Skipped without a loopback.
 	struct MidiRun {
 		std::unique_ptr<RtMidiOut> out;
 		QString inPort;
@@ -102,12 +103,22 @@ void SelfTest::addShortcutChecks()
 			for (unsigned i = 0; i < midi->out->getPortCount(); i++)
 				if (QString::fromStdString(midi->out->getPortName(i)).contains(QLatin1String("Loopback (A)")))
 					outIndex = int(i);
+#if defined(__linux__)
+			for (unsigned i = 0; outIndex < 0 && i < midi->out->getPortCount(); i++)
+				if (QString::fromStdString(midi->out->getPortName(i)).contains(QLatin1String("Midi Through")))
+					outIndex = int(i);
+#endif
 		} catch (const RtMidiError &) {
 			midi->out.reset();
 		}
 		for (const QString &p : ins)
 			if (p.contains(QLatin1String("Loopback (B)")))
 				midi->inPort = p;
+#if defined(__linux__)
+		for (const QString &p : ins)
+			if (midi->inPort.isEmpty() && p.contains(QLatin1String("Midi Through")))
+				midi->inPort = p;
+#endif
 		if (!midi->out || outIndex < 0 || midi->inPort.isEmpty()) {
 			report << QStringLiteral("SKIP  atalhos MIDI  (no loopback MIDI port; inputs: %1)").arg(ins.join(QStringLiteral(", ")));
 			return;

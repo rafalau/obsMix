@@ -304,21 +304,6 @@ if(OS_WINDOWS)
   endif()
 endif()
 
-if(OS_LINUX)
-  # Open Media Transport on Linux: libomt.so + libvmx.so built from source (docs/22, docs/31), put in
-  # third_party/omt/linux-x64; obsMix runs without them (OMT is then off).
-  set(_omt_linux "${CMAKE_CURRENT_SOURCE_DIR}/third_party/omt/linux-x64")
-  if(EXISTS "${_omt_linux}/libomt.so")
-    add_custom_command(
-      TARGET obsmix
-      POST_BUILD
-      COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_omt_linux}/libomt.so" "${_omt_linux}/libvmx.so"
-              "${OBS_OUTPUT_DIR}/$<CONFIG>/${OBS_EXECUTABLE_DESTINATION}/"
-      VERBATIM)
-    install(FILES "${_omt_linux}/libomt.so" "${_omt_linux}/libvmx.so" DESTINATION "${OBS_EXECUTABLE_DESTINATION}")
-  endif()
-endif()
-
 # The example titles go next to the program when installed too (cmake --install).
 install(DIRECTORY titles DESTINATION "${OBS_EXECUTABLE_DESTINATION}")
 

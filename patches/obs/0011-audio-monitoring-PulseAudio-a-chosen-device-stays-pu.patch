@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Fri, 27 Nov 2026 01:30:34 -0300
+Subject: [PATCH] audio monitoring (PulseAudio): a chosen device stays put,
+ "default" follows the system default
+
+"default" was resolved to the default sink's name when the monitor opened, so it never followed a
+change of the system default; a chosen device was connected without PA_STREAM_DONT_MOVE, and PipeWire
+(WirePlumber) moved it along with the default when the default had been on that device. Now "default"
+connects to no device (the server keeps it on the default) and a chosen device is never moved.
+---
+ libobs/audio-monitoring/pulse/pulseaudio-output.c  | 11 +++++++++--
+ libobs/audio-monitoring/pulse/pulseaudio-wrapper.c |  5 ++---
+ 2 files changed, 11 insertions(+), 5 deletions(-)
+
+diff --git a/libobs/audio-monitoring/pulse/pulseaudio-output.c b/libobs/audio-monitoring/pulse/pulseaudio-output.c
+index ac9f2b515..49b326ad4 100644
+--- a/libobs/audio-monitoring/pulse/pulseaudio-output.c
++++ b/libobs/audio-monitoring/pulse/pulseaudio-output.c
+@@ -22,6 +22,7 @@ struct audio_monitor {
+ 	audio_resampler_t *resampler;
+ 
+ 	bool ignore;
++	bool follow_default; /* "default": the stream follows the system default device */
+ 	pthread_mutex_t playback_mutex;
+ };
+ 
+@@ -371,7 +372,8 @@ static bool audio_monitor_init(struct audio_monitor *monitor, obs_source_t *sour
+ 
+ 	pulseaudio_init();
+ 
+-	if (strcmp(id, "default") == 0)
++	monitor->follow_default = strcmp(id, "default") == 0;
++	if (monitor->follow_default)
+ 		get_default_id(&monitor->device);
+ 	else
+ 		monitor->device = bstrdup(id);
+@@ -436,8 +438,13 @@ static bool audio_monitor_init(struct audio_monitor *monitor, obs_source_t *sour
+ 	monitor->attr.tlength = pa_usec_to_bytes(25000, &spec);
+ 
+ 	pa_stream_flags_t flags = PA_STREAM_INTERPOLATE_TIMING | PA_STREAM_AUTO_TIMING_UPDATE | PA_STREAM_START_CORKED;
++	/* "default" connects to no device, so the server moves the stream when the system default changes;
++	 * a chosen device stays where it is (the server would otherwise move it along with the default). */
++	if (!monitor->follow_default)
++		flags |= PA_STREAM_DONT_MOVE;
+ 
+-	int_fast32_t ret = pulseaudio_connect_playback(monitor->stream, monitor->device, &monitor->attr, flags);
++	int_fast32_t ret = pulseaudio_connect_playback(monitor->stream, monitor->follow_default ? NULL : monitor->device,
++						       &monitor->attr, flags);
+ 	if (ret < 0) {
+ 		pulseaudio_stop_playback(monitor);
+ 		blog(LOG_ERROR, "Unable to connect to stream");
+diff --git a/libobs/audio-monitoring/pulse/pulseaudio-wrapper.c b/libobs/audio-monitoring/pulse/pulseaudio-wrapper.c
+index 53ec702b6..5c007f31e 100644
+--- a/libobs/audio-monitoring/pulse/pulseaudio-wrapper.c
++++ b/libobs/audio-monitoring/pulse/pulseaudio-wrapper.c
+@@ -356,9 +356,8 @@ int_fast32_t pulseaudio_connect_playback(pa_stream *s, const char *name, const p
+ 	if (pulseaudio_context_ready() < 0)
+ 		return -1;
+ 
+-	size_t dev_len = strlen(name);
+-	char *device = bzalloc(dev_len + 1);
+-	memcpy(device, name, dev_len);
++	/* No name: the server's default device (followed when it changes). */
++	char *device = name ? bstrdup(name) : NULL;
+ 
+ 	pulseaudio_lock();
+ 	int_fast32_t ret = pa_stream_connect_playback(s, device, attr, flags, NULL, NULL);

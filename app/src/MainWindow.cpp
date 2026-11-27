@@ -1,4 +1,5 @@
 #include "MainWindow.hpp"
+#include "Omt.hpp"
 #include "PtzPositions.hpp"
 #include "SafeAreas.hpp"
 #include "Toast.hpp"
@@ -899,7 +900,7 @@ QWidget *MainWindow::buildBottomBar()
 	addMenu->addSeparator();
 	const std::pair<QString, int> addTypes[] = {
 		{tr("Video"), AddInputDialog::Video},   {tr("List"), AddInputDialog::List},
-		{tr("Camera"), AddInputDialog::Camera}, {tr("NDI / OMT"), AddInputDialog::Ndi},
+		{tr("Camera"), AddInputDialog::Camera}, {Omt::Supported ? tr("NDI / OMT") : tr("NDI"), AddInputDialog::Ndi},
 		{tr("Stream / SRT"), AddInputDialog::Stream},
 		{tr("Desktop Capture"), AddInputDialog::Desktop},
 		{tr("Image"), AddInputDialog::Image},   {tr("Photos"), AddInputDialog::Photos},

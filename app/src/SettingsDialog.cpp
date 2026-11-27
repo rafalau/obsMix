@@ -1,4 +1,5 @@
 #include "SettingsDialog.hpp"
+#include "Omt.hpp"
 #include "Widgets.hpp"
 
 #include "AudioEngine.hpp"
@@ -32,7 +33,7 @@ SettingsDialog::SettingsDialog(Engine *engine_, Page page, QWidget *parent) : Pa
 	resize(1070, 672);
 
 	addPage(tr("Display"), displayPage());
-	addPage(tr("Outputs / NDI / OMT / SRT"), outputsPage()); // SettingsOutputs.cpp
+	addPage(Omt::Supported ? tr("Outputs / NDI / OMT / SRT") : tr("Outputs / NDI / SRT"), outputsPage()); // SettingsOutputs.cpp
 	addPage(tr("Recording"), recordingPage());
 	addPage(tr("Audio"), audioPage());
 	addPage(tr("Audio Outputs"), audioOutputsPage());

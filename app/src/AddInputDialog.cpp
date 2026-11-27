@@ -107,7 +107,7 @@ AddInputDialog::AddInputDialog(Engine *engine_, int page, QWidget *parent) : Pag
 		Icons::icon(Icons::Glyph::Video));
 	addPage(tr("List"), listPage(), Icons::icon(Icons::Glyph::List));
 	addPage(tr("Camera"), cameraPage(), Icons::icon(Icons::Glyph::Camera));
-	addPage(tr("NDI / OMT"), ndiPage(), Icons::icon(Icons::Glyph::Monitor));
+	addPage(Omt::Supported ? tr("NDI / OMT") : tr("NDI"), ndiPage(), Icons::icon(Icons::Glyph::Monitor));
 	addPage(tr("Stream / SRT"), streamPage(), Icons::icon(Icons::Glyph::Stream)); // AddInputStream.cpp
 	addPage(tr("IP Camera (RTSP)"), rtspPage(), Icons::icon(Icons::Glyph::Camera)); // AddInputRtsp.cpp
 	addPage(tr("Desktop Capture"), desktopPage(), Icons::icon(Icons::Glyph::Monitor)); // AddInputDesktop.cpp
@@ -623,6 +623,7 @@ QWidget *AddInputDialog::ndiPage()
 		b->setCheckable(true);
 		b->setChecked(true);
 		b->setMinimumWidth(70);
+		b->setVisible(Omt::Supported); // only NDI: nothing to choose
 		top->addWidget(b);
 	}
 	top->addSpacing(12);
@@ -676,7 +677,8 @@ QWidget *AddInputDialog::ndiPage()
 		if (showOmt->isChecked() && Omt::available())
 			for (const QString &s : Omt::sources())
 				found << QStringLiteral("omt:") + s;
-		status->setText(found.isEmpty() ? tr("Looking for NDI / OMT sources on the network...")
+		status->setText(found.isEmpty() ? (Omt::Supported ? tr("Looking for NDI / OMT sources on the network...")
+								  : tr("Looking for NDI sources on the network..."))
 						: tr("%1 source(s) found").arg(found.size()));
 		if (found == *shown)
 			return;
@@ -740,7 +742,7 @@ QWidget *AddInputDialog::ndiPage()
 		QString error, omtError;
 		const bool ndiOk = Ndi::available(&error), omtOk = Omt::available(&omtError);
 		if (!ndiOk && !omtOk) {
-			status->setText(error + QStringLiteral("  ") + omtError);
+			status->setText(Omt::Supported ? error + QStringLiteral("  ") + omtError : error);
 			scroll->setEnabled(false);
 			return;
 		}
@@ -773,7 +775,7 @@ QWidget *AddInputDialog::ndiPage()
 
 	makers[Ndi] = [this, selected, low](QString *problem) -> Input * {
 		if (selected->isEmpty()) {
-			*problem = tr("Choose an NDI or OMT source.");
+			*problem = Omt::Supported ? tr("Choose an NDI or OMT source.") : tr("Choose an NDI source.");
 			return nullptr;
 		}
 		const bool omt = selected->startsWith(QLatin1String("omt:"));
