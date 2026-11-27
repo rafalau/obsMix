@@ -136,6 +136,8 @@ InputSettingsDialog::InputSettingsDialog(Engine *engine_, Input *input_, const Q
 	addPage(tr("Colour Key"), colourKeyPage());
 	positionPageIndex = addPage(tr("Position"), positionPage());
 	addPage(tr("Layers"), layersPage());
+	if (input->type == InputType::Camera)
+		addPage(tr("Camera"), cameraPage());
 	if (hasPtzPage(input)) {
 		ptzPageIndex = addPage(tr("PTZ"), ptzPage()); // PTZ Control and PTZ Picture tabs
 		// A larger window for a PTZ camera (its picture is the point of the page), within the screen.

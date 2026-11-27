@@ -1,9 +1,11 @@
 // --selftest: a camera / capture card opens in the size and frame rate chosen in Add Input (Linux: V4L2,
 // CameraModes.cpp). Two modes of the first device: its biggest size at its fastest rate (on a USB 2 webcam
-// that is MJPEG) and 640x480 (raw). Skipped with no camera connected.
+// that is MJPEG) and 640x480 (raw); and one of the camera's own controls (CameraControls). Skipped with no
+// camera connected.
 
 #include "SelfTest.hpp"
 
+#include "CameraControls.hpp"
 #include "CameraModes.hpp"
 #include "Engine.hpp"
 
@@ -18,6 +20,8 @@ void SelfTest::addCameraModeChecks()
 		QString device, name;
 		QStringList sizes;
 		Input *input = nullptr;
+		CameraControls::Control control; // the one changed by the controls check
+		int target = 0;
 	};
 	auto run = std::make_shared<Run>();
 	auto tryMode = [this, run](const QString &size) {
@@ -78,6 +82,47 @@ void SelfTest::addCameraModeChecks()
 		const uint32_t h = run->input ? obs_source_get_height(run->input->source) : 0;
 		check(QStringLiteral("Camera: abre na resolucao escolhida (a maior, %1)").arg(size),
 		      QStringLiteral("%1x%2").arg(w).arg(h) == size, QStringLiteral("%1: %2x%3").arg(run->name).arg(w).arg(h));
+		// Its own controls (docs/12): one value changed while it captures, read back from the device, kept
+		// in the input's settings, then put back as it was.
+		run->control = {};
+		for (const CameraControls::Control &c : CameraControls::list(run->device))
+			if (c.kind == CameraControls::Control::Kind::Integer && !c.inactive && c.maximum > c.minimum) {
+				run->control = c;
+				break;
+			}
+		if (run->input && run->control.id) {
+			const CameraControls::Control &c = run->control;
+			run->target = c.value != c.minimum ? c.minimum : c.maximum;
+			engine->setCameraControl(run->input, c.id, run->target);
+		}
+	});
+	add(1500, [this, run] {
+		if (run->device.isEmpty())
+			return;
+		if (!run->control.id) {
+			report << QStringLiteral("SKIP  Camera: controles (exposicao, branco...)  (no control to change)");
+		} else {
+			int now = run->control.value - 1;
+			for (const CameraControls::Control &c : CameraControls::list(run->device))
+				if (c.id == run->control.id)
+					now = c.value;
+			OBSDataAutoRelease settings = run->input ? obs_source_get_settings(run->input->source) : nullptr;
+			OBSDataAutoRelease saved = settings ? obs_data_get_obj(settings, "obsmix_camera_controls") : nullptr;
+			const bool kept = saved && obs_data_get_int(saved, QByteArray::number(run->control.id).constData()) == run->target;
+			check(QStringLiteral("Camera: controle da propria camera muda no ar e fica no projeto"), now == run->target && kept,
+			      QStringLiteral("%1: '%2' %3 -> %4 (device says %5), kept %6")
+				      .arg(run->name, run->control.name)
+				      .arg(run->control.value)
+				      .arg(run->target)
+				      .arg(now)
+				      .arg(kept));
+			if (run->input) {
+				engine->setCameraControl(run->input, run->control.id, run->control.value); // as it was
+				engine->forgetCameraControls(run->input);
+			}
+		}
+	});
+	add(800, [this, run] {
 		if (run->input)
 			engine->removeInput(run->input);
 		run->input = nullptr;

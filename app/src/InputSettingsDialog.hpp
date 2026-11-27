@@ -43,6 +43,7 @@ private:
 	QWidget *positionPage();
 	QWidget *layersPage();
 	QWidget *ptzPage(); // InputSettingsPtz.cpp (docs/26)
+	QWidget *cameraPage(); // InputSettingsCamera.cpp: the webcam's exposure, white balance, focus... (docs/12)
 	// The PTZ page's "PTZ Picture" tab (InputSettingsPtzPicture.cpp): the camera's exposure, colour... (docs/26);
 	// `address`: the camera IP typed at the top of the PTZ page.
 	QWidget *ptzPictureTab(std::function<QString()> address);

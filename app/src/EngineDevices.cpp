@@ -5,6 +5,7 @@
 // itself (like Reset), also in the middle of a production.
 #include "Engine.hpp"
 
+#include "CameraControls.hpp"
 #include "DefaultAudioDevice.hpp"
 
 #include <obs.h>
@@ -197,4 +198,77 @@ void Engine::devicesListed(const QSet<QString> &cameras, const QSet<QString> &ca
 	}
 	if (changed)
 		emit stateChanged();
+}
+
+// --- The camera's own controls (CameraControls.hpp) ------------------------------------------------
+// Kept as { "<control id>": value } in the input's settings: saved with the project, never seen by the
+// capture source itself (an unknown key). Changed in place, so the capture is not restarted.
+
+namespace {
+constexpr const char *CameraControlsKey = "obsmix_camera_controls";
+}
+
+void Engine::setCameraControl(Input *input, uint32_t id, int value, std::function<void()> written)
+{
+	if (!input || input->type != InputType::Camera)
+		return;
+	OBSDataAutoRelease settings = obs_source_get_settings(input->source);
+	OBSDataAutoRelease saved = obs_data_get_obj(settings, CameraControlsKey);
+	if (!saved)
+		saved = obs_data_create();
+	obs_data_set_int(saved, QByteArray::number(id).constData(), value);
+	obs_data_set_obj(settings, CameraControlsKey, saved);
+	CameraControls::setAsync(cameraDeviceOf(input), id, value, std::move(written));
+}
+
+void Engine::forgetCameraControls(Input *input)
+{
+	if (!input || input->type != InputType::Camera)
+		return;
+	OBSDataAutoRelease settings = obs_source_get_settings(input->source);
+	obs_data_erase(settings, CameraControlsKey);
+}
+
+void Engine::applyCameraControlsSoon(Input *input)
+{
+	if (!input || input->type != InputType::Camera || !CameraControls::supported())
+		return;
+	// A moment after the capture opened the device (or opened it again).
+	const int id = input->id;
+	QTimer::singleShot(1500, this, [this, id] {
+		Input *in = findInput(id);
+		if (!in)
+			return;
+		OBSDataAutoRelease settings = obs_source_get_settings(in->source);
+		OBSDataAutoRelease saved = obs_data_get_obj(settings, CameraControlsKey);
+		QList<QPair<uint32_t, int>> values;
+		for (obs_data_item_t *item = saved ? obs_data_first(saved) : nullptr; item; obs_data_item_next(&item)) {
+			bool ok = false;
+			const uint32_t control = QByteArray(obs_data_item_get_name(item)).toUInt(&ok);
+			if (ok)
+				values.append({control, int(obs_data_item_get_int(item))});
+		}
+		if (!values.isEmpty()) {
+			blog(LOG_INFO, "[obsMix] '%s': %d camera control(s) set again", in->name.toUtf8().constData(), int(values.size()));
+			CameraControls::applyAsync(cameraDeviceOf(in), values);
+		}
+	});
+}
+
+bool Engine::openCameraDriverWindow(Input *input)
+{
+#ifdef _WIN32
+	// DirectShow's "Configure Video": the driver's own window (queued on the capture's thread).
+	if (!input || input->type != InputType::Camera)
+		return false;
+	obs_properties_t *props = obs_source_properties(input->source);
+	obs_property_t *config = props ? obs_properties_get(props, "video_config") : nullptr;
+	if (config)
+		obs_property_button_clicked(config, input->source);
+	obs_properties_destroy(props);
+	return config != nullptr;
+#else
+	(void)input;
+	return false;
+#endif
 }

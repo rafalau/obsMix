@@ -151,3 +151,22 @@ opção de escolher a fonte de áudio... e inserir apenas a imagem, áudio None,
 - Carregando à vista ("deixar o select disabled e uma bolinha rodando"): enquanto procura os dispositivos, Camera e
   Audio ficam desabilitados com um `Spinner` (Widgets.*: arco azul girando, timer de 33 ms só enquanto aparece) ao
   lado; ao ler os modos de um dispositivo, Resolution e Frame Rate idem. Ao terminar, o foco volta para Camera.
+
+### Controles da câmera: exposição, branco, foco... (2026-11-27, Linux)
+"Nas webcams, a opção de abrir aquele aplicativinho que tem no OBS, pôr no modo manual, ajustar cor, branco, foco"
+(funciona na C920).
+- Input Settings (⚙) de um input Camera > página **Camera**: a imagem da câmera em cima e, embaixo, os controles que
+  o driver oferece, agrupados como ele os agrupa (User Controls / Camera Controls). Valores: slider + número + Reset;
+  liga/desliga ("White Balance, Automatic", "Focus, Automatic Continuous"): caixa; opções ("Auto Exposure: Manual
+  Mode / Aperture Priority", "Power Line Frequency: 50 / 60 Hz"): lista. Um controle que o driver ignora no
+  momento (tempo de exposição com a exposição automática ligada) fica cinza e volta quando o automático é desligado.
+  **Defaults** volta tudo ao padrão da câmera.
+- Linux: controles V4L2 (`CameraControls.*`), lidos e gravados numa thread de trabalho pelo próprio `/dev/videoN`
+  (a captura continua rodando). Mudanças rápidas (arrastar um slider) são juntadas: só o último valor de cada
+  controle é gravado. Os modos automáticos são gravados antes dos valores manuais.
+- **Salvos no projeto** (`obsmix_camera_controls` nas configurações do input) e **gravados de novo** 1,5 s depois de
+  a câmera abrir (ao abrir o projeto) e depois de um Reset / reconexão (câmera desplugada e plugada volta nos
+  padrões dela). O próprio OBS no Linux não reaplica: a câmera voltava no automático.
+- Windows: a página tem o botão **Camera Settings...**, que abre a janela de configuração do driver ("Configurar
+  vídeo" do DirectShow, `video_config`). Não testado no Windows.
+- Testado pelo usuário com a C920 (exposição, branco, foco, com a imagem mudando na hora).

@@ -527,6 +527,8 @@ Input *Engine::addInput(InputType type, const QString &name, obs_data_t *setting
 
 	if (!previewInput)
 		setPreview(raw);
+	if (type == InputType::Camera)
+		applyCameraControlsSoon(raw); // the operator's exposure, white balance... (EngineDevices.cpp)
 	return raw;
 }
 

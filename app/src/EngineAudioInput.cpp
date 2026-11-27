@@ -189,6 +189,7 @@ void Engine::resetInput(Input *input)
 		OBSDataAutoRelease settings = obs_source_get_settings(source);
 		obs_source_update(source, settings);
 #endif
+		applyCameraControlsSoon(input); // a camera plugged in again starts on its own defaults
 		break;
 	}
 	default:

@@ -474,6 +474,13 @@ public:
 	// or this audio device / System Audio (twice, its sound would be mixed twice). Null: free.
 	Input *inputUsingCamera(const QString &deviceId) const;
 	QString cameraDeviceOf(const Input *input) const; // a Camera input's device id
+	// The camera's own controls (CameraControls.hpp; EngineDevices.cpp): kept in the input's settings
+	// (so in the project) and written to the device on a worker thread; written again when the input
+	// opens and when the camera comes back. Windows: the driver's own settings window instead.
+	void setCameraControl(Input *input, uint32_t id, int value, std::function<void()> written = {});
+	void forgetCameraControls(Input *input); // "Defaults": nothing of the operator's kept
+	void applyCameraControlsSoon(Input *input);
+	bool openCameraDriverWindow(Input *input); // Windows (DirectShow "video_config"); false elsewhere
 	// Lets a capture's device go (OFFLINE) or opens it again, on the capture's own thread: Change can then
 	// read the device's resolutions and open it in the new mode.
 	void releaseDevice(Input *input, bool release);

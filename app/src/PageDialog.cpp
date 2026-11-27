@@ -94,6 +94,12 @@ const char *PageDialog::styleSheet()
 
 PageDialog::PageDialog(QWidget *parent) : QDialog(parent)
 {
+#if !defined(_WIN32) && !defined(__APPLE__)
+	// GNOME attaches a modal dialog to its parent: moving it moved the main window too, and it could not
+	// go to another monitor. As a utility window it still stays over the main window and is still modal
+	// (Qt blocks the other windows), but moves on its own.
+	setWindowFlags((windowFlags() & ~Qt::WindowType_Mask) | Qt::Tool);
+#endif
 	setStyleSheet(StyleSheet);
 
 	menu = new QListWidget(this);

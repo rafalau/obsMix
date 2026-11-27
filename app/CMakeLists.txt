@@ -46,6 +46,13 @@ target_sources(
     src/RtspSource.cpp
     src/CameraModes.cpp
     src/CameraModes.hpp
+    src/CameraControls.cpp
+    src/CameraControls.hpp
+    src/InputSettingsCamera.cpp
+    src/UiWatchdog.cpp
+    src/LinuxWindows.cpp
+    src/LinuxWindows.hpp
+    src/UiWatchdog.hpp
     src/SrtLink.cpp
     src/SrtLink.hpp
     src/SrtInput.hpp
@@ -278,6 +285,7 @@ add_custom_command(
   VERBATIM)
 # Linux runs the installed tree (scripts/linux-build.sh): the titles go next to the program there too.
 if(OS_LINUX)
+  target_link_libraries(obsmix PRIVATE xcb) # LinuxWindows.cpp: window properties over XWayland / X11
   install(DIRECTORY titles DESTINATION "${OBS_EXECUTABLE_DESTINATION}" COMPONENT Runtime)
 endif()
 

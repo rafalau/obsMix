@@ -11,7 +11,9 @@
 #include "ShutdownWatchdog.hpp"
 #include "SplashScreen.hpp"
 #include "Title.hpp"
+#include "LinuxWindows.hpp"
 #include "Theme.hpp"
+#include "UiWatchdog.hpp"
 
 #include <util/base.h>
 
@@ -217,6 +219,8 @@ int main(int argc, char *argv[])
 #endif
 
 	int result = 0;
+	UiWatchdog::start(&app); // logs when the interface stops answering (docs/09)
+	LinuxWindows::install(app); // no false "not responding" from GNOME over XWayland (LinuxWindows.hpp)
 	{
 		Engine engine;
 		QString error;
@@ -310,6 +314,7 @@ int main(int argc, char *argv[])
 	}
 
 	ShutdownWatchdog::disarm();
+	UiWatchdog::stop();
 	base_set_log_handler(nullptr, nullptr);
 	if (logFile)
 		fclose(logFile);

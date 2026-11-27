@@ -104,6 +104,24 @@ um `ffmpeg -listen` local, 30 s:
   programa instalado em `~/obsmix` fica fora da pasta do código).
 - Selftest completo no Linux: **122 checks PASS** (MIDI incluso; captura de tela pulada no Wayland).
 
+## Janelas no GNOME, "não está respondendo", controles da câmera — 2026-11-27
+
+- **Janelas de configuração soltas:** o GNOME prende um diálogo modal à janela-mãe (`attach-modal-dialogs`):
+  mover o Input Settings levava a janela principal junto e não dava para pô-lo no outro monitor. No Linux o
+  `PageDialog` (Input Settings, Settings, Audio Settings, Add Input) é uma janela utilitária (`Qt::Tool`): continua
+  por cima e modal, mas move sozinha. Conferido pelo usuário. Caixinhas (avisos, confirmações) seguem presas.
+- **"Forçar parada / Aguardar" falso:** aparecia várias vezes mexendo na câmera. Medido: os pings do GNOME
+  (`_NET_WM_PING`) chegavam ao obsMix na hora e eram todos respondidos (948 pings, 945 respostas, atraso máximo
+  68 ms); o vigia da interface não registrou parada nenhuma. Defeito do GNOME 48 + XWayland (sessão com
+  `scale-monitor-framebuffer` e `xwayland-native-scaling`). Agora as janelas do obsMix não oferecem o ping
+  (`LinuxWindows.cpp` tira `_NET_WM_PING` do `WM_PROTOCOLS` ao mostrar cada janela; conferido com `xprop`): o aviso
+  sumiu (conferido pelo usuário). Num ao vivo é mais seguro: um clique em "Forçar parada" derrubaria o programa.
+- **Vigia da interface** (`UiWatchdog.*`, todas as plataformas): se a thread da interface fica parada mais de
+  250 ms, o log diz "the interface was busy for N ms". Na abertura aparece uma vez (plugins, ~300–400 ms).
+- **Controles da câmera** (exposição, branco, foco... da C920): docs/12.
+- Na moldura das janelas o GNOME 48 usa um processo próprio (`mutter-x11-frames`): `xdotool search --name` acha a
+  moldura (outra janela, com outro `WM_PROTOCOLS`); a do obsMix tem o `_NET_WM_PID` dele.
+
 **Ainda não feito/testado no Linux:** Audio Input com outros dispositivos (placa de áudio, mesa); NDI com câmera de
 verdade; câmera virtual (`v4l2loopback`); DeckLink. "audio sem estalos" do selftest falhou em 3 de ~15 rodadas (um estalo, em pontos diferentes); nas 3 rodadas gravando o áudio para analisar, não
 apareceu. RTSP: ✅ com o servidor de teste.

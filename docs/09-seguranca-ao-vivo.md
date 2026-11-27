@@ -187,3 +187,7 @@ imagem de fundo igual fizemos com canal de áudio e arquivos de música."
   passagem para os testes de Photos. As duas rodadas seguintes, com o mesmo executável, deram 115 PASS. Não tem
   relação com o streaming (o selftest não transmite). Causa não achada; ficar de olho.
 
+## Vigia da interface (2026-11-27)
+`UiWatchdog.*`: um timer na thread da interface marca "viva" a cada 100 ms e uma thread própria confere; parada de
+mais de 250 ms vai para o log ("the interface was busy for N ms"). Serve para separar uma parada de verdade de um
+aviso do sistema ("não está respondendo") depois de um evento. Ver docs/31 (GNOME).
