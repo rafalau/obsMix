@@ -90,7 +90,7 @@ obsMix é uma **mesa de corte de vídeo ao vivo** própria — open source (GPL-
 | `app/src/EngineExternal.cpp`, `MainWindowExternal.cpp`, `AddInputDesktop.cpp` | External (câmera virtual do OBS, Blackmagic DeckLink) e captura de tela/janela (`InputType::Screen`/`Window`) (docs/29) |
 | `app/src/SafeAreas.*`, `Scopes.*`, `MainWindowProgramView.cpp` | sobre o Preview/PGM: safe areas (EBU/SMPTE, 80/90 %, grades, Square, Vertical 9:16) e forma de onda/vectorscópio (cópia pequena lida um ciclo depois, gráfico em thread própria), nunca na saída; engrenagem do PGM escolhe o que ele mostra (docs/30) |
 | `docs/` | uma doc por etapa (02–31; **31 = levantamento para Linux/Debian**, ainda não testado) |
-| `INSTALL-LINUX.md`, `scripts/obs-setup.sh` | instalar e terminar o porte no Linux (instruções para o agente de IA; script de montagem) |
+| `INSTALL-LINUX.md`, `scripts/linux-setup.sh` | instalar e terminar o porte no Linux (instruções para o agente de IA; script de montagem) |
 
 ## Compilar e rodar (Windows)
 ```powershell
@@ -107,7 +107,7 @@ scripts/linux-build.sh                  # compila a árvore toda (obs-studio/bui
 scripts/obsmix-run.sh --demo            # roda de ~/obsmix/bin (LD_LIBRARY_PATH, NDI, NVIDIA no notebook híbrido)
 scripts/obsmix-run.sh --selftest <vídeo1> <vídeo2> [foto]
 ```
-Máquina nova: `scripts/linux-setup.sh` (pacotes com sudo, OBS + patches, LibDataChannel, NDI, build). Patches do OBS:
+Máquina nova: `scripts/linux-setup.sh` — **instala todas as dependências de uma vez** (pacotes com sudo, OBS + patches, LibDataChannel, NDI, servidor da Video Call, build); dependência nova vai para esse script, nunca "instale à mão". Patches do OBS:
 `scripts/obs-export-patches.sh`. Logs: `~/.local/share/obsMix/obsMix/logs/`. Wayland funciona pelo XWayland (o app
 força `xcb`). Tela: `xdotool search --name '^obsMix 1\.'` e `import -window <id>` (só a janela do obsMix).
 Estado e o que falta: `docs/31-linux.md`.

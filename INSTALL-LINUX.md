@@ -38,30 +38,31 @@ nproc; free -h; df -h ~              # o build do OBS precisa de ~15 GB e leva t
 
 O repositório está no GitHub: `git clone https://github.com/rafalau/obsMix.git && cd obsMix`.
 Se o usuário copiou a pasta do Windows: apague `obs-studio/` (é do Windows) e confira que os `.sh` estão com LF
-(`file scripts/obs-setup.sh`; se disser CRLF: `sed -i 's/\r$//' scripts/*.sh scripts/*.py`).
+(`file scripts/linux-setup.sh`; se disser CRLF: `sed -i 's/\r$//' scripts/*.sh scripts/*.py`).
 
-## 3. Montar tudo
+## 3. Montar tudo — um comando só
 
 ```bash
-scripts/obs-setup.sh --deps      # pacotes (sudo apt), libdatachannel se faltar, OBS + patches, build, instala
+scripts/linux-setup.sh           # tudo: pacotes (sudo apt), OBS + patches, LibDataChannel, NDI, servidor da chamada, build
 ```
 
-O que o script faz (para você consertar se algo quebrar):
+Instala **todas** as dependências de uma vez (o usuário pediu: nada para instalar à mão depois). Pede a senha do
+sudo para o `apt` e, uma vez, a aceitação da licença do NDI SDK (`q` e depois `y`). Os passos podem rodar de novo
+(o que já existe fica) e um por vez: `packages | obs | datachannel | ndi | server | build`.
 
-1. `--deps`: instala os pacotes da lista (os que não existirem na distribuição são listados no fim — procure o
-   nome novo com `apt search` e instale à mão).
-2. **libdatachannel ≥ 0.20** (Video Call): usa o pacote `libdatachannel-dev` se for novo o bastante; senão compila
-   a v0.22.6 da fonte em `.deps-linux/` (sem libnice/GnuTLS: OpenSSL + libjuice).
-3. Clona o OBS na versão de `patches/obs/BASE` em `obs-studio/`, cria o branch `obsmix` e aplica
-   `patches/obs/*.patch` com `git am --3way --keep-cr` (se falhar, tenta sem `--keep-cr`). O patch 0001 faz o
-   CMake do OBS compilar `../app` (o alvo `obsmix`).
-4. Configura com o preset `ubuntu` do OBS em **RelWithDebInfo**, `ENABLE_RELOCATABLE=ON` (o programa acha
-   plugins e efeitos pela própria pasta), sem browser/AJA/VLC/scripting/websocket/WebRTC do OBS; NVENC só se os
-   cabeçalhos `ffnvcodec` existirem.
-5. Compila e instala em `~/obsmix` (mude com `PREFIX=...`).
+1. `packages`: pacotes do Debian (build, FFmpeg, Qt 6, X11/Wayland/PipeWire, cabeçalhos do NVENC, `ffmpeg` para o
+   servidor RTSP de teste, `nodejs npm chromium` para a Video Call e o teste dela, ferramentas de teste de tela).
+   Faltou um pacote? Acrescente-o à lista `PACKAGES` do script (não peça ao usuário para instalar à mão).
+2. `obs`: clona o OBS na versão de `patches/obs/BASE` em `obs-studio/`, branch `obsmix`, aplica `patches/obs/*.patch`
+   com `git am --3way`. O patch 0001 faz o CMake do OBS compilar `../app` (o alvo `obsmix`).
+3. `datachannel`: LibDataChannel 0.24.2 (Video Call; o Debian não tem) compilada em `~/deps/install`.
+4. `ndi`: NDI SDK for Linux em `~/deps/ndi` (o `scripts/obsmix-run.sh` aponta o runtime).
+5. `server`: `npm ci` em `server/` (servidor de sinalização da Video Call).
+6. `build`: `scripts/linux-build.sh --reconfigure` (preset `ubuntu`, RelWithDebInfo, NVENC se houver driver NVIDIA),
+   instala em `~/obsmix`.
 
-Recompilar depois de mexer no app: `cmake --build obs-studio/build_ubuntu --target obsmix && cmake --install obs-studio/build_ubuntu`
-(ou `scripts/obs-setup.sh --rebuild`). Mudou algo em `obs-studio/libobs`? Compile a árvore inteira.
+Recompilar depois de mexer no app: `scripts/linux-build.sh`. Rodar: `scripts/obsmix-run.sh` (`--demo`,
+`--selftest ...`). Mudou algo em `obs-studio/libobs`? O `linux-build.sh` já compila a árvore inteira.
 
 ### Problemas prováveis no primeiro build (nunca compilou no Linux)
 

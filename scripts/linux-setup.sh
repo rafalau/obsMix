@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Prepares a fresh Debian 13 (XFCE) machine to build and run obsMix (docs/31), then builds it.
-# Run from the obsMix folder as the normal user (it asks for the sudo password for apt):
+# Prepares a fresh Debian 13 machine to build and run obsMix (docs/31), then builds it: every
+# dependency in one go, nothing to install by hand afterwards. Run from the obsMix folder as the
+# normal user (it asks for the sudo password for apt, and once for the NDI licence):
 #
-#   scripts/linux-setup.sh            everything (packages, OBS tree, LibDataChannel, NDI, build)
-#   scripts/linux-setup.sh packages   only one step: packages | obs | datachannel | ndi | build
+#   scripts/linux-setup.sh            everything (packages, OBS tree, LibDataChannel, NDI, call server, build)
+#   scripts/linux-setup.sh packages   only one step: packages | obs | datachannel | ndi | server | build
 #
 # Steps are safe to run again: what is already there is kept.
 set -euo pipefail
@@ -39,6 +40,8 @@ PACKAGES=(
 	avahi-daemon gdb mesa-utils xdotool imagemagick x11-utils python3-numpy
 	# the RTSP test server of the selftest (scripts/rtsp-test-server.py) and test clips
 	ffmpeg
+	# Video Call: the signalling server / guest page (server/, Node.js) and a browser for the selftest's guest
+	nodejs npm chromium
 )
 if [[ "$STEP" == all || "$STEP" == packages ]]; then
 	say "Debian packages (sudo)"
@@ -92,7 +95,13 @@ if [[ "$STEP" == all || "$STEP" == ndi ]]; then
 	fi
 fi
 
-# --- 5. Build and install obsMix into ~/obsmix ------------------------------------------------------
+# --- 5. Video Call server's dependencies (server/node_modules) -------------------------------------
+if [[ "$STEP" == all || "$STEP" == server ]]; then
+	say "Video Call server: npm dependencies"
+	(cd "$ROOT/server" && npm ci --no-audit --no-fund)
+fi
+
+# --- 6. Build and install obsMix into ~/obsmix ------------------------------------------------------
 if [[ "$STEP" == all || "$STEP" == build ]]; then
 	say "Building obsMix"
 	NVENC=OFF

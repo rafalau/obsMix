@@ -54,11 +54,12 @@ Changed something in `obs-studio/libobs`? Build the whole tree (no `--target`). 
 ## Build (Linux)
 
 ```bash
-scripts/obs-setup.sh --deps      # Debian 13 / Ubuntu 24.04+: packages, OBS + patches, build, install to ~/obsmix
-QT_QPA_PLATFORM=xcb ~/obsmix/bin/obsmix --demo
+scripts/linux-setup.sh           # Debian 13: every dependency, OBS + patches, build, install to ~/obsmix
+scripts/obsmix-run.sh --demo
 ```
 
-Not tested on Linux yet — [INSTALL-LINUX.md](INSTALL-LINUX.md) has the details and what is left to port. X11 only.
+Builds, runs and passes the selftest on Debian 13 (GNOME on Wayland through XWayland, or X11) —
+[INSTALL-LINUX.md](INSTALL-LINUX.md) and [docs/31](docs/31-linux.md) have the details and what is still untested.
 
 ## Run
 

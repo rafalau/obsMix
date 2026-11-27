@@ -4,7 +4,7 @@ Escrito em 2026-11-22 no PC Windows, **antes** de qualquer build no Linux: é um
 aqui foi testado no Linux**. O alvo é uma máquina dedicada do usuário com Debian 13 (Trixie), XFCE (X11), PipeWire.
 Ao confirmar cada item, marcar ✅ aqui.
 
-**Para instalar: `INSTALL-LINUX.md`** (instruções para o agente de IA) e `scripts/obs-setup.sh` (2026-11-24).
+**Para instalar: `INSTALL-LINUX.md`** (instruções para o agente de IA) e `scripts/linux-setup.sh`.
 
 ## Estado em 2026-11-27 — ✅ compila, abre e o selftest passa
 
@@ -14,16 +14,14 @@ obsMix numa outra máquina Linux (mesmo código).
 
 **Como compilar e rodar** (substitui os comandos manuais mais abaixo):
 ```bash
-scripts/linux-setup.sh packages        # pacotes (sudo apt); depois, sem sudo:
-scripts/linux-setup.sh obs             # OBS da versão de patches/obs/BASE + patches, branch obsmix
-scripts/linux-setup.sh datachannel     # LibDataChannel 0.24.2 da fonte em ~/deps/install (Debian não tem)
-scripts/linux-setup.sh ndi             # opcional: NDI SDK for Linux em ~/deps/ndi (aceitar a licença)
-scripts/linux-build.sh [--reconfigure] # configura, compila a árvore toda, instala em ~/obsmix (NVENC: OBSMIX_NVENC=ON)
-scripts/obsmix-run.sh --demo           # roda de ~/obsmix/bin com LD_LIBRARY_PATH e o runtime NDI
+scripts/linux-setup.sh                 # TUDO de uma vez: pacotes (sudo apt), OBS + patches, LibDataChannel,
+                                       # NDI (aceitar a licença), servidor da Video Call (npm), build
+scripts/linux-build.sh [--reconfigure] # depois de mexer no código: compila a árvore toda e instala em ~/obsmix
+scripts/obsmix-run.sh --demo           # roda de ~/obsmix/bin com LD_LIBRARY_PATH, runtime NDI e a NVIDIA
 scripts/obsmix-run.sh --selftest <v1> <v2> [foto]
 scripts/obs-export-patches.sh          # versão bash do .ps1
 ```
-(`linux-setup.sh` sem argumento faz tudo; o `obs-setup.sh` antigo continua lá, mas os de cima são os testados.)
+(um passo só: `scripts/linux-setup.sh packages|obs|datachannel|ndi|server|build`.)
 
 **O que mudou no código para o Linux:**
 - `app/CMakeLists.txt`: Qt 6.8 (Debian) não tem o componente `CorePrivate` separado (só a partir do 6.9); títulos de
@@ -103,10 +101,10 @@ apareceu. RTSP: ✅ com o servidor de teste.
 ## Como o projeto é montado (igual ao Windows)
 
 - `obs-studio/` é um clone do OBS na versão de `patches/obs/BASE` (hoje **32.2.2**), branch `obsmix`, com a série de
-  patches `patches/obs/0001..0009` aplicada. O patch 0001 faz o CMake do OBS incluir `../app` (o obsMix compila junto,
+  patches `patches/obs/0001..0011` aplicada. O patch 0001 faz o CMake do OBS incluir `../app` (o obsMix compila junto,
   alvo `obsmix`). Ver docs/08-base-obs.md.
-- No Linux, `scripts/obs-setup.sh` faz o mesmo que o `obs-setup.ps1` (clona, aplica os patches com `--keep-cr` e,
-  se falhar, sem; compila; instala). Ver `INSTALL-LINUX.md`.
+- No Linux, `scripts/linux-setup.sh` faz o mesmo que o `obs-setup.ps1` (clona, aplica os patches, compila,
+  instala) e ainda instala todas as dependências. Ver `INSTALL-LINUX.md`.
 - Configurar com o preset **`ubuntu`** do OBS (serve para Debian), desligando o que o obsMix não usa e que puxa
   dependências pesadas:
   ```bash
