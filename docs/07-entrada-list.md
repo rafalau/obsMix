@@ -331,3 +331,22 @@ correlação):
 - **Não testado:** no projeto do usuário, ao vivo.
 - O buffer grande ainda atrasa todo o som em relação à imagem: isso só se resolve na origem (NDI,
   próximo passo).
+
+## Estalo quando falta um bloco de áudio de uma entrada (2026-11-27, Linux)
+
+"audio sem estalos" do selftest falhava em ~1 de cada 7 rodadas no Linux. Medido gravando o áudio do teste
+(rodadas repetidas até pegar): **um bloco inteiro (1024 amostras, 21 ms) da entrada não chega** — 0,2–1,5 s depois
+de play / restart / seek, nunca no meio de uma reprodução contínua — e o mixer ia do último valor (até ±0,48) a 0 numa
+amostra. Esse degrau era o estalo; a volta já tinha fade.
+- Três caminhos levavam ao degrau, todos tratados em `AudioEngine::render` com a mesma queda (`fallToSilence`): do
+  último valor da entrada (depois do modo de canal e do ganho) até 0 em 1 ms (`TailSamples` = 48), no mesmo
+  roteamento (mixes, retorno da Video Call, fones sem a entrada):
+  1. nenhuma entrada com áudio no bloco (só o vídeo tocava): o atalho de "silêncio" agora deixa passar pela mistura
+     quando alguém estava soando — **era este o caso medido**;
+  2. a entrada sem áudio no bloco (pausa, fim) enquanto outras têm;
+  3. o carimbo de tempo da entrada salta (o bloco vem, mas deslocado) ou a libobs preenche o bloco com zeros.
+- Na thread de áudio: só números por entrada (`lastL/lastR/lastGain/tail`), sem alocar nem logar.
+- Medido: 30 rodadas seguidas, 30 PASS; o bloco faltou 10 vezes e em todas o maior degrau ficou entre 0,005 e
+  0,035 (antes 0,15–0,48).
+- **Falta:** a causa do bloco que não chega (tempo do áudio do player na libobs logo depois de retomar, no Linux):
+  ainda é um silêncio de 21 ms, sem estalo. No Windows não foi visto.

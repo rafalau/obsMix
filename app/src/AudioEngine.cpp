@@ -1026,7 +1026,12 @@ bool AudioEngine::render(uint64_t *tsOut, obs_source_audio_mix *audio, uint32_t 
 		mixBlockNs.store(blockNs, std::memory_order_relaxed);
 	}
 
-	if (!earliest) {
+	// An input heard until the last block whose audio did not come: the block is mixed as usual, so its
+	// sound falls to silence from its last sample (fallToSilence) instead of stopping dead.
+	bool falling = false;
+	for (const Channel *c : renderList)
+		falling = falling || (c->nextTs && c->tail < TailSamples && c->lastGain != 0.0f);
+	if (!earliest && (!falling || !timestamp)) {
 		masterLevels.left = masterLevels.right = -100.0f;
 		for (Peak &p : busLevels)
 			p.left = p.right = -100.0f;
@@ -1065,12 +1070,44 @@ bool AudioEngine::render(uint64_t *tsOut, obs_source_audio_mix *audio, uint32_t 
 	bool anyInputSolo = false;
 
 	const float declickStep = 1.0f / (0.008f * float(sampleRate)); // 8 ms fades
+	// An input whose next block did not come or jumped: its sound falls from its last sample to 0 at the
+	// start of this block, routed like its audio (mixes, the Video Call returns it is taken out of, headphones).
+	auto fallToSilence = [&](Channel *c) {
+		const size_t n = std::min(frames, TailSamples - c->tail);
+		for (size_t i = 0; i < n; i++) {
+			c->tail++;
+			const float f = 1.0f - float(c->tail) / float(TailSamples);
+			const float gl = c->lastL * f * c->lastGain, gr = c->lastR * f * c->lastGain;
+			for (size_t t = 0; t < taps.size(); t++)
+				if (taps[t]->exclude == c->source.Get()) {
+					float *contrib = tapContrib.data() + t * 2 * frames;
+					contrib[i] += gl;
+					contrib[frames + i] += gr;
+				}
+			if (c->noPhones && (c->routing & 1u)) {
+				phonesMain[i] += gl;
+				if (channels > 1)
+					phonesMain[frames + i] += gr;
+				anyNoPhones = true;
+			}
+			for (int m = 0; m < MixCount; m++) {
+				if (!(c->routing & (1u << m)) || (m > 0 && !buses[m - 1].enabled))
+					continue;
+				buf(m, 0)[i] += gl;
+				if (channels > 1)
+					buf(m, 1)[i] += gr;
+			}
+		}
+	};
 	for (Channel *c : renderList) {
 		uint64_t ts = 0;
 		if (c->audio && !obs_source_audio_pending(c->source))
 			ts = obs_source_get_audio_timestamp(c->source);
 		if (!ts) {
-			// No audio this block (paused, seeking, ended): it comes back with a fade-in.
+			// No audio this block (paused, seeking, ended): it comes back with a fade-in. Playing until
+			// the last block, it ends with a short fall from its last sample, not a step to silence.
+			if (c->nextTs && c->tail < TailSamples)
+				fallToSilence(c);
 			c->nextTs = 0;
 			c->declick = 0.0f;
 			continue;
@@ -1094,6 +1131,10 @@ bool AudioEngine::render(uint64_t *tsOut, obs_source_audio_mix *audio, uint32_t 
 		}
 		const uint64_t jump = c->nextTs > ts ? c->nextTs - ts : ts - c->nextTs;
 		if (!c->nextTs || jump > 2000000 || pos || skip) {
+			// Heard until the last block and now its audio jumps (libobs moved its time stamp by a
+			// block, measured 300 ms after Play): fall from the last sample first, then fade in again.
+			if (c->nextTs && c->tail < TailSamples)
+				fallToSilence(c);
 			c->stableSamples = 0;
 			c->declick = 0.0f;
 			c->awaitJump = false;
@@ -1178,8 +1219,10 @@ bool AudioEngine::render(uint64_t *tsOut, obs_source_audio_mix *audio, uint32_t 
 		if (c->solo)
 			anyInputSolo = true;
 		const bool silent = g == 0.0f && target == 0.0f;
-		if (silent && !c->solo)
+		if (silent && !c->solo) {
+			c->tail = TailSamples; // nothing heard: nothing to fall from
 			continue;
+		}
 
 		// Video Call taps that take this input out (its guest's return).
 		size_t tapIndex[16];
@@ -1202,6 +1245,21 @@ bool AudioEngine::render(uint64_t *tsOut, obs_source_audio_mix *audio, uint32_t 
 			case ChannelMode::Stereo:
 				break;
 			}
+			// Sound that stops dead (libobs padded a missing block with silence): falls from its last
+			// sample to 0 over TailSamples instead of stepping there.
+			if (inL[i] == 0.0f && inR[i] == 0.0f) {
+				if (c->tail < TailSamples) {
+					c->tail++;
+					const float f = 1.0f - float(c->tail) / float(TailSamples);
+					l = c->lastL * f;
+					r = c->lastR * f;
+				}
+			} else {
+				c->lastL = l;
+				c->lastR = r;
+				c->tail = 0;
+			}
+			c->lastGain = gains[i];
 
 			// Solo is pre-Auto (PFL-like): you can listen to an input before it is on air.
 			if (c->solo) {

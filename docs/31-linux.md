@@ -123,8 +123,8 @@ um `ffmpeg -listen` local, 30 s:
   moldura (outra janela, com outro `WM_PROTOCOLS`); a do obsMix tem o `_NET_WM_PID` dele.
 
 **Ainda não feito/testado no Linux:** Audio Input com outros dispositivos (placa de áudio, mesa); NDI com câmera de
-verdade; câmera virtual (`v4l2loopback`); DeckLink. "audio sem estalos" do selftest falhou em 3 de ~15 rodadas (um estalo, em pontos diferentes); nas 3 rodadas gravando o áudio para analisar, não
-apareceu. RTSP: ✅ com o servidor de teste.
+verdade; câmera virtual (`v4l2loopback`); DeckLink. O estalo do "audio sem estalos" foi achado e resolvido (docs/07: bloco de áudio que não chega → queda de 1 ms); o
+bloco que falta ainda vira 21 ms de silêncio logo depois de play/restart/seek (causa na libobs, a investigar). RTSP: ✅ com o servidor de teste.
 
 ## Como o projeto é montado (igual ao Windows)
 

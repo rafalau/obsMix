@@ -128,6 +128,7 @@ public:
 	// the call on, and the old file plays to the switch. Not for a seek: libobs drops the input's
 	// buffered audio at a seek, which only a hold at once hides.
 	static constexpr int HoldFadeMs = 25;
+	static constexpr size_t TailSamples = 48; // 1 ms: sound that stops dead falls to 0 over this (Channel::lastL)
 
 	// Self-test: records the Master output (left channel, mixer sample rate) into memory reserved
 	// up front, so the audio thread never allocates.
@@ -217,6 +218,11 @@ private:
 		size_t awaitSamples = 0;
 		bool waitSignal = false;    // after a gap: fade in from the first real sample (libobs pads with zeros)
 		size_t zeroRun = 0;         // consecutive digital-silence samples
+		// The input's last sample (after its channel mode) and gain: when its audio stops dead in the middle
+		// (a block libobs did not deliver, or padded with silence), it falls from there to 0 over
+		// TailSamples instead of in one sample (a click; measured 300 ms after Play on Linux).
+		float lastL = 0.0f, lastR = 0.0f, lastGain = 0.0f;
+		size_t tail = 0;            // samples of that fall already played (TailSamples = done)
 		uint64_t nextTs = 0;        // where the next block should start; 0 = had no audio
 		// UI thread only
 		float fader = 1.0f;
