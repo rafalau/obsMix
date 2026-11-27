@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Fri, 27 Nov 2026 17:45:29 -0300
+Subject: [PATCH] libobs: a private scene names the main canvas instead of
+ warning that it has none
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ libobs/obs-scene.c | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/libobs/obs-scene.c b/libobs/obs-scene.c
+index 02fa144a2..0f22ea490 100644
+--- a/libobs/obs-scene.c
++++ b/libobs/obs-scene.c
+@@ -1787,7 +1787,9 @@ static inline obs_scene_t *create_id(obs_canvas_t *canvas, const char *id, const
+ 
+ static inline obs_scene_t *create_private_id(const char *id, const char *name)
+ {
+-	struct obs_source *source = obs_source_create_private(id, name, NULL);
++	/* The main canvas, as the fallback chose; a private source is never listed in it. */
++	struct obs_source *source =
++		obs_source_create_set_last_ver(obs->data.main_canvas, id, name, NULL, NULL, NULL, LIBOBS_API_VER, true);
+ 	return source->context.data;
+ }
+ 

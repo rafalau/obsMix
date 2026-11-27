@@ -4,7 +4,7 @@ O obsMix usa a **libobs** (o motor do OBS Studio) para vídeo, áudio, codifica�
 
 ## As mudanças no OBS (patches/obs/)
 
-Ficam no branch `obsmix` de `obs-studio/`, **um commit por assunto**, exportados como `patches/obs/000N-*.patch`. São ~160 linhas em 14 arquivos.
+Ficam no branch `obsmix` de `obs-studio/`, **um commit por assunto**, exportados como `patches/obs/000N-*.patch`. São ~180 linhas em 17 arquivos.
 
 | Patch | O quê | Por quê | Arquivos |
 |---|---|---|---|
@@ -17,6 +17,9 @@ Ficam no branch `obsmix` de `obs-studio/`, **um commit por assunto**, exportados
 | 0007 | player: um dispositivo de decodificação na placa para todos os vídeos; 4 threads com a placa | cada vídeo carregado criava um contexto CUDA e uma thread por núcleo (14 vídeos: 6,3 GB de RAM e 3,6 GB na placa → 2,4 GB e 1,4 GB) (docs/09) | `shared/media-playback/media-playback/decode.c` |
 | 0008 | player: abre o próximo arquivo antes e troca para ele sem buraco; começa num instante dado | troca de vídeo na List sem tela preta e com o som de volta em ~120 ms, sem estalos (antes 8–11 quadros pretos e 270–520 ms mudo) (docs/07) | `plugins/obs-ffmpeg/obs-ffmpeg-source.c`, `shared/media-playback/` |
 | 0009 | player: limpa o áudio antes de preparar o quadro pausado, não depois | depois de um seek ou início pausado, o começo do som se perdia (até 1,25 s num arquivo com o áudio guardado à frente do vídeo) (docs/07) | `shared/media-playback/` |
+| 0010 | player: durante o seek exato, informa o tempo do destino | o tempo voltava por um instante depois de um seek ou troca de velocidade (320 ms medidos com decodificação por software) | `shared/media-playback/` |
+| 0011 | monitoração (PulseAudio/PipeWire): o dispositivo escolhido não se mexe; "padrão" segue o padrão do sistema | no Linux o Master ia junto quando se trocava o padrão do sistema (docs/31) | `libobs/audio-monitoring/pulse/` |
+| 0012 | cena privada usa o canvas principal | a libobs avisava "Attempted to add Scene without specifying a canvas!" a cada entrada (não há função pública de cena privada com canvas; o resultado é o mesmo de antes) | `libobs/obs-scene.c` |
 
 Regra: **mudar o OBS só quando não der para resolver no app**, e sempre como commit separado e explicado no branch `obsmix`, seguido de `scripts\obs-export-patches.ps1`.
 

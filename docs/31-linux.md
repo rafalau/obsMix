@@ -129,7 +129,7 @@ bloco que falta ainda vira 21 ms de silêncio logo depois de play/restart/seek (
 ## Como o projeto é montado (igual ao Windows)
 
 - `obs-studio/` é um clone do OBS na versão de `patches/obs/BASE` (hoje **32.2.2**), branch `obsmix`, com a série de
-  patches `patches/obs/0001..0011` aplicada. O patch 0001 faz o CMake do OBS incluir `../app` (o obsMix compila junto,
+  patches `patches/obs/0001..0012` aplicada. O patch 0001 faz o CMake do OBS incluir `../app` (o obsMix compila junto,
   alvo `obsmix`). Ver docs/08-base-obs.md.
 - No Linux, `scripts/linux-setup.sh` faz o mesmo que o `obs-setup.ps1` (clona, aplica os patches, compila,
   instala) e ainda instala todas as dependências. Ver `INSTALL-LINUX.md`.
