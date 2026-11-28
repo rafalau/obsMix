@@ -43,6 +43,50 @@ uint64_t Clock::map(uint32_t rtp, uint64_t arrival)
 	return uint64_t(ns);
 }
 
+// Lip sync. Each stream's own Clock follows its arrival, so a picture that took longer than the
+// sound to capture and encode on the guest's side (it always does: tens of ms) comes out late
+// against the voice. The sender reports put both on the sender's clock: for each stream, how far
+// our timestamp is from the moment it was captured (the "lag", averaged); the stream with the
+// smaller lag is held back by the difference, so picture and voice are shown as they were taken.
+struct LipSync {
+	double lag[2] = {0, 0}; // ms, [0] audio, [1] video
+	int count[2] = {0, 0};
+	int64_t hold[2] = {0, 0}; // ns added to that stream's timestamps
+	void reset() { *this = LipSync(); }
+
+	// Our timestamp of a packet -> the same, held back for lip sync.
+	uint64_t apply(Call *call, bool video, uint32_t rtp, uint64_t timestamp, uint32_t rate, obs_source_t *source)
+	{
+		Call::SenderReport r;
+		{
+			std::lock_guard<std::mutex> lock(call->reportMutex);
+			r = call->reports[video ? 1 : 0];
+		}
+		const int i = video ? 1 : 0;
+		if (r.set) {
+			const int64_t ntpNs = int64_t(r.ntp >> 32) * 1000000000LL + int64_t(((r.ntp & 0xFFFFFFFFu) * 1000000000ULL) >> 32);
+			const int64_t captured = ntpNs + int64_t(int32_t(rtp - r.rtp)) * 1000000000LL / rate;
+			const double lagMs = double(int64_t(timestamp) - captured) / 1e6;
+			lag[i] = count[i] == 0 ? lagMs : lag[i] + (lagMs - lag[i]) * 0.02;
+			count[i]++;
+			if (std::abs(lagMs - lag[i]) > 1000.0) // a new clock (another guest, a jump): start over
+				count[i] = 0;
+		}
+		// Moved only for a clear difference (each move is a small jump in the sound or picture).
+		if (count[0] > 100 && count[1] > 100) {
+			const double gap = lag[1] - lag[0]; // > 0: the picture is later than the voice
+			const int64_t want[2] = {int64_t(std::clamp(gap, 0.0, 500.0) * 1e6), int64_t(std::clamp(-gap, 0.0, 500.0) * 1e6)};
+			if (std::llabs(want[0] - hold[0]) > 15000000 || std::llabs(want[1] - hold[1]) > 15000000) {
+				hold[0] = want[0];
+				hold[1] = want[1];
+				blog(LOG_INFO, "[obsMix Call] '%s': lip sync: picture %+.0f ms against the voice; voice held %lld ms, picture %lld ms",
+				     obs_source_get_name(source), gap, (long long)(hold[0] / 1000000), (long long)(hold[1] / 1000000));
+			}
+		}
+		return timestamp + uint64_t(hold[i]);
+	}
+};
+
 namespace {
 
 AVCodecContext *openDecoder(AVCodecID id)
@@ -124,6 +168,7 @@ void Call::decodeLoop()
 	AVPacket *packet = av_packet_alloc();
 	AVFrame *frame = av_frame_alloc();
 	Clock videoClock(90000), audioClock(48000);
+	LipSync sync;
 	while (true) {
 		Packet p;
 		{
@@ -139,6 +184,7 @@ void Call::decodeLoop()
 			avcodec_free_context(&audio);
 			videoClock.reset();
 			audioClock.reset();
+			sync.reset();
 		}
 		AVCodecContext *&ctx = p.video ? video : audio;
 		if (!ctx)
@@ -150,7 +196,8 @@ void Call::decodeLoop()
 		const int sent = avcodec_send_packet(ctx, packet);
 		if (sent < 0 && p.video)
 			wantKeyframe = true; // broken picture: ask the guest for a fresh one
-		const uint64_t timestamp = (p.video ? videoClock : audioClock).map(p.rtp, p.arrival);
+		const uint64_t timestamp = sync.apply(this, p.video, p.rtp, (p.video ? videoClock : audioClock).map(p.rtp, p.arrival),
+						      p.video ? 90000 : 48000, source);
 		while (avcodec_receive_frame(ctx, frame) == 0) {
 			if (p.video) {
 				if (frame->flags & AV_FRAME_FLAG_KEY)

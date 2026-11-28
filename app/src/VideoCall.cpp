@@ -370,6 +370,46 @@ void Call::handleMessage(const QJsonObject &m)
 // ---------------------------------------------------------------------------
 // Control thread: the guest's WebRTC connection
 
+// Reads the guest's RTCP sender reports (SR: this RTP time is that NTP time on the sender's clock)
+// and passes everything on untouched. Last in the chain, so it sees the packets first (libdatachannel
+// runs the incoming chain from its end).
+class SenderReportWatch : public rtc::MediaHandler {
+public:
+	SenderReportWatch(std::weak_ptr<Call> call, bool video) : call(std::move(call)), video(video) {}
+	void incoming(rtc::message_vector &messages, const rtc::message_callback &) override
+	{
+		for (const auto &m : messages) {
+			if (!m || m->type != rtc::Message::Control)
+				continue;
+			// A compound RTCP packet: header (4 bytes, length in 32-bit words minus one) after header.
+			const auto *b = reinterpret_cast<const uint8_t *>(m->data());
+			size_t at = 0;
+			while (at + 20 <= m->size()) {
+				const size_t length = (size_t(b[at + 2]) << 8 | b[at + 3]) * 4 + 4;
+				if (b[at + 1] == 200 && length >= 28) { // SR
+					uint64_t ntp = 0;
+					for (int i = 0; i < 8; i++)
+						ntp = ntp << 8 | b[at + 8 + i];
+					const uint32_t rtp = uint32_t(b[at + 16]) << 24 | uint32_t(b[at + 17]) << 16 | uint32_t(b[at + 18]) << 8 | b[at + 19];
+					if (auto c = call.lock())
+						c->onSenderReport(video, ntp, rtp);
+				}
+				at += length;
+			}
+		}
+	}
+
+private:
+	std::weak_ptr<Call> call;
+	bool video;
+};
+
+void Call::onSenderReport(bool isVideo, uint64_t ntp, uint32_t rtp)
+{
+	std::lock_guard<std::mutex> lock(reportMutex);
+	reports[isVideo ? 1 : 0] = {true, ntp, rtp};
+}
+
 void Call::startPeer()
 {
 	retryPeerAt = 0;
@@ -377,6 +417,10 @@ void Call::startPeer()
 	earlyCandidates.clear();
 	connectDeadline = now() + ConnectTimeoutNs;
 	guestConnected = false;
+	{
+		std::lock_guard<std::mutex> lock(reportMutex);
+		reports[0] = reports[1] = {};
+	}
 	resetDecoders = true;
 	wantKeyframe = true;
 	bool p2p = false;
@@ -404,6 +448,7 @@ void Call::startPeer()
 	videoTrack = pc->addTrack(video);
 	auto videoChain = std::make_shared<rtc::H264RtpDepacketizer>(rtc::NalUnit::Separator::StartSequence);
 	videoChain->addToChain(std::make_shared<rtc::RtcpReceivingSession>()); // receiver reports, keyframe requests
+	videoChain->addToChain(std::make_shared<SenderReportWatch>(weak, true)); // lip sync (runs first)
 	videoTrack->setMediaHandler(videoChain);
 	videoTrack->onFrame([weak](rtc::binary data, rtc::FrameInfo info) {
 		if (auto c = weak.lock())
@@ -416,6 +461,7 @@ void Call::startPeer()
 	// (rtc::OpusRtpDepacketizer is a template the DLL does not export; its base does the same.)
 	auto audioChain = std::make_shared<rtc::RtpDepacketizer>(48000);
 	audioChain->addToChain(std::make_shared<rtc::RtcpReceivingSession>());
+	audioChain->addToChain(std::make_shared<SenderReportWatch>(weak, false));
 	audioTrack->setMediaHandler(audioChain);
 	audioTrack->onFrame([weak](rtc::binary data, rtc::FrameInfo info) {
 		if (auto c = weak.lock())

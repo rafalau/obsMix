@@ -283,3 +283,20 @@ repositório com instruções vem depois). Para ninguém usar o servidor de outr
   operador ainda liga o microfone e esconde a própria imagem do convidado.
 - Não testado: a tela cheia num navegador de verdade (o teste usa Chrome sem tela), com convidado real; a página
   nova ainda não foi para o servidor de produção (`deploy.sh`).
+
+## Sincronia voz e imagem (lip sync, 2026-11-28)
+- O usuário notou a imagem do convidado um pouco atrasada em relação à voz.
+- Causa: cada fluxo (áudio e vídeo) tinha o seu relógio ancorado na chegada do primeiro pacote dele. O que o
+  navegador do convidado leva a mais para capturar e codificar a imagem ficava embutido.
+- Agora (`VideoCallMedia.cpp`, `LipSync`):
+  - os RTCP Sender Reports do convidado (cada fluxo: este tempo RTP é este instante NTP no relógio dele) são lidos
+    por um handler no fim da cadeia da libdatachannel (`SenderReportWatch`, que vê os pacotes primeiro e não muda
+    nada);
+  - para cada fluxo, a média de quanto o nosso timestamp está depois da captura;
+  - o fluxo adiantado é segurado pela diferença (até 500 ms). Só muda quando a diferença passa de 15 ms (cada
+    mudança é um pequeno salto). O log registra: "lip sync: picture +N ms against the voice; voice held N ms".
+- Ajuste fino à mão: **Audio Settings** da entrada → **Delay** (ms), que atrasa a voz.
+- Testado: `OBSMIX_SELFTEST_ONLY=call` (7 PASS); os relatórios chegam dos dois fluxos e a conta fecha: com o
+  convidado de teste (imagem gerada no navegador, sem câmera) a imagem ficou 7 ms adiantada, abaixo do limite,
+  sem correção.
+- Não testado: com câmera de verdade (é onde a diferença aparece); quanto a correção melhora o que o usuário vê.

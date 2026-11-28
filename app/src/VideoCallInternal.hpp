@@ -139,6 +139,16 @@ struct Call : std::enable_shared_from_this<Call> {
 	std::deque<Packet> packets;
 	std::atomic<bool> stop{false};
 	std::atomic<bool> resetDecoders{false};
+	// Lip sync: the guest's RTCP sender reports (which sender clock time each stream's RTP time is),
+	// [0] audio, [1] video. Written by the network threads, read by the decode thread.
+	struct SenderReport {
+		bool set = false;
+		uint64_t ntp = 0; // NTP 32.32
+		uint32_t rtp = 0;
+	};
+	std::mutex reportMutex;
+	SenderReport reports[2];
+	void onSenderReport(bool video, uint64_t ntp, uint32_t rtp);
 	std::atomic<bool> wantKeyframe{true};
 	std::atomic<quint64> videoFrames{0}, audioFrames{0};
 	std::atomic<quint64> videoBytes{0}, audioBytes{0};
