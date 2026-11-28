@@ -11,7 +11,11 @@
 // ("raffle", JSON), so it is saved with the project and cloned like any other setting.
 struct RaffleSettings {
 	enum class Mode { Numbers, Names };
+	// How it is drawn on screen: the value shuffling (5 s), or a wheel of every entry still in the draw.
+	enum class Style { Shuffle, Wheel };
 	Mode mode = Mode::Numbers;
+	Style style = Style::Shuffle;
+	int spinSeconds = 8; // Wheel: 5, 8 or 12
 	int min = 1;
 	int max = 50;
 	bool pad = true;      // numbers shown with at least two digits (07)
@@ -22,6 +26,7 @@ struct RaffleSettings {
 
 	static constexpr int MaxNumber = 999999;
 	static constexpr int MaxPool = 1000000; // numbers in a range
+	static constexpr int MaxWheel = 360;    // entries a wheel can show
 
 	QJsonObject toJson() const;
 	static RaffleSettings fromJson(const QJsonObject &o);
@@ -32,6 +37,9 @@ struct RaffleSettings {
 	int available() const;
 	// History cleared, screen back to "--" (Reset, a new mode or range).
 	void reset();
+	// The entries still in the draw, in order (names as listed, numbers from the lowest): what a wheel
+	// shows. Empty when there are more than MaxWheel.
+	QStringList pool() const;
 };
 
 namespace Raffle {
@@ -40,6 +48,8 @@ namespace Raffle {
 struct Draw {
 	QString winner;
 	QStringList shuffle;
+	QStringList pool;     // Wheel: the entries on the wheel as it spins (before the winner leaves it)
+	int winnerIndex = -1; // Wheel: the winner's slice
 };
 
 // Picks the winner (QRandomGenerator::global) and records it in `settings` (history, names,

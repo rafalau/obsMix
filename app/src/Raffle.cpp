@@ -11,6 +11,8 @@ QJsonObject RaffleSettings::toJson() const
 {
 	QJsonObject o;
 	o["mode"] = mode == Mode::Names ? QStringLiteral("names") : QStringLiteral("numbers");
+	o["style"] = style == Style::Wheel ? QStringLiteral("wheel") : QStringLiteral("shuffle");
+	o["spin"] = spinSeconds;
 	o["min"] = min;
 	o["max"] = max;
 	o["pad"] = pad;
@@ -28,6 +30,8 @@ RaffleSettings RaffleSettings::fromJson(const QJsonObject &o)
 {
 	RaffleSettings s;
 	s.mode = o["mode"].toString() == QLatin1String("names") ? Mode::Names : Mode::Numbers;
+	s.style = o["style"].toString() == QLatin1String("wheel") ? Style::Wheel : Style::Shuffle;
+	s.spinSeconds = std::clamp(o["spin"].toInt(s.spinSeconds), 3, 30);
 	s.min = std::clamp(o["min"].toInt(s.min), 0, MaxNumber);
 	s.max = std::clamp(o["max"].toInt(s.max), 0, MaxNumber);
 	s.pad = o["pad"].toBool(s.pad);
@@ -70,11 +74,36 @@ void RaffleSettings::reset()
 	result.clear();
 }
 
+QStringList RaffleSettings::pool() const
+{
+	if (mode == Mode::Names)
+		return names.size() <= MaxWheel ? names : QStringList();
+	const int left = available();
+	if (left < 0 || left > MaxWheel)
+		return {};
+	QList<int> drawn = history;
+	std::sort(drawn.begin(), drawn.end());
+	QStringList out;
+	for (int n = min; n <= max; n++)
+		if (!noRepeat || !std::binary_search(drawn.begin(), drawn.end(), n))
+			out << format(n);
+	return out;
+}
+
 namespace Raffle {
 
 bool draw(RaffleSettings *s, Draw *out, QString *problem, int sampleSize)
 {
 	QRandomGenerator *random = QRandomGenerator::global();
+	if (s->style == RaffleSettings::Style::Wheel) {
+		const int left = s->available();
+		if (left > RaffleSettings::MaxWheel) {
+			*problem = QCoreApplication::translate("Raffle", "The wheel takes up to %1 entries: use Shuffle or a smaller range.")
+					   .arg(RaffleSettings::MaxWheel);
+			return false;
+		}
+		out->pool = s->pool();
+	}
 	QStringList pool;
 	if (s->mode == RaffleSettings::Mode::Names) {
 		if (s->names.isEmpty()) {
@@ -83,6 +112,7 @@ bool draw(RaffleSettings *s, Draw *out, QString *problem, int sampleSize)
 		}
 		const int at = int(random->bounded(qint64(s->names.size())));
 		out->winner = s->names[at];
+		out->winnerIndex = at;
 		pool = s->names;
 		if (s->noRepeat)
 			s->names.removeAt(at);
@@ -102,8 +132,10 @@ bool draw(RaffleSettings *s, Draw *out, QString *problem, int sampleSize)
 			*problem = QCoreApplication::translate("Raffle", "Every number in this range has been drawn.");
 			return false;
 		}
-		const int winner = numbers[size_t(random->bounded(qint64(numbers.size())))];
+		const size_t winnerAt = size_t(random->bounded(qint64(numbers.size())));
+		const int winner = numbers[winnerAt];
 		out->winner = s->format(winner);
+		out->winnerIndex = int(winnerAt); // `numbers` is the wheel's order (from the lowest, the drawn left out)
 		s->history.append(winner);
 		// The shuffle shows a sample: a few dozen swaps happen in 5 s, whatever the range.
 		for (int i = 0; i < sampleSize && !numbers.empty(); i++) {

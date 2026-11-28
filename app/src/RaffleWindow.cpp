@@ -5,6 +5,7 @@
 
 #include <QButtonGroup>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -78,6 +79,25 @@ RaffleWindow::RaffleWindow(Engine *engine_, Input *in, QWidget *parent)
 		modeRow->addWidget(b, 1);
 	}
 	l->addLayout(modeRow);
+
+	// How it shows: the value shuffling, or a wheel (and how long it spins).
+	shuffleStyle = new QPushButton(tr("Shuffle"), this);
+	wheelStyle = new QPushButton(tr("Wheel"), this);
+	auto *styles = new QButtonGroup(this);
+	auto *styleRow = new QHBoxLayout;
+	styleRow->setSpacing(0);
+	for (QPushButton *b : {shuffleStyle, wheelStyle}) {
+		b->setObjectName("mode");
+		b->setCheckable(true);
+		styles->addButton(b);
+		styleRow->addWidget(b, 1);
+	}
+	spin = new QComboBox(this);
+	for (int seconds : {5, 8, 12})
+		spin->addItem(tr("Spin %1 s").arg(seconds), seconds);
+	styleRow->addSpacing(6);
+	styleRow->addWidget(spin);
+	l->addLayout(styleRow);
 
 	// The range...
 	numbersBox = new QWidget(this);
@@ -165,6 +185,9 @@ RaffleWindow::RaffleWindow(Engine *engine_, Input *in, QWidget *parent)
 		connect(box, &QSpinBox::valueChanged, this, [this] { apply(true); });
 	connect(pad, &QCheckBox::toggled, this, [this] { apply(false); });
 	connect(noRepeat, &QCheckBox::toggled, this, [this] { apply(false); });
+	connect(shuffleStyle, &QPushButton::clicked, this, [this] { apply(false); });
+	connect(wheelStyle, &QPushButton::clicked, this, [this] { apply(false); });
+	connect(spin, &QComboBox::currentIndexChanged, this, [this] { apply(false); });
 	connect(names, &QPlainTextEdit::textChanged, this, [this] {
 		if (updating)
 			return;
@@ -218,6 +241,12 @@ void RaffleWindow::load()
 	if (modeChanged)
 		QTimer::singleShot(0, this, [this] { resize(width(), minimumSizeHint().height()); });
 	noRepeat->setChecked(s.noRepeat);
+	const bool wheel = s.style == RaffleSettings::Style::Wheel;
+	shuffleStyle->setChecked(!wheel);
+	wheelStyle->setChecked(wheel);
+	spin->setVisible(wheel);
+	const int spinIndex = spin->findData(s.spinSeconds);
+	spin->setCurrentIndex(spinIndex >= 0 ? spinIndex : 1);
 	start->setValue(s.min);
 	end->setValue(s.max);
 	pad->setChecked(s.pad);
@@ -238,6 +267,8 @@ void RaffleWindow::apply(bool reset)
 	RaffleSettings s = engine->raffle(in);
 	s.mode = namesMode->isChecked() ? RaffleSettings::Mode::Names : RaffleSettings::Mode::Numbers;
 	s.noRepeat = noRepeat->isChecked();
+	s.style = wheelStyle->isChecked() ? RaffleSettings::Style::Wheel : RaffleSettings::Style::Shuffle;
+	s.spinSeconds = spin->currentData().toInt();
 	s.min = start->value();
 	s.max = end->value();
 	s.pad = pad->isChecked();
@@ -314,6 +345,8 @@ void RaffleWindow::refreshState()
 		if (!numbers.isEmpty())
 			text += QStringLiteral(" · ") + tr("Drawn: %1").arg(numbers.join(QLatin1Char(' ')));
 	}
+	if (s.style == RaffleSettings::Style::Wheel && left > RaffleSettings::MaxWheel)
+		text += QStringLiteral(" · ") + tr("the wheel takes up to %1").arg(RaffleSettings::MaxWheel);
 	summary->setText(text);
 	drawButton->setEnabled(!running);
 	if (running) {

@@ -5,6 +5,7 @@
 class Engine;
 struct Input;
 class QCheckBox;
+class QComboBox;
 class QLabel;
 class QPlainTextEdit;
 class QPushButton;
@@ -38,6 +39,8 @@ private:
 	QPushButton *numbersMode = nullptr, *namesMode = nullptr, *drawButton = nullptr, *resetButton = nullptr;
 	QLabel *summary = nullptr, *message = nullptr;
 	QCheckBox *noRepeat = nullptr, *pad = nullptr;
+	QPushButton *shuffleStyle = nullptr, *wheelStyle = nullptr;
+	QComboBox *spin = nullptr; // Wheel: spin time
 	QSpinBox *start = nullptr, *end = nullptr;
 	QWidget *numbersBox = nullptr, *namesBox = nullptr;
 	QPlainTextEdit *names = nullptr;

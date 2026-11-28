@@ -1,18 +1,15 @@
 #include "RaffleSource.hpp"
 
 #include "Raffle.hpp"
+#include "RafflePictures.hpp"
+#include "RaffleWheel.hpp"
 
 #include <obs-module.h>
 #include <graphics/vec4.h>
 #include <util/platform.h>
 
-#include <QFont>
-#include <QFontMetricsF>
 #include <QImage>
 #include <QJsonDocument>
-#include <QLinearGradient>
-#include <QPainter>
-#include <QRadialGradient>
 
 #include <algorithm>
 #include <atomic>
@@ -81,15 +78,11 @@ technique Draw
 }
 )";
 
-// The screen is laid out for a 1920-wide page and scaled to the output (s = width / 1920).
 constexpr double Pi = 3.14159265358979323846;
-constexpr double PageWidth = 1920.0;
 constexpr int MaxTexts = 8;           // text pictures kept (the shuffle shows one, the next is drawn ahead)
 constexpr double ConfettiMs = 15000.0; // falling, the last 2.5 s fading out
 constexpr double ConfettiFadeMs = 2500.0;
 
-const QColor TextColour(0x02, 0x06, 0x17);
-const QColor ChipText(0x1e, 0x29, 0x3b);
 const uint32_t ConfettiColours[] = {0x0f766e, 0xea580c, 0xf59e0b, 0x2563eb, 0x7c3aed};
 
 struct Texture {
@@ -109,7 +102,8 @@ struct Display {
 	bool names = false;
 	QString value = QStringLiteral("--");
 	QStringList history;
-	bool operator==(const Display &o) const { return names == o.names && value == o.value && history == o.history; }
+	bool wheel = false;  // the Wheel style: the entries on a wheel instead of the value
+	QStringList entries; // Wheel: what is on it
 };
 
 struct Confetti {
@@ -149,6 +143,20 @@ struct State {
 	uint64_t frame = 0;
 	QString lastText; // the value drawn last frame (kept on screen until the next one's picture is ready)
 	bool lastNames = false;
+
+	// Wheel (RaffleWheel): turned by `angle` degrees clockwise; a spin eases from angleFrom to angleTo.
+	bool spinWheel = false;    // the draw running is a spin
+	int spinMs = 8000;
+	double angle = 0.0, angleFrom = 0.0, angleTo = 0.0;
+	QStringList wheelEntries;  // on the wheel now
+	bool wheelHold = false;    // after a spin: the wheel stays as it spun (winner included) until the next change
+	bool landed = false;       // the winner's card is up
+	uint64_t landNs = 0;
+	Texture wheel, pointer, card;
+	QStringList wheelDrawn;    // the entries in `wheel`
+	int wheelD = 0, pointerD = 0; // the diameter they were drawn for
+	QString cardWant, cardDrawn;
+	uint32_t cardCx = 0;
 };
 
 struct RaffleData {
@@ -160,143 +168,8 @@ double seconds(uint64_t from, uint64_t to)
 	return to > from ? double(to - from) / 1e9 : 0.0;
 }
 
-double scaleOf(uint32_t cx)
-{
-	return cx / PageWidth;
-}
+using namespace RafflePictures; // scaleOf, valuePixels, the wheel size, the pictures
 
-QFont screenFont(double pixels)
-{
-	QFont f;
-	f.setFamilies({QStringLiteral("Roboto"), QStringLiteral("Arial"), QStringLiteral("Helvetica"),
-		       QStringLiteral("Liberation Sans"), QStringLiteral("DejaVu Sans")});
-	f.setWeight(QFont::Black);
-	f.setPixelSize(std::max(1, int(std::lround(pixels))));
-	f.setStyleStrategy(QFont::PreferAntialias);
-	return f;
-}
-
-// Font size of the value: a number very big (26 % of the width), a name like a headline.
-double valuePixels(bool names, uint32_t cx)
-{
-	return names ? 96.0 * scaleOf(cx) : 0.26 * cx;
-}
-
-QImage gpuImage(const QImage &image)
-{
-	return image.convertToFormat(QImage::Format_RGBA8888_Premultiplied);
-}
-
-// The page background: a light diagonal gradient with a teal and a blue glow.
-QImage drawBackground(uint32_t cx, uint32_t cy)
-{
-	QImage image(int(cx), int(cy), QImage::Format_RGBA8888_Premultiplied);
-	QPainter p(&image);
-	p.setRenderHint(QPainter::Antialiasing);
-	const double s = scaleOf(cx);
-	// 135 degrees: from the top left to the bottom right, as long as the box seen on that diagonal.
-	const QPointF centre(cx / 2.0, cy / 2.0);
-	const double half = (cx + cy) * std::sqrt(0.5) / 2.0;
-	const QPointF dir(std::sqrt(0.5), std::sqrt(0.5));
-	QLinearGradient linear(centre - dir * half, centre + dir * half);
-	linear.setColorAt(0.0, QColor(0xe0, 0xf2, 0xfe));
-	linear.setColorAt(0.48, QColor(0xcc, 0xfb, 0xf1));
-	linear.setColorAt(1.0, QColor(0xdb, 0xea, 0xfe));
-	p.fillRect(image.rect(), linear);
-	auto glow = [&](double fx, double fy, double radius, QColor colour) {
-		QRadialGradient g(QPointF(cx * fx, cy * fy), radius * s);
-		g.setColorAt(0.0, colour);
-		colour.setAlphaF(0.0f);
-		g.setColorAt(1.0, colour);
-		p.fillRect(image.rect(), g);
-	};
-	glow(0.82, 0.22, 480.0, QColor(59, 130, 246, 77)); // blue under
-	glow(0.18, 0.18, 544.0, QColor(45, 212, 191, 87)); // teal on top
-	return image;
-}
-
-// The value: one line for a number (smaller if it does not fit), names wrapped to the width.
-QImage drawText(const QString &value, bool names, uint32_t cx)
-{
-	const double s = scaleOf(cx);
-	const double maxWidth = cx - 32.0 * s;
-	double pixels = valuePixels(names, cx);
-	QFont font = screenFont(pixels);
-	QFontMetricsF fm(font);
-	if (!names) {
-		const double w = fm.horizontalAdvance(value);
-		if (w > maxWidth) {
-			pixels *= maxWidth / w;
-			font = screenFont(pixels);
-			fm = QFontMetricsF(font);
-		}
-	}
-	int flags = int(Qt::AlignHCenter | Qt::AlignTop);
-	if (names)
-		flags |= int(Qt::TextWordWrap);
-	const QRectF bound = fm.boundingRect(QRectF(0, 0, maxWidth, 1e6), flags, value);
-	const int w = std::max(1, int(std::ceil(bound.width())) + 8);
-	// At least 1.1 lines high, as the page keeps the value's box.
-	const int h = std::max(int(std::ceil(bound.height())), int(std::ceil(1.1 * pixels)));
-	QImage image(w, h, QImage::Format_RGBA8888_Premultiplied);
-	image.fill(Qt::transparent);
-	QPainter p(&image);
-	p.setRenderHint(QPainter::TextAntialiasing);
-	p.setFont(font);
-	p.setPen(TextColour);
-	p.drawText(QRectF(0, 0, w, bound.height()), flags, value);
-	return image;
-}
-
-// The numbers drawn, as small round chips in rows (at most 896 wide), centred.
-QImage drawHistory(const QStringList &history, uint32_t cx)
-{
-	const double s = scaleOf(cx);
-	const double chip = 36.0 * s, gap = 8.0 * s, maxWidth = std::min(896.0 * s, cx - 32.0 * s);
-	const QFont font = screenFont(14.0 * s);
-	const QFontMetricsF fm(font);
-	struct Item {
-		QString text;
-		double w;
-	};
-	std::vector<std::vector<Item>> rows(1);
-	double rowWidth = 0.0;
-	for (const QString &number : history) {
-		const double w = std::max(chip, fm.horizontalAdvance(number) + 14.0 * s);
-		if (!rows.back().empty() && rowWidth + gap + w > maxWidth) {
-			rows.emplace_back();
-			rowWidth = 0.0;
-		}
-		rowWidth += (rows.back().empty() ? 0.0 : gap) + w;
-		rows.back().push_back({number, w});
-	}
-	const int w = int(std::ceil(maxWidth)) + 4;
-	const int h = int(std::ceil(rows.size() * chip + (rows.size() - 1) * gap)) + 4;
-	QImage image(w, h, QImage::Format_RGBA8888_Premultiplied);
-	image.fill(Qt::transparent);
-	QPainter p(&image);
-	p.setRenderHint(QPainter::Antialiasing);
-	p.setFont(font);
-	double y = 2.0;
-	for (const auto &row : rows) {
-		double width = 0.0;
-		for (const Item &item : row)
-			width += item.w;
-		width += gap * double(row.size() - 1);
-		double x = (w - width) / 2.0;
-		for (const Item &item : row) {
-			const QRectF r(x, y, item.w, chip);
-			p.setPen(QPen(QColor(255, 255, 255, 204), std::max(1.0, s)));
-			p.setBrush(QColor(255, 255, 255, 179));
-			p.drawRoundedRect(r, chip / 2.0, chip / 2.0);
-			p.setPen(ChipText);
-			p.drawText(r, Qt::AlignCenter, item.text);
-			x += item.w + gap;
-		}
-		y += chip + gap;
-	}
-	return image;
-}
 
 Texture upload(const QImage &image)
 {
@@ -316,12 +189,21 @@ void work(std::shared_ptr<State> state)
 		QStringList history;
 		QString text;
 		bool names = false;
+		bool needWheel = false, needPointer = false, needCard = false;
+		QStringList wheelEntries;
+		QString card;
+		int diameter = 0;
 		{
 			std::unique_lock<std::mutex> lock(state->mutex);
+			auto wheelShown = [&] { return state->drawing ? state->spinWheel : state->shown.wheel; };
 			auto due = [&] {
+				const int d = wheelDiameter(state->cy);
 				return !state->alive || !state->wantTexts.isEmpty() || state->backgroundCx != state->cx ||
 				       state->backgroundCy != state->cy || state->historyDrawn != state->shown.history ||
-				       state->historyCx != state->cx;
+				       state->historyCx != state->cx ||
+				       (wheelShown() && (state->wheelDrawn != state->wheelEntries || state->wheelD != d ||
+							 state->pointerD != d)) ||
+				       (!state->cardWant.isEmpty() && (state->cardWant != state->cardDrawn || state->cardCx != state->cx));
 			};
 			state->wake.wait(lock, due);
 			if (!state->alive)
@@ -335,14 +217,30 @@ void work(std::shared_ptr<State> state)
 				text = state->wantTexts.takeFirst();
 				names = state->shown.names;
 			}
+			diameter = wheelDiameter(cy);
+			needWheel = wheelShown() && (state->wheelDrawn != state->wheelEntries || state->wheelD != diameter);
+			needPointer = wheelShown() && state->pointerD != diameter;
+			wheelEntries = state->wheelEntries;
+			card = state->cardWant;
+			needCard = !card.isEmpty() && (card != state->cardDrawn || state->cardCx != cx);
 		}
+		const double s = scaleOf(cx);
+		QImage wheelImage = needWheel ? gpuImage(RaffleWheel::drawWheel(wheelEntries, diameter, s)) : QImage();
+		QImage pointerImage = needPointer ? gpuImage(RaffleWheel::drawPointer(diameter, s)) : QImage();
+		QImage cardImage = needCard ? gpuImage(RaffleWheel::drawWinner(card, int(cx * 0.8), s)) : QImage();
 		// A size change makes every picture again: the old text pictures are dropped below.
 		QImage background = needBackground ? gpuImage(drawBackground(cx, cy)) : QImage();
 		QImage historyImage = needHistory && !history.isEmpty() ? gpuImage(drawHistory(history, cx)) : QImage();
 		QImage textImage = text.isEmpty() ? QImage() : gpuImage(drawText(text, names, cx));
 
-		Texture bg, hist, txt;
+		Texture bg, hist, txt, wheelTex, pointerTex, cardTex;
 		obs_enter_graphics();
+		if (!wheelImage.isNull())
+			wheelTex = upload(wheelImage);
+		if (!pointerImage.isNull())
+			pointerTex = upload(pointerImage);
+		if (!cardImage.isNull())
+			cardTex = upload(cardImage);
 		if (!background.isNull())
 			bg = upload(background);
 		if (!historyImage.isNull())
@@ -362,6 +260,23 @@ void work(std::shared_ptr<State> state)
 				for (Text &t : state->texts)
 					drop.push_back(t.tex.texture);
 				state->texts.clear();
+			}
+			if (needWheel) {
+				drop.push_back(state->wheel.texture);
+				state->wheel = wheelTex;
+				state->wheelDrawn = wheelEntries;
+				state->wheelD = diameter;
+			}
+			if (needPointer) {
+				drop.push_back(state->pointer.texture);
+				state->pointer = pointerTex;
+				state->pointerD = diameter;
+			}
+			if (needCard) {
+				drop.push_back(state->card.texture);
+				state->card = cardTex;
+				state->cardDrawn = card;
+				state->cardCx = cx;
 			}
 			if (needHistory) {
 				drop.push_back(state->history.texture);
@@ -398,11 +313,14 @@ void work(std::shared_ptr<State> state)
 		std::lock_guard<std::mutex> lock(state->mutex);
 		drop.push_back(state->background.texture);
 		drop.push_back(state->history.texture);
+		for (const Texture &t : {state->wheel, state->pointer, state->card})
+			drop.push_back(t.texture);
 		for (Text &t : state->texts)
 			drop.push_back(t.tex.texture);
 		state->texts.clear();
 		state->background = {};
 		state->history = {};
+		state->wheel = state->pointer = state->card = {};
 	}
 	obs_enter_graphics();
 	for (gs_texture_t *t : drop)
@@ -419,7 +337,10 @@ Display displayOf(obs_data_t *settings)
 	Display d;
 	d.names = s.mode == RaffleSettings::Mode::Names;
 	d.value = s.result.isEmpty() ? QStringLiteral("--") : s.result;
-	if (!d.names)
+	d.wheel = s.style == RaffleSettings::Style::Wheel;
+	if (d.wheel)
+		d.entries = s.pool();
+	else if (!d.names)
 		for (int n : s.history)
 			d.history << s.format(n);
 	return d;
@@ -440,6 +361,10 @@ void raffleUpdate(void *data, obs_data_t *settings)
 			state->pending = d;
 			state->hasPending = true;
 		} else {
+			// A change after a spin: the wheel takes the entries left; the card stays only for the same result.
+			state->landed = state->landed && d.wheel && d.value == state->cardWant;
+			state->wheelHold = false;
+			state->wheelEntries = d.entries;
 			state->shown = d;
 		}
 	}
@@ -618,24 +543,9 @@ void raffleTick(void *data, float)
 	}
 }
 
-void raffleRender(void *data, gs_effect_t *)
+// The Shuffle style: the value (shuffling while drawing) and the numbers drawn under it.
+void drawValueScreen(State *state, uint64_t now, gs_eparam_t *image, gs_eparam_t *opacity)
 {
-	State *state = static_cast<RaffleData *>(data)->state.get();
-	if (!spriteEffect) {
-		char *errors = nullptr;
-		spriteEffect = gs_effect_create(SpriteEffect, "obsmix_raffle_sprite.effect", &errors);
-		if (!spriteEffect) {
-			blog(LOG_WARNING, "[obsMix raffle] effect: %s", errors ? errors : "?");
-			bfree(errors);
-			return;
-		}
-	}
-	gs_eparam_t *image = gs_effect_get_param_by_name(spriteEffect, "image");
-	gs_eparam_t *opacity = gs_effect_get_param_by_name(spriteEffect, "opacity");
-
-	std::lock_guard<std::mutex> lock(state->mutex); // contended only for the instant of a swap
-	const uint64_t now = os_gettime_ns();
-	state->frame++;
 	const QString value = currentValue(state, now);
 	const bool names = state->shown.names;
 	const Text *text = findText(state, value, names);
@@ -649,13 +559,6 @@ void raffleRender(void *data, gs_effect_t *)
 		state->lastText = value;
 	}
 	state->lastNames = names;
-
-	const bool previousSrgb = gs_framebuffer_srgb_enabled();
-	gs_enable_framebuffer_srgb(true);
-	gs_blend_state_push();
-	gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
-
-	drawTexture(state->background, 0, 0, 1.0f, 1.0f, image, opacity);
 
 	// The value and the history under it, centred a little above the middle (as on the page).
 	const double s = scaleOf(state->cx);
@@ -675,6 +578,88 @@ void raffleRender(void *data, gs_effect_t *)
 	if (showHistory)
 		drawTexture(state->history, float((state->cx - state->history.cx) / 2.0), float(top + valueH + historyGap), 1.0f,
 			    1.0f, image, opacity);
+}
+
+// The Wheel style: the wheel turning (easing out over the spin time), the pointer, and the winner's card
+// once it stops.
+void drawWheelScreen(State *state, uint64_t now, gs_eparam_t *image, gs_eparam_t *opacity)
+{
+	if (state->drawing) {
+		// The spin starts when its wheel is drawn (the entries may have just changed).
+		if (state->wheelDrawn != state->wheelEntries || !state->wheel.texture)
+			state->drawNs = now;
+		const double p = std::min(1.0, seconds(state->drawNs, now) * 1000.0 / std::max(1, state->spinMs));
+		state->angle = state->angleFrom + (state->angleTo - state->angleFrom) * (1.0 - std::pow(1.0 - p, 4.0));
+		if (p >= 1.0) {
+			state->drawing = false;
+			state->angle = std::fmod(state->angleTo, 360.0);
+			if (state->hasPending) {
+				state->shown = state->pending; // the wheel keeps the winner's slice until the next change
+				state->hasPending = false;
+			}
+			state->shown.value = state->winner;
+			state->wheelHold = true;
+			state->landed = true;
+			state->landNs = now;
+			state->confettiNs = now;
+			state->confetti = makeConfetti(state->cx, state->cy);
+		}
+	}
+	const Texture &wheel = state->wheel;
+	const float x = float(state->cx / 2.0), y = float(wheelCentreY(state->cy));
+	if (wheel.texture) {
+		gs_matrix_push();
+		gs_matrix_translate3f(x, y, 0.0f);
+		gs_matrix_rotaa4f(0.0f, 0.0f, 1.0f, float(state->angle * Pi / 180.0));
+		gs_matrix_translate3f(-(wheel.cx / 2.0f), -(wheel.cy / 2.0f), 0.0f);
+		gs_effect_set_texture(image, wheel.texture);
+		gs_effect_set_float(opacity, 1.0f);
+		while (gs_effect_loop(spriteEffect, "Draw"))
+			gs_draw_sprite(wheel.texture, 0, wheel.cx, wheel.cy);
+		gs_matrix_pop();
+	}
+	// The pointer's tip reaches just into the slices.
+	const double d = wheelDiameter(state->cy);
+	if (state->pointer.texture)
+		drawTexture(state->pointer, float(x - state->pointer.cx / 2.0), float(y - d / 2.0 + d * 0.04 - state->pointer.cy), 1.0f,
+			    1.0f, image, opacity);
+	// The winner's card pops up over the middle.
+	if (state->landed && state->card.texture && state->cardDrawn == state->shown.value) {
+		const double t = std::min(1.0, seconds(state->landNs, now) / 0.35);
+		const double back = 1.0 + 2.7 * std::pow(t - 1.0, 3.0) + 1.7 * std::pow(t - 1.0, 2.0); // overshoots a little
+		drawTexture(state->card, float(x - state->card.cx / 2.0), float(y - state->card.cy / 2.0), float(0.6 + 0.4 * back),
+			    float(std::min(1.0, t * 2.0)), image, opacity);
+	}
+}
+
+void raffleRender(void *data, gs_effect_t *)
+{
+	State *state = static_cast<RaffleData *>(data)->state.get();
+	if (!spriteEffect) {
+		char *errors = nullptr;
+		spriteEffect = gs_effect_create(SpriteEffect, "obsmix_raffle_sprite.effect", &errors);
+		if (!spriteEffect) {
+			blog(LOG_WARNING, "[obsMix raffle] effect: %s", errors ? errors : "?");
+			bfree(errors);
+			return;
+		}
+	}
+	gs_eparam_t *image = gs_effect_get_param_by_name(spriteEffect, "image");
+	gs_eparam_t *opacity = gs_effect_get_param_by_name(spriteEffect, "opacity");
+
+	std::lock_guard<std::mutex> lock(state->mutex); // contended only for the instant of a swap
+	const uint64_t now = os_gettime_ns();
+	state->frame++;
+	const bool previousSrgb = gs_framebuffer_srgb_enabled();
+	gs_enable_framebuffer_srgb(true);
+	gs_blend_state_push();
+	gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
+
+	drawTexture(state->background, 0, 0, 1.0f, 1.0f, image, opacity);
+	if (state->drawing ? state->spinWheel : state->shown.wheel)
+		drawWheelScreen(state, now, image, opacity);
+	else
+		drawValueScreen(state, now, image, opacity);
 	drawConfetti(state, now);
 
 	gs_blend_state_pop();
@@ -732,16 +717,42 @@ void RaffleSource::waitForWorkers()
 	}
 }
 
-void RaffleSource::draw(obs_source_t *source, const QStringList &shuffle, const QString &winner)
+void RaffleSource::draw(obs_source_t *source, const Raffle::Draw &d, bool wheel, int spinMs)
 {
 	State *state = stateOf(source);
 	if (!state)
 		return;
+	std::mt19937 random(std::random_device{}());
+	if (wheel) {
+		const int slices = int(d.pool.size());
+		const double offset = std::uniform_real_distribution<double>(-0.35, 0.35)(random); // not always the middle
+		{
+			std::lock_guard<std::mutex> lock(state->mutex);
+			state->drawing = true;
+			state->spinWheel = true;
+			state->spinMs = spinMs;
+			state->drawNs = os_gettime_ns();
+			state->winner = d.winner;
+			state->wheelEntries = d.pool;
+			state->wheelHold = false;
+			state->landed = false;
+			state->cardWant = d.winner; // drawn now, shown when it stops
+			state->angleFrom = std::fmod(state->angle, 360.0);
+			state->angleTo = RaffleWheel::landingAngle(state->angleFrom, std::max(0, d.winnerIndex), slices, offset,
+								   std::max(3, spinMs / 1000));
+			state->confettiNs = 0;
+			state->confetti.clear();
+			state->hasPending = false;
+		}
+		state->wake.notify_one();
+		return;
+	}
 	const std::vector<double> times = swapTimes();
 	// The shuffled values, the sample gone through again (reshuffled) when it runs out.
+	const QStringList &shuffle = d.shuffle;
+	const QString &winner = d.winner;
 	QStringList sequence;
 	QStringList round;
-	std::mt19937 random(std::random_device{}());
 	while (sequence.size() < qsizetype(times.size())) {
 		if (round.isEmpty()) {
 			round = shuffle.isEmpty() ? QStringList{winner} : shuffle;
@@ -752,6 +763,7 @@ void RaffleSource::draw(obs_source_t *source, const QStringList &shuffle, const 
 	{
 		std::lock_guard<std::mutex> lock(state->mutex);
 		state->drawing = true;
+		state->spinWheel = false;
 		state->drawNs = os_gettime_ns();
 		state->swaps = times;
 		state->sequence = sequence;
@@ -788,6 +800,9 @@ void RaffleSource::stop(obs_source_t *source)
 			state->shown = state->pending;
 			state->hasPending = false;
 		}
+		state->wheelHold = false;
+		state->landed = false;
+		state->wheelEntries = state->shown.entries;
 		state->confettiNs = 0;
 		state->confetti.clear();
 	}

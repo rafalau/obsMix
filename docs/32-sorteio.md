@@ -18,6 +18,23 @@ sobre a libobs, sem navegador (no Linux o obsMix é compilado sem o browser do O
   Sans/DejaVu Sans Black/Bold. Tudo escala com o formato de saída (desenhado para 1920 de largura).
 - Fora do app original: não tem mais "Abrir sorteio" / endereço / navegador (a tela é a entrada).
 
+## Estilo Wheel (roleta)
+
+- Na janela, **Shuffle | Wheel**; no Wheel, o tempo de giro: **Spin 5 / 8 / 12 s**.
+- A roda mostra as entradas que ainda podem sair (os nomes na ordem da lista; os números que faltam, do menor
+  para o maior), até **360** (mais que isso: o Draw explica e pede Shuffle ou um intervalo menor).
+- Fatias em 6 cores do tema (a última muda se fosse ficar ao lado de uma da mesma cor), nome / número ao longo do
+  raio até a borda (nome longo diminui até 60 % e só depois ganha "…"), borda escura com pinos, centro branco,
+  ponteiro escuro fixo no alto.
+- **Draw**: gira (pelo menos tantas voltas quanto os segundos do giro) desacelerando (ease-out de 4ª potência) até
+  parar com o ponteiro numa posição aleatória dentro da fatia sorteada; o nome aparece num **cartão** no centro
+  (entra crescendo) e caem os **confetes**. Com "Don't repeat", a fatia do vencedor sai no próximo giro (a roda
+  fica como girou até haver outra mudança).
+- O vencedor é escolhido antes (como no Shuffle); a roda só calcula o ângulo que faz a fatia dele parar sob o
+  ponteiro (`RaffleWheel::landingAngle`).
+- Visual próprio, inspirado nas roletas de sorteio comuns (fatias, ponteiro, giro com tempo escolhido); sem som
+  e sem chance diferente por entrada.
+
 ## Como usar
 
 - **Add Input → Raffle** (ícone de bilhete): escolher Numbers ou Names → OK. A entrada é criada e a
@@ -36,6 +53,7 @@ sobre a libobs, sem navegador (no Linux o obsMix é compilado sem o browser do O
 | Arquivo | O quê |
 |---|---|
 | `Raffle.*` | configuração (`RaffleSettings`: modo, min/max, pad, noRepeat, histórico, nomes, resultado) e o sorteio (`Raffle::draw`, `QRandomGenerator::global`), sem vídeo |
+| `RafflePictures.*`, `RaffleWheel.*` | desenhos (QPainter, sem libobs): fundo, valor, bolinhas; roda, ponteiro, cartão do vencedor e a conta do ângulo |
 | `RaffleSource.*` | fonte `obsmix_raffle`: thread própria desenha fundo, valor e bolinhas com QPainter e cria as texturas; a thread de vídeo só desenha as texturas, pulsa o valor e os confetes (quads sólidos) na GPU |
 | `EngineRaffle.cpp` | `addRaffleInput`, `raffle`, `setRaffle`, `raffleDraw`, `raffleReset`, sinal `raffleChanged` |
 | `RaffleWindow.*` | janela de controle |
@@ -60,7 +78,9 @@ sobre a libobs, sem navegador (no Linux o obsMix é compilado sem o browser do O
   - a tela desenha fundo e valor, o Draw embaralha, recusa outro Draw durante, para no vencedor, **0 quadros
     perdidos** durante o sorteio; criar a entrada também 0 (medido com o app já aberto há 8 s; logo na abertura
     o app perde 1 quadro sozinho);
-  - volta com o projeto (histórico, intervalo, resultado), Reset limpa.
+  - volta com o projeto (histórico, intervalo, resultado), Reset limpa;
+  - roleta: em 2000 casos aleatórios (1 a 360 fatias) o ângulo final para na fatia sorteada; um giro de 5 s com
+    8 nomes ainda gira aos 2,5 s, para no vencedor, o nome sai da lista, 0 quadros perdidos.
 - Telas conferidas por imagem (render da fonte em 1920×1080): parada, embaralhando, vencedor com confetes,
   nome; janela Raffle (Numbers e Names) e página do Add Input.
 - **Não testado**: Windows (compilação e tela), selftest completo, uso com o operador clicando na janela de

@@ -92,6 +92,8 @@ private:
 	void addCameraModeChecks();       // SelfTestCamera.cpp
 	void addRtspChecks();             // SelfTestRtsp.cpp
 	void addRaffleChecks();           // SelfTestRaffle.cpp
+	void addRaffleWheelChecks();      // SelfTestRaffle.cpp
+	Input *wheelIn = nullptr;
 	Input *raffleIn = nullptr;
 	int raffleIdleDark = 0;
 	uint32_t raffleCreateLag = 0;

@@ -48,7 +48,7 @@ bool Engine::raffleDraw(Input *input, QString *problem)
 		Raffle::Draw draw;
 		if (Raffle::draw(&s, &draw, &why)) {
 			// The shuffle first: the new history waits for it to land.
-			RaffleSource::draw(input->source, draw.shuffle, draw.winner);
+			RaffleSource::draw(input->source, draw, s.style == RaffleSettings::Style::Wheel, s.spinSeconds * 1000);
 			setRaffle(input, s);
 			return true;
 		}

@@ -3,6 +3,8 @@
 #include <QString>
 #include <QStringList>
 
+#include "Raffle.hpp"
+
 struct obs_source;
 typedef struct obs_source obs_source_t;
 
@@ -19,9 +21,10 @@ void registerSource();
 // Waits (up to a few seconds) for the worker threads to finish; call before obs_shutdown().
 void waitForWorkers();
 
-// Starts the shuffle through `shuffle`, landing on `winner` after DrawMs. Settings updated while it
-// runs (the new history) show when it lands. Call before updating the settings with the draw.
-void draw(obs_source_t *source, const QStringList &shuffle, const QString &winner);
+// Starts the draw: the shuffle through d.shuffle landing on d.winner after DrawMs, or (wheel) the wheel
+// of d.pool spinning for spinMs onto slice d.winnerIndex. Settings updated while it runs (the new
+// history) show when it lands. Call before updating the settings with the draw.
+void draw(obs_source_t *source, const Raffle::Draw &d, bool wheel, int spinMs);
 bool drawing(obs_source_t *source);
 // The shuffle and the confetti stop at once (Reset).
 void stop(obs_source_t *source);

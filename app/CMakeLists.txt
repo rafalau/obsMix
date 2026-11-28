@@ -98,6 +98,10 @@ target_sources(
     src/Raffle.hpp
     src/RaffleSource.cpp
     src/RaffleSource.hpp
+    src/RafflePictures.cpp
+    src/RafflePictures.hpp
+    src/RaffleWheel.cpp
+    src/RaffleWheel.hpp
     src/RaffleWindow.cpp
     src/RaffleWindow.hpp
     src/SystemStats.cpp
