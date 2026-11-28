@@ -13,8 +13,8 @@ O nome da entrada numa caixa escura de cantos arredondados, centralizada embaixo
 - **Só numa layer** (Input Settings → **Layers**, caixinha **Caption** ao lado do Edit): num layout (por exemplo
   um Blank com entradas nas layers), a legenda aparece embaixo da imagem daquela layer, com o nome da entrada que
   ela mostra (List: o vídeo atual; Asset: o nome sem extensão), e **não** na entrada principal. A letra acompanha
-  o tamanho da layer (8 % da altura dela, entre 2,2 % e 4,2 % da altura da saída: 45 px na tela cheia, 43 px num
-  quadrante, 24 px num PiP pequeno). Segue o Zoom/Pan/Crop da layer (a parte do quadro que a imagem ocupa);
+  o tamanho da layer e é 20 % menor que a da entrada (8 % da altura dela, entre 2,2 % e 4,2 % da altura da
+  saída, vezes 0,8: 36 px na tela cheia, 35 px num quadrante, 19 px num PiP pequeno). Segue o Zoom/Pan/Crop da layer (a parte do quadro que a imagem ocupa);
   rotação e perspectiva não giram a legenda. Fica no topo da cena do layout, acima de todas as layers. Some com a
   layer desligada ou vazia. Salva no projeto (`"caption": true` na layer) e vai no Clone.
 - Faz parte da imagem da entrada (cena dela): aparece igual na miniatura, Preview, Output, overlays, layers e

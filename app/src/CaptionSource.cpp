@@ -239,7 +239,8 @@ void captionTick(void *data, float)
 			state->rw = state->cx;
 			state->rh = state->cy;
 		}
-		const int px = captionPixels(state->rh, state->cy);
+		// A layer's caption a little smaller (the user, 2026-11-28): it labels one picture of several.
+		const int px = int(std::lround(captionPixels(state->rh, state->cy) * (state->anchored ? 0.8 : 1.0)));
 		const int maxW = int(std::lround(std::max(1.0, state->rw * 0.9)));
 		changed = px != state->wantPx || maxW != state->wantMaxW;
 		state->wantPx = px;
