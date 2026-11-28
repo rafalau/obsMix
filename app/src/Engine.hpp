@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "AudioEngine.hpp"
+#include "Raffle.hpp"
 #include "SrtLink.hpp"
 
 class QImage;
@@ -30,7 +31,8 @@ class QPointF;
 
 // Ptz: a PTZ virtual input, one saved position of a camera input (docs/26).
 // Rtsp: an IP camera over RTSP (obsMix's own source, docs/28). Screen / Window: desktop capture (docs/29).
-enum class InputType { Camera, Video, Image, Colour, Browser, List, NDI, Title, Photos, Stream, OMT, AudioInput, Call, Ptz, Rtsp, Screen, Window };
+// Raffle: a number / name draw with its own screen (docs/32).
+enum class InputType { Camera, Video, Image, Colour, Browser, List, NDI, Title, Photos, Stream, OMT, AudioInput, Call, Ptz, Rtsp, Screen, Window, Raffle };
 // Inputs that can't be cloned: a Video Call is one guest, and a capture device opened twice freezes.
 inline bool canClone(InputType type)
 {
@@ -699,6 +701,16 @@ public:
 	static bool isImageFile(const QString &path);
 	static bool listOnImage(const Input *input);
 
+	// Raffle inputs (EngineRaffle.cpp, docs/32): the set-up lives in the source's settings.
+	Input *addRaffleInput(RaffleSettings::Mode mode);
+	RaffleSettings raffle(const Input *input) const;
+	void setRaffle(Input *input, const RaffleSettings &settings); // screen, autosave, raffleChanged
+	// Draws now (the shuffle on screen, 5 s). False with `problem` when it cannot (nothing left, a
+	// draw still running).
+	bool raffleDraw(Input *input, QString *problem = nullptr);
+	void raffleReset(Input *input); // history cleared, the screen back to "--", a running draw stops
+	bool raffleDrawing(const Input *input) const;
+
 	// Photos inputs (EnginePhotos.cpp, docs/19). The folder is read on a worker thread; until then
 	// (or if it is missing / empty) the input shows nothing.
 	Input *addPhotosInput(const QString &folder, const PhotoSettings &settings = {});
@@ -837,6 +849,7 @@ signals:
 	void inputsChanged();
 	void assetsChanged();
 	void listChanged(Input *input); // items, options or durations of a List changed
+	void raffleChanged(Input *input); // its set-up or result changed (a draw from the API, Reset...)
 	void stateChanged();
 	void streamEvent(int channel, const QString &text, bool problem); // connected, lost, back, stopped...
 	void videoFormatChanged(); // Output Size or Master Frame Rate changed

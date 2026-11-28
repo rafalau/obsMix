@@ -29,6 +29,7 @@ signals:
 	void interactRequested(Input *input);
 	void titleEditorRequested(Input *input);
 	void slideShowRequested(Input *input);
+	void raffleRequested(Input *input);
 	void changeRequested(Input *input); // "Change"
 	void cloneRequested(Input *input); // the window closes, the copy is made and its settings open
 

@@ -46,6 +46,8 @@ QString sourceText(const Input *in)
 	case InputType::Screen:
 	case InputType::Window:
 		return in->name;
+	case InputType::Raffle:
+		return in->name;
 	case InputType::Rtsp:
 		return QStringLiteral("rtsp://%1:%2%3")
 			.arg(QString::fromUtf8(obs_data_get_string(s, "rtsp_host")))
@@ -110,6 +112,8 @@ QString typeText(InputType type)
 		return QStringLiteral("Desktop Capture");
 	case InputType::Window:
 		return QStringLiteral("Window Capture");
+	case InputType::Raffle:
+		return QStringLiteral("Raffle");
 	}
 	return {};
 }
@@ -208,6 +212,10 @@ QWidget *InputSettingsDialog::generalPage(const QStringList &categoryNames)
 		auto *slides = new QPushButton(tr("SlideShow Settings"), page);
 		connect(slides, &QPushButton::clicked, this, [this] { emit slideShowRequested(input); });
 		sourceRow->addWidget(slides);
+	} else if (input->type == InputType::Raffle) {
+		auto *raffle = new QPushButton(tr("Raffle Window"), page);
+		connect(raffle, &QPushButton::clicked, this, [this] { emit raffleRequested(input); });
+		sourceRow->addWidget(raffle);
 	} else if (input->type == InputType::Title) {
 		auto *edit = new QPushButton(tr("Title Editor"), page);
 		connect(edit, &QPushButton::clicked, this, [this] { emit titleEditorRequested(input); });

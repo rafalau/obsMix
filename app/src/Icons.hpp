@@ -43,6 +43,7 @@ enum class Glyph {
 	Microphone, // Audio Input
 	Colour,
 	Browser,
+	Raffle, // a ticket (Raffle input)
 	// Title Editor: what fills a field
 	Database,
 	Clock,

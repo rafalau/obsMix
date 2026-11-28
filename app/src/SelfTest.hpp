@@ -91,6 +91,11 @@ private:
 	void addPtzChecks();              // SelfTestPtz.cpp
 	void addCameraModeChecks();       // SelfTestCamera.cpp
 	void addRtspChecks();             // SelfTestRtsp.cpp
+	void addRaffleChecks();           // SelfTestRaffle.cpp
+	Input *raffleIn = nullptr;
+	int raffleIdleDark = 0;
+	uint32_t raffleCreateLag = 0;
+	bool raffleBackground = false, raffleDrew = false, raffleBusy = false;
 	Input *animTitle = nullptr;
 	uint32_t animLag = 0;
 	int animAlpha[5] = {};

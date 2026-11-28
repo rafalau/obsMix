@@ -30,6 +30,7 @@ target_sources(
     src/ChromaKey.hpp
     src/EngineList.cpp
     src/EnginePhotos.cpp
+    src/EngineRaffle.cpp
     src/EngineNetwork.cpp
     src/SrtOutput.cpp
     src/SrtSender.cpp
@@ -93,6 +94,12 @@ target_sources(
     src/OpenPresetDialog.hpp
     src/PhotosWindow.cpp
     src/PhotosWindow.hpp
+    src/Raffle.cpp
+    src/Raffle.hpp
+    src/RaffleSource.cpp
+    src/RaffleSource.hpp
+    src/RaffleWindow.cpp
+    src/RaffleWindow.hpp
     src/SystemStats.cpp
     src/SystemStats.hpp
     src/Version.hpp
@@ -110,6 +117,7 @@ target_sources(
     src/InputSettingsDialog.hpp
     src/AddInputDialog.cpp
     src/AddInputTitle.cpp
+    src/AddInputRaffle.cpp
     src/ApiFunctions.cpp
     src/ApiFunctions.hpp
     src/ApiServer.cpp
@@ -192,6 +200,7 @@ target_sources(
     src/SelfTestPtz.cpp
     src/SelfTestCamera.cpp
     src/SelfTestRtsp.cpp
+    src/SelfTestRaffle.cpp
     src/Ptz.hpp
     src/PtzManager.hpp
     src/PtzView.hpp

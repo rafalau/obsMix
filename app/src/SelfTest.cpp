@@ -207,6 +207,13 @@ void SelfTest::start()
 		    engine->frameRateDen() != 1001)
 			engine->setVideoFormat(1920, 1080, 30000, 1001, &error, false);
 	});
+	// OBSMIX_SELFTEST_ONLY=raffle: only that group (a quick check of one feature while working on it).
+	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("raffle")) {
+		addRaffleChecks();
+		add(0, [this] { finish(); });
+		next();
+		return;
+	}
 
 	// 1. A video opens paused on its first frame, without playing (no "micro play").
 	add(0, [this, video1] {
@@ -677,6 +684,8 @@ void SelfTest::start()
 	addCameraModeChecks();
 	// 9q. IP camera over RTSP (SelfTestRtsp.cpp): only with a test server.
 	addRtspChecks();
+	// 9t. Raffle (SelfTestRaffle.cpp).
+	addRaffleChecks();
 	// 9j. Audio Input (docs/23): the computer's sound as an input, heard at once (no Auto), Mono L
 	// and Mute in Headphones kept when the project is saved and opened again.
 	add(0, [this] {

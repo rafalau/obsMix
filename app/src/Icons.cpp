@@ -364,6 +364,39 @@ void drawGlyph(QPainter &p, Icons::Glyph glyph, const QColor &c)
 		}
 		break;
 	}
+	case G::Raffle: {
+		// A ticket: notched on both sides, a dashed tear line, a star.
+		p.setBrush(Qt::NoBrush);
+		p.setPen(QPen(c, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+		QPainterPath ticket;
+		ticket.moveTo(3, 6);
+		ticket.lineTo(21, 6);
+		ticket.lineTo(21, 10);
+		ticket.arcTo(QRectF(19, 10, 4, 4), 90, 180);
+		ticket.lineTo(21, 18);
+		ticket.lineTo(3, 18);
+		ticket.lineTo(3, 14);
+		ticket.arcTo(QRectF(1, 10, 4, 4), 270, 180);
+		ticket.closeSubpath();
+		p.drawPath(ticket);
+		p.setPen(QPen(c, 1.4, Qt::DashLine));
+		p.drawLine(QPointF(15.5, 7.5), QPointF(15.5, 16.5));
+		p.setPen(Qt::NoPen);
+		p.setBrush(c);
+		QPainterPath star;
+		for (int i = 0; i < 10; i++) {
+			const double pi = 3.14159265358979323846;
+			const double r = i % 2 ? 1.4 : 3.2, a = -pi / 2 + i * pi / 5;
+			const QPointF pt(9.5 + r * std::cos(a), 12 + r * std::sin(a));
+			if (i)
+				star.lineTo(pt);
+			else
+				star.moveTo(pt);
+		}
+		star.closeSubpath();
+		p.drawPath(star);
+		break;
+	}
 	case G::Browser:
 		p.setBrush(Qt::NoBrush);
 		p.setPen(QPen(c, 1.8));

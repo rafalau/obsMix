@@ -125,6 +125,7 @@ AddInputDialog::AddInputDialog(Engine *engine_, int page, QWidget *parent) : Pag
 	addPage(tr("Title"), titlePage(), titleIcon()); // AddInputTitle.cpp
 	addPage(tr("Web Browser"), browserPage(), Icons::icon(Icons::Glyph::Browser));
 	addPage(tr("Video Call"), callPage(), Icons::icon(Icons::Glyph::Camera)); // AddInputCall.cpp
+	addPage(tr("Raffle"), rafflePage(), Icons::icon(Icons::Glyph::Raffle)); // AddInputRaffle.cpp
 
 	// Number / OK / Cancel.
 	QHBoxLayout *l = footerLayout();
@@ -180,6 +181,8 @@ int AddInputDialog::pageFor(int inputType)
 	case InputType::Screen:
 	case InputType::Window:
 		return Desktop;
+	case InputType::Raffle:
+		return Raffle;
 	case InputType::Image:
 		return Image;
 	case InputType::Photos:

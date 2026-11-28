@@ -24,6 +24,7 @@
 #include "PtzPositions.hpp"
 #include "TitleEditor.hpp"
 #include "PhotosWindow.hpp"
+#include "RaffleWindow.hpp"
 #include "BrowserInteract.hpp"
 #include "Widgets.hpp"
 
@@ -90,6 +91,9 @@ void MainWindow::showAddInput(int page)
 	// Opens a new List's items for editing.
 	if (dialog.created()->type == InputType::List)
 		editListItems(dialog.created());
+	// A new Raffle opens its window, where it is set up and drawn.
+	if (dialog.created()->type == InputType::Raffle)
+		RaffleWindow::showFor(engine, dialog.created(), this);
 }
 
 // "Change": Add Input on the input's own type; what is made there replaces the input, which
@@ -133,7 +137,7 @@ void MainWindow::showInputSettings(Input *input)
 	if (!input)
 		return;
 	// The dialog is modal: actions that open another window close it first.
-	enum Next { None, Audio, List, Interact, TitleEdit, SlideShow, Clone, Change } next = None;
+	enum Next { None, Audio, List, Interact, TitleEdit, SlideShow, RaffleOpen, Clone, Change } next = None;
 	{
 		InputSettingsDialog dialog(engine, input, categoryNames, this);
 		connect(&dialog, &InputSettingsDialog::categoryChanged, this, &MainWindow::applyFilter);
@@ -155,6 +159,10 @@ void MainWindow::showInputSettings(Input *input)
 		});
 		connect(&dialog, &InputSettingsDialog::slideShowRequested, &dialog, [&dialog, &next] {
 			next = SlideShow;
+			dialog.accept();
+		});
+		connect(&dialog, &InputSettingsDialog::raffleRequested, &dialog, [&dialog, &next] {
+			next = RaffleOpen;
 			dialog.accept();
 		});
 		connect(&dialog, &InputSettingsDialog::changeRequested, &dialog, [&dialog, &next] {
@@ -186,6 +194,8 @@ void MainWindow::showInputSettings(Input *input)
 		changeInput(input);
 	} else if (next == SlideShow) {
 		PhotosWindow::showFor(engine, input, this);
+	} else if (next == RaffleOpen) {
+		RaffleWindow::showFor(engine, input, this);
 	} else if (next == Clone && !inputsLocked) {
 		// The copy is the target from here on: its settings open, so its layers are the ones edited.
 		if (Input *copy = engine->cloneInput(input)) {
@@ -535,6 +545,15 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 		openFolder = menu.addAction(tr("Open Source Folder"));
 		menu.addSeparator();
 	}
+	// A Raffle: its window, and Draw / Reset right here.
+	QAction *raffleWindow = nullptr, *raffleDraw = nullptr, *raffleReset = nullptr;
+	if (input->type == InputType::Raffle) {
+		raffleWindow = menu.addAction(tr("Raffle Window"));
+		raffleDraw = menu.addAction(tr("Draw"));
+		raffleDraw->setEnabled(!engine->raffleDrawing(input));
+		raffleReset = menu.addAction(tr("Reset Raffle"));
+		menu.addSeparator();
+	}
 	QAction *titleEditor = nullptr, *titleReload = nullptr;
 	QList<QHash<QString, QString>> titlePresets;
 	if (input->type == InputType::Title) {
@@ -622,6 +641,14 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 		engine->setShowSpeed(input, !input->showSpeed);
 	} else if (slideShow && chosen == slideShow) {
 		PhotosWindow::showFor(engine, input, this);
+	} else if (raffleWindow && chosen == raffleWindow) {
+		RaffleWindow::showFor(engine, input, this);
+	} else if (raffleDraw && chosen == raffleDraw) {
+		QString problem;
+		if (!engine->raffleDraw(input, &problem))
+			showNotice(problem);
+	} else if (raffleReset && chosen == raffleReset) {
+		engine->raffleReset(input);
 	} else if (refreshPhotos && chosen == refreshPhotos) {
 		engine->refreshPhotos(input);
 	} else if (openFolder && chosen == openFolder) {

@@ -102,6 +102,8 @@ QString typeName(const Input *in)
 		return QStringLiteral("Desktop");
 	case InputType::Window:
 		return QStringLiteral("WindowCapture");
+	case InputType::Raffle:
+		return QStringLiteral("Raffle");
 	}
 	return QStringLiteral("Unknown");
 }
@@ -284,6 +286,21 @@ Result run(Engine *engine, const QString &functionName, const Params &p)
 		t["autoplaynexton"] = withInput([](Engine *e, Input *in, const Params &) { e->setListAutoNext(in, true); });
 		t["autoplaynextoff"] = withInput([](Engine *e, Input *in, const Params &) { e->setListAutoNext(in, false); });
 		t["autoplaynext"] = withInput([](Engine *e, Input *in, const Params &) { e->setListAutoNext(in, !in->listAutoNext); });
+		// Raffle (docs/32)
+		t["raffledraw"] = [](Engine *e, Input *in, const Params &) -> Result {
+			if (!in || in->type != InputType::Raffle)
+				return fail(QStringLiteral("Raffle input not found"));
+			QString problem;
+			if (!e->raffleDraw(in, &problem))
+				return fail(problem);
+			return {};
+		};
+		t["rafflereset"] = [](Engine *e, Input *in, const Params &) -> Result {
+			if (!in || in->type != InputType::Raffle)
+				return fail(QStringLiteral("Raffle input not found"));
+			e->raffleReset(in);
+			return {};
+		};
 		// Titles
 		t["settext"] = [](Engine *e, Input *in, const Params &p) -> Result {
 			if (!in || in->type != InputType::Title)
@@ -735,6 +752,7 @@ QList<QPair<QString, QStringList>> functionGroups()
 		{QStringLiteral("Title"),
 		 {QStringLiteral("SetText"), QStringLiteral("SetImage"), QStringLiteral("TitleBeginAnimation"), QStringLiteral("StartCountdown"),
 		  QStringLiteral("PauseCountdown"), QStringLiteral("StopCountdown")}},
+		{QStringLiteral("Raffle"), {QStringLiteral("RaffleDraw"), QStringLiteral("RaffleReset")}},
 		{QStringLiteral("Data Sources"),
 		 {QStringLiteral("DataSourceNextRow"), QStringLiteral("DataSourcePreviousRow"), QStringLiteral("DataSourceSelectRow")}},
 		{QStringLiteral("Recording / Streaming"),

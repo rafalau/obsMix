@@ -18,6 +18,7 @@
 #include "NetOutputs.hpp"
 #include "SrtSender.hpp"
 #include "TitleSource.hpp"
+#include "RaffleSource.hpp"
 #include "PortraitSource.hpp"
 #include "PtzManager.hpp"
 #include "PtzView.hpp"
@@ -119,6 +120,8 @@ const char *sourceIdFor(InputType type)
 		return Engine::desktopSourceId(false);
 	case InputType::Window:
 		return Engine::desktopSourceId(true);
+	case InputType::Raffle:
+		return RaffleSource::SourceId;
 	case InputType::AudioInput:
 		return Engine::audioInputSourceId(AudioInputKind::Device); // see addInput: the kind is in the settings
 	}
@@ -291,6 +294,7 @@ bool Engine::start(QString *error, const Progress &progress)
 	VideoProxy::registerType();
 	StillImage::registerSource();
 	TitleSource::registerSource();
+	RaffleSource::registerSource();
 	Ndi::registerSource();
 	Omt::registerSource();
 	Rtsp::registerSource();
@@ -447,6 +451,7 @@ void Engine::shutdown()
 
 	StillImage::waitForLoaders(); // an image still decoding would upload into a dead libobs
 	TitleSource::waitForWorkers();
+	RaffleSource::waitForWorkers();
 	Multiview::waitForWorkers();
 	obs_shutdown();
 	Omt::shutdown(); // after every OMT input and output is gone
