@@ -92,6 +92,8 @@ struct Call : std::enable_shared_from_this<Call> {
 	std::string stateText = "Not connected";
 	std::string guestNameShown;
 	QJsonObject guestState, guestReport;
+	QJsonObject guestChanges; // what the guest changed on their page (mic, cam...), for the settings
+	QJsonObject guestPending; // the same, until the settings have it (callUpdate)
 	QStringList chat;
 	std::string videoStats, audioStats;
 	std::atomic<bool> guestConnected{false};

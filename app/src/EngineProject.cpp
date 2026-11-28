@@ -155,6 +155,8 @@ QJsonObject Engine::inputJson(const Input *in) const
 	o["category"] = in->category;
 	if (in->minimized)
 		o["minimized"] = true;
+	if (in->caption)
+		o["caption"] = true;
 	o["loop"] = in->looping;
 	if (in->speed != 100)
 		o["speed"] = in->speed;
@@ -338,6 +340,7 @@ Input *Engine::inputFromJson(const QJsonObject &o, QStringList *missingFiles)
 						   [&key](const auto &other) { return other->key == key; }))
 			in->key = key;
 		in->minimized = o["minimized"].toBool();
+		setCaption(in, o["caption"].toBool());
 		in->showSpeed = o["showSpeed"].toBool() && supportsSpeed(in);
 		if (in->hasTransport()) {
 			in->autoPlay = o["autoPlay"].toBool(in->autoPlay);
@@ -440,6 +443,7 @@ Input *Engine::replaceInput(Input *old, Input *created)
 	// settings including colour adjustments, chroma key, position and multi view").
 	created->category = old->category;
 	created->minimized = old->minimized;
+	setCaption(created, old->caption);
 	if (old->hasTransport() && created->hasTransport()) {
 		created->autoPlay = old->autoPlay;
 		created->autoRestart = old->autoRestart;

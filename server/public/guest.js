@@ -52,6 +52,9 @@ const ICON = {
   chat: '<svg viewBox="0 0 24 24"><path d="M3 4h18v12H9l-5 4v-4H3z"/></svg>',
   leave: '<svg viewBox="0 0 24 24"><path d="M2 14c5-5 15-5 20 0l-3 3-3-2v-2.5c-2.5-.8-5.5-.8-8 0V15l-3 2z"/></svg>',
   // a screen with a small picture in its corner (the guest's own picture)
+  // four corners: the call on the whole screen, and back
+  full: '<svg viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6" stroke="#fff" stroke-width="2.4" fill="none"/></svg>',
+  unfull: '<svg viewBox="0 0 24 24"><path d="M9 3v6H3M21 9h-6V3M15 21v-6h6M3 15h6v6" stroke="#fff" stroke-width="2.4" fill="none"/></svg>',
   self: '<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2" stroke="#fff" stroke-width="2" fill="none"/><rect x="12" y="11" width="7" height="6" rx="1"/></svg>',
 };
 const withSlash = (svg) => svg.replace('</svg>', ICON.slash + '</svg>');
@@ -181,12 +184,19 @@ async function reopen(kind) {
   const old = stream.getTracks().find((x) => x.kind === kind);
   if (old) old.stop(); // some cameras open only once
   let track;
+  const ask = (c) => navigator.mediaDevices.getUserMedia(kind === 'video' ? { video: c } : { audio: c });
+  const wanted = kind === 'video' ? videoConstraints() : audioConstraints();
   try {
-    const s = await navigator.mediaDevices.getUserMedia(kind === 'video' ? { video: videoConstraints() } : { audio: audioConstraints() });
-    track = s.getTracks()[0];
+    track = (await ask(wanted)).getTracks()[0];
   } catch (err) {
-    status(t('noDevices') + err.message);
-    return;
+    // A device kept from an earlier call that is not here (now): the default one instead.
+    try {
+      if (!wanted.deviceId) throw err;
+      track = (await ask({ ...wanted, deviceId: undefined })).getTracks()[0];
+    } catch (err2) {
+      status(t('noDevices') + err2.message);
+      return;
+    }
   }
   track.enabled = kind === 'video' ? config.cam : config.mic;
   if (kind === 'video') await forceWide(track);
@@ -274,6 +284,7 @@ function sendState() {
 function onControl(m) {
   if (m.t === 'config') applyConfig(m);
   else if (m.t === 'tally') $('tally').className = m.state === 'program' ? 'program' : m.state === 'preview' ? 'preview' : '';
+  else if (m.t === 'chat' && test && m.text === 'selftest:guest-mute') setMic(false); // the test guest mutes itself
   else if (m.t === 'chat') addChat(`${m.from || 'Studio'}: ${m.text}`, false);
   else if (m.t === 'hangup') end(t('ended'));
 }
@@ -481,6 +492,22 @@ if (!room) {
   $('settingsButton').innerHTML = ICON.gear;
   $('chatButton').innerHTML = ICON.chat;
   $('leave').innerHTML = ICON.leave;
+  // Full screen (not on iPhone: Safari only puts a video alone on the whole screen, without the bar).
+  const root = document.documentElement;
+  const fullNow = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const showFull = () => { $('fullButton').innerHTML = fullNow() ? ICON.unfull : ICON.full; };
+  if (root.requestFullscreen || root.webkitRequestFullscreen) {
+    showFull();
+    $('fullButton').onclick = () => {
+      if (fullNow()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else Promise.resolve((root.requestFullscreen || root.webkitRequestFullscreen).call(root, { navigationUI: 'hide' })).catch(() => {});
+    };
+    document.addEventListener('fullscreenchange', showFull);
+    document.addEventListener('webkitfullscreenchange', showFull);
+    $('stage').addEventListener('dblclick', (e) => { if (e.target.closest('#self')) return; $('fullButton').click(); });
+  } else {
+    $('fullButton').hidden = true;
+  }
   for (const id of ['mic', 'cam', 'selfButton', 'settingsButton']) $(id).classList.add('guestControl');
   $('mic').onclick = () => setMic(!stream.getAudioTracks().some((x) => x.enabled));
   $('cam').onclick = () => setCam(!stream.getVideoTracks().some((x) => x.enabled));

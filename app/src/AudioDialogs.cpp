@@ -91,9 +91,8 @@ InputAudioDialog::InputAudioDialog(Engine *engine, Input *input, QWidget *parent
 		const QString text = name->text().trimmed();
 		if (text.isEmpty() || text == input->name)
 			return;
-		input->name = text;
+		engine->renameInput(input, text);
 		setWindowTitle(tr("Audio Settings — %1").arg(input->name));
-		emit engine->stateChanged();
 	});
 	general->addRow(tr("Name"), name, true);
 	general->addSpacing(8);

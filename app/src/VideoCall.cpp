@@ -601,6 +601,18 @@ void Call::onControl(const std::string &text)
 	const QString type = m["t"].toString();
 	std::lock_guard<std::mutex> lock(mutex);
 	if (type == QLatin1String("state")) {
+		// A value that changed between two reports was changed on the page (by the guest, or by
+		// the page following obsMix: then it is what the settings say already). The first report
+		// of a connection is the page's defaults, before it got the config: not a change.
+		if (!guestState.isEmpty())
+			for (const char *k : {"mic", "cam", "micId", "camId", "selfView", "selfCorner"}) {
+				const QString key = QLatin1String(k);
+				if (m.contains(key) && m[key] != guestState[key]) {
+					guestChanges[key] = m[key];
+					guestPending[key] = m[key];
+					guestConfig[key] = m[key]; // a config sent before the settings catch up keeps it
+				}
+			}
 		guestState = m;
 	} else if (type == QLatin1String("report")) {
 		guestReport = m;
@@ -663,6 +675,15 @@ void callUpdate(void *data, obs_data_t *settings)
 		}
 		c->p2pOnly = obs_data_get_bool(settings, "call_p2p_only");
 		c->guestConfig = guestConfigOf(settings);
+		// What the guest changed and the settings do not have yet (libobs applies the settings of a
+		// video source a frame later, and the Engine writes them twice a second) stays: a config
+		// sent meanwhile must not undo it. Dropped once the settings say the same.
+		for (const QString &key : c->guestPending.keys()) {
+			if (c->guestConfig[key] == c->guestPending[key])
+				c->guestPending.remove(key);
+			else
+				c->guestConfig[key] = c->guestPending[key];
+		}
 	}
 	if (c->context)
 		c->post([](Call *call) { call->sendConfig(); }); // the operator changed something: tell the page
@@ -844,6 +865,17 @@ VideoCall::Guest VideoCall::guest(obs_source_t *source)
 	g.videoStats = QString::fromStdString(c->videoStats);
 	g.audioStats = QString::fromStdString(c->audioStats);
 	return g;
+}
+
+QJsonObject VideoCall::takeGuestChanges(obs_source_t *source)
+{
+	Call *c = callOf(source);
+	if (!c)
+		return {};
+	std::lock_guard<std::mutex> lock(c->mutex);
+	QJsonObject changes;
+	changes.swap(c->guestChanges);
+	return changes;
 }
 
 VideoCall::VideoSink VideoCall::videoSink(obs_source_t *source)

@@ -262,3 +262,24 @@ repositório com instruções vem depois). Para ninguém usar o servidor de outr
   chave certa passa (403 "room taken" só porque o teste não mandou o código da sala); um obsMix (`--demo`) com a
   chave salva abriu sala de verdade ("room open", link do convidado, 2 servidores ICE) e a página do convidado
   abriu (200). Não testado: um convidado de verdade entrando nessa sala.
+
+## Tela cheia no convidado e o que ele escolhe fica (2026-11-28)
+- **Tela cheia** na página do convidado: botão redondo na barra (ícone de quatro cantos; vira "sair" quando está
+  cheia), ao lado de sair da chamada; duplo clique na imagem do estúdio também. Não some quando o operador trava os
+  controles. No iPhone o Safari não põe a página inteira em tela cheia: lá o botão não aparece.
+- **O que o convidado muda fica**: antes, o obsMix mandava a configuração inteira a cada mudança (e ao reconectar),
+  com o microfone/câmera/dispositivo que estavam nas settings, e desfazia o mudo que o convidado tinha posto.
+  Agora:
+  - um valor que muda entre dois relatórios da página (mic, cam, micId, camId, selfView, selfCorner) foi mudado
+    nela; o primeiro relatório de cada conexão é o padrão da página, não conta;
+  - a mudança vai para as settings da entrada (`Engine::keepGuestChanges`, no timer de 0,5 s das chamadas) e fica
+    salva no projeto, até o operador ou o convidado mudar de novo;
+  - até as settings terem o valor, uma configuração enviada no meio do caminho leva o do convidado
+    (`guestPending`): a libobs aplica as settings de uma fonte de vídeo um quadro depois, e foi exatamente isso que
+    desfazia o mudo no teste;
+  - dispositivo guardado que não existe (outro aparelho): a página abre o padrão em vez de ficar sem câmera/microfone.
+- Testado: `OBSMIX_SELFTEST_ONLY=call` (7 PASS), com uma verificação nova: a página de teste se põe no mudo (pedido
+  pelo chat, só com `?test=1`), o mudo vai para as settings e continua depois de o operador mudar o frame rate; o
+  operador ainda liga o microfone e esconde a própria imagem do convidado.
+- Não testado: a tela cheia num navegador de verdade (o teste usa Chrome sem tela), com convidado real; a página
+  nova ainda não foi para o servidor de produção (`deploy.sh`).

@@ -10,6 +10,7 @@
 #include "NetOutputs.hpp"
 #include "VideoCall.hpp"
 
+#include <QJsonObject>
 #include <QTimer>
 
 #include <algorithm>
@@ -56,6 +57,34 @@ void Engine::setCallText(Input *input, const char *name, const QString &value)
 	emit stateChanged();
 }
 
+// What a guest changed on their page (muted, camera off, another device, their own picture) goes
+// into the input's settings: it stays - also when the operator changes something else, opens the
+// Call Manager or the guest joins again - until the operator or the guest changes it.
+void Engine::keepGuestChanges()
+{
+	bool changed = false;
+	for (const auto &owned : inputList) {
+		if (owned->type != InputType::Call)
+			continue;
+		const QJsonObject c = VideoCall::takeGuestChanges(owned->source);
+		if (c.isEmpty())
+			continue;
+		OBSDataAutoRelease s = obs_data_create();
+		for (auto [key, name] : {std::pair{"mic", "call_mic"}, std::pair{"cam", "call_cam"}, std::pair{"selfView", "call_self_view"}})
+			if (c.contains(QLatin1String(key)))
+				obs_data_set_bool(s, name, c[QLatin1String(key)].toBool());
+		for (auto [key, name] : {std::pair{"micId", "call_mic_id"}, std::pair{"camId", "call_cam_id"}})
+			if (c.contains(QLatin1String(key)))
+				obs_data_set_string(s, name, c[QLatin1String(key)].toString().toUtf8().constData());
+		if (c.contains(QLatin1String("selfCorner")))
+			obs_data_set_int(s, "call_self_corner", c[QLatin1String("selfCorner")].toInt() & 3);
+		obs_source_update(owned->source, s);
+		changed = true;
+	}
+	if (changed)
+		emit stateChanged(); // the project autosaves
+}
+
 // The return encoders using output `index` (0..3; -1 = all) go before its video does.
 void Engine::dropCallEncoders(int index)
 {
@@ -99,6 +128,7 @@ void Engine::syncCallReturns()
 		connect(timer, &QTimer::timeout, this, &Engine::syncCallReturns);
 		timer->start(500);
 	}
+	keepGuestChanges();
 	struct Want {
 		obs_source_t *source;
 		int output, quality, mix;

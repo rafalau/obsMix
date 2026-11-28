@@ -609,6 +609,12 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 	// a copy can't work (canClone: Video Call, camera).
 	QAction *settings = menu.addAction(tr("Input Settings..."));
 	QAction *clone = canClone(input->type) && !inputsLocked ? menu.addAction(tr("Clone Input")) : nullptr;
+	QAction *caption = nullptr; // Show Caption: the input's name at the bottom of its picture
+	if (input->scene && (obs_source_get_output_flags(input->source) & OBS_SOURCE_VIDEO)) {
+		caption = menu.addAction(tr("Show Caption"));
+		caption->setCheckable(true);
+		caption->setChecked(input->caption);
+	}
 	QMenu *category = menu.addMenu(tr("Category"));
 	QAction *none = category->addAction(tr("None"));
 	none->setData(-1);
@@ -656,6 +662,8 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 	} else if (reset && chosen == reset) {
 		engine->resetInput(input);
 		showNotice(tr("Reset: %1").arg(input->name));
+	} else if (caption && chosen == caption) {
+		engine->setCaption(input, caption->isChecked());
 	} else if (chosen == settings) {
 		showInputSettings(input);
 	} else if (clone && chosen == clone) {

@@ -112,6 +112,7 @@ Input *Engine::addListInput(const QString &name, const QStringList &files)
 	for (const QString &path : paths)
 		input->list.push_back(makeListItem(path));
 	input->listIndex = 0;
+	updateCaption(input); // a List's caption is its current video
 
 	// Image items are shown by a still-image source (the media player cannot hold a still frame);
 	// a second one decodes the next image item ahead of time.
@@ -253,6 +254,7 @@ void Engine::setListItems(Input *input, std::vector<ListItem> items)
 		}
 	if (keep >= 0) {
 		input->listIndex = keep;
+		updateCaption(input); // a List's caption is its current video
 		emit listChanged(input);
 		emit stateChanged();
 	} else {
@@ -267,6 +269,7 @@ void Engine::clearList(Input *input)
 		input->listTimer->stop();
 	input->list.clear();
 	input->listIndex = 0;
+	updateCaption(input); // a List's caption is its current video
 	input->listPlaying = false;
 	input->atMarkOut = false;
 	// Nothing on screen: the media player closes its file and the proxy shows the (empty) player.
@@ -379,6 +382,7 @@ bool Engine::listItemReady(const Input *in)
 bool Engine::loadListItem(Input *input, int index, bool play)
 {
 	input->listIndex = index;
+	updateCaption(input); // a List's caption is its current video
 	input->listLoadedIndex = index;
 	input->listLoadedAtMs = qint64(os_gettime_ns() / 1000000);
 	const QString &file = input->list[size_t(index)].path;
@@ -476,6 +480,7 @@ void Engine::listGoTo(Input *input, int index, bool play)
 	const bool prepared = play && !input->listPreparedNext.isEmpty() &&
 			      input->listPreparedNext == input->list[size_t(index)].path && timedStartsOk();
 	input->listIndex = index; // shown right away; the file changes after the fade-out
+	updateCaption(input); // a List's caption is its current video
 	input->listLoadedIndex = -1; // until then, the player's time / end belong to the old file
 	input->listPlaying = play;
 	input->atMarkOut = false;

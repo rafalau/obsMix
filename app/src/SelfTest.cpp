@@ -207,7 +207,19 @@ void SelfTest::start()
 		    engine->frameRateDen() != 1001)
 			engine->setVideoFormat(1920, 1080, 30000, 1001, &error, false);
 	});
-	// OBSMIX_SELFTEST_ONLY=raffle: only that group (a quick check of one feature while working on it).
+	// OBSMIX_SELFTEST_ONLY=raffle / caption / call: only that group (a quick check of one feature while working on it).
+	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("call")) {
+		addCallChecks();
+		add(0, [this] { finish(); });
+		next();
+		return;
+	}
+	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("caption")) {
+		addCaptionChecks();
+		add(0, [this] { finish(); });
+		next();
+		return;
+	}
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("raffle")) {
 		addRaffleChecks();
 		addRaffleWheelChecks();
@@ -688,6 +700,8 @@ void SelfTest::start()
 	// 9t. Raffle (SelfTestRaffle.cpp): Shuffle and Wheel.
 	addRaffleChecks();
 	addRaffleWheelChecks();
+	// 9u. Show Caption (SelfTestCaption.cpp).
+	addCaptionChecks();
 	// 9j. Audio Input (docs/23): the computer's sound as an input, heard at once (no Auto), Mono L
 	// and Mute in Headphones kept when the project is saved and opened again.
 	add(0, [this] {

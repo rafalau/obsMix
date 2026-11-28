@@ -18,6 +18,7 @@
 #include "NetOutputs.hpp"
 #include "SrtSender.hpp"
 #include "TitleSource.hpp"
+#include "CaptionSource.hpp"
 #include "RaffleSource.hpp"
 #include "PortraitSource.hpp"
 #include "PtzManager.hpp"
@@ -137,6 +138,7 @@ OBSSourceAutoRelease makeTransition(const char *id, const char *name)
 
 Engine::Engine(QObject *parent) : QObject(parent)
 {
+	connect(this, &Engine::listChanged, this, [this](Input *in) { updateCaption(in); }); // a List edited
 	// Mark Out is enforced by watching the position (the media player has no end point).
 	markTimer = new QTimer(this);
 	connect(markTimer, &QTimer::timeout, this, &Engine::checkMarks);
@@ -295,6 +297,7 @@ bool Engine::start(QString *error, const Progress &progress)
 	StillImage::registerSource();
 	TitleSource::registerSource();
 	RaffleSource::registerSource();
+	CaptionSource::registerSource();
 	Ndi::registerSource();
 	Omt::registerSource();
 	Rtsp::registerSource();
@@ -452,6 +455,7 @@ void Engine::shutdown()
 	StillImage::waitForLoaders(); // an image still decoding would upload into a dead libobs
 	TitleSource::waitForWorkers();
 	RaffleSource::waitForWorkers();
+	CaptionSource::waitForWorkers();
 	Multiview::waitForWorkers();
 	obs_shutdown();
 	Omt::shutdown(); // after every OMT input and output is gone

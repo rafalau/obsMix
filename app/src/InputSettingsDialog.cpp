@@ -276,6 +276,14 @@ QWidget *InputSettingsDialog::generalPage(const QStringList &categoryNames)
 		connect(flipV, &QCheckBox::toggled, this, [apply](bool on) { apply(false, on); });
 	}
 
+	// Show Caption: the input's name in a rounded box at the bottom of its picture (docs/33).
+	if (input->scene && (obs_source_get_output_flags(input->source) & OBS_SOURCE_VIDEO)) {
+		auto *caption = new QCheckBox(tr("Show Caption (the input's name at the bottom of the picture)"), page);
+		caption->setChecked(input->caption);
+		connect(caption, &QCheckBox::toggled, this, [this](bool on) { engine->setCaption(input, on); });
+		page->addRow(tr("Caption"), caption);
+	}
+
 	// Clone: an independent copy (own source, position and layers), right after this input.
 	auto *clone = new QPushButton(tr("Clone Input"), page);
 	clone->setStyleSheet(QStringLiteral(

@@ -96,6 +96,8 @@ target_sources(
     src/PhotosWindow.hpp
     src/Raffle.cpp
     src/Raffle.hpp
+    src/CaptionSource.cpp
+    src/CaptionSource.hpp
     src/RaffleSource.cpp
     src/RaffleSource.hpp
     src/RafflePictures.cpp
@@ -205,6 +207,7 @@ target_sources(
     src/SelfTestCamera.cpp
     src/SelfTestRtsp.cpp
     src/SelfTestRaffle.cpp
+    src/SelfTestCaption.cpp
     src/Ptz.hpp
     src/PtzManager.hpp
     src/PtzView.hpp

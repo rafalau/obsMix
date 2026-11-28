@@ -239,16 +239,36 @@ void SelfTest::addCallChecks()
 		if (callMusic)
 			engine->removeInput(callMusic);
 		callMusic = nullptr;
-		// Control: the operator turns the guest's microphone off.
+		// The guest mutes themself on their page (the test page does it when asked over the chat).
+		if (callInput)
+			VideoCall::sendChat(callInput->source, QStringLiteral("selftest:guest-mute"));
+	});
+	add(1500, [this] {
+		// It went into the settings (kept in the project); then the operator changes something else.
 		if (callInput) {
-			engine->setCallFlag(callInput, "call_mic", false);
-			engine->setCallFlag(callInput, "call_self_view", false); // and hides their own picture
+			OBSDataAutoRelease s = obs_source_get_settings(callInput->source);
+			callGuestMuteKept = !obs_data_get_bool(s, "call_mic");
+		}
+		if (callInput)
+			engine->setCallSetting(callInput, "call_fps", 25);
+	});
+	add(1500, [this] {
+		const VideoCall::Guest g = callInput ? VideoCall::guest(callInput->source) : VideoCall::Guest{};
+		const bool stillMuted = g.state.contains("mic") && !g.state["mic"].toBool();
+		check(QStringLiteral("video call: mudo do convidado fica (vai para as settings, outra mudanca nao tira)"),
+		      callGuestMuteKept && stillMuted,
+		      QStringLiteral("in the settings %1, still muted after a frame rate change %2").arg(callGuestMuteKept).arg(stillMuted));
+		// Control: the operator turns the guest's microphone back on and hides their own picture.
+		if (callInput) {
+			engine->setCallSetting(callInput, "call_fps", 30);
+			engine->setCallFlag(callInput, "call_mic", true);
+			engine->setCallFlag(callInput, "call_self_view", false);
 		}
 	});
 	add(1500, [this] {
 		const VideoCall::Guest g = callInput ? VideoCall::guest(callInput->source) : VideoCall::Guest{};
-		check(QStringLiteral("video call: operador desliga o microfone e a propria imagem do convidado"),
-		      g.state.contains("mic") && !g.state["mic"].toBool() && g.state["cam"].toBool() && !g.state["selfView"].toBool(),
+		check(QStringLiteral("video call: operador liga o microfone e esconde a propria imagem do convidado"),
+		      g.state["mic"].toBool() && g.state["cam"].toBool() && g.state.contains("selfView") && !g.state["selfView"].toBool(),
 		      QStringLiteral("guest state: mic %1, cam %2, own picture %3")
 			      .arg(g.state["mic"].toBool())
 			      .arg(g.state["cam"].toBool())

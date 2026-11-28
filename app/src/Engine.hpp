@@ -247,6 +247,12 @@ struct Input {
 	Placement placement;             // Position > Main
 	ColourAdjust colourAdjust;       // Colour Adjust (docs/18)
 	ColourKey colourKey;             // Colour Key
+	// Show Caption (Input Settings > General): the input's name in a rounded box at the bottom of
+	// its picture, above everything in its scene (CaptionSource, docs/33).
+	bool caption = false;
+	OBSSourceAutoRelease captionSource;
+	obs_sceneitem_t *captionItem = nullptr; // owned by `scene`
+	QString captionShown;                   // its text now
 	// The filters doing them, one per source that draws the input (media player, List images).
 	std::array<OBSSourceAutoRelease, 3> keyFilters, adjustFilters;
 	static constexpr int LayerCount = 10;
@@ -516,6 +522,7 @@ public:
 	void setCallFlag(Input *input, const char *name, bool value);
 	void setCallText(Input *input, const char *name, const QString &value);
 	void syncCallReturns(); // the return feeds follow the calls (also on a timer)
+	void keepGuestChanges(); // what the guest changed on their page -> the input's settings
 	// Audio Input (EngineAudioInput.cpp, docs/23): a device by its id ("default" = the system's),
 	// the computer's sound (System), or a program's sound (Application: id from audioApplications()).
 	static QStringList audioInputDevices(QStringList *ids);
@@ -624,6 +631,9 @@ public:
 	bool changeInputFile(Input *input, const QString &path);
 	void setInputColour(Input *input, const QColor &colour); // Colour input
 	void renameInput(Input *input, const QString &name);
+	void setCaption(Input *input, bool on); // Show Caption (the input's name at the bottom)
+	void updateCaption(Input *input);       // the caption follows the input's name (a List: its video)
+	QString captionText(const Input *input) const;
 	void setLooping(Input *input, bool loop);
 	void setMinimized(Input *input, bool minimized); // only the tile; saved in the project
 	// Input Settings > Colour Adjust / Colour Key (EngineColour.cpp, docs/18).

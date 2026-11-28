@@ -58,6 +58,10 @@ struct Guest {
 	QJsonObject report; // test page only: what it received (frames, levels)
 };
 Guest guest(obs_source_t *source);
+// What the guest changed on their own page since the last call (keys of the config: mic, cam,
+// micId, camId, selfView, selfCorner). The Engine writes them into the settings, so they stay
+// until the operator or the guest changes them again.
+QJsonObject takeGuestChanges(obs_source_t *source);
 
 // Return feed (Engine, EngineCall.cpp). The sink can be called from any thread, also after the
 // input is gone (then it does nothing).

@@ -93,6 +93,10 @@ private:
 	void addRtspChecks();             // SelfTestRtsp.cpp
 	void addRaffleChecks();           // SelfTestRaffle.cpp
 	void addRaffleWheelChecks();      // SelfTestRaffle.cpp
+	void addCaptionChecks();          // SelfTestCaption.cpp
+	Input *captionIn = nullptr, *captionList = nullptr;
+	int captionOnDark = 0, captionTopDark = 0;
+	QString captionListFirst;
 	Input *wheelIn = nullptr;
 	Input *raffleIn = nullptr;
 	int raffleIdleDark = 0;
@@ -111,6 +115,7 @@ private:
 	Input *callMusic = nullptr; // return audio check: something else in Master
 	QString callMusicFile;
 	bool callBusWasEnabled = false;
+	bool callGuestMuteKept = false;
 	QString callProfile;
 	std::vector<int> callDelays;
 	uint32_t callLagBefore = 0;

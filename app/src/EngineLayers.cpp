@@ -3,8 +3,11 @@
 // placement. Everything is scene items and proxies in the input's own scene, so it shows the
 // same in the input's tile, Preview, Output and the overlays.
 #include "Engine.hpp"
+
+#include "CaptionSource.hpp"
 #include "VideoProxy.hpp"
 
+#include <QFileInfo>
 #include <QJsonArray>
 
 #include <algorithm>
@@ -454,4 +457,59 @@ void Engine::applyLayersJson(Input *input, const QJsonArray &layers, const std::
 		else if (Input *source = byNumber(o["input"].toInt()))
 			setLayerInput(input, layer, source);
 	}
+}
+
+// Show Caption: a caption source (as big as the output, the box drawn at the bottom) on top of the
+// input's scene. Made the first time it is shown, hidden (not removed) when turned off. Layers added
+// later go below it (they are placed counting from the bottom).
+void Engine::setCaption(Input *input, bool on)
+{
+	if (!input || !input->scene || input->caption == on)
+		return;
+	input->caption = on;
+	if (on && !input->captionSource) {
+		input->captionShown = captionText(input);
+		OBSDataAutoRelease s = obs_data_create();
+		obs_data_set_string(s, "text", input->captionShown.toUtf8().constData());
+		const QByteArray name = QStringLiteral("%1 caption").arg(input->name).toUtf8();
+		input->captionSource = obs_source_create_private(CaptionSource::SourceId, name.constData(), s);
+		if (input->captionSource)
+			input->captionItem = obs_scene_add(input->scene, input->captionSource);
+	}
+	if (input->captionItem) {
+		obs_sceneitem_set_order(input->captionItem, OBS_ORDER_MOVE_TOP);
+		obs_sceneitem_set_visible(input->captionItem, on);
+	}
+	emit stateChanged();
+}
+
+// The caption's text: the input's name; a List shows its current video and a Video still named
+// after its file the file's name, both without the extension.
+QString Engine::captionText(const Input *input) const
+{
+	if (input->type == InputType::List) {
+		if (input->listIndex >= 0 && input->listIndex < int(input->list.size()))
+			return QFileInfo(input->list[size_t(input->listIndex)].path).completeBaseName();
+		return input->name;
+	}
+	if (input->type == InputType::Video) {
+		OBSDataAutoRelease s = obs_source_get_settings(input->source);
+		const QFileInfo file(QString::fromUtf8(obs_data_get_string(s, "local_file")));
+		if (!file.fileName().isEmpty() && input->name == file.fileName())
+			return file.completeBaseName();
+	}
+	return input->name;
+}
+
+void Engine::updateCaption(Input *input)
+{
+	if (!input || !input->captionSource)
+		return;
+	const QString text = captionText(input);
+	if (text == input->captionShown)
+		return;
+	input->captionShown = text;
+	OBSDataAutoRelease s = obs_data_create();
+	obs_data_set_string(s, "text", text.toUtf8().constData());
+	obs_source_update(input->captionSource, s);
 }

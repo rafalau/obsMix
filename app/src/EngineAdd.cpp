@@ -256,6 +256,7 @@ bool Engine::changeInputFile(Input *input, const QString &path)
 	// An input still named after its file follows the new file.
 	if (input->name == QFileInfo(oldFile).fileName())
 		input->name = QFileInfo(path).fileName();
+	updateCaption(input);
 	emit stateChanged();
 	return true;
 }
@@ -278,5 +279,6 @@ void Engine::renameInput(Input *input, const QString &name)
 	if (!input || clean.isEmpty() || clean == input->name)
 		return;
 	input->name = clean;
+	updateCaption(input);
 	emit stateChanged();
 }
