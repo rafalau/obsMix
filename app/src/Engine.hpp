@@ -171,6 +171,12 @@ struct Layer {
 	Placement placement;
 	OBSSourceAutoRelease proxy;      // shows the other input's picture (follows its List items)
 	obs_sceneitem_t *item = nullptr; // in the owner's scene (owned by the scene)
+	// Show Caption on this layer only (Input Settings > Layers): the shown input's name at the bottom
+	// of the layer's picture, in the owner's scene above everything (docs/33).
+	bool caption = false;
+	OBSSourceAutoRelease captionSource;
+	obs_sceneitem_t *captionItem = nullptr; // owned by the scene
+	QString captionShown;
 };
 
 // Photos input ("Photos", docs/19): every picture of a folder, one after another, with an
@@ -634,6 +640,8 @@ public:
 	void setCaption(Input *input, bool on); // Show Caption (the input's name at the bottom)
 	void updateCaption(Input *input);       // the caption follows the input's name (a List: its video)
 	QString captionText(const Input *input) const;
+	void setLayerCaption(Input *input, int layer, bool on); // Show Caption on that layer only
+	void applyLayerCaption(Input *input, int layer);        // its text, place and visibility
 	void setLooping(Input *input, bool loop);
 	void setMinimized(Input *input, bool minimized); // only the tile; saved in the project
 	// Input Settings > Colour Adjust / Colour Key (EngineColour.cpp, docs/18).

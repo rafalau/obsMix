@@ -195,12 +195,14 @@ bool Engine::setLayerInput(Input *input, int layer, Input *source)
 			obs_sceneitem_remove(l.item);
 		l.item = nullptr;
 		l.proxy = nullptr;
+		applyLayerCaption(input, layer);
 		assetMaybeIdle(oldAsset);
 		emit stateChanged();
 		return true;
 	}
 	l.inputId = source->id;
 	setLayerTarget(input, layer, source->sceneSource());
+	applyLayerCaption(input, layer);
 	assetMaybeIdle(oldAsset);
 	if (l.enabled && isOnAir(input))
 		autoPlay(source);
@@ -220,6 +222,7 @@ bool Engine::setLayerAsset(Input *input, int layer, Asset *asset)
 	l.inputId = 0;
 	l.assetId = asset->id;
 	setLayerTarget(input, layer, asset->source);
+	applyLayerCaption(input, layer);
 	if (oldAsset != asset)
 		assetMaybeIdle(oldAsset);
 	autoPauseIfIdle(oldInput);
@@ -265,6 +268,7 @@ void Engine::setLayerEnabled(Input *input, int layer, bool enabled)
 	l.enabled = enabled;
 	if (l.item)
 		obs_sceneitem_set_visible(l.item, enabled);
+	applyLayerCaption(input, layer);
 	if (Input *source = layerInput(input, layer)) {
 		if (enabled && isOnAir(input))
 			autoPlay(source);
@@ -347,6 +351,8 @@ void Engine::applyPlacement(Input *input, int layer)
 	vec2 scale;
 	vec2_set(&scale, p.flipH ? -1.0f : 1.0f, p.flipV ? -1.0f : 1.0f);
 	obs_sceneitem_set_scale(item, &scale);
+	if (layer > 0)
+		applyLayerCaption(input, layer);
 }
 
 void Engine::applyAllPlacements()
@@ -424,7 +430,7 @@ QJsonArray Engine::layersJson(const Input *input) const
 		const Layer &l = input->layers[size_t(layer - 1)];
 		const Input *source = layerInput(input, layer);
 		const Asset *asset = layerAsset(input, layer);
-		if (!source && !asset && l.placement.isDefault() && l.enabled)
+		if (!source && !asset && l.placement.isDefault() && l.enabled && !l.caption)
 			continue;
 		QJsonObject o;
 		o["layer"] = layer;
@@ -436,6 +442,8 @@ QJsonArray Engine::layersJson(const Input *input) const
 		const QJsonObject position = l.placement.toJson();
 		if (!position.isEmpty())
 			o["position"] = position;
+		if (l.caption)
+			o["caption"] = true;
 		list.append(o);
 	}
 	return list;
@@ -456,6 +464,7 @@ void Engine::applyLayersJson(Input *input, const QJsonArray &layers, const std::
 			setLayerAsset(input, layer, assetList[size_t(assetNo - 1)].get());
 		else if (Input *source = byNumber(o["input"].toInt()))
 			setLayerInput(input, layer, source);
+		setLayerCaption(input, layer, o["caption"].toBool());
 	}
 }
 
@@ -503,7 +512,16 @@ QString Engine::captionText(const Input *input) const
 
 void Engine::updateCaption(Input *input)
 {
-	if (!input || !input->captionSource)
+	if (!input)
+		return;
+	// The layers showing it (in any input) follow too.
+	for (const auto &owner : inputList)
+		for (int layer = 1; layer <= Input::SlotCount; layer++) {
+			const Layer &l = owner->layers[size_t(layer - 1)];
+			if (l.captionSource && l.inputId == input->id)
+				applyLayerCaption(owner.get(), layer);
+		}
+	if (!input->captionSource)
 		return;
 	const QString text = captionText(input);
 	if (text == input->captionShown)
@@ -512,4 +530,50 @@ void Engine::updateCaption(Input *input)
 	OBSDataAutoRelease s = obs_data_create();
 	obs_data_set_string(s, "text", text.toUtf8().constData());
 	obs_source_update(input->captionSource, s);
+}
+
+// Show Caption on one layer: the caption of the input (or asset) it shows, at the bottom of the
+// layer's picture, only there - not on the input itself. In the owner's scene on top (layers added
+// later go below it), made the first time, then shown / hidden.
+void Engine::setLayerCaption(Input *input, int layer, bool on)
+{
+	if (!input || !input->scene || layer < 1 || layer > Input::SlotCount)
+		return;
+	Layer &l = input->layers[size_t(layer - 1)];
+	if (l.caption == on)
+		return;
+	l.caption = on;
+	if (on && !l.captionSource) {
+		const QByteArray name = QStringLiteral("%1 layer %2 caption").arg(input->name).arg(Input::layerNumber(layer)).toUtf8();
+		l.captionSource = obs_source_create_private(CaptionSource::SourceId, name.constData(), nullptr);
+		if (l.captionSource)
+			l.captionItem = obs_scene_add(input->scene, l.captionSource);
+		if (l.captionItem)
+			obs_sceneitem_set_order(l.captionItem, OBS_ORDER_MOVE_TOP);
+	}
+	applyLayerCaption(input, layer);
+	emit stateChanged();
+}
+
+void Engine::applyLayerCaption(Input *input, int layer)
+{
+	Layer &l = input->layers[size_t(layer - 1)];
+	if (!l.captionSource)
+		return;
+	const Input *shown = layerInput(input, layer);
+	const Asset *asset = layerAsset(input, layer);
+	const QString text = shown ? captionText(shown) : asset ? QFileInfo(asset->name).completeBaseName() : QString();
+	if (text != l.captionShown) {
+		l.captionShown = text;
+		OBSDataAutoRelease s = obs_data_create();
+		obs_data_set_string(s, "text", text.toUtf8().constData());
+		obs_source_update(l.captionSource, s);
+	}
+	// The layer's box (as applyPlacement makes it): the caption goes under the picture in it.
+	const Placement &p = l.placement;
+	const double zx = std::max(0.0, p.zoom * p.zoomX), zy = std::max(0.0, p.zoom * p.zoomY);
+	CaptionSource::setAnchor(l.captionSource, width / 2.0 + p.panX * width / 2.0, height / 2.0 - p.panY * height / 2.0,
+				 width * zx, height * zy, l.proxy.Get());
+	if (l.captionItem)
+		obs_sceneitem_set_visible(l.captionItem, l.caption && l.enabled && l.item && !text.isEmpty());
 }

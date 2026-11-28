@@ -421,6 +421,7 @@ QWidget *InputSettingsDialog::layersPage()
 	struct Row {
 		QCheckBox *on;
 		QComboBox *input;
+		QCheckBox *caption; // Show Caption on this layer only
 	};
 	auto rowsOf = std::make_shared<std::vector<Row>>();
 	for (int i = 1; i <= Input::LayerCount; i++) {
@@ -434,11 +435,14 @@ QWidget *InputSettingsDialog::layersPage()
 		auto *choice = new QComboBox(gridHolder);
 		choice->setMinimumWidth(260);
 		auto *editButton = new QPushButton(tr("Edit"), gridHolder);
+		auto *caption = new QCheckBox(tr("Caption"), gridHolder);
 		grid->addWidget(number, i - 1, 0);
 		grid->addWidget(on, i - 1, 1);
 		grid->addWidget(choice, i - 1, 2);
 		grid->addWidget(editButton, i - 1, 3);
-		rowsOf->push_back({on, choice});
+		grid->addWidget(caption, i - 1, 4);
+		rowsOf->push_back({on, choice, caption});
+		connect(caption, &QCheckBox::toggled, this, [this, i](bool v) { engine->setLayerCaption(input, i, v); });
 
 		connect(on, &QCheckBox::toggled, this, [this, i](bool v) { engine->setLayerEnabled(input, i, v); });
 		connect(choice, &QComboBox::activated, this, [this, i, choice] {
@@ -494,7 +498,7 @@ QWidget *InputSettingsDialog::layersPage()
 			return; // this input is being removed (the window closes)
 		for (int i = 1; i <= Input::LayerCount; i++) {
 			const Row &r = (*rowsOf)[size_t(i - 1)];
-			const QSignalBlocker b1(r.input), b2(r.on);
+			const QSignalBlocker b1(r.input), b2(r.on), b3(r.caption);
 			r.input->clear();
 			r.input->addItem(tr("None"), 0);
 			for (const auto &in : engine->inputs())
@@ -511,6 +515,7 @@ QWidget *InputSettingsDialog::layersPage()
 			const int current = source ? source->id : asset ? -asset->id : 0;
 			r.input->setCurrentIndex(std::max(0, r.input->findData(current)));
 			r.on->setChecked(input->layers[size_t(i - 1)].enabled);
+			r.caption->setChecked(input->layers[size_t(i - 1)].caption);
 		}
 	};
 	fill();

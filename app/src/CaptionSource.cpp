@@ -1,6 +1,7 @@
 #include "CaptionSource.hpp"
 
 #include <obs-module.h>
+#include <obs.hpp>
 
 #include <QFont>
 #include <QFontMetricsF>
@@ -28,11 +29,25 @@ struct State {
 	bool alive = true;
 	uint32_t cx = 1920, cy = 1080; // the output
 	QString text;                  // wanted
+	// Where the caption goes: the bottom of this box (output pixels). Without an anchor the whole
+	// output; with one, the part of the anchor's box the picture fills (it keeps its aspect).
+	bool anchored = false;
+	double anchorX = 0, anchorY = 0, anchorW = 0, anchorH = 0; // the box's centre and size
+	OBSWeakSourceAutoRelease anchorPicture;
+	double rx = 0, ry = 0, rw = 1920, rh = 1080; // the box now (video thread)
+	int wantPx = 0, wantMaxW = 0;  // the text size and the widest box for it
 	QString drawnText;             // in `texture`
-	uint32_t drawnCx = 0, drawnCy = 0;
+	int drawnPx = 0, drawnMaxW = 0;
 	gs_texture_t *texture = nullptr;
 	uint32_t textureCx = 0, textureCy = 0;
 };
+
+// The text size for a box: 8 % of its height, between 2.2 % and 4.2 % of the output's (45 px at
+// 1080 for the whole output, still readable in a small picture-in-picture).
+int captionPixels(double boxHeight, uint32_t cy)
+{
+	return int(std::lround(std::clamp(boxHeight * 0.08, cy * 0.022, cy * 0.042)));
+}
 
 struct CaptionData {
 	std::shared_ptr<State> state = std::make_shared<State>();
@@ -40,9 +55,9 @@ struct CaptionData {
 
 // The box: white bold text on a dark, slightly see-through rounded box, sized to the text.
 // Straight (not premultiplied) alpha: the texture is sampled as sRGB and blended in linear light.
-QImage drawCaption(const QString &text, uint32_t cx, uint32_t cy)
+QImage drawCaption(const QString &text, int fontPx, int maxWidth)
 {
-	const double pixels = std::max(12.0, cy * 0.042); // 45 px at 1080
+	const double pixels = std::max(10, fontPx);
 	QFont font;
 	font.setFamilies({QStringLiteral("Roboto"), QStringLiteral("Arial"), QStringLiteral("Helvetica"),
 			  QStringLiteral("Liberation Sans"), QStringLiteral("DejaVu Sans")});
@@ -50,7 +65,7 @@ QImage drawCaption(const QString &text, uint32_t cx, uint32_t cy)
 	font.setPixelSize(int(std::lround(pixels)));
 	const QFontMetricsF fm(font);
 	const double padX = pixels * 0.8, padY = pixels * 0.32;
-	const double room = cx * 0.9 - 2 * padX;
+	const double room = std::max(pixels, maxWidth - 2 * padX);
 	const QString shown = fm.elidedText(text, Qt::ElideRight, room);
 	const double w = std::ceil(fm.horizontalAdvance(shown) + 2 * padX);
 	const double h = std::ceil(fm.height() + 2 * padY);
@@ -76,20 +91,20 @@ void work(std::shared_ptr<State> state)
 {
 	for (;;) {
 		QString text;
-		uint32_t cx, cy;
+		int px, maxW;
 		{
 			std::unique_lock<std::mutex> lock(state->mutex);
 			state->wake.wait(lock, [&] {
-				return !state->alive || state->text != state->drawnText || state->cx != state->drawnCx ||
-				       state->cy != state->drawnCy;
+				return !state->alive || (state->wantPx > 0 && (state->text != state->drawnText || state->wantPx != state->drawnPx ||
+									       state->wantMaxW != state->drawnMaxW));
 			});
 			if (!state->alive)
 				break;
 			text = state->text;
-			cx = state->cx;
-			cy = state->cy;
+			px = state->wantPx;
+			maxW = state->wantMaxW;
 		}
-		const QImage image = text.isEmpty() ? QImage() : drawCaption(text, cx, cy);
+		const QImage image = text.isEmpty() ? QImage() : drawCaption(text, px, maxW);
 		gs_texture_t *texture = nullptr;
 		if (!image.isNull()) {
 			const uint8_t *bits = image.constBits();
@@ -105,8 +120,8 @@ void work(std::shared_ptr<State> state)
 			state->textureCx = uint32_t(image.width());
 			state->textureCy = uint32_t(image.height());
 			state->drawnText = text;
-			state->drawnCx = cx;
-			state->drawnCy = cy;
+			state->drawnPx = px;
+			state->drawnMaxW = maxW;
 		}
 		if (drop) {
 			obs_enter_graphics();
@@ -182,19 +197,53 @@ uint32_t captionHeight(void *data)
 	return state->cy;
 }
 
-// A new output format: the box is drawn again for it.
+// Where the box is this frame (the output format or the picture's size may change): a new text
+// size or width draws the caption again.
 void captionTick(void *data, float)
 {
 	State *state = static_cast<CaptionData *>(data)->state.get();
 	obs_video_info ovi;
 	if (!obs_get_video_info(&ovi) || !ovi.base_width || !ovi.base_height)
 		return;
+	OBSWeakSource weak;
+	{
+		std::lock_guard<std::mutex> lock(state->mutex);
+		weak = state->anchorPicture.Get();
+	}
+	// The picture's aspect (outside the lock: a source call).
+	double aspect = 0;
+	if (OBSSourceAutoRelease picture = obs_weak_source_get_source(weak)) {
+		const uint32_t w = obs_source_get_width(picture), h = obs_source_get_height(picture);
+		if (w && h)
+			aspect = double(w) / double(h);
+	}
 	bool changed = false;
 	{
 		std::lock_guard<std::mutex> lock(state->mutex);
-		changed = state->cx != ovi.base_width || state->cy != ovi.base_height;
 		state->cx = ovi.base_width;
 		state->cy = ovi.base_height;
+		if (state->anchored) {
+			double w = state->anchorW, h = state->anchorH;
+			if (aspect > 0 && w > 0 && h > 0) {
+				if (w / h > aspect)
+					w = h * aspect;
+				else
+					h = w / aspect;
+			}
+			state->rx = state->anchorX - w / 2;
+			state->ry = state->anchorY - h / 2;
+			state->rw = w;
+			state->rh = h;
+		} else {
+			state->rx = state->ry = 0;
+			state->rw = state->cx;
+			state->rh = state->cy;
+		}
+		const int px = captionPixels(state->rh, state->cy);
+		const int maxW = int(std::lround(std::max(1.0, state->rw * 0.9)));
+		changed = px != state->wantPx || maxW != state->wantMaxW;
+		state->wantPx = px;
+		state->wantMaxW = maxW;
 	}
 	if (changed)
 		state->wake.notify_one();
@@ -204,10 +253,10 @@ void captionRender(void *data, gs_effect_t *)
 {
 	State *state = static_cast<CaptionData *>(data)->state.get();
 	std::lock_guard<std::mutex> lock(state->mutex); // the worker holds it only to swap the texture
-	if (!state->texture || state->drawnCx != state->cx || state->drawnCy != state->cy)
-		return;
-	const float x = std::floor((float(state->cx) - float(state->textureCx)) / 2.0f);
-	const float y = std::floor(float(state->cy) - float(state->cy) * 0.05f - float(state->textureCy));
+	if (!state->texture || state->drawnPx != state->wantPx || state->rh < state->textureCy)
+		return; // being drawn again for a new size, or no room for it
+	const float x = float(std::floor(state->rx + (state->rw - state->textureCx) / 2.0));
+	const float y = float(std::floor(state->ry + state->rh - state->rh * 0.05 - state->textureCy));
 	gs_effect_t *effect = obs_get_base_effect(OBS_EFFECT_DEFAULT);
 	const bool srgb = gs_framebuffer_srgb_enabled();
 	gs_enable_framebuffer_srgb(true);
@@ -240,6 +289,22 @@ void CaptionSource::registerSource()
 	info.video_tick = captionTick;
 	info.video_render = captionRender;
 	obs_register_source(&info);
+}
+
+void CaptionSource::setAnchor(obs_source_t *caption, double centreX, double centreY, double width, double height,
+			      obs_source_t *picture)
+{
+	if (!caption || qstrcmp(obs_source_get_unversioned_id(caption), SourceId) != 0)
+		return;
+	State *state = static_cast<CaptionData *>(obs_obj_get_data(caption))->state.get();
+	OBSWeakSourceAutoRelease weak = picture ? obs_source_get_weak_source(picture) : nullptr;
+	std::lock_guard<std::mutex> lock(state->mutex);
+	state->anchored = true;
+	state->anchorX = centreX;
+	state->anchorY = centreY;
+	state->anchorW = width;
+	state->anchorH = height;
+	state->anchorPicture = std::move(weak);
 }
 
 void CaptionSource::waitForWorkers()

@@ -59,4 +59,36 @@ void SelfTest::addCaptionChecks()
 				engine->removeInput(in);
 		captionIn = captionList = nullptr;
 	});
+	// A blank layout with an input on layer 1 in the top left quarter, Show Caption on that layer only.
+	add(0, [this] {
+		captionIn = engine->addColourInput(Qt::white, QStringLiteral("caption layout"));
+		captionList = engine->addColourInput(Qt::cyan, QStringLiteral("Camera A"));
+		Placement quarter;
+		quarter.zoom = 0.5;
+		quarter.panX = -0.5;
+		quarter.panY = 0.5;
+		engine->setLayerInput(captionIn, 1, captionList);
+		engine->setPlacement(captionIn, 1, quarter);
+		engine->setLayerCaption(captionIn, 1, true);
+	});
+	add(800, [this] {
+		const QImage layout = captionIn ? render(obs_scene_get_source(captionIn->scene), 1920, 1080) : QImage();
+		const QImage own = captionList ? render(obs_scene_get_source(captionList->scene), 1920, 1080) : QImage();
+		const int inQuarter = layout.isNull() ? -1 : darkIn(layout, 0.1, 0.4, 0.4, 0.5);
+		const int elsewhere = layout.isNull() ? -1 : darkIn(layout, 0.0, 0.5, 1.0, 1.0) + darkIn(layout, 0.5, 0.0, 1.0, 0.5);
+		const int onInput = own.isNull() ? -1 : darkIn(own, 0.0, 0.0, 1.0, 1.0);
+		Input *copy = engine->cloneInput(captionIn); // through the project's JSON, layers included
+		const bool back = copy && copy->layers[0].caption && copy->layers[0].captionItem;
+		check(QStringLiteral("legenda na layer: embaixo da layer, so nela (nao no input), volta com o projeto"),
+		      inQuarter > 2000 && elsewhere == 0 && onInput == 0 && back,
+		      QStringLiteral("dark px under the layer %1, elsewhere %2, on the input itself %3, copy has it %4")
+			      .arg(inQuarter)
+			      .arg(elsewhere)
+			      .arg(onInput)
+			      .arg(back));
+		for (Input *in : {copy, captionIn, captionList})
+			if (in)
+				engine->removeInput(in);
+		captionIn = captionList = nullptr;
+	});
 }

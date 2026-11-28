@@ -10,6 +10,13 @@ O nome da entrada numa caixa escura de cantos arredondados, centralizada embaixo
 - **List**: o nome do **vídeo atual**, sem a extensão; troca junto com o item (fim do vídeo, clique no item,
   edição da lista).
 - **Video** ainda com o nome do arquivo: o nome sem a extensão.
+- **Só numa layer** (Input Settings → **Layers**, caixinha **Caption** ao lado do Edit): num layout (por exemplo
+  um Blank com entradas nas layers), a legenda aparece embaixo da imagem daquela layer, com o nome da entrada que
+  ela mostra (List: o vídeo atual; Asset: o nome sem extensão), e **não** na entrada principal. A letra acompanha
+  o tamanho da layer (8 % da altura dela, entre 2,2 % e 4,2 % da altura da saída: 45 px na tela cheia, 43 px num
+  quadrante, 24 px num PiP pequeno). Segue o Zoom/Pan/Crop da layer (a parte do quadro que a imagem ocupa);
+  rotação e perspectiva não giram a legenda. Fica no topo da cena do layout, acima de todas as layers. Some com a
+  layer desligada ou vazia. Salva no projeto (`"caption": true` na layer) e vai no Clone.
 - Faz parte da imagem da entrada (cena dela): aparece igual na miniatura, Preview, Output, overlays, layers e
   MultiView. Fica salva no projeto e vai junto no Clone e no Change.
 
@@ -17,7 +24,7 @@ O nome da entrada numa caixa escura de cantos arredondados, centralizada embaixo
 | Arquivo | O quê |
 |---|---|
 | `CaptionSource.*` | fonte `obsmix_caption`: do tamanho da saída; uma thread própria desenha a caixa com QPainter (fonte 4,2 % da altura, Roboto/Arial Bold, branca; caixa 240/255 de opacidade; 5 % acima da borda de baixo; nome longo ganha "…" em 90 % da largura) e cria a textura; a thread de vídeo só a desenha |
-| `EngineLayers.cpp` | `Engine::setCaption` (cria na primeira vez, depois só mostra/esconde, sempre no topo da cena da entrada; layers novas entram embaixo dela), `captionText`, `updateCaption` |
+| `EngineLayers.cpp` | `Engine::setLayerCaption` / `applyLayerCaption` (legenda de uma layer: `CaptionSource::setAnchor` com a caixa da layer e a imagem dela, para a proporção); `Engine::setCaption` (cria na primeira vez, depois só mostra/esconde, sempre no topo da cena da entrada; layers novas entram embaixo dela), `captionText`, `updateCaption` |
 | `EngineList.cpp`, `EngineAdd.cpp`, `Engine.cpp` | a legenda acompanha o item da List, a troca de arquivo e o nome |
 | `EngineProject.cpp` | `"caption": true` no projeto; Change/Clone levam |
 | `InputSettingsDialog.cpp`, `MainWindowInputs.cpp` | a opção na tela |
@@ -32,6 +39,8 @@ O nome da entrada numa caixa escura de cantos arredondados, centralizada embaixo
     desligar;
   - List com os dois vídeos do teste: o nome do primeiro e, depois de ir ao item 2, o do segundo, ambos sem
     ".mp4" (um deles com acento); a cópia pelo projeto volta com a legenda.
-- Imagem conferida (render da cena em 1920×1080).
-- Não testado: Windows; a opção clicada na tela de verdade (exercitada pelo motor); entrada que muda de tamanho
+  - layout branco com uma entrada no quadrante de cima à esquerda e Caption só na layer: caixa embaixo daquele
+    quadrante (16 698 pixels escuros), nada no resto, nada na própria entrada; o Clone volta com ela.
+- Imagens conferidas (render da cena em 1920×1080): a da entrada e a da layer no quadrante.
+- Não testado: Windows; a caixinha Caption da página Layers e a opção clicada na tela de verdade (exercitada pelo motor); entrada que muda de tamanho
   de saída no meio (a fonte redesenha no novo tamanho, não verificado).
