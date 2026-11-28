@@ -438,6 +438,21 @@ QPainterPath textPath(const Element &e, QString text)
 	return placed;
 }
 
+// The fill and the border. The border is centred on the edge (half of it over the fill), or with
+// Outside all of it outside: drawn first twice as wide, the fill on top hides the inner half.
+template <typename BrushOf>
+void fillAndBorder(QPainter &p, const Element &e, const QPainterPath &path, BrushOf brushFor, bool mergeOutline = false)
+{
+	const bool border = e.strokeWidth > 0 && e.stroke.kind != Brush::None;
+	const QPainterPath outline = border && mergeOutline ? path.simplified() : path;
+	if (border && e.strokeOutside)
+		p.strokePath(outline, QPen(brushFor(e.stroke), e.strokeWidth * 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+	if (e.fill.kind != Brush::None)
+		p.fillPath(path, brushFor(e.fill));
+	if (border && !e.strokeOutside)
+		p.strokePath(outline, QPen(brushFor(e.stroke), e.strokeWidth));
+}
+
 QPainterPath shapePath(const Element &e)
 {
 	QPainterPath path;
@@ -498,22 +513,13 @@ void drawContent(QPainter &p, const Document &doc, const Element &e, const QHash
 	case Element::Ellipse:
 	case Element::Triangle:
 	case Element::RightTriangle: {
-		const QPainterPath path = shapePath(e);
-		if (e.fill.kind != Brush::None)
-			p.fillPath(path, brushFor(e.fill));
-		if (e.strokeWidth > 0 && e.stroke.kind != Brush::None)
-			p.strokePath(path, QPen(brushFor(e.stroke), e.strokeWidth));
+		fillAndBorder(p, e, shapePath(e), brushFor);
 		break;
 	}
-	case Element::Text: {
-		const QPainterPath path = textPath(e, valueOf(e, values, ".Text", e.text));
-		if (e.fill.kind != Brush::None)
-			p.fillPath(path, brushFor(e.fill));
+	case Element::Text:
 		// The outline of the letters, not of each overlapping piece (variable fonts, see textPath).
-		if (e.strokeWidth > 0 && e.stroke.kind != Brush::None)
-			p.strokePath(path.simplified(), QPen(brushFor(e.stroke), e.strokeWidth));
+		fillAndBorder(p, e, textPath(e, valueOf(e, values, ".Text", e.text)), brushFor, true);
 		break;
-	}
 	case Element::Image: {
 		const QImage image = cachedImage(doc, valueOf(e, values, ".Source", e.source));
 		if (image.isNull())

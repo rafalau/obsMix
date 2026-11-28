@@ -3,6 +3,8 @@
 // really animating on Overlay 1.
 
 #include "SelfTest.hpp"
+#include <QJsonObject>
+#include <QJsonArray>
 
 #include "Engine.hpp"
 #include "Title.hpp"
@@ -106,6 +108,30 @@ int barAlpha(obs_source_t *source)
 
 void SelfTest::addTitleAnimationChecks()
 {
+	// A border is outside the shape by default (Title Designer > Border > Outside); unchecked, it is
+	// centred on the edge (half over the fill). A white box 200..400 with a 10 px red border.
+	add(0, [this] {
+		auto redAt = [](const QImage &img, int x) { return qRed(img.pixel(x, 150)) > 200 && qGreen(img.pixel(x, 150)) < 80; };
+		auto drawn = [](bool outside) {
+			QJsonObject box{{"type", "rectangle"}, {"name", "Box"}, {"x", 200}, {"y", 100}, {"w", 200}, {"h", 100},
+					{"fill", QJsonObject{{"color", "#ffffffff"}}}, {"stroke", QJsonObject{{"color", "#ffff0000"}}},
+					{"strokeWidth", 10}};
+			if (!outside)
+				box["strokeOutside"] = false;
+			Title::Document doc;
+			QString error;
+			Title::fromJson(QJsonObject{{"format", "obsmix-title"}, {"version", 2}, {"width", 640}, {"height", 360},
+						    {"elements", QJsonArray{box}}},
+					&doc, &error);
+			return Title::render(doc, {});
+		};
+		const QImage out = drawn(true), centred = drawn(false);
+		// Outside: red from 190 to 200, white from 200 on. Centred: red from 195 to 205.
+		const bool ok = !out.isNull() && redAt(out, 193) && !redAt(out, 203) && redAt(centred, 203) && !redAt(centred, 192);
+		check(QStringLiteral("titulo: borda por fora (padrao) e centrada quando desmarcada"), ok,
+		      QStringLiteral("outside: red at 193 %1, at 203 %2; centred: red at 203 %3, at 192 %4")
+			      .arg(redAt(out, 193)).arg(redAt(out, 203)).arg(redAt(centred, 203)).arg(redAt(centred, 192)));
+	});
 	// Tickers (docs/14): the text runs across its box at its speed, and a continuous one repeats.
 	struct TickerRun {
 		Input *input = nullptr;

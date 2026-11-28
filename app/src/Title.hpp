@@ -83,6 +83,7 @@ struct Element {
 	bool locked = false; // Title Designer: not moved or picked on the canvas
 	Brush fill, stroke;
 	double strokeWidth = 0.0;
+	bool strokeOutside = true; // the border all outside the shape / letters (else centred on the edge); default (user, 2026-11-28)
 	QSizeF radius;
 	Shadow shadow;
 	// Text / QRCode

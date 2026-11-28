@@ -722,3 +722,14 @@ mesma coisa se eu der um Browse e selecionar um arquivo de título."
   contorno unido (`simplified()`), sem linhas por dentro das letras.
 - Conferido na tela, no título do projeto do usuário (Roboto variável): antes, as letras rachadas; depois, inteiras.
   Não rodado: o `--selftest` (o projeto estava aberto para a transmissão).
+
+## Borda por fora (Outside, 2026-11-28)
+- Title Designer → Border → **Outside** (marcado por padrão, pedido do usuário: "nunca vou usar inside"): a borda
+  inteira fica por fora das letras / da forma. É desenhada primeiro com o dobro da largura (cantos arredondados) e o
+  preenchimento por cima esconde a metade de dentro. Desmarcado: centrada na beirada, como antes (metade sobre o
+  preenchimento).
+- Vale para texto e formas. No `.obstitle` só se grava `"strokeOutside": false`; arquivos antigos (sem a chave)
+  abrem com a borda por fora.
+- Selftest (`OBSMIX_SELFTEST_ONLY=title`): caixa branca com borda vermelha de 10 px, vermelho só do lado de fora
+  com Outside e dos dois lados desmarcado. 9 PASS.
+- Não testado: a caixinha clicada no Title Designer de verdade.

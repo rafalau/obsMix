@@ -4,7 +4,7 @@
 //   "format": "obsmix-title", "version": 1, "width": 1920, "height": 1080,
 //   "elements": [ { "type": "rectangle", "name": "Bar", "x": 0, "y": 0, "w": 100, "h": 50,
 //                   "fill": {"color": "#ff121d40"} | {"linear": [[0, "#ff..."], [1, "#ff..."]], "from": [0,0.5], "to": [1,0.5]},
-//                   "radius": 10, "stroke": {...}, "strokeWidth": 2, "opacity": 1, "rotation": 0, "skew": 0,
+//                   "radius": 10, "stroke": {...}, "strokeWidth": 2, "strokeOutside": false (default true), "opacity": 1, "rotation": 0, "skew": 0,
 //                   "shadow": {"blur": 5, "offset": [3,3], "color": "#c0000000"} },
 //                 { "type": "text", "name": "Name", "text": "NAME", "font": "Roboto", "size": 50, "weight": 700,
 //                   "italic": false, "align": "left|center|right", "valign": "top|center|bottom",
@@ -147,6 +147,8 @@ QJsonObject elementJson(const Element &e)
 	if (e.strokeWidth > 0 && e.stroke.kind != Brush::None) {
 		o["stroke"] = brushJson(e.stroke);
 		o["strokeWidth"] = e.strokeWidth;
+		if (!e.strokeOutside)
+			o["strokeOutside"] = false; // outside is the default
 	}
 	if (e.radius.width() > 0 || e.radius.height() > 0)
 		o["radius"] = e.radius.width() == e.radius.height() ? QJsonValue(e.radius.width())
@@ -265,6 +267,7 @@ Element elementFrom(const QJsonObject &o)
 	e.fill = brushFrom(o["fill"]);
 	e.stroke = brushFrom(o["stroke"]);
 	e.strokeWidth = o["strokeWidth"].toDouble(0.0);
+	e.strokeOutside = o["strokeOutside"].toBool(true);
 	if (o["radius"].isArray())
 		e.radius = QSizeF(o["radius"].toArray().at(0).toDouble(), o["radius"].toArray().at(1).toDouble());
 	else

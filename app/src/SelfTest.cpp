@@ -208,6 +208,12 @@ void SelfTest::start()
 			engine->setVideoFormat(1920, 1080, 30000, 1001, &error, false);
 	});
 	// OBSMIX_SELFTEST_ONLY=raffle / caption / call: only that group (a quick check of one feature while working on it).
+	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("title")) {
+		addTitleAnimationChecks();
+		add(0, [this] { finish(); });
+		next();
+		return;
+	}
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("call")) {
 		addCallChecks();
 		add(0, [this] { finish(); });

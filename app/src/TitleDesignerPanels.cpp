@@ -466,6 +466,14 @@ TitleProperties::TitleProperties(TitleDesigner *owner) : designer(owner)
 			       e.stroke.kind = Title::Brush::Solid;
 			       e.stroke.color = c;
 		       });
+		// Outside: the whole width around the letters / shape (else centred on the edge, half over it).
+		auto *outside = new QCheckBox(tr("Outside"), border);
+		static_cast<QFormLayout *>(border->layout())->addRow(QString(), outside);
+		connect(outside, &QCheckBox::toggled, this, [this](bool v) {
+			if (!loading)
+				designer->changeSelected([v](Title::Element &e) { e.strokeOutside = v; });
+		});
+		loaders << [outside](const Title::Element &e) { outside->setChecked(e.strokeOutside); };
 	}
 	QWidget *corners = section(tr("Corners"), [](const Title::Element &e) { return e.kind == Title::Element::Rectangle; });
 	number(corners, tr("Rounded (px)"), 0, 2000, 0, [](const Title::Element &e) { return e.radius.width(); },
