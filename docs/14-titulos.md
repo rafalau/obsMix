@@ -712,3 +712,13 @@ mesma coisa se eu der um Browse e selecionar um arquivo de título."
 - Testado com cópias de um título de exemplo (na pasta de rascunho; Recent do usuário guardado antes e devolvido
   depois): Save no Designer → primeiro no Recent (visto na página Title, com miniatura); Browse (digitado na janela de
   arquivo do Windows) → primeiro, selecionado e com o caminho preenchido.
+
+## Texto "craquelado" com fonte variável (2026-11-28)
+- Com a Roboto instalada como fonte variável (um arquivo só, `Roboto-VariableFont_wdth,wght.ttf`), os textos dos
+  títulos saíam com falhas dentro das letras. A fonte variável desenha cada letra com pedaços sobrepostos, e o
+  contorno do texto (`QPainterPath::addText`) era preenchido com a regra par-ímpar do Qt: onde dois pedaços se
+  sobrepõem, ficava vazio.
+- Agora o contorno usa `Qt::WindingFill` (`Title.cpp`, `textPath`), e o traço (borda do texto) é feito sobre o
+  contorno unido (`simplified()`), sem linhas por dentro das letras.
+- Conferido na tela, no título do projeto do usuário (Roboto variável): antes, as letras rachadas; depois, inteiras.
+  Não rodado: o `--selftest` (o projeto estava aberto para a transmissão).

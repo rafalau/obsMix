@@ -431,7 +431,11 @@ QPainterPath textPath(const Element &e, QString text)
 	QTransform place;
 	place.translate(e.rect.left(), e.rect.top());
 	place.scale(scale, scale);
-	return place.map(path);
+	QPainterPath placed = place.map(path);
+	// Variable fonts (the Roboto installed today is one file, all weights) draw a letter with
+	// overlapping pieces; the default odd-even fill leaves the overlaps empty, a "cracked" look.
+	placed.setFillRule(Qt::WindingFill);
+	return placed;
 }
 
 QPainterPath shapePath(const Element &e)
@@ -505,8 +509,9 @@ void drawContent(QPainter &p, const Document &doc, const Element &e, const QHash
 		const QPainterPath path = textPath(e, valueOf(e, values, ".Text", e.text));
 		if (e.fill.kind != Brush::None)
 			p.fillPath(path, brushFor(e.fill));
+		// The outline of the letters, not of each overlapping piece (variable fonts, see textPath).
 		if (e.strokeWidth > 0 && e.stroke.kind != Brush::None)
-			p.strokePath(path, QPen(brushFor(e.stroke), e.strokeWidth));
+			p.strokePath(path.simplified(), QPen(brushFor(e.stroke), e.strokeWidth));
 		break;
 	}
 	case Element::Image: {
