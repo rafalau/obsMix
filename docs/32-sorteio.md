@@ -22,6 +22,9 @@ sobre a libobs, sem navegador (no Linux o obsMix é compilado sem o browser do O
 
 - **Add Input → Raffle** (ícone de bilhete): escolher Numbers ou Names → OK. A entrada é criada e a
   **janela Raffle** abre.
+- A janela tem duas colunas: à esquerda o intervalo (Start/End, duas casas) ou a lista de nomes, e "Don't repeat";
+  à direita o que está **no ar** em tamanho grande, o resumo (intervalo e quantos faltam / quantos nomes), os
+  números já sorteados (o vencedor só entra quando a tela para nele), e **Draw** / **Reset**.
 - A janela não é modal (pode ficar em outra tela). Reabrir: botão direito na entrada → **Raffle Window**, ou
   Input Settings → **Raffle Window**.
 - Botão direito na entrada também tem **Draw** e **Reset Raffle**.
