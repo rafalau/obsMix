@@ -36,9 +36,7 @@ private:
 	int inputId;
 	bool updating = false;
 	QPushButton *numbersMode = nullptr, *namesMode = nullptr, *drawButton = nullptr, *resetButton = nullptr;
-	QLabel *heading = nullptr, *section = nullptr, *summary = nullptr, *message = nullptr;
-	QLabel *onScreen = nullptr; // the value on screen, big
-	QLabel *drawn = nullptr;    // the numbers drawn so far
+	QLabel *summary = nullptr, *message = nullptr;
 	QCheckBox *noRepeat = nullptr, *pad = nullptr;
 	QSpinBox *start = nullptr, *end = nullptr;
 	QWidget *numbersBox = nullptr, *namesBox = nullptr;

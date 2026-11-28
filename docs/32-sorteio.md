@@ -7,7 +7,7 @@ sobre a libobs, sem navegador (no Linux o obsMix é compilado sem o browser do O
 
 ## O que faz (igual ao app de sorteio)
 
-- **Números** (intervalo Início–Fim, "Show with two digits": 07) ou **Nomes** (um por linha, sempre em maiúsculas).
+- **Números** (intervalo From–to, "2 digits": 07) ou **Nomes** (um por linha, sempre em maiúsculas).
 - **Don't repeat what was drawn**: número sorteado não sai de novo; nome sorteado sai da lista.
 - **Draw**: 5 s embaralhando (troca rápida no começo, desacelera até o fim; o valor pulsa e fica levemente
   translúcido), para no vencedor e solta **confetes** (150 peças, 15 s, somem nos últimos 2,5 s).
@@ -22,9 +22,9 @@ sobre a libobs, sem navegador (no Linux o obsMix é compilado sem o browser do O
 
 - **Add Input → Raffle** (ícone de bilhete): escolher Numbers ou Names → OK. A entrada é criada e a
   **janela Raffle** abre.
-- A janela tem duas colunas: à esquerda o intervalo (Start/End, duas casas) ou a lista de nomes, e "Don't repeat";
-  à direita o que está **no ar** em tamanho grande, o resumo (intervalo e quantos faltam / quantos nomes), os
-  números já sorteados (o vencedor só entra quando a tela para nele), e **Draw** / **Reset**.
+- A janela é compacta (360 px de largura, sem prévia): Numbers/Names; "From [ ] to [ ]" e "2 digits", ou a
+  lista de nomes; "Don't repeat what was drawn"; uma linha com quantos faltam e os números já sorteados (o
+  vencedor só entra quando a tela para nele); Draw e Reset. Trocar de modo ajusta a altura.
 - A janela não é modal (pode ficar em outra tela). Reabrir: botão direito na entrada → **Raffle Window**, ou
   Input Settings → **Raffle Window**.
 - Botão direito na entrada também tem **Draw** e **Reset Raffle**.
