@@ -200,7 +200,20 @@ class FunctionAction(KeyAction):
         TALLY.remove(self)
 
     # --- the key ------------------------------------------------------------------------------
-    def on_key_down(self):
+    # The other key events: nothing (StreamController 1.5 passes them a data argument).
+    def on_key_up(self, *args):
+        pass
+
+    def on_key_short_up(self, *args):
+        pass
+
+    def on_key_hold_start(self, *args):
+        pass
+
+    def on_key_hold_stop(self, *args):
+        pass
+
+    def on_key_down(self, *args):
         function = self.setting("function", "")
         if not function:
             self.show_error(duration=1)
@@ -333,12 +346,22 @@ class PushToTalkAction(KeyAction):
         params = {"Function": function, "Input": inp}
         threading.Thread(target=lambda: run_api(self.base(), params) or self.show_error(duration=1), daemon=True).start()
 
-    def on_key_down(self):
+    # The other key events: nothing (StreamController 1.5 passes them a data argument).
+    def on_key_short_up(self, *args):
+        pass
+
+    def on_key_hold_start(self, *args):
+        pass
+
+    def on_key_hold_stop(self, *args):
+        pass
+
+    def on_key_down(self, *args):
         self.held_at = time.time()
         self.show_live(True)  # at once; obsMix's state confirms it a moment later
         self.send("AudioOn")
 
-    def on_key_up(self):
+    def on_key_up(self, *args):
         self.held_at = time.time()
         self.show_live(False)
         self.send("AudioOff")
