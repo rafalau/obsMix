@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Sun, 29 Nov 2026 00:08:17 -0300
+Subject: [PATCH] libobs: a paused frame set from another thread gives the
+ source its size in the tick
+
+Since the upload moved to the video thread's render (previous commit), a video opened paused stayed
+black until played: a scene does not draw a source of size 0, and the size was only set by that
+upload. The tick now sets the texture size from the pending frame, so the render is reached.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ libobs/obs-source.c | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/libobs/obs-source.c b/libobs/obs-source.c
+index 1c266e589..fdbc85b61 100644
+--- a/libobs/obs-source.c
++++ b/libobs/obs-source.c
+@@ -1334,6 +1334,16 @@ static void async_tick(obs_source_t *source)
+ {
+ 	uint64_t sys_time = obs->video.video_time;
+ 
++	/* obsMix: a frame set from another thread (obs_source_set_video_frame) gives the source its size
++	 * here, before the render: a scene does not draw a source of size 0, so the upload in
++	 * obs_source_update_async_video would never be reached (a paused video stayed black) */
++	if (source->async_preload_dirty) {
++		pthread_mutex_lock(&source->async_preload_mutex);
++		if (source->async_preload_dirty && source->async_preload_frame)
++			set_async_texture_size(source, source->async_preload_frame);
++		pthread_mutex_unlock(&source->async_preload_mutex);
++	}
++
+ 	pthread_mutex_lock(&source->async_mutex);
+ 
+ 	if (deinterlacing_enabled(source)) {

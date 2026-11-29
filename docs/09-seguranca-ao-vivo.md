@@ -219,6 +219,8 @@ O que foi achado e corrigido:
   List usa ao deixar o item seguinte pronto) entrava no contexto gráfico para enviar a textura; o contexto GL
   mudava de thread e, ao voltar, a thread de vídeo esperava a GPU. Agora o quadro só é copiado (trava própria) e a
   thread de vídeo envia a textura no próximo desenho (patch 0013). 180 trocas: 76 → **0** quadros perdidos.
+  O tamanho da fonte vem desse quadro já no tick (patch 0015): sem isso, um vídeo aberto pausado ficava preto até
+  o play (a cena não desenha fonte de tamanho 0, e o envio só acontecia no desenho).
 - Também: o vídeo trocado é fechado numa thread de limpeza (patch 0014), não no tick da thread de vídeo (esperava
   a thread de decodificação e desmontava o decodificador de hardware).
 - **Memória subindo** (~50 MB/min com muitas Lists): arenas do malloc do glibc, uma por thread de decodificação,
