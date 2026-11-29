@@ -30,4 +30,14 @@ bool activator(Engine *engine, const QString &name, const QString &input, QStrin
 // The functions by group, in the API's spelling, for choosing one (Shortcuts, docs/27).
 QList<QPair<QString, QStringList>> functionGroups();
 
+// What a function needs, for the editors (Shortcuts, Triggers): whether it acts on an input, what
+// goes in Value (empty: nothing) and one line saying what it does.
+struct Usage {
+	enum class InputUse { None, Optional, Required };
+	InputUse input = InputUse::Required;
+	QString value; // "Bus: M, A..G", "0-100"...; empty = no Value
+	QString text;  // "Sends a bus to the Master"
+};
+Usage usage(const QString &function);
+
 } // namespace ApiFunctions

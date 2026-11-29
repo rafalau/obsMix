@@ -13,6 +13,13 @@ apresentador → o **Bus B vai para o Master**.
   - **Input**: "(this input)" por padrão, ou Preview, Output, ou outro input;
   - **Value**;
   - **Delay**: espera, em ms, antes de rodar.
+- **Function**: uma busca. Digite palavras ("master bus", "overlay 2", "volume") e a lista mostra só as funções que
+  têm todas elas no nome, no grupo ou na descrição ("What it does"); Enter escolhe a primeira.
+- **Input** e **Value** só aparecem quando a função usa:
+  - uma função de bus não tem Input;
+  - o Value mostra o que digitar ("Bus: A..G", "Volume 0-100"...);
+  - `ApiFunctions::usage`.
+- O editor de Atalhos (docs/27) usa o mesmo seletor (`FunctionPicker`).
 - **Test** roda a função na hora, para conferir.
 - Os triggers ficam salvos no projeto e vão junto quando o input é clonado.
 

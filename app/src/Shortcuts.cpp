@@ -1,4 +1,5 @@
 #include "Shortcuts.hpp"
+#include "FunctionPicker.hpp"
 
 #include "ApiFunctions.hpp"
 #include "Engine.hpp"
@@ -105,19 +106,12 @@ public:
 			midi.midiNumber = m.number;
 			learn->setChecked(false); // shows it
 		});
-		function = new QComboBox(this);
-		auto *model = qobject_cast<QStandardItemModel *>(function->model());
-		for (const auto &[group, names] : ApiFunctions::functionGroups()) {
-			function->addItem(QStringLiteral("— %1 —").arg(group));
-			if (model)
-				model->item(function->count() - 1)->setEnabled(false); // a heading
-			for (const QString &name : names)
-				function->addItem(name, name);
-		}
-		const int at = function->findData(start.function);
-		function->setCurrentIndex(at >= 0 ? at : 1);
-		function->setMaxVisibleItems(24);
+		function = new FunctionPicker(start.function, this);
 		form->addRow(tr("Function"), function);
+		auto *does = new QLabel(this);
+		does->setWordWrap(true);
+		does->setStyleSheet(QStringLiteral("color: #7EC8FF;"));
+		form->addRow(QString(), does);
 		input = new QComboBox(this);
 		input->addItem(tr("(none)"), QString());
 		input->addItem(tr("Preview"), QStringLiteral("0"));
@@ -128,12 +122,16 @@ public:
 		form->addRow(tr("Input"), input);
 		value = new QLineEdit(start.value, this);
 		form->addRow(tr("Value"), value);
-		auto *hint = new QLabel(tr("Value only where the function uses one: a volume 0-100, an item number, a text, a "
-					   "duration in ms..."),
-					this);
-		hint->setWordWrap(true);
-		hint->setStyleSheet(QStringLiteral("color: #9AA5B1;"));
-		form->addRow(QString(), hint);
+		// Input and Value only when the function uses them.
+		auto showUsage = [this, form, does] {
+			const ApiFunctions::Usage u = ApiFunctions::usage(function->function());
+			does->setText(function->function().isEmpty() ? tr("Choose a function in the list.") : u.text);
+			form->setRowVisible(input, u.input != ApiFunctions::Usage::InputUse::None);
+			form->setRowVisible(value, !u.value.isEmpty());
+			value->setPlaceholderText(u.value);
+		};
+		showUsage();
+		connect(function, &FunctionPicker::changed, this, showUsage);
 		description = new QLineEdit(start.description, this);
 		description->setPlaceholderText(tr("Optional: your own note to find it in the list"));
 		form->addRow(tr("Description"), description);
@@ -154,6 +152,10 @@ public:
 				showMessage(this, tr("Shortcut"), error);
 		});
 		connect(ok, &QPushButton::clicked, this, [this] {
+			if (function->function().isEmpty()) {
+				showMessage(this, tr("Shortcut"), tr("Choose a function in the list."));
+				return;
+			}
 			if (key->keySequence().isEmpty() && !midi.midiKind) {
 				showMessage(this, tr("Shortcut"), tr("Press a key for this shortcut, or Learn a MIDI button / fader."));
 				return;
@@ -161,7 +163,7 @@ public:
 			accept();
 		});
 		connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
-		resize(520, sizeHint().height());
+		resize(760, 680);
 	}
 
 	~ShortcutEditor() override { shortcuts->setLearning(false); }
@@ -174,9 +176,10 @@ public:
 		s.midiKind = midi.midiKind;
 		s.midiChannel = midi.midiChannel;
 		s.midiNumber = midi.midiNumber;
-		s.function = function->currentData().toString();
-		s.input = input->currentData().toString();
-		s.value = value->text().trimmed();
+		s.function = function->function();
+		const ApiFunctions::Usage u = ApiFunctions::usage(s.function);
+		s.input = u.input == ApiFunctions::Usage::InputUse::None ? QString() : input->currentData().toString();
+		s.value = u.value.isEmpty() ? QString() : value->text().trimmed();
 		s.description = description->text().trimmed();
 		return s;
 	}
@@ -194,7 +197,7 @@ private:
 	Engine *engine;
 	Shortcuts *shortcuts;
 	QKeySequenceEdit *key = nullptr;
-	QComboBox *function = nullptr;
+	FunctionPicker *function = nullptr;
 	QComboBox *input = nullptr;
 	QLineEdit *value = nullptr;
 	QLineEdit *description = nullptr;

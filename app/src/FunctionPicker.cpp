@@ -1,0 +1,101 @@
+#include "FunctionPicker.hpp"
+
+#include "ApiFunctions.hpp"
+
+#include <QHeaderView>
+#include <QLineEdit>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+
+FunctionPicker::FunctionPicker(const QString &current, QWidget *parent) : QWidget(parent)
+{
+	auto *l = new QVBoxLayout(this);
+	l->setContentsMargins(0, 0, 0, 0);
+	l->setSpacing(4);
+	search = new QLineEdit(this);
+	search->setPlaceholderText(tr("Type to search: master, bus, overlay, volume, cut..."));
+	search->setClearButtonEnabled(true);
+	l->addWidget(search);
+	tree = new QTreeWidget(this);
+	tree->setColumnCount(2);
+	tree->setHeaderLabels({tr("Function"), tr("What it does")});
+	tree->setRootIsDecorated(false);
+	tree->setIndentation(8);
+	tree->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+	tree->header()->setStretchLastSection(true);
+	tree->setMinimumHeight(260);
+	l->addWidget(tree, 1);
+
+	QTreeWidgetItem *currentItem = nullptr;
+	for (const auto &[group, names] : ApiFunctions::functionGroups()) {
+		auto *heading = new QTreeWidgetItem(tree, {group});
+		heading->setFlags(Qt::ItemIsEnabled);
+		QFont bold = heading->font(0);
+		bold.setBold(true);
+		heading->setFont(0, bold);
+		heading->setForeground(0, QColor(0x9A, 0xA5, 0xB1));
+		for (const QString &name : names) {
+			const ApiFunctions::Usage u = ApiFunctions::usage(name);
+			auto *item = new QTreeWidgetItem(heading, {name, u.text});
+			item->setData(0, Qt::UserRole, name);
+			item->setData(1, Qt::UserRole, QStringLiteral("%1 %2 %3 %4").arg(name, group, u.text, u.value).toLower());
+			if (name.compare(current, Qt::CaseInsensitive) == 0)
+				currentItem = item;
+		}
+		heading->setExpanded(true);
+	}
+	connect(search, &QLineEdit::textChanged, this, &FunctionPicker::filter);
+	connect(tree, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem *item) { select(item); });
+	// Enter in the search box takes the first function shown.
+	connect(search, &QLineEdit::returnPressed, this, [this] {
+		for (int g = 0; g < tree->topLevelItemCount(); g++)
+			for (int i = 0; i < tree->topLevelItem(g)->childCount(); i++)
+				if (QTreeWidgetItem *it = tree->topLevelItem(g)->child(i); !it->isHidden()) {
+					tree->setCurrentItem(it);
+					return;
+				}
+	});
+	if (currentItem) {
+		tree->setCurrentItem(currentItem);
+		tree->scrollToItem(currentItem, QAbstractItemView::PositionAtCenter);
+	}
+	chosen = currentItem ? currentItem->data(0, Qt::UserRole).toString() : QString();
+}
+
+void FunctionPicker::filter(const QString &text)
+{
+	const QStringList words = text.toLower().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+	QTreeWidgetItem *first = nullptr;
+	bool currentShown = false;
+	for (int g = 0; g < tree->topLevelItemCount(); g++) {
+		QTreeWidgetItem *heading = tree->topLevelItem(g);
+		bool any = false;
+		for (int i = 0; i < heading->childCount(); i++) {
+			QTreeWidgetItem *item = heading->child(i);
+			const QString hay = item->data(1, Qt::UserRole).toString();
+			bool match = true;
+			for (const QString &w : words)
+				match = match && hay.contains(w);
+			item->setHidden(!match);
+			if (match) {
+				any = true;
+				if (!first)
+					first = item;
+				if (item == tree->currentItem())
+					currentShown = true;
+			}
+		}
+		heading->setHidden(!any);
+	}
+	if (!currentShown && first)
+		tree->setCurrentItem(first); // the best match is chosen as one types
+}
+
+void FunctionPicker::select(QTreeWidgetItem *item)
+{
+	const QString name = item ? item->data(0, Qt::UserRole).toString() : QString();
+	if (name.isEmpty() || name == chosen)
+		return;
+	chosen = name;
+	emit changed(chosen);
+}

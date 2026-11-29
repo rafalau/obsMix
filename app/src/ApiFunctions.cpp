@@ -4,6 +4,7 @@
 #include "ApiFunctions.hpp"
 
 #include "AudioEngine.hpp"
+#include <QObject>
 #include "DataSource.hpp"
 #include "Engine.hpp"
 #include "PtzManager.hpp"
@@ -894,6 +895,121 @@ QList<QPair<QString, QStringList>> functionGroups()
 		  QStringLiteral("PTZFocusAuto"), QStringLiteral("PTZFocusManual"), QStringLiteral("PTZHome"),
 		  QStringLiteral("PTZMoveToVirtualInputPosition")}},
 	};
+}
+
+Usage usage(const QString &function)
+{
+	using U = Usage::InputUse;
+	const QString f = function.toLower();
+	const QString bus = QObject::tr("Bus: M, A..G");
+	const QString busOnly = QObject::tr("Bus: A..G");
+	const QString volume = QObject::tr("Volume 0-100");
+	// "...On" / "...Off" / toggle, in words.
+	const QString how = f.endsWith(QLatin1String("on"))	 ? QObject::tr("on")
+			    : f.endsWith(QLatin1String("off")) ? QObject::tr("off")
+							       : QObject::tr("on / off");
+	auto is = [&f](std::initializer_list<const char *> names) {
+		for (const char *n : names)
+			if (f == QLatin1String(n))
+				return true;
+		return false;
+	};
+	auto family = [&f](const char *base) {
+		const QString b = QLatin1String(base);
+		return f == b || f == b + QLatin1String("on") || f == b + QLatin1String("off");
+	};
+
+	// Buses and Master
+	if (family("busxsendtomaster"))
+		return {U::None, busOnly, QObject::tr("Bus to the Master (its M button): %1").arg(how)};
+	if (family("busxaudio"))
+		return {U::None, bus, QObject::tr("Bus sound (M = the Master): %1").arg(how)};
+	if (family("busxsolo"))
+		return {U::None, busOnly, QObject::tr("Bus solo: %1").arg(how)};
+	if (f.startsWith(QLatin1String("setbus")) && f.endsWith(QLatin1String("volume")))
+		return {U::None, volume, QObject::tr("Volume of Bus %1").arg(function.mid(6, 1).toUpper())};
+	if (f.startsWith(QLatin1String("bus")) && f.size() >= 9 && f.mid(4, 5) == QLatin1String("audio"))
+		return {U::None, QString(), QObject::tr("Bus %1 sound: %2").arg(function.mid(3, 1).toUpper(), how)};
+	if (family("masteraudio"))
+		return {U::None, QString(), QObject::tr("Master sound: %1").arg(how)};
+	if (f == QLatin1String("setmastervolume"))
+		return {U::None, volume, QObject::tr("Master volume")};
+	if (family("audiobus"))
+		return {U::Required, QObject::tr("Buses: M, A..G (several: AB)"), QObject::tr("The input in a bus: %1").arg(how)};
+	if (family("audio"))
+		return {U::Required, QString(), QObject::tr("The input's sound: %1").arg(how)};
+	if (f == QLatin1String("setvolume"))
+		return {U::Required, volume, QObject::tr("The input's volume")};
+
+	// Switching
+	if (is({"cut", "fade", "merge", "wipe", "slide", "swipe", "zoom", "cubezoom", "fly", "transition1", "transition2",
+		"transition3", "transition4"}))
+		return {U::Optional, QString(), QObject::tr("Transition to the Preview (or to the Input, when chosen)")};
+	if (is({"cutdirect", "activeinput"}))
+		return {U::Required, QString(), QObject::tr("The input straight to the Output (the Preview stays)")};
+	if (f == QLatin1String("quickplay"))
+		return {U::Required, QString(), QObject::tr("The input to the Output with a quick fade")};
+	if (f == QLatin1String("previewinput"))
+		return {U::Required, QString(), QObject::tr("The input to the Preview")};
+	if (f == QLatin1String("fadetoblack"))
+		return {U::None, QString(), QObject::tr("Fade to black: on / off")};
+	if (f == QLatin1String("setfader"))
+		return {U::None, QObject::tr("Position 0-255"), QObject::tr("The T-bar")};
+	if (f == QLatin1String("overlayinputalloff"))
+		return {U::None, QString(), QObject::tr("All overlays off")};
+	if (f.startsWith(QLatin1String("overlayinput"))) {
+		const QString n = function.mid(12, 1);
+		if (f.endsWith(QLatin1String("out")) || f.endsWith(QLatin1String("off")))
+			return {U::None, QString(), QObject::tr("Overlay %1 off").arg(n)};
+		if (f.endsWith(QLatin1String("last")))
+			return {U::None, QString(), QObject::tr("Overlay %1: the last input again, on / off").arg(n)};
+		return {U::Required, QString(), QObject::tr("The input on Overlay %1%2").arg(n, f.endsWith(QLatin1String("in")) ? QString() : QObject::tr(", on / off"))};
+	}
+	if (family("fullscreen"))
+		return {U::None, QString(), QObject::tr("Fullscreen output: %1").arg(how)};
+	if (is({"resetdrops", "resetstatistics"}))
+		return {U::None, QString(), QObject::tr("Frames lost (Drops) count again from zero")};
+
+	// Media
+	if (is({"play", "pause", "playpause", "restart"}))
+		return {U::Required, QString(), QObject::tr("Play / pause the input's video")};
+	if (family("loop"))
+		return {U::Required, QString(), QObject::tr("The input's Loop: %1").arg(how)};
+	if (is({"nextitem", "previousitem"}))
+		return {U::Required, QString(), QObject::tr("Next / previous item of a List")};
+	if (f == QLatin1String("selectindex"))
+		return {U::Required, QObject::tr("Item number (1 = first)"), QObject::tr("An item of a List / Photos")};
+	if (is({"nextpicture", "previouspicture"}))
+		return {U::Required, QString(), QObject::tr("Next / previous photo")};
+	if (family("autoplaynext"))
+		return {U::Required, QString(), QObject::tr("A List's Auto Next: %1").arg(how)};
+
+	// Titles, raffle, data
+	if (f == QLatin1String("settext"))
+		return {U::Required, QObject::tr("The text"), QObject::tr("The title's text (its first text field)")};
+	if (f == QLatin1String("setimage"))
+		return {U::Required, QObject::tr("Image file"), QObject::tr("The title's picture")};
+	if (f == QLatin1String("titlebeginanimation"))
+		return {U::Required, QObject::tr("TransitionIn / TransitionOut / Change"), QObject::tr("Plays a title animation")};
+	if (f.contains(QLatin1String("countdown")))
+		return {U::Required, QString(), QObject::tr("The title's countdown")};
+	if (f.startsWith(QLatin1String("raffle")))
+		return {U::Required, QString(), f == QLatin1String("raffledraw") ? QObject::tr("Draws") : QObject::tr("Starts the raffle again")};
+	if (f.startsWith(QLatin1String("datasource")))
+		return {U::None, QObject::tr("Data source name[,table[,row]]"), QObject::tr("Data source row")};
+
+	// Recording / streaming
+	if (f.contains(QLatin1String("recording")))
+		return {U::None, QString(), QObject::tr("Recording")};
+	if (f.contains(QLatin1String("streaming")))
+		return {U::None, QObject::tr("Channel 0-2 (empty = all)"), QObject::tr("Streaming")};
+
+	// PTZ
+	if (f.startsWith(QLatin1String("ptzmoveto")))
+		return {U::Required, QObject::tr("Position name or number"), QObject::tr("The PTZ camera to a saved position")};
+	if (f.startsWith(QLatin1String("ptz")))
+		return {U::Required, QString(), QObject::tr("PTZ camera")};
+	return {U::Optional, QObject::tr("(if the function uses one)"), QString()};
 }
 
 } // namespace ApiFunctions

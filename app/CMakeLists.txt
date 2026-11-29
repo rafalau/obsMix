@@ -35,6 +35,8 @@ target_sources(
     src/SrtOutput.cpp
     src/RtspOutput.cpp
     src/InputTriggers.cpp
+    src/FunctionPicker.cpp
+    src/FunctionPicker.hpp
     src/InputTriggers.hpp
     src/InputSettingsTriggers.cpp
     src/RtspOutput.hpp

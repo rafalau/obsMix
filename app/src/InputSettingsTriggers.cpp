@@ -3,6 +3,7 @@
 #include "InputSettingsDialog.hpp"
 
 #include "ApiFunctions.hpp"
+#include "FunctionPicker.hpp"
 #include "Engine.hpp"
 #include "InputTriggers.hpp"
 #include "Theme.hpp"
@@ -50,19 +51,12 @@ bool editTrigger(QWidget *parent, Engine *engine, const Input *owner, InputTrigg
 		event->addItem(QStringLiteral("%1  (%2)").arg(e, InputTriggers::eventText(e)), e);
 	event->setCurrentIndex(std::max(0, event->findData(t->event)));
 	form->addRow(QObject::tr("When"), event);
-	auto *function = new QComboBox(&d);
-	auto *model = qobject_cast<QStandardItemModel *>(function->model());
-	for (const auto &[group, names] : ApiFunctions::functionGroups()) {
-		function->addItem(QStringLiteral("— %1 —").arg(group));
-		if (model)
-			model->item(function->count() - 1)->setEnabled(false); // a heading
-		for (const QString &name : names)
-			function->addItem(name, name);
-	}
-	const int at = function->findData(t->function);
-	function->setCurrentIndex(at >= 0 ? at : 1);
-	function->setMaxVisibleItems(24);
+	auto *function = new FunctionPicker(t->function, &d);
 	form->addRow(QObject::tr("Function"), function);
+	auto *does = new QLabel(&d);
+	does->setWordWrap(true);
+	does->setStyleSheet(QStringLiteral("color: #7EC8FF;"));
+	form->addRow(QString(), does);
 	auto *input = new QComboBox(&d);
 	input->addItem(QObject::tr("(this input)"), QString());
 	input->addItem(QObject::tr("Preview"), QStringLiteral("0"));
@@ -73,25 +67,30 @@ bool editTrigger(QWidget *parent, Engine *engine, const Input *owner, InputTrigg
 	form->addRow(QObject::tr("Input"), input);
 	auto *value = new QLineEdit(t->value, &d);
 	form->addRow(QObject::tr("Value"), value);
+	// Input and Value only when the function uses them (a bus function has no input).
+	auto showUsage = [form, function, input, value, does] {
+		const ApiFunctions::Usage u = ApiFunctions::usage(function->function());
+		does->setText(function->function().isEmpty() ? QObject::tr("Choose a function in the list.") : u.text);
+		form->setRowVisible(input, u.input != ApiFunctions::Usage::InputUse::None);
+		form->setRowVisible(value, !u.value.isEmpty());
+		value->setPlaceholderText(u.value);
+	};
+	showUsage();
+	QObject::connect(function, &FunctionPicker::changed, &d, showUsage);
 	auto *delay = new QSpinBox(&d);
 	delay->setRange(0, 3600000);
 	delay->setSingleStep(100);
 	delay->setSuffix(QObject::tr(" ms"));
 	delay->setValue(t->delayMs);
 	form->addRow(QObject::tr("Delay"), delay);
-	auto *hint = new QLabel(QObject::tr("Value only where the function uses one. Buses: M, A..G (BusXSendToMasterOn with "
-					    "Value B sends Bus B to the Master). Delay: wait before running it."),
-				&d);
-	hint->setWordWrap(true);
-	hint->setStyleSheet(QStringLiteral("color: #9AA5B1;"));
-	form->addRow(QString(), hint);
 	l->addLayout(form);
 	auto read = [&] {
 		InputTrigger r;
 		r.event = event->currentData().toString();
-		r.function = function->currentData().toString();
-		r.input = input->currentData().toString();
-		r.value = value->text().trimmed();
+		r.function = function->function();
+		const ApiFunctions::Usage u = ApiFunctions::usage(r.function);
+		r.input = u.input == ApiFunctions::Usage::InputUse::None ? QString() : input->currentData().toString();
+		r.value = u.value.isEmpty() ? QString() : value->text().trimmed();
 		r.delayMs = delay->value();
 		return r;
 	};
@@ -109,9 +108,15 @@ bool editTrigger(QWidget *parent, Engine *engine, const Input *owner, InputTrigg
 		if (InputTriggers *runner = InputTriggers::instance(); runner && !runner->run(owner, read(), &error))
 			showMessage(&d, d.windowTitle(), error);
 	});
-	QObject::connect(ok, &QPushButton::clicked, &d, &QDialog::accept);
+	QObject::connect(ok, &QPushButton::clicked, &d, [&] {
+		if (function->function().isEmpty()) {
+			showMessage(&d, d.windowTitle(), QObject::tr("Choose a function in the list."));
+			return;
+		}
+		d.accept();
+	});
 	QObject::connect(cancel, &QPushButton::clicked, &d, &QDialog::reject);
-	d.resize(560, d.sizeHint().height());
+	d.resize(760, 640);
 	if (d.exec() != QDialog::Accepted)
 		return false;
 	*t = read();
@@ -150,7 +155,11 @@ QWidget *InputSettingsDialog::triggersPage()
 		const int row = tree->indexOfTopLevelItem(tree->currentItem());
 		tree->clear();
 		for (const InputTrigger &t : input->triggers)
-			tree->addTopLevelItem(new QTreeWidgetItem({t.event, t.function, inputText(engine, t.input), t.value,
+			tree->addTopLevelItem(new QTreeWidgetItem({t.event, t.function,
+								  ApiFunctions::usage(t.function).input == ApiFunctions::Usage::InputUse::None
+									  ? QString()
+									  : inputText(engine, t.input),
+								  t.value,
 								  t.delayMs ? tr("%1 ms").arg(t.delayMs) : QString()}));
 		if (tree->topLevelItemCount())
 			tree->setCurrentItem(tree->topLevelItem(std::clamp(row, 0, tree->topLevelItemCount() - 1)));
