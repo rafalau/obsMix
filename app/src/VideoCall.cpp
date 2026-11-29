@@ -190,7 +190,29 @@ void Call::updateStats()
 		snprintf(text, sizeof(text), "48000 Hz %d kbps", int(double(ab - prev[1]) * 8 / 1000 / seconds));
 		audio = text;
 	}
+	// Picture stuck while the sound goes on (the guest's camera still on): ask for a fresh picture,
+	// and if none comes, connect to the guest again.
+	bool camOn = true;
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		camOn = guestConfig.value(QStringLiteral("cam")).toBool(true);
+	}
+	const bool stalled = guestConnected && camOn && af > prev[3] && vf == prev[2];
 	prev = {vb, ab, vf, af};
+	if (!stalled) {
+		videoStalledSince = 0;
+	} else if (!videoStalledSince) {
+		videoStalledSince = t;
+	} else if (t - videoStalledSince >= StallReconnectNs) {
+		blog(LOG_WARNING, "[obsMix Call] '%s': %s's picture stopped (sound still coming): connecting again",
+		     obs_source_get_name(source), guestName.c_str());
+		videoStalledSince = 0;
+		dropPeer(false);
+		startPeer();
+		return;
+	} else if (t - videoStalledSince >= StallKeyframeNs) {
+		wantKeyframe = true;
+	}
 	std::lock_guard<std::mutex> lock(mutex);
 	videoStats = video;
 	audioStats = audio;
@@ -911,6 +933,20 @@ VideoCall::Guest VideoCall::guest(obs_source_t *source)
 	g.videoStats = QString::fromStdString(c->videoStats);
 	g.audioStats = QString::fromStdString(c->audioStats);
 	return g;
+}
+
+void VideoCall::reconnect(obs_source_t *source)
+{
+	if (Call *c = callOf(source))
+		c->post([](Call *call) {
+			if (call->guestId.empty())
+				return;
+			blog(LOG_INFO, "[obsMix Call] '%s': reset by the operator: connecting to %s again",
+			     obs_source_get_name(call->source), call->guestName.c_str());
+			call->videoStalledSince = 0;
+			call->dropPeer(false);
+			call->startPeer();
+		});
 }
 
 QJsonObject VideoCall::takeGuestChanges(obs_source_t *source)

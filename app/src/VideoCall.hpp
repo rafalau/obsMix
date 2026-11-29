@@ -62,6 +62,8 @@ Guest guest(obs_source_t *source);
 // micId, camId, selfView, selfCorner). The Engine writes them into the settings, so they stay
 // until the operator or the guest changes them again.
 QJsonObject takeGuestChanges(obs_source_t *source);
+// Input > Reset: connects to the guest again (a fresh connection, picture and sound); the guest stays.
+void reconnect(obs_source_t *source);
 
 // Return feed (Engine, EngineCall.cpp). The sink can be called from any thread, also after the
 // input is gone (then it does nothing).

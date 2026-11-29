@@ -51,6 +51,8 @@ constexpr int ReturnAudioPayloadType = 112;
 constexpr size_t MaxQueuedPackets = 300;            // a stuck decoder never grows memory without end
 constexpr uint64_t ReconnectDelayNs = 2000000000;   // server lost: try again after 2 s
 constexpr uint64_t ServerSilenceNs = 45000000000;   // the server sends a keep-alive every 15 s
+constexpr uint64_t StallKeyframeNs = 2000000000;   // picture stopped, sound going: ask a keyframe after 2 s
+constexpr uint64_t StallReconnectNs = 6000000000;  // ... and connect to the guest again after 6 s
 constexpr uint64_t KeyframeIntervalNs = 500000000;  // ask for a keyframe at most every 0.5 s
 constexpr int64_t ReanchorNs = 300000000;           // sender clock this far from arrival: re-anchor
 constexpr uint64_t ConnectTimeoutNs = 12000000000;  // a connection not up by then is tried again
@@ -121,6 +123,7 @@ struct Call : std::enable_shared_from_this<Call> {
 	bool haveAnswer = false;
 	std::vector<std::pair<std::string, std::string>> earlyCandidates; // before the answer: kept for after it
 	uint64_t lastStats = 0;
+	uint64_t videoStalledSince = 0; // sound arriving but no picture since then (0 = picture fine)
 	std::array<quint64, 4> lastCounts{}; // video / audio bytes, video / audio frames at lastStats
 	std::vector<rtc::IceServer> iceServers; // from the call server ('hosting'): STUN and TURN
 	int tally = 0;                          // 1 program, 2 preview (sent to the guest page)

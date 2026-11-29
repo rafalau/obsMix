@@ -300,3 +300,16 @@ repositório com instruções vem depois). Para ninguém usar o servidor de outr
   convidado de teste (imagem gerada no navegador, sem câmera) a imagem ficou 7 ms adiantada, abaixo do limite,
   sem correção.
 - Não testado: com câmera de verdade (é onde a diferença aparece); quanto a correção melhora o que o usuário vê.
+
+## Reset e imagem parada (2026-11-29)
+
+Problema do usuário: a imagem de um convidado parava do lado do obsMix, com o som continuando; na página do
+convidado a câmera seguia normal.
+
+- **Reset** no menu do input da chamada (o mesmo Reset das câmeras): `VideoCall::reconnect` derruba a conexão
+  com o convidado e oferece de novo. O convidado continua na sala; imagem e som voltam em 1–2 s.
+- **Automático**: o `updateStats` (1×/s) olha se chega som e não chega imagem, com a câmera do convidado ligada.
+  - Depois de 2 s assim, pede um quadro-chave (PLI).
+  - Depois de 6 s, reconecta sozinho, como o Reset, e avisa no log: `picture stopped (sound still coming)`.
+- **Não testado** (pedido urgente, sem selftest): só compilado e instalado. O convidado reconectou normalmente
+  quando o obsMix reabriu.

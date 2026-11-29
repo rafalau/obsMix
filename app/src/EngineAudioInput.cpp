@@ -3,6 +3,7 @@
 // capture sources; channels 1 + 2 or one of them as mono, and Mute in Headphones, in the mixer.
 
 #include "Engine.hpp"
+#include "VideoCall.hpp"
 #include "SrtInput.hpp"
 #include "SrtLink.hpp"
 
@@ -131,6 +132,7 @@ bool Engine::canReset(const Input *input)
 	case InputType::OMT:
 	case InputType::Stream:
 	case InputType::Rtsp:
+	case InputType::Call:
 		return true;
 	default:
 		return false;
@@ -159,6 +161,9 @@ void Engine::resetInput(Input *input)
 		break;
 	case InputType::Rtsp:
 		Rtsp::reconnect(source); // its receive thread connects again
+		break;
+	case InputType::Call:
+		VideoCall::reconnect(source); // a fresh connection to the guest
 		break;
 	case InputType::AudioInput: {
 		// The capture reopens when what it captures changes: change it for a moment and back.
