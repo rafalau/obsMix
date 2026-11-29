@@ -392,6 +392,93 @@ Result run(Engine *engine, const QString &functionName, const Params &p)
 			e->audio()->setMasterMuted(!e->audio()->masterMuted());
 			return {};
 		};
+		// Buses (Value = M, A..G, as the reference program): on/off, sent to Master, solo, volume.
+		// "M" is the Master itself where that means something (BusXAudio: Master on/off).
+		auto busOf = [](const Params &p) -> int { // -1 = Master, 0..6 = A..G, -2 = not a bus
+			const QString v = p.value(QStringLiteral("Value")).trimmed().toUpper();
+			if (v == QLatin1String("M") || v == QLatin1String("MASTER"))
+				return -1;
+			if (v.size() == 1 && v[0] >= QLatin1Char('A') && v[0] < QLatin1Char('A' + AudioEngine::BusCount))
+				return v[0].unicode() - 'A';
+			return -2;
+		};
+		auto busAudio = [busOf](int mode) { // 1 on, 0 off, -1 toggle
+			return [busOf, mode](Engine *e, Input *, const Params &p) -> Result {
+				const int bus = busOf(p);
+				if (bus == -2)
+					return fail(QStringLiteral("Value must be a bus: M, A..G"));
+				AudioEngine *a = e->audio();
+				if (bus == -1)
+					a->setMasterMuted(mode < 0 ? !a->masterMuted() : mode == 0);
+				else
+					a->setBusMuted(bus, mode < 0 ? !a->bus(bus).muted : mode == 0);
+				return {};
+			};
+		};
+		t["busxaudio"] = busAudio(-1);
+		t["busxaudioon"] = busAudio(1);
+		t["busxaudiooff"] = busAudio(0);
+		auto busToMaster = [busOf](int mode) {
+			return [busOf, mode](Engine *e, Input *, const Params &p) -> Result {
+				const int bus = busOf(p);
+				if (bus < 0)
+					return fail(QStringLiteral("Value must be a bus: A..G"));
+				AudioEngine *a = e->audio();
+				a->setBusToMaster(bus, mode < 0 ? !a->bus(bus).toMaster : mode == 1);
+				return {};
+			};
+		};
+		t["busxsendtomaster"] = busToMaster(-1);
+		t["busxsendtomasteron"] = busToMaster(1);
+		t["busxsendtomasteroff"] = busToMaster(0);
+		auto busSolo = [busOf](int mode) {
+			return [busOf, mode](Engine *e, Input *, const Params &p) -> Result {
+				const int bus = busOf(p);
+				if (bus < 0)
+					return fail(QStringLiteral("Value must be a bus: A..G"));
+				AudioEngine *a = e->audio();
+				a->setBusSolo(bus, mode < 0 ? !a->bus(bus).solo : mode == 1);
+				return {};
+			};
+		};
+		t["busxsolo"] = busSolo(-1);
+		t["busxsoloon"] = busSolo(1);
+		t["busxsolooff"] = busSolo(0);
+		for (int b = 0; b < AudioEngine::BusCount; b++) {
+			const QString letter = AudioEngine::busLetter(b).toLower();
+			auto withBus = [b](auto f) {
+				return [b, f](Engine *e, Input *in, Params p) -> Result {
+					p.insert(QStringLiteral("Value"), AudioEngine::busLetter(b));
+					return f(e, in, p);
+				};
+			};
+			t[QStringLiteral("bus%1audio").arg(letter)] = withBus(busAudio(-1));
+			t[QStringLiteral("bus%1audioon").arg(letter)] = withBus(busAudio(1));
+			t[QStringLiteral("bus%1audiooff").arg(letter)] = withBus(busAudio(0));
+			t[QStringLiteral("setbus%1volume").arg(letter)] = [b](Engine *e, Input *, const Params &p) -> Result {
+				e->audio()->setBusFader(b, std::clamp(p.value(QStringLiteral("Value")).toFloat() / 100.0f, 0.0f, 1.0f));
+				return {};
+			};
+		}
+		// An input to a bus (Value = M, A..G; several letters at once, e.g. "AB").
+		auto audioBus = [withInput](int mode) {
+			return withInput([mode](Engine *e, Input *in, const Params &p) {
+				const QString v = p.value(QStringLiteral("Value")).trimmed().toUpper();
+				uint32_t bits = 0;
+				for (QChar c : v) {
+					if (c == QLatin1Char('M'))
+						bits |= 1u;
+					else if (c >= QLatin1Char('A') && c < QLatin1Char('A' + AudioEngine::BusCount))
+						bits |= 1u << (1 + c.unicode() - 'A');
+				}
+				AudioEngine *a = e->audio();
+				const uint32_t now = a->routing(in->source);
+				a->setRouting(in->source, mode < 0 ? now ^ bits : mode == 1 ? now | bits : now & ~bits);
+			});
+		};
+		t["audiobus"] = audioBus(-1);
+		t["audiobuson"] = audioBus(1);
+		t["audiobusoff"] = audioBus(0);
 		// Recording / streaming (Value = stream channel 0..2; none = all enabled)
 		t["startrecording"] = [](Engine *e, Input *, const Params &) -> Result {
 			QString error;
@@ -781,7 +868,15 @@ QList<QPair<QString, QStringList>> functionGroups()
 		{QStringLiteral("Audio"),
 		 {QStringLiteral("Audio"), QStringLiteral("AudioOn"), QStringLiteral("AudioOff"), QStringLiteral("SetVolume"),
 		  QStringLiteral("MasterAudio"), QStringLiteral("MasterAudioOn"), QStringLiteral("MasterAudioOff"),
-		  QStringLiteral("SetMasterVolume")}},
+		  QStringLiteral("SetMasterVolume"), QStringLiteral("AudioBus"), QStringLiteral("AudioBusOn"),
+		  QStringLiteral("AudioBusOff")}},
+		{QStringLiteral("Buses"),
+		 {QStringLiteral("BusXAudio"), QStringLiteral("BusXAudioOn"), QStringLiteral("BusXAudioOff"),
+		  QStringLiteral("BusXSendToMaster"), QStringLiteral("BusXSendToMasterOn"), QStringLiteral("BusXSendToMasterOff"),
+		  QStringLiteral("BusXSolo"), QStringLiteral("BusXSoloOn"), QStringLiteral("BusXSoloOff"),
+		  QStringLiteral("SetBusAVolume"), QStringLiteral("SetBusBVolume"), QStringLiteral("SetBusCVolume"),
+		  QStringLiteral("SetBusDVolume"), QStringLiteral("SetBusEVolume"), QStringLiteral("SetBusFVolume"),
+		  QStringLiteral("SetBusGVolume")}},
 		{QStringLiteral("Title"),
 		 {QStringLiteral("SetText"), QStringLiteral("SetImage"), QStringLiteral("TitleBeginAnimation"), QStringLiteral("StartCountdown"),
 		  QStringLiteral("PauseCountdown"), QStringLiteral("StopCountdown")}},

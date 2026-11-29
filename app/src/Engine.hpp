@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
+#include <QVector>
 #include <QPair>
 #include <QObject>
 #include <QSet>
@@ -216,6 +217,18 @@ struct PhotosState {
 // One input: the real source, shown through a video-only proxy inside a private scene
 // that fits it to the canvas, so every input can go to Preview, Output or an Overlay channel.
 // Its audio goes only through the AudioEngine mixer.
+// A trigger (Input Settings > Triggers, docs/35): when `event` happens to its input, an API
+// function runs (as from a shortcut), optionally a moment later.
+struct InputTrigger {
+	// "OnTransitionIn" (goes to the Output), "OnTransitionOut" (leaves it), "OnCompletion" (a Video
+	// reached its end; a List its last item), "OnOverlay1In" .. "OnOverlay4Out".
+	QString event;
+	QString function;
+	QString input; // the input's key; empty = the trigger's own input; "0" = Preview, "-1" = Output
+	QString value;
+	int delayMs = 0;
+};
+
 struct Input {
 	int id = 0;
 	bool deviceMissing = false; // its camera / sound device is not connected (EngineDevices.cpp): OFFLINE
@@ -259,6 +272,7 @@ struct Input {
 	OBSSourceAutoRelease captionSource;
 	obs_sceneitem_t *captionItem = nullptr; // owned by `scene`
 	QString captionShown;                   // its text now
+	QVector<InputTrigger> triggers;         // Input Settings > Triggers (InputTriggers.cpp)
 	// The filters doing them, one per source that draws the input (media player, List images).
 	std::array<OBSSourceAutoRelease, 3> keyFilters, adjustFilters;
 	static constexpr int LayerCount = 10;
@@ -642,6 +656,7 @@ public:
 	void setInputColour(Input *input, const QColor &colour); // Colour input
 	void renameInput(Input *input, const QString &name);
 	void setCaption(Input *input, bool on); // Show Caption (the input's name at the bottom)
+	void setTriggers(Input *input, const QVector<InputTrigger> &triggers); // saved with the project
 	void updateCaption(Input *input);       // the caption follows the input's name (a List: its video)
 	QString captionText(const Input *input) const;
 	void setLayerCaption(Input *input, int layer, bool on); // Show Caption on that layer only
@@ -880,6 +895,8 @@ signals:
 	void assetsChanged();
 	void listChanged(Input *input); // items, options or durations of a List changed
 	void frameStatsReset(); // resetFrameStats(): the counters shown start again
+	// Something a trigger can follow happened to the input (InputTrigger::event names); InputTriggers runs them.
+	void inputEvent(Input *input, const QString &event);
 	void fullscreenRequested(int on); // the API: 1 on, 0 off, -1 toggle (MainWindow)
 	void raffleChanged(Input *input); // its set-up or result changed (a draw from the API, Reset...)
 	void stateChanged();
@@ -1002,6 +1019,7 @@ private:
 	bool scrubEndResume = false;
 	qint64 scrubFadeLeftMs(const Input *input) const;
 	static void onMediaEnded(void *param, calldata_t *data);
+	static void onVideoEnded(void *param, calldata_t *data); // OnCompletion of a Video
 	static void onSpeedReopened(void *param, calldata_t *data);
 	void finishSpeedChange(Input *input);
 	obs_source_t *outputTransition() const;

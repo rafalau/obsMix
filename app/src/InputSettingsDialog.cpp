@@ -140,6 +140,7 @@ InputSettingsDialog::InputSettingsDialog(Engine *engine_, Input *input_, const Q
 	addPage(tr("Colour Key"), colourKeyPage());
 	positionPageIndex = addPage(tr("Position"), positionPage());
 	addPage(tr("Layers"), layersPage());
+	addPage(tr("Triggers"), triggersPage());
 	if (input->type == InputType::Camera)
 		addPage(tr("Camera"), cameraPage());
 	if (hasPtzPage(input)) {

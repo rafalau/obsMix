@@ -78,6 +78,7 @@ private:
 	void addTitleAnimationChecks();   // SelfTestTitle.cpp
 	void addListSwitchChecks();       // SelfTestListSwitch.cpp
 	void addCutToAirChecks();
+	void addTriggerChecks();         // SelfTestShortcuts.cpp (docs/35)
 	void addShortcutChecks();        // SelfTestShortcuts.cpp         // SelfTestListSwitch.cpp
 	Input *cutInput = nullptr;
 	qint64 cutAt = 0;

@@ -166,3 +166,51 @@ void SelfTest::addShortcutChecks()
 		midi->out.reset();
 	});
 }
+
+// Triggers (docs/35): cutting to an input sends Bus B to the Master, cutting away takes it off,
+// and an overlay trigger runs after its delay (not before). The buses are put back as they were.
+void SelfTest::addTriggerChecks()
+{
+	struct State {
+		Input *a = nullptr, *b = nullptr;
+		AudioEngine::Bus savedBus;
+		bool afterIn = false, afterOut = false;
+		float beforeDelay = -1;
+	};
+	auto st = std::make_shared<State>();
+	add(0, [this, st] {
+		st->a = engine->addColourInput(QColor(Qt::red), QStringLiteral("selftest trigger A"));
+		st->b = engine->addColourInput(QColor(Qt::blue), QStringLiteral("selftest trigger B"));
+		st->savedBus = engine->audio()->bus(1);
+		engine->audio()->setBusToMaster(1, false);
+		engine->audio()->setBusFader(1, 1.0f);
+		engine->setTriggers(st->a, {{QStringLiteral("OnTransitionIn"), QStringLiteral("BusXSendToMasterOn"), QString(), QStringLiteral("B"), 0},
+					    {QStringLiteral("OnTransitionOut"), QStringLiteral("BusXSendToMasterOff"), QString(), QStringLiteral("B"), 0},
+					    {QStringLiteral("OnOverlay1In"), QStringLiteral("SetBusBVolume"), QString(), QStringLiteral("37"), 400}});
+		engine->cutDirect(st->a);
+	});
+	add(300, [this, st] {
+		st->afterIn = engine->audio()->bus(1).toMaster;
+		engine->cutDirect(st->b);
+	});
+	add(300, [this, st] {
+		st->afterOut = engine->audio()->bus(1).toMaster;
+		check(QStringLiteral("triggers: corte para a entrada manda o Bus B ao Master, sair tira"), st->afterIn && !st->afterOut,
+		      QStringLiteral("after the cut in %1, after the cut away %2").arg(st->afterIn).arg(st->afterOut));
+		engine->toggleOverlay(0, st->a);
+	});
+	add(150, [this, st] { st->beforeDelay = engine->audio()->bus(1).fader; });
+	add(500, [this, st] {
+		const float after = engine->audio()->bus(1).fader;
+		check(QStringLiteral("triggers: overlay roda a funcao depois do atraso"), st->beforeDelay > 0.99f && std::abs(after - 0.37f) < 0.01f,
+		      QStringLiteral("bus B fader %1 at 150 ms, %2 at 650 ms (delay 400 ms)").arg(st->beforeDelay).arg(after));
+		engine->toggleOverlay(0, st->a);
+		AudioEngine *a = engine->audio();
+		a->setBusToMaster(1, st->savedBus.toMaster);
+		a->setBusFader(1, st->savedBus.fader);
+	});
+	add(800, [this, st] {
+		engine->removeInput(st->a);
+		engine->removeInput(st->b);
+	});
+}

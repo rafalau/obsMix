@@ -530,8 +530,13 @@ Input *Engine::addInput(InputType type, const QString &name, obs_data_t *setting
 	input->noAudio = settings && obs_data_get_bool(settings, "obsmix_no_audio");
 	audioEngine->addInput(input->source, !input->noAudio);
 
-	if (type == InputType::Video)
+	if (type == InputType::Video) {
 		input->looping = obs_data_get_bool(settings, "looping");
+		// Its end, for OnCompletion triggers (a List has its own, EngineList.cpp).
+		input->listContext = std::make_unique<std::pair<Engine *, int>>(this, input->id);
+		input->mediaEnded.Connect(obs_source_get_signal_handler(input->source), "media_ended", onVideoEnded,
+					  input->listContext.get());
+	}
 
 	Input *raw = input.get();
 	inputList.push_back(std::move(input));
@@ -803,6 +808,12 @@ void Engine::finishSwap(Input *newProgram, int durationMs)
 	goingOnAir(newProgram);
 	updateAudioOnAir(durationMs);
 
+	if (old != newProgram) {
+		if (newProgram)
+			emit inputEvent(newProgram, QStringLiteral("OnTransitionIn"));
+		if (old)
+			emit inputEvent(old, QStringLiteral("OnTransitionOut"));
+	}
 	if (old && old != newProgram) {
 		QTimer::singleShot(durationMs + 100, this, [this, id = old->id] {
 			for (auto &in : inputList)
@@ -943,6 +954,7 @@ void Engine::toggleOverlay(int index, Input *input)
 		else
 			obs_transition_start(tr, OBS_TRANSITION_MODE_AUTO, OverlayDurationMs, nullptr);
 		overlayInputs[index] = nullptr;
+		emit inputEvent(input, QStringLiteral("OnOverlay%1Out").arg(index + 1));
 		QTimer::singleShot(outMs + OverlayDurationMs + 100, this, [this, id = input->id] {
 			for (auto &in : inputList)
 				if (in->id == id) {
@@ -955,6 +967,7 @@ void Engine::toggleOverlay(int index, Input *input)
 		overlayInputs[index] = input;
 		overlayLast[index] = input;
 		goingOnAir(input);
+		emit inputEvent(input, QStringLiteral("OnOverlay%1In").arg(index + 1));
 	}
 	updateAudioOnAir(OverlayDurationMs);
 	emit stateChanged();

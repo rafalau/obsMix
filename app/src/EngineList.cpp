@@ -174,6 +174,20 @@ void Engine::onMediaEnded(void *param, calldata_t *)
 		Qt::QueuedConnection);
 }
 
+void Engine::onVideoEnded(void *param, calldata_t *)
+{
+	auto *context = static_cast<std::pair<Engine *, int> *>(param);
+	Engine *engine = context->first;
+	const int id = context->second;
+	QMetaObject::invokeMethod(
+		engine,
+		[engine, id] {
+			if (Input *in = engine->findInput(id); in && !in->looping)
+				emit engine->inputEvent(in, QStringLiteral("OnCompletion"));
+		},
+		Qt::QueuedConnection);
+}
+
 void Engine::listItemEnded(Input *in, const char *reason)
 {
 	// One line per item change, so a List that runs on by itself can be understood from the log.
@@ -190,6 +204,7 @@ void Engine::listItemEnded(Input *in, const char *reason)
 		in->listPlaying = false;
 		pauseMedia(in); // at Mark Out it is still playing; at the real end this does nothing
 		emit stateChanged();
+		emit inputEvent(in, QStringLiteral("OnCompletion")); // the List is over
 	}
 }
 

@@ -1,4 +1,5 @@
 #include "MainWindow.hpp"
+#include "InputTriggers.hpp"
 #include "Omt.hpp"
 #include "PtzPositions.hpp"
 #include "SafeAreas.hpp"
@@ -158,6 +159,7 @@ MainWindow::MainWindow(Engine *engine_, QWidget *parent)
 	updateTitle();
 	connect(engine, &Engine::videoFormatChanged, this, &MainWindow::updateTitle);
 	shortcuts = new Shortcuts(engine, this);
+	new InputTriggers(engine, this); // Input Settings > Triggers (docs/35)
 	resize(1600, 950);
 	setAcceptDrops(true);
 

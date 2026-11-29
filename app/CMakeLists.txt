@@ -34,6 +34,9 @@ target_sources(
     src/EngineNetwork.cpp
     src/SrtOutput.cpp
     src/RtspOutput.cpp
+    src/InputTriggers.cpp
+    src/InputTriggers.hpp
+    src/InputSettingsTriggers.cpp
     src/RtspOutput.hpp
     src/RtspServer.cpp
     src/RtspServer.hpp

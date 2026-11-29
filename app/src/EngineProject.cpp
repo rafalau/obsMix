@@ -157,6 +157,20 @@ QJsonObject Engine::inputJson(const Input *in) const
 		o["minimized"] = true;
 	if (in->caption)
 		o["caption"] = true;
+	if (!in->triggers.isEmpty()) {
+		QJsonArray list;
+		for (const InputTrigger &t : in->triggers) {
+			QJsonObject j{{"event", t.event}, {"function", t.function}};
+			if (!t.input.isEmpty())
+				j["input"] = t.input;
+			if (!t.value.isEmpty())
+				j["value"] = t.value;
+			if (t.delayMs > 0)
+				j["delay"] = t.delayMs;
+			list.append(j);
+		}
+		o["triggers"] = list;
+	}
 	o["loop"] = in->looping;
 	if (in->speed != 100)
 		o["speed"] = in->speed;
@@ -341,6 +355,18 @@ Input *Engine::inputFromJson(const QJsonObject &o, QStringList *missingFiles)
 			in->key = key;
 		in->minimized = o["minimized"].toBool();
 		setCaption(in, o["caption"].toBool());
+		in->triggers.clear();
+		for (const QJsonValue &v : o["triggers"].toArray()) {
+			const QJsonObject j = v.toObject();
+			InputTrigger t;
+			t.event = j["event"].toString();
+			t.function = j["function"].toString();
+			t.input = j["input"].toString();
+			t.value = j["value"].toString();
+			t.delayMs = std::clamp(j["delay"].toInt(), 0, 3600000);
+			if (!t.event.isEmpty() && !t.function.isEmpty())
+				in->triggers.push_back(t);
+		}
 		in->showSpeed = o["showSpeed"].toBool() && supportsSpeed(in);
 		if (in->hasTransport()) {
 			in->autoPlay = o["autoPlay"].toBool(in->autoPlay);
@@ -493,4 +519,12 @@ void Engine::removeAllInputs()
 		removeInput(inputList.back().get());
 	sources->clear(); // data sources belong to the preset
 	removeAllAssets();
+}
+
+void Engine::setTriggers(Input *input, const QVector<InputTrigger> &triggers)
+{
+	if (!input)
+		return;
+	input->triggers = triggers;
+	emit stateChanged(); // the project autosaves
 }

@@ -220,6 +220,12 @@ void SelfTest::start()
 		next();
 		return;
 	}
+	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("triggers")) {
+		addTriggerChecks();
+		add(0, [this] { finish(); });
+		next();
+		return;
+	}
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("caption")) {
 		addCaptionChecks();
 		add(0, [this] { finish(); });
@@ -692,6 +698,7 @@ void SelfTest::start()
 	addTransitionOptionChecks();
 	// 9n2. Shortcuts (SelfTestShortcuts.cpp).
 	addShortcutChecks();
+	addTriggerChecks();
 	// 9o. Title animations (SelfTestTitle.cpp).
 	addTitleAnimationChecks();
 	// 9p. A List switching videos on air: no black, sound at once, no clicks (SelfTestListSwitch.cpp).

@@ -124,6 +124,8 @@ Recording, Streaming, FadeToBlack, AutoPlayNext (também AutoNext / ListAutoNext
 
 ## Fullscreen e contadores de quadros (2026-11-28)
 - **Fullscreen** (liga/desliga), **FullscreenOn**, **FullscreenOff**: as janelas de tela cheia (Settings → Display);
+- **Buses** (Value = M, A..G): BusXAudio/On/Off, BusXSendToMaster/On/Off, BusXSolo/On/Off, BusAAudio..BusGAudio,
+  SetBusAVolume..SetBusGVolume (0-100), AudioBus/On/Off (Input + bus letters); ver docs/35.
 - **ResetDrops** (ou ResetStatistics): os quadros perdidos mostrados (Drops da barra de status e janela Performance)
   voltam a contar do zero; o `<frames>` do XML continua contando desde a abertura.
   no XML `<fullscreen>` agora diz o estado real. Também na lista de funções dos atalhos (grupo "Fullscreen").
