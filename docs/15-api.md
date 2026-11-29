@@ -124,6 +124,8 @@ Recording, Streaming, FadeToBlack, AutoPlayNext (também AutoNext / ListAutoNext
 
 ## Fullscreen e contadores de quadros (2026-11-28)
 - **Fullscreen** (liga/desliga), **FullscreenOn**, **FullscreenOff**: as janelas de tela cheia (Settings → Display);
+- **ResetDrops** (ou ResetStatistics): os quadros perdidos mostrados (Drops da barra de status e janela Performance)
+  voltam a contar do zero; o `<frames>` do XML continua contando desde a abertura.
   no XML `<fullscreen>` agora diz o estado real. Também na lista de funções dos atalhos (grupo "Fullscreen").
 - XML: `<frames rendered="" renderLagged="" encoded="" encodeSkipped="" outputDropped=""/>` (próprio do obsMix):
   os contadores da barra de status, para acompanhar um show de fora e para o teste de estresse (docs/09).

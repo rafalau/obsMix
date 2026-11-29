@@ -842,6 +842,9 @@ public:
 	// count from 30 s after opening, when the start (first frames, encoders, devices) is over.
 	// What was lost before that goes to the log.
 	FrameStats shownFrameStats();
+	// The operator's Reset (click on Drops, Performance > Reset, API ResetDrops): what is shown
+	// counts again from now.
+	void resetFrameStats();
 
 	// The performance report (PerformanceWindow): each recording / stream / network output.
 	struct OutputReport {
@@ -876,6 +879,7 @@ signals:
 	void inputsChanged();
 	void assetsChanged();
 	void listChanged(Input *input); // items, options or durations of a List changed
+	void frameStatsReset(); // resetFrameStats(): the counters shown start again
 	void fullscreenRequested(int on); // the API: 1 on, 0 off, -1 toggle (MainWindow)
 	void raffleChanged(Input *input); // its set-up or result changed (a draw from the API, Reset...)
 	void stateChanged();
@@ -954,6 +958,7 @@ private:
 	QElapsedTimer openedAt;
 	bool dropsCounting = false;
 	FrameStats dropsBase;
+	int outputDroppedBase = 0;
 
 	// Runs `action` with the input's audio faded out around it (no clicks): when the media is
 	// playing, the fade-out runs first and the action a moment later. The audio comes back once

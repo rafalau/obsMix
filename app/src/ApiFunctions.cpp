@@ -216,6 +216,12 @@ Result run(Engine *engine, const QString &functionName, const Params &p)
 			emit e->fullscreenRequested(0);
 			return {};
 		};
+		// The frames-lost counters shown (status bar Drops, Performance) count again from now.
+		t["resetdrops"] = [](Engine *e, Input *, const Params &) -> Result {
+			e->resetFrameStats();
+			return {};
+		};
+		t["resetstatistics"] = t["resetdrops"];
 		t["previewinput"] = withInput([](Engine *e, Input *in, const Params &) { e->setPreview(in); });
 		t["activeinput"] = withInput([](Engine *e, Input *in, const Params &) { e->cutDirect(in); });
 		t["cutdirect"] = t["activeinput"];
@@ -764,6 +770,7 @@ QList<QPair<QString, QStringList>> functionGroups()
 		  QStringLiteral("SetFader")}},
 		{QStringLiteral("Overlay"), overlays},
 		{QStringLiteral("Fullscreen"), {QStringLiteral("Fullscreen"), QStringLiteral("FullscreenOn"), QStringLiteral("FullscreenOff")}},
+		{QStringLiteral("Statistics"), {QStringLiteral("ResetDrops")}},
 		{QStringLiteral("Playback"),
 		 {QStringLiteral("Play"), QStringLiteral("Pause"), QStringLiteral("PlayPause"), QStringLiteral("Restart"), QStringLiteral("Loop"),
 		  QStringLiteral("LoopOn"), QStringLiteral("LoopOff")}},

@@ -232,3 +232,14 @@ O que foi achado e corrigido:
 Ainda: ligar os 3 streams + gravação + Fullscreen ao mesmo tempo custa ~10–25 quadros (encoders NVENC e janelas
 de tela cheia criados juntos). Ao vivo isso é uma vez, antes de ir ao ar. Não medido: Video Call com convidado
 durante o estresse (as 2 entradas de chamada estavam sem convidado), Windows.
+
+## Zerar as estatísticas (2026-11-29)
+
+- **Onde**:
+  - clicar em **Drops** na barra de status;
+  - botão **Reset Statistics** na janela Performance;
+  - função da API **ResetDrops** (Stream Deck, atalho).
+- **O que muda**: os quadros perdidos (render / encode / saída) mostrados voltam a contar do zero, e o vermelho de
+  perda recente apaga.
+- **Log**: grava quanto havia antes de zerar.
+- **API**: o `<frames>` do XML continua contando desde a abertura (para quem mede de fora).

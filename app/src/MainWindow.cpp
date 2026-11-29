@@ -214,6 +214,17 @@ MainWindow::MainWindow(Engine *engine_, QWidget *parent)
 	status = new QLabel(central);
 	status->setObjectName("status");
 	status->setFixedHeight(22);
+	// "Drops" is a link: a click resets the counters (and the Performance window's).
+	status->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
+	connect(status, &QLabel::linkActivated, this, [this](const QString &link) {
+		if (link == QLatin1String("reset-drops"))
+			engine->resetFrameStats();
+	});
+	connect(engine, &Engine::frameStatsReset, this, [this] {
+		lostFramesAt.invalidate(); // no red for losses from before the reset
+		lastLostFrames = 0;
+		updateStatus();
+	});
 	root->addWidget(status);
 
 	setCentralWidget(central);
@@ -1268,11 +1279,13 @@ void MainWindow::updateStatus()
 		lastLostFrames = lost;
 	}
 	const bool recentLoss = lostFramesAt.isValid() && lostFramesAt.elapsed() < 10000;
-	text += QStringLiteral("&nbsp;&nbsp;&nbsp;<span style='%1'><b>Drops:</b> %2 / %3 / %4</span>")
+	text += QStringLiteral("&nbsp;&nbsp;&nbsp;<a href='reset-drops' style='text-decoration:none; color:%5'><span style='%1'>"
+			       "<b>Drops:</b> %2 / %3 / %4</span></a>")
 			.arg(recentLoss ? QStringLiteral("background:#B00000; color:white") : QString())
 			.arg(st.renderLagged)
 			.arg(st.encodeSkipped)
-			.arg(st.outputDropped);
+			.arg(st.outputDropped)
+			.arg(recentLoss ? QStringLiteral("white") : status->palette().color(QPalette::WindowText).name());
 	if (engine->audio()->anySolo())
 		text += QStringLiteral("&nbsp;&nbsp;&nbsp;<span style='background:#C8A000; color:black; font-weight:700'>"
 				       "&nbsp;SOLO&nbsp;</span>");

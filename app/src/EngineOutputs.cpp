@@ -515,7 +515,23 @@ Engine::FrameStats Engine::shownFrameStats()
 	st.renderLagged -= dropsBase.renderLagged;
 	st.encoded -= dropsBase.encoded;
 	st.encodeSkipped -= dropsBase.encodeSkipped;
-	return st; // outputDropped is per running output already
+	// Output drops are counted by each running output: one that stops takes its own with it.
+	if (st.outputDropped < outputDroppedBase)
+		outputDroppedBase = st.outputDropped;
+	st.outputDropped -= outputDroppedBase;
+	return st;
+}
+
+void Engine::resetFrameStats()
+{
+	const FrameStats st = frameStats();
+	const FrameStats shown = shownFrameStats();
+	blog(LOG_INFO, "[obsMix] statistics reset by the operator (had %u render, %u encoding, %d output frames lost)",
+	     shown.renderLagged, shown.encodeSkipped, shown.outputDropped);
+	dropsCounting = true;
+	dropsBase = st;
+	outputDroppedBase = st.outputDropped;
+	emit frameStatsReset();
 }
 
 std::vector<Engine::OutputReport> Engine::outputReport() const

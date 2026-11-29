@@ -104,7 +104,15 @@ PerformanceWindow::PerformanceWindow(Engine *engine_, const SystemStats *stats_,
 	auto *close = new QPushButton(tr("Close"), this);
 	close->setFixedWidth(110);
 	connect(close, &QPushButton::clicked, this, &QDialog::close);
+	// Frames lost count again from now (the status bar's Drops too).
+	auto *reset = new QPushButton(tr("Reset Statistics"), this);
+	connect(reset, &QPushButton::clicked, this, [this] {
+		engine->resetFrameStats();
+		refresh();
+	});
 	auto *buttons = new QHBoxLayout;
+	buttons->addSpacing(12);
+	buttons->addWidget(reset);
 	buttons->addStretch();
 	buttons->addWidget(close);
 	buttons->addSpacing(12);
