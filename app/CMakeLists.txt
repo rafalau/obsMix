@@ -33,6 +33,10 @@ target_sources(
     src/EngineRaffle.cpp
     src/EngineNetwork.cpp
     src/SrtOutput.cpp
+    src/RtspOutput.cpp
+    src/RtspOutput.hpp
+    src/RtspServer.cpp
+    src/RtspServer.hpp
     src/SrtSender.cpp
     src/SrtSender.hpp
     src/SrtOutput.hpp

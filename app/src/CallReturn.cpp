@@ -69,8 +69,9 @@ obs_encoder_t *createEncoder(const QString &name, int kbps, bool hardware)
 	const QByteArray utf8 = name.toUtf8();
 	if (hardware) {
 		obs_data_set_int(s, "bf", 0);
-		obs_data_set_string(s, "preset2", "p3");
+		obs_data_set_string(s, "preset", "p3");
 		obs_data_set_string(s, "tune", "ll");
+		obs_data_set_bool(s, "lookahead", false); // on by default: 8 frames held, ~235 ms late
 		return obs_video_encoder_create("obs_nvenc_h264_tex", utf8.constData(), s, nullptr);
 	}
 	obs_data_set_string(s, "preset", "veryfast");

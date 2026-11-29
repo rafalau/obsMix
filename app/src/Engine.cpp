@@ -16,6 +16,7 @@
 #include "StillImage.hpp"
 #include "Multiview.hpp"
 #include "NetOutputs.hpp"
+#include "RtspOutput.hpp"
 #include "SrtSender.hpp"
 #include "TitleSource.hpp"
 #include "CaptionSource.hpp"
@@ -306,6 +307,7 @@ bool Engine::start(QString *error, const Progress &progress)
 #endif
 	VideoCall::registerSource();
 	SrtSender::registerOutput();
+	RtspOutput::registerOutput();
 	NetSender::registerType();
 	Multiview::registerSource();
 	PortraitSource::registerSource();

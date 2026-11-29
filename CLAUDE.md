@@ -93,7 +93,8 @@ obsMix é uma **mesa de corte de vídeo ao vivo** própria — open source (GPL-
 | `app/src/SafeAreas.*`, `Scopes.*`, `MainWindowProgramView.cpp` | sobre o Preview/PGM: safe areas (EBU/SMPTE, 80/90 %, grades, Square, Vertical 9:16) e forma de onda/vectorscópio (cópia pequena lida um ciclo depois, gráfico em thread própria), nunca na saída; engrenagem do PGM escolhe o que ele mostra (docs/30) |
 | `app/src/Raffle.*`, `RaffleSource.*`, `RafflePictures.*`, `RaffleWheel.*`, `EngineRaffle.cpp`, `RaffleWindow.*`, `AddInputRaffle.cpp`, `SelfTestRaffle.cpp` | Raffle (sorteio): entrada `obsmix_raffle` (números de um intervalo ou nomes; estilo Shuffle, 5 s embaralhando, ou Wheel, roleta girando 5/8/12 s; confetes; desenho em thread própria), janela Raffle à parte, Add Input > Raffle, API RaffleDraw/RaffleReset; `OBSMIX_SELFTEST_ONLY=raffle` roda só essas verificações (também `caption`, `call`) (docs/32) |
 | `app/src/CaptionSource.*`, `SelfTestCaption.cpp` | Show Caption: o nome da entrada (List: o vídeo atual, sem extensão) numa caixa arredondada embaixo da imagem dela, fonte `obsmix_caption` no topo da cena da entrada (docs/33) |
-| `docs/` | uma doc por etapa (02–33; **31 = levantamento para Linux/Debian**, ainda não testado) |
+| `app/src/RtspServer.*`, `RtspOutput.*` | saída RTSP: servidor RTSP próprio (thread própria, UDP e TCP, vários receptores, RTCP SR) e um encoder NVENC de baixa latência por Output; `rtsp://IP:8554/outputN` (docs/34) |
+| `docs/` | uma doc por etapa (02–34; **31 = levantamento para Linux/Debian**, ainda não testado) |
 | `INSTALL-LINUX.md`, `scripts/linux-setup.sh` | instalar e terminar o porte no Linux (instruções para o agente de IA; script de montagem) |
 
 ## Compilar e rodar (Windows)

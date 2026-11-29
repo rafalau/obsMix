@@ -554,6 +554,8 @@ std::vector<Engine::OutputReport> Engine::outputReport() const
 				kinds << QStringLiteral("OMT");
 			if (rt.srt)
 				kinds << QStringLiteral("SRT");
+			if (rt.rtsp)
+				kinds << QStringLiteral("RTSP");
 			if (kinds.isEmpty())
 				continue;
 			OutputReport r;

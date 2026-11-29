@@ -149,8 +149,13 @@ void SrtOutput::run()
 			obs_data_set_int(vs, "bitrate", current.videoKbps);
 			obs_data_set_int(vs, "keyint_sec", 1);
 			obs_data_set_bool(vs, "repeat_headers", true);
-			if (current.hardwareEncoder && encoderAvailable("obs_nvenc_h264_tex"))
+			if (current.hardwareEncoder && encoderAvailable("obs_nvenc_h264_tex")) {
+				// Low latency: NVENC's defaults (lookahead, B-frames) hold ~14 frames back.
+				obs_data_set_int(vs, "bf", 0);
+				obs_data_set_bool(vs, "lookahead", false);
+				obs_data_set_string(vs, "tune", "ll");
 				video = obs_video_encoder_create("obs_nvenc_h264_tex", "SRT Video", vs, nullptr);
+			}
 			if (!video) {
 				obs_data_set_string(vs, "preset", "veryfast");
 				obs_data_set_string(vs, "tune", "zerolatency");

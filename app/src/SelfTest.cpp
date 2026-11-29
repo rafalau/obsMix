@@ -760,6 +760,8 @@ void SelfTest::start()
 		out1.srtSettings.port = 9911;
 		out1.srtSettings.latencyMs = 120;
 		out1.srtSettings.videoKbps = 2500;
+		out1.rtsp = true; // and served over RTSP (docs/34), pulled back below by TCP and by UDP
+		test.rtspPort = 18554;
 		// Output 2 shows the MultiView over NDI (a view rendered only for it).
 		test.outputs[1].source = OutputSettings::Source::MultiView;
 		test.outputs[1].ndi = Ndi::available();
@@ -772,6 +774,17 @@ void SelfTest::start()
 		caller.port = 9911;
 		caller.latencyMs = 120;
 		srtIn = engine->addSrtInput(caller, QStringLiteral("selftest SRT"));
+		// Starting the encoders (SRT, RTSP: NVENC) costs a few frames once; what counts is sending.
+		netStartLost = engine->frameStats().renderLagged - netLag;
+		netLag = engine->frameStats().renderLagged;
+		Engine::RtspCamera c;
+		c.host = QStringLiteral("127.0.0.1");
+		c.port = 18554;
+		c.path = QStringLiteral("/output1");
+		c.protocol = QStringLiteral("tcp");
+		rtspTcp = engine->addRtspInput(c, QStringLiteral("selftest RTSP out TCP"));
+		c.protocol = QStringLiteral("udp");
+		rtspUdp = engine->addRtspInput(c, QStringLiteral("selftest RTSP out UDP"));
 	});
 	add(6000, [this] {
 		const bool picture = srtIn && obs_source_get_width(srtIn->source) > 0 &&
@@ -783,6 +796,22 @@ void SelfTest::start()
 			      .arg(srtIn ? obs_source_get_height(srtIn->source) : 0)
 			      .arg(Engine::streamReceiving(srtIn) ? 1 : 0)
 			      .arg(engine->srtStatusText()));
+		for (Input *in : {rtspTcp, rtspUdp}) {
+			obs_source_t *s = in ? in->source.Get() : nullptr;
+			check(in == rtspTcp ? QStringLiteral("RTSP: a saida chega por TCP") : QStringLiteral("RTSP: a saida chega por UDP"),
+			      s && Rtsp::videoFrames(s) > 60 && Rtsp::audioFrames(s) > 60 && obs_source_get_width(s) == engine->baseWidth(),
+			      QStringLiteral("%1 video frames, %2 audio frames, %3x%4; %5")
+				      .arg(s ? Rtsp::videoFrames(s) : 0)
+				      .arg(s ? Rtsp::audioFrames(s) : 0)
+				      .arg(s ? obs_source_get_width(s) : 0)
+				      .arg(s ? obs_source_get_height(s) : 0)
+				      .arg(engine->rtspStatusText()));
+		}
+		check(QStringLiteral("RTSP: dois receptores ao mesmo tempo"),
+		      engine->rtspStatusText().contains(QLatin1String("2 receivers")), engine->rtspStatusText());
+		engine->removeInput(rtspTcp);
+		engine->removeInput(rtspUdp);
+		rtspTcp = rtspUdp = nullptr;
 		// A second SRT input calling a port nobody listens on fails again and again: with FFmpeg's SRT
 		// each failure dropped the other SRT inputs (2026-11-24, Linux). SrtLink keeps them apart.
 		SrtSettings dead;
@@ -850,7 +879,8 @@ void SelfTest::start()
 		engine->removeInput(ndiView);
 		ndiView = nullptr;
 		const uint32_t lagged = engine->frameStats().renderLagged - netLag;
-		check(QStringLiteral("SRT/NDI: sem perder quadros"), lagged <= 2, QStringLiteral("%1 frame(s) lost").arg(lagged));
+		check(QStringLiteral("SRT/NDI/RTSP: sem perder quadros enquanto envia"), lagged <= 2,
+		      QStringLiteral("%1 frame(s) lost while sending; %2 while the encoders started").arg(lagged).arg(netStartLost));
 		engine->removeInput(srtIn);
 		engine->removeInput(ndiBack);
 		srtIn = ndiBack = nullptr;

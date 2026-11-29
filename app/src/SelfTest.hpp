@@ -124,10 +124,12 @@ private:
 	int speedBackwards = 0;
 	qint64 speedLast = 0;
 	Input *srtIn = nullptr, *ndiBack = nullptr, *ndiView = nullptr, *omtBack = nullptr;
+	Input *rtspTcp = nullptr, *rtspUdp = nullptr; // Output 1 pulled back from obsMix's RTSP server
 	Input *srtDead = nullptr;          // an SRT caller with nobody listening: must not drop srtIn
 	unsigned long long srtFrames = 0;
 	NetOutputSettings savedNet;
 	uint32_t netLag = 0;
+	uint32_t netStartLost = 0; // lost while the outputs' encoders start (reported, not counted)
 	// Photos input check
 	Input *photosIn = nullptr, *photosCopy = nullptr;
 	QString photosDir;

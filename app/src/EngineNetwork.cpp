@@ -304,6 +304,9 @@ QJsonObject OutputSettings::toJson() const
 			   {"ndi", ndi},
 			   {"omt", omt},
 			   {"srt", srt},
+			   {"rtsp", rtsp},
+			   {"rtspVideoKbps", rtspVideoKbps},
+			   {"rtspAudioKbps", rtspAudioKbps},
 			   {"srtSettings", srtSettings.toJson()}};
 }
 
@@ -315,6 +318,9 @@ OutputSettings OutputSettings::fromJson(const QJsonObject &o)
 	s.ndi = o["ndi"].toBool();
 	s.omt = o["omt"].toBool();
 	s.srt = o["srt"].toBool();
+	s.rtsp = o["rtsp"].toBool();
+	s.rtspVideoKbps = std::clamp(o["rtspVideoKbps"].toInt(8000), 500, 50000);
+	s.rtspAudioKbps = std::clamp(o["rtspAudioKbps"].toInt(384), 64, 384);
 	if (o["srtSettings"].isObject())
 		s.srtSettings = SrtSettings::fromJson(o["srtSettings"].toObject());
 	return s;
@@ -344,6 +350,7 @@ void OutputRuntime::stop()
 	ndi.reset();
 	omt.reset();
 	srt.reset(); // waits for its thread: our SRT output stops at once
+	rtsp.reset();
 	if (view) {
 		obs_view_remove(view);
 		obs_view_destroy(view);
@@ -379,6 +386,7 @@ void Engine::loadNetOutputs()
 	}
 	netConfig.multiview =
 		MultiviewSettings::fromJson(QJsonDocument::fromJson(s.value("multiview").toByteArray()).object());
+	netConfig.rtspPort = std::clamp(s.value("rtspPort", 8554).toInt(), 1, 65535);
 	s.endGroup();
 	if (!multiview)
 		multiview = obs_source_create_private(Multiview::SourceId, "MultiView", nullptr);
@@ -404,6 +412,7 @@ void Engine::setNetOutputSettings(const NetOutputSettings &settings)
 		s.setValue("fullscreenInput" + suffix, netConfig.fullscreenInput[size_t(d)]);
 	}
 	s.setValue("multiview", QJsonDocument(netConfig.multiview.toJson()).toJson(QJsonDocument::Compact));
+	s.setValue("rtspPort", netConfig.rtspPort);
 	s.endGroup();
 	applyNetOutputs();
 	emit stateChanged();
@@ -417,11 +426,25 @@ void Engine::applyNetOutputs()
 		net = std::make_unique<NetOutputs>();
 	obs_video_info ovi = {};
 	obs_get_video_info(&ovi);
+	// The RTSP server: up while an output is served over RTSP; another port makes a new one.
+	bool anyRtsp = false;
+	for (const OutputSettings &o : netConfig.outputs)
+		anyRtsp = anyRtsp || o.rtsp;
+	if (net->rtspServer && (!anyRtsp || net->rtspServer->port() != quint16(netConfig.rtspPort))) {
+		for (OutputRuntime &rt : net->outputs)
+			rt.rtsp.reset();
+		net->rtspServer.reset();
+		RtspServer::setCurrent(nullptr);
+	}
+	if (anyRtsp && !net->rtspServer) {
+		net->rtspServer = std::make_shared<RtspServer>(quint16(netConfig.rtspPort));
+		RtspServer::setCurrent(net->rtspServer);
+	}
 	for (int i = 0; i < NetOutputSettings::Count; i++) {
 		OutputRuntime &rt = net->outputs[size_t(i)];
 		const OutputSettings &want = netConfig.outputs[size_t(i)];
 		const bool streamed = i > 0 && streamUsesOutput(i + 1); // a stream channel sends it
-		if (!want.ndi && !want.omt && !want.srt && !rt.callUsers && !streamed) {
+		if (!want.ndi && !want.omt && !want.srt && !want.rtsp && !rt.callUsers && !streamed) {
 			dropCallEncoders(i);
 			rt.stop(); // nothing sent: no view rendered either
 			continue;
@@ -476,6 +499,16 @@ void Engine::applyNetOutputs()
 				rt.srt->configure(true, want.srtSettings, rt.video);
 		} else {
 			rt.srt.reset();
+		}
+		if (want.rtsp && net->rtspServer && net->rtspServer->listening()) {
+			if (!rt.rtsp || rebuilt || !rt.applied.rtsp || rt.applied.rtspVideoKbps != want.rtspVideoKbps ||
+			    rt.applied.rtspAudioKbps != want.rtspAudioKbps) {
+				rt.rtsp.reset();
+				rt.rtsp = std::make_unique<RtspOutput>(i + 1, net->rtspServer, rt.video, want.rtspVideoKbps,
+								       want.rtspAudioKbps, true);
+			}
+		} else {
+			rt.rtsp.reset();
 		}
 		rt.applied = want;
 	}
@@ -604,6 +637,24 @@ QString Engine::srtStatusText() const
 		for (size_t i = 0; i < net->outputs.size(); i++)
 			if (net->outputs[i].srt)
 				lines << tr("Output %1 - %2").arg(i + 1).arg(net->outputs[i].srt->statusText());
+	return lines.join(QLatin1Char('\n'));
+}
+
+QString Engine::rtspStatusText() const
+{
+	QStringList lines;
+	if (!net || !net->rtspServer)
+		return QString();
+	if (!net->rtspServer->listening())
+		return tr("RTSP: port %1 is not free (%2)").arg(net->rtspServer->port()).arg(net->rtspServer->error());
+	for (size_t i = 0; i < net->outputs.size(); i++)
+		if (const RtspOutput *r = net->outputs[i].rtsp.get())
+			lines << tr("Output %1 - RTSP: %2  (%3)")
+					 .arg(i + 1)
+					 .arg(r->url())
+					 .arg(!r->running()       ? tr("starting")
+					      : r->receivers() == 1 ? tr("1 receiver")
+								    : tr("%1 receivers").arg(r->receivers()));
 	return lines.join(QLatin1Char('\n'));
 }
 

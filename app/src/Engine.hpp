@@ -337,6 +337,9 @@ struct OutputSettings {
 	bool ndi = false;
 	bool omt = false; // Open Media Transport (docs/22): "obsMix - Output N" too
 	bool srt = false;
+	bool rtsp = false;     // served at rtsp://<computer>:<port>/outputN (docs/34)
+	int rtspVideoKbps = 8000;
+	int rtspAudioKbps = 384;
 	SrtSettings srtSettings = [] {
 		SrtSettings s;
 		s.mode = SrtSettings::Mode::Listener;
@@ -376,6 +379,7 @@ struct NetOutputSettings {
 									  OutputSettings::Source::MultiView};
 	std::array<int, FullscreenCount> fullscreenInput = {1, 1}; // Source::Input
 	MultiviewSettings multiview;
+	int rtspPort = 8554; // the RTSP server of the outputs (docs/34)
 };
 
 struct TransitionSlot {
@@ -815,6 +819,7 @@ public:
 	enum class SrtState { Off, Waiting, Connected };
 	SrtState srtState() const;     // of all SRT outputs: Connected if one is, Waiting if one tries
 	QString srtStatusText() const; // what each SRT input / output is doing (Settings > Outputs)
+	QString rtspStatusText() const; // the address of each output served over RTSP and its receivers
 	int ndiConnections() const;    // receivers watching the NDI and OMT outputs
 	// The MultiView picture (a source of the output size), and what the Fullscreen window shows
 	// (nullptr = the Program).

@@ -1,5 +1,5 @@
-// Settings > Outputs / NDI / OMT / SRT (docs/20, docs/21, docs/22): what the Fullscreen shows, a row per
-// output (4) with its source, NDI and SRT On / Off and a gear button with the SRT settings, and the
+// Settings > Outputs / NDI / OMT / SRT / RTSP (docs/20, 21, 22, 34): what the Fullscreen shows, a row per
+// output (4) with its source, NDI, SRT and RTSP On / Off and a gear button with the SRT and RTSP settings, and the
 // MultiView layout. Output 1 is the Program with the Master audio (what recording and streaming use).
 #include "SettingsDialog.hpp"
 #include "Widgets.hpp"
@@ -21,6 +21,7 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QPixmap>
+#include <QPoint>
 #include <QPushButton>
 #include <QVBoxLayout>
 
@@ -50,9 +51,30 @@ QPushButton *onOff(bool on, QWidget *parent)
 	return b;
 }
 
-// The gear button of an output: SRT Settings. Edits `settings` (and `enabled`) only on OK.
-bool editSrt(QWidget *parent, SrtSettings *settings, bool *enabled)
+QComboBox *qualityBox(int videoKbps, int audioKbps, QWidget *parent)
 {
+	auto *quality = new QComboBox(parent);
+	int current = -1;
+	for (const Quality &q : Qualities) {
+		quality->addItem(QString::fromLatin1(q.label), QPoint(q.videoKbps, q.audioKbps));
+		if (q.videoKbps == videoKbps && q.audioKbps == audioKbps)
+			current = quality->count() - 1;
+	}
+	if (current < 0) {
+		quality->addItem(QObject::tr("H264 %1kbps AAC %2kbps").arg(videoKbps).arg(audioKbps), QPoint(videoKbps, audioKbps));
+		current = quality->count() - 1;
+	}
+	quality->setCurrentIndex(current);
+	return quality;
+}
+
+// The gear button of an output: SRT Settings and RTSP Settings. Edits `output` (and the RTSP port
+// of all outputs) only on OK.
+bool editOutput(QWidget *parent, int number, OutputSettings *output, int *rtspPort)
+{
+	SrtSettings *settings = &output->srtSettings;
+	bool enabledValue = output->srt;
+	bool *enabled = &enabledValue;
 	PageDialog d(parent);
 	d.setWindowTitle(QObject::tr("Output Settings"));
 	d.resize(640, 520);
@@ -85,18 +107,7 @@ bool editSrt(QWidget *parent, SrtSettings *settings, bool *enabled)
 	auto *streamId = new QLineEdit(settings->streamId, page);
 	page->addRow(QObject::tr("Stream ID"), streamId);
 	page->addSpacing();
-	auto *quality = new QComboBox(page);
-	int current = -1;
-	for (const Quality &q : Qualities) {
-		quality->addItem(QString::fromLatin1(q.label));
-		if (q.videoKbps == settings->videoKbps && q.audioKbps == settings->audioKbps)
-			current = quality->count() - 1;
-	}
-	if (current < 0) {
-		quality->addItem(QObject::tr("H264 %1kbps AAC %2kbps").arg(settings->videoKbps).arg(settings->audioKbps));
-		current = quality->count() - 1;
-	}
-	quality->setCurrentIndex(current);
+	QComboBox *quality = qualityBox(settings->videoKbps, settings->audioKbps, page);
 	page->addRow(QObject::tr("Quality"), quality, true);
 	auto *hardware = new QCheckBox(QObject::tr("Use Hardware Encoder"), page);
 	hardware->setChecked(settings->hardwareEncoder);
@@ -109,6 +120,31 @@ bool editSrt(QWidget *parent, SrtSettings *settings, bool *enabled)
 	modeChanged();
 	QObject::connect(type, &QComboBox::currentIndexChanged, page, modeChanged);
 	d.addPage(QObject::tr("SRT Settings"), page);
+
+	auto *rtspPage = new FormPage;
+	auto *rtspEnable = new QCheckBox(QObject::tr("Enable RTSP"), rtspPage);
+	rtspEnable->setChecked(output->rtsp);
+	rtspPage->addField(rtspEnable);
+	QComboBox *rtspQuality = qualityBox(output->rtspVideoKbps, output->rtspAudioKbps, rtspPage);
+	rtspPage->addRow(QObject::tr("Quality"), rtspQuality, true);
+	auto *rtspPortEdit = new QLineEdit(QString::number(*rtspPort), rtspPage);
+	rtspPortEdit->setValidator(new QIntValidator(1, 65535, rtspPortEdit));
+	rtspPage->addRow(QObject::tr("Port (all outputs)"), rtspPortEdit);
+	auto *address = new QLabel(rtspPage);
+	address->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	auto showAddress = [address, rtspPortEdit, number] {
+		address->setText(QStringLiteral("rtsp://%1:%2/output%3")
+					 .arg(QObject::tr("<this computer's IP>"))
+					 .arg(rtspPortEdit->text())
+					 .arg(number));
+	};
+	showAddress();
+	QObject::connect(rtspPortEdit, &QLineEdit::textChanged, address, showAddress);
+	rtspPage->addRow(QObject::tr("Address"), address);
+	rtspPage->addNote(QObject::tr("Other programs on the network open this address (as a network stream / IP "
+				      "camera). H.264 on the GPU encoder, low latency, a keyframe every second; any number "
+				      "of receivers, by UDP or TCP."));
+	d.addPage(QObject::tr("RTSP Settings"), rtspPage);
 	d.footerLayout()->addStretch(1);
 	QPushButton *ok = d.addFooterButton(QObject::tr("OK"));
 	QPushButton *cancel = d.addFooterButton(QObject::tr("Cancel"));
@@ -136,11 +172,15 @@ bool editSrt(QWidget *parent, SrtSettings *settings, bool *enabled)
 	settings->passphrase = passphrase->text();
 	settings->keyLength = keyLength->currentData().toInt();
 	settings->streamId = streamId->text().trimmed();
-	if (quality->currentIndex() < int(std::size(Qualities))) {
-		settings->videoKbps = Qualities[quality->currentIndex()].videoKbps;
-		settings->audioKbps = Qualities[quality->currentIndex()].audioKbps;
-	}
+	settings->videoKbps = quality->currentData().toPoint().x();
+	settings->audioKbps = quality->currentData().toPoint().y();
 	settings->hardwareEncoder = hardware->isChecked();
+	output->srt = *enabled;
+	output->rtsp = rtspEnable->isChecked();
+	const QPoint rq = rtspQuality->currentData().toPoint();
+	output->rtspVideoKbps = rq.x();
+	output->rtspAudioKbps = rq.y();
+	*rtspPort = std::clamp(rtspPortEdit->text().toInt(), 1, 65535);
 	return true;
 }
 
@@ -282,7 +322,7 @@ QWidget *SettingsDialog::outputsPage()
 		box->setMinimumWidth(220);
 		fill(box, config->fullscreen[size_t(d)], config->fullscreenInput[size_t(d)], false);
 		grid->addWidget(box, 1 + d, 1);
-		grid->addWidget(new QLabel(tr("Display %1").arg(d + 1), page), 1 + d, 6);
+		grid->addWidget(new QLabel(tr("Display %1").arg(d + 1), page), 1 + d, 7);
 		fullscreens->push_back(box);
 	}
 
@@ -291,10 +331,11 @@ QWidget *SettingsDialog::outputsPage()
 	if (Omt::Supported)
 		grid->addWidget(heading(tr("OMT")), 3, 3);
 	grid->addWidget(heading(tr("SRT")), 3, 4);
-	grid->addWidget(heading(tr("Description"), Qt::AlignLeft | Qt::AlignVCenter), 3, 6);
+	grid->addWidget(heading(tr("RTSP")), 3, 5);
+	grid->addWidget(heading(tr("Description"), Qt::AlignLeft | Qt::AlignVCenter), 3, 7);
 	struct Row {
 		QComboBox *source;
-		QPushButton *ndi, *omt, *srt;
+		QPushButton *ndi, *omt, *srt, *rtsp;
 	};
 	auto rows = std::make_shared<std::vector<Row>>();
 	for (int i = 0; i < NetOutputSettings::Count; i++) {
@@ -317,6 +358,7 @@ QWidget *SettingsDialog::outputsPage()
 		} else {
 		}
 		auto *srt = onOff(o.srt, page);
+		auto *rtsp = onOff(o.rtsp, page);
 		auto *gear = new QPushButton(page);
 		gear->setObjectName("onoff");
 		gear->setIcon(Icons::icon(Icons::Glyph::Gear));
@@ -325,18 +367,28 @@ QWidget *SettingsDialog::outputsPage()
 		grid->addWidget(omt, r, 3);
 		omt->setVisible(Omt::Supported);
 		grid->addWidget(srt, r, 4);
-		grid->addWidget(gear, r, 5);
-		grid->addWidget(new QLabel(i == 0 ? tr("Record / Stream / External") : QString(), page), r, 6);
-		rows->push_back({source, ndi, omt, srt});
-		connect(gear, &QPushButton::clicked, this, [this, config, srt, i] {
-			bool enabled = srt->isChecked();
-			if (editSrt(this, &config->outputs[size_t(i)].srtSettings, &enabled))
-				srt->setChecked(enabled);
+		grid->addWidget(rtsp, r, 5);
+		grid->addWidget(gear, r, 6);
+		grid->addWidget(new QLabel(i == 0 ? tr("Record / Stream / External") : QString(), page), r, 7);
+		rows->push_back({source, ndi, omt, srt, rtsp});
+		connect(gear, &QPushButton::clicked, this, [this, config, srt, rtsp, i] {
+			OutputSettings &o = config->outputs[size_t(i)];
+			o.srt = srt->isChecked();
+			o.rtsp = rtsp->isChecked();
+			if (editOutput(this, i + 1, &o, &config->rtspPort)) {
+				srt->setChecked(o.srt);
+				rtsp->setChecked(o.rtsp);
+			}
 		});
 	}
-	grid->setColumnStretch(7, 1);
+	grid->setColumnStretch(8, 1);
 
-	auto *status = new QLabel(engine->srtStatusText(), page);
+	QStringList statusLines;
+	for (const QString &t : {engine->srtStatusText(), engine->rtspStatusText()})
+		if (!t.isEmpty())
+			statusLines << t;
+	auto *status = new QLabel(statusLines.join(QLatin1Char('\n')), page);
+	status->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	status->setObjectName("hint");
 	status->setWordWrap(true);
 	outer->addSpacing(8);
@@ -393,6 +445,7 @@ QWidget *SettingsDialog::outputsPage()
 			o.ndi = row.ndi->isChecked();
 			o.omt = row.omt->isChecked();
 			o.srt = row.srt->isChecked();
+			o.rtsp = row.rtsp->isChecked();
 			read(row.source, &o.source, &o.inputNumber);
 		}
 		engine->setNetOutputSettings(*config);
