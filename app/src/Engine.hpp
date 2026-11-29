@@ -766,6 +766,10 @@ public:
 	Input *overlay(int index) const { return overlayInputs[index]; }
 	void toggleFTB();
 	bool ftbActive() const { return ftbOn; }
+	// Fullscreen output windows (the main window owns them): their state for the API, and the API's
+	// Fullscreen / FullscreenOn / FullscreenOff asking the main window (on = -1 toggles).
+	bool fullscreenShown() const { return fullscreenIsOn; }
+	void setFullscreenShown(bool on) { fullscreenIsOn = on; }
 
 	// Outputs
 	bool startRecording(QString *error);
@@ -867,6 +871,7 @@ signals:
 	void inputsChanged();
 	void assetsChanged();
 	void listChanged(Input *input); // items, options or durations of a List changed
+	void fullscreenRequested(int on); // the API: 1 on, 0 off, -1 toggle (MainWindow)
 	void raffleChanged(Input *input); // its set-up or result changed (a draw from the API, Reset...)
 	void stateChanged();
 	void streamEvent(int channel, const QString &text, bool problem); // connected, lost, back, stopped...
@@ -939,6 +944,7 @@ public:
 	void setTransitionOption(Input *input, bool Input::*flag, bool on);
 
 private:
+	bool fullscreenIsOn = false;
 	static constexpr qint64 OpeningMs = 30000;
 	QElapsedTimer openedAt;
 	bool dropsCounting = false;

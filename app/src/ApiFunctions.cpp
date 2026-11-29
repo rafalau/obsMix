@@ -203,6 +203,19 @@ Result run(Engine *engine, const QString &functionName, const Params &p)
 			};
 		};
 		// Switching
+		// Fullscreen output (the button next to the transitions).
+		t["fullscreen"] = [](Engine *e, Input *, const Params &) -> Result {
+			emit e->fullscreenRequested(-1);
+			return {};
+		};
+		t["fullscreenon"] = [](Engine *e, Input *, const Params &) -> Result {
+			emit e->fullscreenRequested(1);
+			return {};
+		};
+		t["fullscreenoff"] = [](Engine *e, Input *, const Params &) -> Result {
+			emit e->fullscreenRequested(0);
+			return {};
+		};
 		t["previewinput"] = withInput([](Engine *e, Input *in, const Params &) { e->setPreview(in); });
 		t["activeinput"] = withInput([](Engine *e, Input *in, const Params &) { e->cutDirect(in); });
 		t["cutdirect"] = t["activeinput"];
@@ -649,6 +662,18 @@ QString stateXml(Engine *engine)
 	x.writeTextElement(QStringLiteral("preview"), QString::number(engine->preview() ? engine->numberOf(engine->preview()) : 0));
 	x.writeTextElement(QStringLiteral("active"), QString::number(engine->program() ? engine->numberOf(engine->program()) : 0));
 	x.writeTextElement(QStringLiteral("fadeToBlack"), boolText(engine->ftbActive()));
+	// obsMix's own: the frame counters (the status bar's Drops), to watch a show from outside and to
+	// find what costs frames (the stress test, docs/09).
+	{
+		const Engine::FrameStats st = engine->frameStats();
+		x.writeStartElement(QStringLiteral("frames"));
+		x.writeAttribute(QStringLiteral("rendered"), QString::number(st.rendered));
+		x.writeAttribute(QStringLiteral("renderLagged"), QString::number(st.renderLagged));
+		x.writeAttribute(QStringLiteral("encoded"), QString::number(st.encoded));
+		x.writeAttribute(QStringLiteral("encodeSkipped"), QString::number(st.encodeSkipped));
+		x.writeAttribute(QStringLiteral("outputDropped"), QString::number(st.outputDropped));
+		x.writeEndElement();
+	}
 	x.writeStartElement(QStringLiteral("transitions"));
 	for (int s = 0; s < Engine::TransitionSlotCount; s++) {
 		x.writeStartElement(QStringLiteral("transition"));
@@ -663,7 +688,7 @@ QString stateXml(Engine *engine)
 	x.writeTextElement(QStringLiteral("streaming"), boolText(engine->streaming()));
 	x.writeTextElement(QStringLiteral("playList"), boolText(false));
 	x.writeTextElement(QStringLiteral("multiCorder"), boolText(false));
-	x.writeTextElement(QStringLiteral("fullscreen"), boolText(false));
+	x.writeTextElement(QStringLiteral("fullscreen"), boolText(engine->fullscreenShown()));
 	x.writeStartElement(QStringLiteral("audio"));
 	x.writeStartElement(QStringLiteral("master"));
 	x.writeAttribute(QStringLiteral("volume"), QString::number(int(audio->masterFader() * 100.0f + 0.5f)));
@@ -738,6 +763,7 @@ QList<QPair<QString, QStringList>> functionGroups()
 		  QStringLiteral("CutDirect"), QStringLiteral("PreviewInput"), QStringLiteral("ActiveInput"), QStringLiteral("FadeToBlack"),
 		  QStringLiteral("SetFader")}},
 		{QStringLiteral("Overlay"), overlays},
+		{QStringLiteral("Fullscreen"), {QStringLiteral("Fullscreen"), QStringLiteral("FullscreenOn"), QStringLiteral("FullscreenOff")}},
 		{QStringLiteral("Playback"),
 		 {QStringLiteral("Play"), QStringLiteral("Pause"), QStringLiteral("PlayPause"), QStringLiteral("Restart"), QStringLiteral("Loop"),
 		  QStringLiteral("LoopOn"), QStringLiteral("LoopOff")}},

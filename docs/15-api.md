@@ -121,3 +121,9 @@ Recording, Streaming, FadeToBlack, AutoPlayNext (também AutoNext / ListAutoNext
   proteção (docs/11) achou que tinha travado, guardou o projeto como `last (falhou ao abrir ...)` e
   abriu vazio. Devolvi o arquivo e nada se perdeu. Nos testes, esperar mais de 10 s depois de abrir
   o projeto do usuário antes de fechar.
+
+## Fullscreen e contadores de quadros (2026-11-28)
+- **Fullscreen** (liga/desliga), **FullscreenOn**, **FullscreenOff**: as janelas de tela cheia (Settings → Display);
+  no XML `<fullscreen>` agora diz o estado real. Também na lista de funções dos atalhos (grupo "Fullscreen").
+- XML: `<frames rendered="" renderLagged="" encoded="" encodeSkipped="" outputDropped=""/>` (próprio do obsMix):
+  os contadores da barra de status, para acompanhar um show de fora e para o teste de estresse (docs/09).

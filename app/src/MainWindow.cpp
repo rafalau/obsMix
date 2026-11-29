@@ -273,6 +273,10 @@ QWidget *MainWindow::buildTopBar()
 	fullscreenButton->setMinimumWidth(0);
 	fullscreenButton->setCheckable(true);
 	connect(fullscreenButton, &QPushButton::clicked, this, &MainWindow::toggleFullscreen);
+	connect(engine, &Engine::fullscreenRequested, this, [this](int on) {
+		if (on < 0 || bool(on) != fullscreenOn())
+			toggleFullscreen();
+	});
 	auto *screens = barButton(QString(), middle);
 	screens->setIcon(Icons::icon(Icons::Glyph::CaretDown));
 	screens->setIconSize(QSize(14, 14));

@@ -191,3 +191,42 @@ imagem de fundo igual fizemos com canal de áudio e arquivos de música."
 `UiWatchdog.*`: um timer na thread da interface marca "viva" a cada 100 ms e uma thread própria confere; parada de
 mais de 250 ms vai para o log ("the interface was busy for N ms"). Serve para separar uma parada de verdade de um
 aviso do sistema ("não está respondendo") depois de um evento. Ver docs/31 (GNOME).
+
+## Teste de estresse com o projeto real (2026-11-28)
+
+`scripts/stress-test.py`: um "operador automático" pela API (Preview, Cut, transições, overlays com títulos, texto
+dos títulos, itens de List, play/pause, volume, FTB, rajadas de cortes), sempre gravando; com `--streams` também
+os 3 canais de transmissão e a Fullscreen. Mede 4×/s os quadros perdidos (`<frames>` do XML da API), memória,
+CPU e o tempo de resposta da API (que roda na thread da interface), e liga cada quadro perdido aos comandos de
+logo antes. Roda numa **cópia** do projeto (`XDG_CONFIG_HOME` / `XDG_DATA_HOME` apontando para cópias), nunca
+no do operador; as transmissões vão para receptores RTMP locais (`ffmpeg -listen 1`).
+
+Projeto do usuário para a transmissão (14 entradas: microfone, vídeo, 4 layouts com layers, 2 Video Calls, 2
+Lists, 3 títulos com Data Source, imagem) e uma versão pesada (25 entradas: + 6 Lists, 4 vídeos, um quadro com 4
+Lists tocando nas layers), 1080p60.
+
+| Rodada | Quadros perdidos (render) | Memória | Observação |
+|---|---|---|---|
+| 1: projeto real, 10 min, gravando | 79 | 2,5 → 2,9 GB | 0 erros, API < 3 ms |
+| 2: pesado, 15 min | 143 | 4,7 → 5,7 GB (subindo) | quase sempre logo depois de Next/Previous/Restart numa List |
+| 3: pesado + 3 streams + gravação + Fullscreen, 15 min | 140 | 5,5 → 7,2 GB (subindo) | as 3 transmissões a 60 fps no receptor, sem cair |
+| 5 (com as correções): igual à 3, 20 min, ~2100 comandos | **0 durante a operação** (48 só ao ligar/desligar os 3 streams + gravação + Fullscreen juntos) | 4,1 → 4,6 GB, estável | 0 erros, API máx. 164 ms |
+
+O que foi achado e corrigido:
+- **Quadro perdido a cada troca de item de List** (~0,4 por troca). Medido por partes: não era abrir nem fechar
+  o vídeo (a atualização da fonte < 3 ms), e sim a thread de vídeo esperando 20–55 ms para entrar no contexto
+  gráfico. A thread do player (`obs_source_set_video_frame`, o quadro mostrado de um vídeo pausado/procurado, que a
+  List usa ao deixar o item seguinte pronto) entrava no contexto gráfico para enviar a textura; o contexto GL
+  mudava de thread e, ao voltar, a thread de vídeo esperava a GPU. Agora o quadro só é copiado (trava própria) e a
+  thread de vídeo envia a textura no próximo desenho (patch 0013). 180 trocas: 76 → **0** quadros perdidos.
+- Também: o vídeo trocado é fechado numa thread de limpeza (patch 0014), não no tick da thread de vídeo (esperava
+  a thread de decodificação e desmontava o decodificador de hardware).
+- **Memória subindo** (~50 MB/min com muitas Lists): arenas do malloc do glibc, uma por thread de decodificação,
+  que ele quase não devolve. `mallopt(M_ARENA_MAX, 4)` no início do `main` (Linux): estabiliza, sem custo em
+  quadros. Com 1000 cortes seguidos entre layouts a memória já ficava estável (não é vazamento).
+- API: `<frames rendered renderLagged encoded encodeSkipped outputDropped/>` no XML e Fullscreen / FullscreenOn /
+  FullscreenOff (docs/15).
+
+Ainda: ligar os 3 streams + gravação + Fullscreen ao mesmo tempo custa ~10–25 quadros (encoders NVENC e janelas
+de tela cheia criados juntos). Ao vivo isso é uma vez, antes de ir ao ar. Não medido: Video Call com convidado
+durante o estresse (as 2 entradas de chamada estavam sem convidado), Windows.

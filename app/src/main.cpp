@@ -31,6 +31,10 @@
 #include <cstdarg>
 #include <cstdio>
 #include <memory>
+
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
 #include <mutex>
 
 #if !defined(_WIN32) && !defined(__APPLE__)
@@ -161,6 +165,14 @@ protected:
 
 int main(int argc, char *argv[])
 {
+#if defined(__GLIBC__)
+	// Every video player has its own decoding thread and glibc gives each thread its own malloc
+	// arena, which it rarely gives back: with many videos changing (Lists) the memory kept growing
+	// (5.5 -> 7.2 GB in 15 min of the stress test). Four arenas: it settles (2.3 -> 2.6 GB), with
+	// no frame lost. Before any thread starts. MALLOC_ARENA_MAX in the environment still wins.
+	if (!qEnvironmentVariableIsSet("MALLOC_ARENA_MAX"))
+		mallopt(M_ARENA_MAX, 4);
+#endif
 #if !defined(_WIN32) && !defined(__APPLE__)
 	// The video displays (ObsDisplay) only work on X11: on a Wayland session run through XWayland.
 	if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))

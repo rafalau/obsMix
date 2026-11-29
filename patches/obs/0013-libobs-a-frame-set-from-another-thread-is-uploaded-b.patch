@@ -1,0 +1,140 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Sat, 28 Nov 2026 20:38:51 -0300
+Subject: [PATCH] libobs: a frame set from another thread is uploaded by the
+ video thread
+
+obs_source_set_video_frame (a media player showing a paused / sought frame) entered the graphics
+context on the calling thread to upload the texture. Moving the GL context away from the video
+thread made the video thread wait for the GPU when it took it back (20-55 ms measured): a frame or
+two lost each time a List cued another video. The frame is now only copied (its own mutex) and the
+video thread uploads it at the next render, in the context it already holds. The preload copy
+takes the same mutex.
+
+Measured (obsMix stress test, 8 lists, 180 item changes): 76 lagged frames -> 0.
+---
+ libobs/obs-internal.h |  6 ++++++
+ libobs/obs-source.c   | 32 ++++++++++++++++++++++++++------
+ 2 files changed, 32 insertions(+), 6 deletions(-)
+
+diff --git a/libobs/obs-internal.h b/libobs/obs-internal.h
+index bfdd5d7ff..699a90037 100644
+--- a/libobs/obs-internal.h
++++ b/libobs/obs-internal.h
+@@ -910,6 +910,12 @@ struct obs_source {
+ 	bool async_unbuffered;
+ 	bool async_decoupled;
+ 	struct obs_source_frame *async_preload_frame;
++	/* obsMix: a frame set from another thread (a media player's seek / cue, obs_source_set_video_frame)
++	 * is only copied here; the video thread uploads it at the next render. Entering the graphics
++	 * context from those threads moved the GL context between threads, and the video thread then
++	 * waited for the GPU (20-55 ms) to take it back: a frame or two lost on each List item change. */
++	pthread_mutex_t async_preload_mutex;
++	bool async_preload_dirty;
+ 	DARRAY(struct async_frame) async_cache;
+ 	DARRAY(struct obs_source_frame *) async_frames;
+ 	pthread_mutex_t async_mutex;
+diff --git a/libobs/obs-source.c b/libobs/obs-source.c
+index 1958b3f0c..1c266e589 100644
+--- a/libobs/obs-source.c
++++ b/libobs/obs-source.c
+@@ -221,6 +221,7 @@ static bool obs_source_init(struct obs_source *source)
+ 	source->audio_active = true;
+ 	pthread_mutex_init_value(&source->filter_mutex);
+ 	pthread_mutex_init_value(&source->async_mutex);
++	pthread_mutex_init_value(&source->async_preload_mutex);
+ 	pthread_mutex_init_value(&source->audio_mutex);
+ 	pthread_mutex_init_value(&source->audio_buf_mutex);
+ 	pthread_mutex_init_value(&source->audio_cb_mutex);
+@@ -239,6 +240,8 @@ static bool obs_source_init(struct obs_source *source)
+ 		return false;
+ 	if (pthread_mutex_init_recursive(&source->async_mutex) != 0)
+ 		return false;
++	if (pthread_mutex_init(&source->async_preload_mutex, NULL) != 0)
++		return false;
+ 	if (pthread_mutex_init(&source->caption_cb_mutex, NULL) != 0)
+ 		return false;
+ 	if (pthread_mutex_init(&source->media_actions_mutex, NULL) != 0)
+@@ -831,6 +834,7 @@ static void obs_source_destroy_defer(struct obs_source *source)
+ 	pthread_mutex_destroy(&source->audio_mutex);
+ 	pthread_mutex_destroy(&source->caption_cb_mutex);
+ 	pthread_mutex_destroy(&source->async_mutex);
++	pthread_mutex_destroy(&source->async_preload_mutex);
+ 	pthread_mutex_destroy(&source->media_actions_mutex);
+ 	obs_data_release(source->private_settings);
+ 	obs_context_data_free(&source->context);
+@@ -2514,6 +2518,19 @@ static inline void check_to_swap_bgrx_bgra(obs_source_t *source, struct obs_sour
+ 
+ static void obs_source_update_async_video(obs_source_t *source)
+ {
++	/* obsMix: a frame set from another thread (obs_source_set_video_frame): uploaded here, in the
++	 * graphics context the video thread already holds */
++	if (source->async_preload_dirty) {
++		pthread_mutex_lock(&source->async_preload_mutex);
++		if (source->async_preload_dirty && source->async_preload_frame) {
++			set_async_texture_size(source, source->async_preload_frame);
++			update_async_textures(source, source->async_preload_frame, source->async_textures,
++					      source->async_texrender);
++		}
++		source->async_preload_dirty = false;
++		pthread_mutex_unlock(&source->async_preload_mutex);
++	}
++
+ 	if (!source->async_rendered) {
+ 		source->async_rendered = true;
+ 
+@@ -3708,12 +3725,14 @@ static void obs_source_preload_video_internal(obs_source_t *source, const struct
+ 	if (!frame)
+ 		return;
+ 
++	pthread_mutex_lock(&source->async_preload_mutex);
+ 	if (preload_frame_changed(source, frame)) {
+ 		obs_source_frame_destroy(source->async_preload_frame);
+ 		source->async_preload_frame = obs_source_frame_create(frame->format, frame->width, frame->height);
+ 	}
+ 
+ 	copy_frame_data(source->async_preload_frame, frame);
++	pthread_mutex_unlock(&source->async_preload_mutex);
+ 
+ 	source->last_frame_ts = frame->timestamp;
+ }
+@@ -3780,8 +3799,11 @@ void obs_source_show_preloaded_video(obs_source_t *source)
+ 
+ 	obs_enter_graphics();
+ 
++	pthread_mutex_lock(&source->async_preload_mutex);
+ 	set_async_texture_size(source, source->async_preload_frame);
+ 	update_async_textures(source, source->async_preload_frame, source->async_textures, source->async_texrender);
++	source->async_preload_dirty = false;
++	pthread_mutex_unlock(&source->async_preload_mutex);
+ 	source->async_active = true;
+ 
+ 	obs_leave_graphics();
+@@ -3800,23 +3822,21 @@ static void obs_source_set_video_frame_internal(obs_source_t *source, const stru
+ 	if (!frame)
+ 		return;
+ 
+-	obs_enter_graphics();
+-
++	/* obsMix: copied only, uploaded by the video thread at the next render (async_preload_dirty) */
++	pthread_mutex_lock(&source->async_preload_mutex);
+ 	if (preload_frame_changed(source, frame)) {
+ 		obs_source_frame_destroy(source->async_preload_frame);
+ 		source->async_preload_frame = obs_source_frame_create(frame->format, frame->width, frame->height);
+ 	}
+ 
+ 	copy_frame_data(source->async_preload_frame, frame);
+-	set_async_texture_size(source, source->async_preload_frame);
+-	update_async_textures(source, source->async_preload_frame, source->async_textures, source->async_texrender);
++	source->async_preload_dirty = true;
++	pthread_mutex_unlock(&source->async_preload_mutex);
+ 	/* obsMix: a frame set while paused (seek, or a file opened paused) must be drawn even if the
+ 	 * source never played a frame before */
+ 	source->async_active = true;
+ 
+ 	source->last_frame_ts = frame->timestamp;
+-
+-	obs_leave_graphics();
+ }
+ 
+ void obs_source_set_video_frame(obs_source_t *source, const struct obs_source_frame *frame)

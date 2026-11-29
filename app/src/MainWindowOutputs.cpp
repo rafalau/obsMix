@@ -303,12 +303,16 @@ void MainWindow::toggleFullscreen()
 		connect(window, &ObsDisplay::clicked, window, press);
 		connect(window, &ObsDisplay::doubleClicked, window, press);
 		connect(window, &QObject::destroyed, this, [this] {
-			QTimer::singleShot(0, this, [this] { fullscreenButton->setChecked(fullscreenOn()); });
+			QTimer::singleShot(0, this, [this] {
+				fullscreenButton->setChecked(fullscreenOn());
+				engine->setFullscreenShown(fullscreenOn());
+			});
 		});
 		fullscreenWindows[size_t(d)] = window;
 		placeFullscreen(d);
 	}
 	fullscreenButton->setChecked(fullscreenOn());
+	engine->setFullscreenShown(fullscreenOn());
 }
 
 // ---------------------------------------------------------------------------
