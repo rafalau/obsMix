@@ -51,6 +51,7 @@ constexpr int ReturnAudioPayloadType = 112;
 constexpr size_t MaxQueuedPackets = 300;            // a stuck decoder never grows memory without end
 constexpr uint64_t ReconnectDelayNs = 2000000000;   // server lost: try again after 2 s
 constexpr uint64_t ServerSilenceNs = 45000000000;   // the server sends a keep-alive every 15 s
+constexpr int GuestMaxKbps = 4000;               // the guest page's own cap ("auto": up to 4 Mbps)
 constexpr uint64_t StallKeyframeNs = 2000000000;   // picture stopped, sound going: ask a keyframe after 2 s
 constexpr uint64_t StallReconnectNs = 6000000000;  // ... and connect to the guest again after 6 s
 constexpr uint64_t KeyframeIntervalNs = 500000000;  // ask for a keyframe at most every 0.5 s

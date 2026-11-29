@@ -170,8 +170,21 @@ void Call::onTick()
 		if (videoTrack->isOpen())
 			videoTrack->requestKeyframe();
 	}
-	if (now() - lastStats >= 1000000000ULL)
+	if (now() - lastStats >= 1000000000ULL) {
 		updateStats();
+		// Tell the guest's browser every second how much we can take (REMB). Without it, a moment of
+		// packet loss (a busy second here) can bring its estimate so low that it pauses the camera
+		// for us (its own preview goes on) and, getting no feedback for a stream it no longer sends,
+		// never brings it back: the picture stopped while the sound went on.
+		if (videoTrack && videoTrack->isOpen()) {
+			int kbps = 0;
+			{
+				std::lock_guard<std::mutex> lock(mutex);
+				kbps = guestConfig.value(QStringLiteral("kbps")).toInt(0);
+			}
+			videoTrack->requestBitrate(unsigned(kbps > 0 ? kbps : GuestMaxKbps) * 1000u);
+		}
+	}
 }
 
 void Call::updateStats()

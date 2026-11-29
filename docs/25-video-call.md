@@ -311,5 +311,19 @@ convidado a câmera seguia normal.
 - **Automático**: o `updateStats` (1×/s) olha se chega som e não chega imagem, com a câmera do convidado ligada.
   - Depois de 2 s assim, pede um quadro-chave (PLI).
   - Depois de 6 s, reconecta sozinho, como o Reset, e avisa no log: `picture stopped (sound still coming)`.
-- **Não testado** (pedido urgente, sem selftest): só compilado e instalado. O convidado reconectou normalmente
-  quando o obsMix reabriu.
+- **Causa provável**, achada no log do show de 2026-11-29: nas três vezes, a imagem parou logo depois de uma
+  troca de item da List "VIDEOS" (18:39:09 / 18:47:29 / 18:48:38).
+  - Não houve erro da libdatachannel no log; uma exceção no depacketizer travaria o vídeo, mas apareceria como
+    "webrtc: Exception".
+  - Explicação mais provável:
+    1. o pico de carga da troca perde pacotes UDP (buffer de recepção do Linux: 212 KB);
+    2. a estimativa de banda do navegador do convidado despenca e ele **pausa o vídeo só para nós** (a prévia dele
+       continua);
+    3. o obsMix nunca mandava REMB (`goog-remb` negociado, `requestBitrate` nunca chamado), e o RR só sai quando
+       chega um SR do vídeo, que o vídeo pausado não manda;
+    4. sem retorno, o navegador não volta.
+- **Correção**: REMB a cada segundo, com o teto da página do convidado (`kbps`, ou 4 Mbps no automático). Logo
+  depois, a imagem da DUDA subiu de 640x360 para 1280x720 em 3,6 s, contra ~10 s antes.
+- **Rede de segurança**: a reconexão automática de 6 s, que funcionou às 18:48:48: a imagem voltou em 2 s.
+- **Não testado**: não reproduzimos a pausa. Se acontecer de novo, procurar no log
+  `picture stopped (sound still coming)`.
