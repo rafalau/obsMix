@@ -107,5 +107,6 @@ if [[ "$STEP" == all || "$STEP" == build ]]; then
 	NVENC=OFF
 	command -v nvidia-smi > /dev/null && NVENC=ON # NVIDIA driver present (GTX 1060): build NVENC
 	OBSMIX_NVENC="$NVENC" "$ROOT/scripts/linux-build.sh" --reconfigure
-	say "Done. Run: scripts/obsmix-run.sh   (test: scripts/obsmix-run.sh --demo)"
+	"$ROOT/scripts/linux-install-desktop.sh" # icon and entry in the system menu
+	say "Done. Open obsMix from the menu, or run: scripts/obsmix-run.sh   (test: scripts/obsmix-run.sh --demo)"
 fi
