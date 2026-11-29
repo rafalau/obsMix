@@ -1,0 +1,209 @@
+[
+ {
+  "group": "Transition",
+  "functions": [
+   "Cut",
+   "Fade",
+   "Merge",
+   "Wipe",
+   "Slide",
+   "Swipe",
+   "Zoom",
+   "CubeZoom",
+   "Fly",
+   "Transition1",
+   "Transition2",
+   "Transition3",
+   "Transition4",
+   "QuickPlay",
+   "CutDirect",
+   "PreviewInput",
+   "ActiveInput",
+   "FadeToBlack",
+   "SetFader"
+  ]
+ },
+ {
+  "group": "Overlay",
+  "functions": [
+   "OverlayInput1",
+   "OverlayInput1In",
+   "OverlayInput1Out",
+   "OverlayInput1Off",
+   "OverlayInput1Last",
+   "OverlayInput2",
+   "OverlayInput2In",
+   "OverlayInput2Out",
+   "OverlayInput2Off",
+   "OverlayInput2Last",
+   "OverlayInput3",
+   "OverlayInput3In",
+   "OverlayInput3Out",
+   "OverlayInput3Off",
+   "OverlayInput3Last",
+   "OverlayInput4",
+   "OverlayInput4In",
+   "OverlayInput4Out",
+   "OverlayInput4Off",
+   "OverlayInput4Last",
+   "OverlayInput5",
+   "OverlayInput5In",
+   "OverlayInput5Out",
+   "OverlayInput5Off",
+   "OverlayInput5Last",
+   "OverlayInput6",
+   "OverlayInput6In",
+   "OverlayInput6Out",
+   "OverlayInput6Off",
+   "OverlayInput6Last",
+   "OverlayInput7",
+   "OverlayInput7In",
+   "OverlayInput7Out",
+   "OverlayInput7Off",
+   "OverlayInput7Last",
+   "OverlayInput8",
+   "OverlayInput8In",
+   "OverlayInput8Out",
+   "OverlayInput8Off",
+   "OverlayInput8Last",
+   "OverlayInputAllOff"
+  ]
+ },
+ {
+  "group": "Fullscreen",
+  "functions": [
+   "Fullscreen",
+   "FullscreenOn",
+   "FullscreenOff"
+  ]
+ },
+ {
+  "group": "Statistics",
+  "functions": [
+   "ResetDrops"
+  ]
+ },
+ {
+  "group": "Playback",
+  "functions": [
+   "Play",
+   "Pause",
+   "PlayPause",
+   "Restart",
+   "Loop",
+   "LoopOn",
+   "LoopOff"
+  ]
+ },
+ {
+  "group": "List / Photos",
+  "functions": [
+   "NextItem",
+   "PreviousItem",
+   "SelectIndex",
+   "NextPicture",
+   "PreviousPicture",
+   "AutoPlayNext",
+   "AutoPlayNextOn",
+   "AutoPlayNextOff"
+  ]
+ },
+ {
+  "group": "Audio",
+  "functions": [
+   "Audio",
+   "AudioOn",
+   "AudioOff",
+   "SetVolume",
+   "MasterAudio",
+   "MasterAudioOn",
+   "MasterAudioOff",
+   "SetMasterVolume",
+   "AudioBus",
+   "AudioBusOn",
+   "AudioBusOff"
+  ]
+ },
+ {
+  "group": "Buses",
+  "functions": [
+   "BusXAudio",
+   "BusXAudioOn",
+   "BusXAudioOff",
+   "BusXSendToMaster",
+   "BusXSendToMasterOn",
+   "BusXSendToMasterOff",
+   "BusXSolo",
+   "BusXSoloOn",
+   "BusXSoloOff",
+   "SetBusAVolume",
+   "SetBusBVolume",
+   "SetBusCVolume",
+   "SetBusDVolume",
+   "SetBusEVolume",
+   "SetBusFVolume",
+   "SetBusGVolume"
+  ]
+ },
+ {
+  "group": "Title",
+  "functions": [
+   "SetText",
+   "SetImage",
+   "TitleBeginAnimation",
+   "StartCountdown",
+   "PauseCountdown",
+   "StopCountdown"
+  ]
+ },
+ {
+  "group": "Raffle",
+  "functions": [
+   "RaffleDraw",
+   "RaffleReset"
+  ]
+ },
+ {
+  "group": "Data Sources",
+  "functions": [
+   "DataSourceNextRow",
+   "DataSourcePreviousRow",
+   "DataSourceSelectRow"
+  ]
+ },
+ {
+  "group": "Recording / Streaming",
+  "functions": [
+   "StartStopRecording",
+   "StartRecording",
+   "StopRecording",
+   "StartStopStreaming",
+   "StartStreaming",
+   "StopStreaming"
+  ]
+ },
+ {
+  "group": "PTZ",
+  "functions": [
+   "PTZMoveUp",
+   "PTZMoveDown",
+   "PTZMoveLeft",
+   "PTZMoveRight",
+   "PTZMoveUpLeft",
+   "PTZMoveUpRight",
+   "PTZMoveDownLeft",
+   "PTZMoveDownRight",
+   "PTZMoveStop",
+   "PTZZoomIn",
+   "PTZZoomOut",
+   "PTZZoomStop",
+   "PTZFocusNear",
+   "PTZFocusFar",
+   "PTZFocusStop",
+   "PTZFocusAuto",
+   "PTZFocusManual",
+   "PTZHome",
+   "PTZMoveToVirtualInputPosition"
+  ]
+ }
+]

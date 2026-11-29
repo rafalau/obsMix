@@ -1,0 +1,417 @@
+# obsMix plugin for StreamController (Stream Deck on Linux; docs/27).
+#
+# One action, "obsMix Function": the key runs an obsMix function through its control API
+# (http://<host>:<port>/api/?Function=...&Input=...&Value=..., the same as Shortcuts and Triggers).
+# A key with an input shows a tally: red while the input is on air (Output or an Overlay), green
+# while it is in Preview. One thread reads obsMix's state every 300 ms for all keys.
+import json
+import os
+import threading
+import time
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+
+from loguru import logger as log
+
+from src.backend.PluginManager.PluginBase import PluginBase
+from src.backend.PluginManager.ActionHolder import ActionHolder
+from src.backend.PluginManager.ActionInputSupport import ActionInputSupport
+from src.backend.PluginManager.InputBases import KeyAction
+from src.backend.DeckManagement.InputIdentifier import Input
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, GLib, Gtk
+
+PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_ADDRESS = "127.0.0.1:8088"
+RED = [200, 0, 0, 255]
+GREEN = [0, 150, 40, 255]
+NONE = [0, 0, 0, 0]
+
+
+def load_functions():
+    try:
+        with open(os.path.join(PLUGIN_DIR, "functions.json")) as f:
+            groups = json.load(f)
+        return [name for g in groups for name in g["functions"]]
+    except Exception as e:
+        log.error(f"obsMix: functions.json: {e}")
+        return ["Cut"]
+
+
+FUNCTIONS = load_functions()
+
+
+def api_base(address):
+    address = (address or DEFAULT_ADDRESS).strip()
+    if "://" not in address:
+        address = "http://" + address
+    if ":" not in address.split("://", 1)[1]:
+        address += ":8088"
+    return address.rstrip("/") + "/api/"
+
+
+def find_input(state, want):
+    """The input a key names: its key (UUID), number or title, as the API takes it."""
+    want = str(want or "").strip()
+    if not state or want in ("", "0", "-1"):
+        return None
+    for i in state["inputs"]:
+        if want in (i["number"], i["title"]) or want.lower() == i["key"].lower():
+            return i
+    return None
+
+
+def input_choices(state, saved, with_special=True):
+    """(value, label) for an Input list: (none) / Preview / Output and obsMix's inputs."""
+    choices = [("", "(none)"), ("0", "Preview"), ("-1", "Output")] if with_special else []
+    for i in (state["inputs"] if state else []):
+        choices.append((i["key"], f'{i["number"]}  {i["title"]}'))
+    if saved and saved not in [c[0] for c in choices]:
+        choices.append((saved, f"{saved} (not in obsMix now)"))
+    return choices
+
+
+def run_api(base, params):
+    url = base + "?" + urllib.parse.urlencode(params)
+    try:
+        with urllib.request.urlopen(url, timeout=2) as r:
+            return r.status == 200
+    except Exception as e:
+        log.warning(f"obsMix: {url}: {e}")
+        return False
+
+
+def microphone(live, size=256):
+    """A microphone drawn for the key: white on red when the sound is on, grey and crossed when off."""
+    from PIL import Image, ImageDraw
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    s = size / 256
+    colour = (255, 255, 255, 255) if live else (150, 150, 150, 255)
+    w = int(14 * s)
+    d.rounded_rectangle([96 * s, 40 * s, 160 * s, 150 * s], radius=int(32 * s), fill=colour)
+    d.arc([72 * s, 80 * s, 184 * s, 182 * s], start=0, end=180, fill=colour, width=w)
+    d.line([128 * s, 182 * s, 128 * s, 212 * s], fill=colour, width=w)
+    d.line([96 * s, 214 * s, 160 * s, 214 * s], fill=colour, width=w)
+    if not live:
+        d.line([66 * s, 40 * s, 190 * s, 214 * s], fill=(230, 60, 60, 255), width=int(16 * s))
+    return img
+
+
+def read_state(base, timeout=1.0):
+    """obsMix's state: inputs (key, number, title), active, preview, overlays. None when unreachable."""
+    try:
+        with urllib.request.urlopen(base, timeout=timeout) as r:
+            root = ET.fromstring(r.read())
+    except Exception:
+        return None
+    inputs = []
+    node = root.find("inputs")
+    for i in (node if node is not None else []):
+        inputs.append({"key": i.get("key", ""), "number": i.get("number", ""), "title": i.get("title", ""),
+                       "muted": i.get("muted", "False") == "True"})
+    overlays = [o.text or "" for o in root.iter("overlay")]
+    return {
+        "inputs": inputs,
+        "active": (root.findtext("active") or "").strip(),
+        "preview": (root.findtext("preview") or "").strip(),
+        "overlays": [o.strip() for o in overlays if o and o.strip()],
+    }
+
+
+class Tally:
+    """One thread reading the state of each obsMix in use, every 300 ms, while keys need it."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.actions = set()
+        self.states = {}
+        self.thread = threading.Thread(target=self.run, daemon=True, name="obsMix tally")
+        self.thread.start()
+
+    def add(self, action):
+        with self.lock:
+            self.actions.add(action)
+
+    def remove(self, action):
+        with self.lock:
+            self.actions.discard(action)
+
+    def state(self, base):
+        with self.lock:
+            return self.states.get(base)
+
+    def run(self):
+        while True:
+            with self.lock:
+                actions = list(self.actions)
+            bases = {a.base() for a in actions if a.wants_tally()}
+            states = {b: read_state(b, timeout=0.8) for b in bases}
+            with self.lock:
+                self.states.update(states)
+            for a in actions:
+                try:
+                    a.show_tally(states.get(a.base()) if a.wants_tally() else None)
+                except Exception as e:
+                    log.debug(f"obsMix tally: {e}")
+            time.sleep(0.3)
+
+
+TALLY = Tally()
+
+
+class FunctionAction(KeyAction):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.shown = None
+
+    # --- settings ---------------------------------------------------------------------------
+    def setting(self, name, default=""):
+        return self.get_settings().get(name, default)
+
+    def put(self, name, value):
+        s = self.get_settings()
+        s[name] = value
+        self.set_settings(s)
+
+    def base(self):
+        return api_base(self.setting("address", DEFAULT_ADDRESS))
+
+    def wants_tally(self):
+        inp = str(self.setting("input", "")).strip()
+        return self.setting("tally", True) and inp not in ("", "0", "-1")
+
+    # --- life -------------------------------------------------------------------------------
+    def on_ready(self):
+        self.shown = None
+        TALLY.add(self)
+        if not self.wants_tally():
+            self.set_background_color(NONE)
+
+    def on_remove(self):
+        TALLY.remove(self)
+
+    def on_removed_from_cache(self):
+        TALLY.remove(self)
+
+    # --- the key ------------------------------------------------------------------------------
+    def on_key_down(self):
+        function = self.setting("function", "")
+        if not function:
+            self.show_error(duration=1)
+            return
+        params = {"Function": function}
+        if str(self.setting("input", "")).strip():
+            params["Input"] = str(self.setting("input")).strip()
+        if str(self.setting("value", "")).strip():
+            params["Value"] = str(self.setting("value")).strip()
+        base = self.base()
+        threading.Thread(target=lambda: run_api(base, params) or self.show_error(duration=1), daemon=True).start()
+
+    def show_tally(self, state):
+        colour = NONE
+        if state:
+            i = find_input(state, self.setting("input", ""))
+            n = i["number"] if i else ""
+            if n and (state["active"] == n or n in state["overlays"]):
+                colour = RED
+            elif n and state["preview"] == n:
+                colour = GREEN
+        if colour != self.shown:
+            self.shown = colour
+            self.set_background_color(colour)
+
+    # --- configuration ------------------------------------------------------------------------
+    def get_config_rows(self):
+        rows = []
+
+        functions = Gtk.StringList.new(FUNCTIONS)
+        function_row = Adw.ComboRow(title="Function", subtitle="type to search", model=functions)
+        function_row.set_enable_search(True)
+        function_row.set_expression(Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))
+        current = self.setting("function", "")
+        if current in FUNCTIONS:
+            function_row.set_selected(FUNCTIONS.index(current))
+        elif not current:
+            self.put("function", FUNCTIONS[0])
+
+        def function_changed(row, _):
+            item = row.get_selected_item()
+            if item is not None:
+                self.put("function", item.get_string())
+
+        function_row.connect("notify::selected", function_changed)
+        rows.append(function_row)
+
+        # Inputs: (none), Preview, Output and obsMix's inputs (read now).
+        state = read_state(self.base(), timeout=1.0)
+        saved = str(self.setting("input", ""))
+        choices = input_choices(state, saved)
+        input_row = Adw.ComboRow(title="Input",
+                                 subtitle="" if state else "obsMix not found at this address",
+                                 model=Gtk.StringList.new([c[1] for c in choices]))
+        input_row.set_enable_search(True)
+        input_row.set_expression(Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))
+        input_row.set_selected([c[0] for c in choices].index(saved) if saved in [c[0] for c in choices] else 0)
+
+        def input_changed(row, _):
+            index = row.get_selected()
+            if 0 <= index < len(choices):
+                self.put("input", choices[index][0])
+                self.shown = None
+
+        input_row.connect("notify::selected", input_changed)
+        rows.append(input_row)
+
+        value_row = Adw.EntryRow(title="Value (bus letter, volume 0-100, text...)")
+        value_row.set_text(str(self.setting("value", "")))
+        value_row.connect("changed", lambda row: self.put("value", row.get_text()))
+        rows.append(value_row)
+
+        tally_row = Adw.SwitchRow(title="Tally", subtitle="red on air, green in Preview")
+        tally_row.set_active(bool(self.setting("tally", True)))
+
+        def tally_changed(row, _):
+            self.put("tally", row.get_active())
+            self.shown = None
+            if not row.get_active():
+                self.set_background_color(NONE)
+
+        tally_row.connect("notify::active", tally_changed)
+        rows.append(tally_row)
+
+        address_row = Adw.EntryRow(title="obsMix address (host:port)")
+        address_row.set_text(str(self.setting("address", DEFAULT_ADDRESS)))
+        address_row.connect("changed", lambda row: self.put("address", row.get_text()))
+        rows.append(address_row)
+        return rows
+
+
+class PushToTalkAction(KeyAction):
+    """Hold to talk: the input's sound on while the key is held, off when it is let go. The key shows
+    obsMix's own state of that sound (a microphone, red while on)."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.shown = None
+
+    def setting(self, name, default=""):
+        return self.get_settings().get(name, default)
+
+    def put(self, name, value):
+        s = self.get_settings()
+        s[name] = value
+        self.set_settings(s)
+
+    def base(self):
+        return api_base(self.setting("address", DEFAULT_ADDRESS))
+
+    def wants_tally(self):
+        return bool(str(self.setting("input", "")).strip())
+
+    def on_ready(self):
+        self.shown = None
+        self.set_media(image=microphone(False))
+        TALLY.add(self)
+
+    def on_remove(self):
+        TALLY.remove(self)
+
+    def on_removed_from_cache(self):
+        TALLY.remove(self)
+
+    def send(self, function):
+        inp = str(self.setting("input", "")).strip()
+        if not inp:
+            self.show_error(duration=1)
+            return
+        params = {"Function": function, "Input": inp}
+        threading.Thread(target=lambda: run_api(self.base(), params) or self.show_error(duration=1), daemon=True).start()
+
+    def on_key_down(self):
+        self.held_at = time.time()
+        self.show_live(True)  # at once; obsMix's state confirms it a moment later
+        self.send("AudioOn")
+
+    def on_key_up(self):
+        self.held_at = time.time()
+        self.show_live(False)
+        self.send("AudioOff")
+
+    def show_live(self, live):
+        if live == self.shown:
+            return
+        self.shown = live
+        self.set_media(image=microphone(live))
+        self.set_background_color(RED if live else NONE)
+
+    def show_tally(self, state):
+        # Right after a press or release the key shows what was asked; obsMix confirms it a moment later.
+        if time.time() - getattr(self, "held_at", 0) < 0.6:
+            return
+        i = find_input(state, self.setting("input", ""))
+        if i is not None:
+            self.show_live(not i["muted"])
+
+    def get_config_rows(self):
+        state = read_state(self.base(), timeout=1.0)
+        saved = str(self.setting("input", ""))
+        choices = input_choices(state, saved, with_special=False)
+        if not choices:
+            choices = [("", "(obsMix not found)")]
+        input_row = Adw.ComboRow(title="Microphone (input)",
+                                 subtitle="hold the key: sound on; let go: off",
+                                 model=Gtk.StringList.new([c[1] for c in choices]))
+        input_row.set_enable_search(True)
+        input_row.set_expression(Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))
+        values = [c[0] for c in choices]
+        input_row.set_selected(values.index(saved) if saved in values else 0)
+        if saved not in values and values[0]:
+            self.put("input", values[0])
+
+        def input_changed(row, _):
+            index = row.get_selected()
+            if 0 <= index < len(choices):
+                self.put("input", choices[index][0])
+                self.shown = None
+
+        input_row.connect("notify::selected", input_changed)
+        address_row = Adw.EntryRow(title="obsMix address (host:port)")
+        address_row.set_text(str(self.setting("address", DEFAULT_ADDRESS)))
+        address_row.connect("changed", lambda row: self.put("address", row.get_text()))
+        return [input_row, address_row]
+
+
+class ObsMixPlugin(PluginBase):
+    def __init__(self):
+        super().__init__(use_legacy_locale=False)
+        self.function_holder = ActionHolder(
+            plugin_base=self,
+            action_base=FunctionAction,
+            action_id_suffix="Function",
+            action_name="obsMix Function",
+            action_support={
+                Input.Key: ActionInputSupport.SUPPORTED,
+                Input.Dial: ActionInputSupport.UNSUPPORTED,
+                Input.Touchscreen: ActionInputSupport.UNSUPPORTED,
+            },
+        )
+        self.add_action_holder(self.function_holder)
+        self.talk_holder = ActionHolder(
+            plugin_base=self,
+            action_base=PushToTalkAction,
+            action_id_suffix="PushToTalk",
+            action_name="obsMix Push to Talk",
+            action_support={
+                Input.Key: ActionInputSupport.SUPPORTED,
+                Input.Dial: ActionInputSupport.UNSUPPORTED,
+                Input.Touchscreen: ActionInputSupport.UNSUPPORTED,
+            },
+        )
+        self.add_action_holder(self.talk_holder)
+        self.register()

@@ -165,3 +165,27 @@ Plugin atualizado no Stream Deck e o app reiniciado: "Plugin connected".
   CAMERA 1...). O painel do botão explica isso.
 - Testado só lendo o obsMix do usuário: botão do input 18 (no ar) vermelho, do 14 (Preview) verde,
   do 1 apagado.
+
+## Stream Deck no Linux: StreamController (2026-11-29)
+
+O programa da Elgato não existe no Linux. Lá o Stream Deck roda no **StreamController** (Flathub,
+`com.core447.StreamController`), e o obsMix tem um plugin próprio para ele em `streamdeck/streamcontroller/`.
+
+- **Instalar**: `streamdeck/streamcontroller/install.sh` copia o plugin para
+  `~/.var/app/com.core447.StreamController/data/plugins/com_obsmix_Control`; depois é preciso reiniciar o
+  StreamController.
+- **Acesso ao aparelho sem root**: uma regra udev em `/etc/udev/rules.d/60-streamdeck.rules`, para o fabricante
+  `0fd9` (usb e hidraw, `TAG+="uaccess"`).
+- **Ação "obsMix Function"**:
+  - Function: lista com busca (`functions.json`, tirada de `ApiFunctions::functionGroups`);
+  - Input: os inputs do obsMix, lidos na hora;
+  - Value;
+  - Tally: vermelho no ar, verde no Preview;
+  - endereço (host:port, padrão 127.0.0.1:8088).
+- **Ação "obsMix Push to Talk"**:
+  - segurar a tecla roda `AudioOn` no input; soltar roda `AudioOff`;
+  - a tecla mostra um microfone: branco em fundo vermelho com o som ligado, cinza e riscado com ele desligado;
+  - o estado vem do `muted` do XML do obsMix, então mostra o que está de fato no obsMix.
+- **Estado**: uma thread lê o XML do obsMix a cada 300 ms para todas as teclas.
+- **Testado**: o plugin carrega no StreamController 1.5.0-beta.16; a leitura do estado acha os inputs; os ícones
+  são desenhados. Não testado: apertar a tecla física.
