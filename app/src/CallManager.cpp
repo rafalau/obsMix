@@ -179,6 +179,8 @@ CallManager::CallManager(Engine *engine_, QWidget *parent) : QWidget(parent, Qt:
 	rl->addRow(tr("Audio Source"), audioSource);
 	rl->addRow(tr("Video Bandwidth"), quality);
 	rl->addRow(p2p);
+	autoReconnect = new QCheckBox(tr("Reconnect by itself when the picture stops (sound still coming)"), returnBox);
+	rl->addRow(autoReconnect);
 	right->addWidget(returnBox);
 	auto *chatBox = new QGroupBox(tr("Chat"), this);
 	auto *cl = new QVBoxLayout(chatBox);
@@ -218,7 +220,8 @@ CallManager::CallManager(Engine *engine_, QWidget *parent) : QWidget(parent, Qt:
 	connect(guestKbps, &QComboBox::activated, this,
 		withInput([this](Input *in) { engine->setCallSetting(in, "call_guest_kbps", guestKbps->currentData().toInt()); }));
 	for (auto [box, name] : {std::pair{agc, "call_agc"}, std::pair{ns, "call_ns"}, std::pair{ec, "call_ec"},
-				 std::pair{locked, "call_locked"}, std::pair{p2p, "call_p2p_only"}})
+				 std::pair{locked, "call_locked"}, std::pair{p2p, "call_p2p_only"},
+				 std::pair{autoReconnect, "call_auto_reconnect"}})
 		connect(box, &QCheckBox::clicked, this, withInput([this, box = box, name = name](Input *in) { engine->setCallFlag(in, name, box->isChecked()); }));
 	connect(selfView, &QPushButton::clicked, this,
 		withInput([this](Input *in) { engine->setCallFlag(in, "call_self_view", selfView->isChecked()); }));
@@ -285,7 +288,9 @@ void CallManager::refresh()
 	}
 	updating = true;
 	const VideoCall::Guest g = VideoCall::guest(in->source);
-	state->setText(g.connected ? tr("%1 - connected").arg(g.name) : VideoCall::state(in->source));
+	state->setText(VideoCall::pictureStopped(in->source) ? VideoCall::state(in->source)
+			: g.connected                                ? tr("%1 - connected").arg(g.name)
+								     : VideoCall::state(in->source));
 	state->setStyleSheet(g.connected ? "color: #4CD964;" : "color: #FFB020;");
 	videoStats->setText(g.videoStats);
 	audioStats->setText(g.audioStats);
@@ -322,6 +327,7 @@ void CallManager::refresh()
 	selectData(selfCorner, g.state.contains("selfCorner") ? g.state["selfCorner"].toInt() : Engine::callSetting(in, "call_self_corner"));
 	selfCorner->setEnabled(selfOn);
 	p2p->setChecked(settingFlag(in, "call_p2p_only"));
+	autoReconnect->setChecked(settingFlag(in, "call_auto_reconnect"));
 	selectData(videoSource, Engine::callSetting(in, "call_video_source"));
 	selectData(audioSource, Engine::callSetting(in, "call_audio_source"));
 	selectData(quality, Engine::callSetting(in, "call_return_quality"));

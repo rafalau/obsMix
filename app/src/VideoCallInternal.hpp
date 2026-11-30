@@ -91,6 +91,7 @@ struct Call : std::enable_shared_from_this<Call> {
 	std::string access; // the server's access key (its ACCESS_KEY): sent as X-Access-Key
 	bool settingsChanged = false;
 	bool p2pOnly = false;
+	bool autoReconnect = false; // picture stopped, sound going: connect again by itself (off: only tell the operator)
 	QJsonObject guestConfig; // what the guest page is told (mic, cam, devices, quality...)
 	std::string stateText = "Not connected";
 	std::string guestNameShown;
@@ -124,7 +125,8 @@ struct Call : std::enable_shared_from_this<Call> {
 	bool haveAnswer = false;
 	std::vector<std::pair<std::string, std::string>> earlyCandidates; // before the answer: kept for after it
 	uint64_t lastStats = 0;
-	uint64_t videoStalledSince = 0; // sound arriving but no picture since then (0 = picture fine)
+	uint64_t videoStalledSince = 0;
+	std::atomic<bool> stallReported{false}; // "picture stopped" shown (automatic reconnection off) // sound arriving but no picture since then (0 = picture fine)
 	std::array<quint64, 4> lastCounts{}; // video / audio bytes, video / audio frames at lastStats
 	std::vector<rtc::IceServer> iceServers; // from the call server ('hosting'): STUN and TURN
 	int tally = 0;                          // 1 program, 2 preview (sent to the guest page)

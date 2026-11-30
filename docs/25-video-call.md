@@ -308,11 +308,18 @@ convidado a câmera seguia normal.
 
 - **Reset** no menu do input da chamada (o mesmo Reset das câmeras): `VideoCall::reconnect` derruba a conexão
   com o convidado e oferece de novo. O convidado continua na sala; imagem e som voltam em 1–2 s.
-- **Automático**: o `updateStats` (1×/s) olha se chega som e não chega imagem, com a câmera do convidado ligada.
+- **Imagem parada**: o `updateStats` (1×/s) olha se chega som e não chega imagem, com a câmera do convidado
+  ligada.
   - Depois de 2 s assim, pede um quadro-chave (PLI).
-  - Depois de 6 s, reconecta sozinho, como o Reset, e avisa no log: `picture stopped (sound still coming)`.
+  - Depois de 6 s, depende da opção:
+    - **ligada** ("Reconnect by itself when the picture stops", no Call Manager e no menu Advanced Settings da
+      chamada; `call_auto_reconnect`): reconecta sozinho;
+    - **desligada** (padrão desde 2026-11-29): o título do input diz **"PICTURE STOPPED: Reset"**, o Call Manager
+      mostra o mesmo, e o operador decide. Se a imagem voltar sozinha, o aviso some.
+  - Motivo do padrão desligado: depois do show, a imagem de um convidado parou duas vezes em 2 minutos, e as
+    reconexões seguidas deixaram o convidado perdido.
 - **Causa provável**, achada no log do show de 2026-11-29: nas três vezes, a imagem parou logo depois de uma
-  troca de item da List "VIDEOS" (18:39:09 / 18:47:29 / 18:48:38).
+  troca de item de uma List de vídeos (18:39:09 / 18:47:29 / 18:48:38).
   - Não houve erro da libdatachannel no log; uma exceção no depacketizer travaria o vídeo, mas apareceria como
     "webrtc: Exception".
   - Explicação mais provável:
@@ -323,7 +330,7 @@ convidado a câmera seguia normal.
        chega um SR do vídeo, que o vídeo pausado não manda;
     4. sem retorno, o navegador não volta.
 - **Correção**: REMB a cada segundo, com o teto da página do convidado (`kbps`, ou 4 Mbps no automático). Logo
-  depois, a imagem da DUDA subiu de 640x360 para 1280x720 em 3,6 s, contra ~10 s antes.
+  depois, a imagem de um convidado subiu de 640x360 para 1280x720 em 3,6 s, contra ~10 s antes.
 - **Rede de segurança**: a reconexão automática de 6 s, que funcionou às 18:48:48: a imagem voltou em 2 s.
 - **Não testado**: não reproduzimos a pausa. Se acontecer de novo, procurar no log
   `picture stopped (sound still coming)`.

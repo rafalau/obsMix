@@ -64,6 +64,8 @@ Guest guest(obs_source_t *source);
 QJsonObject takeGuestChanges(obs_source_t *source);
 // Input > Reset: connects to the guest again (a fresh connection, picture and sound); the guest stays.
 void reconnect(obs_source_t *source);
+// The guest's picture stopped while the sound goes on (and nothing reconnected it): the operator is told.
+bool pictureStopped(obs_source_t *source);
 
 // Return feed (Engine, EngineCall.cpp). The sink can be called from any thread, also after the
 // input is gone (then it does nothing).

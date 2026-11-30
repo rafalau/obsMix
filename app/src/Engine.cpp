@@ -770,6 +770,9 @@ QString Engine::inputLabel(const Input *input) const
 	// A stream not receiving yet says so (connecting, or a listener waiting for the other side).
 	if (input->type == InputType::Stream && !streamReceiving(input))
 		return QStringLiteral("%1 - %2").arg(input->name, tr("waiting for the stream"));
+	// A Video Call whose guest picture stopped (sound still coming): Reset connects again.
+	if (input->type == InputType::Call && VideoCall::pictureStopped(input->source))
+		return QStringLiteral("%1 - %2").arg(input->name, tr("PICTURE STOPPED: Reset"));
 	// Photos: "folder - photo".
 	if (input->photos && input->photos->index < input->photos->files.size())
 		return QStringLiteral("%1 - %2").arg(input->name, QFileInfo(input->photos->files[input->photos->index]).fileName());

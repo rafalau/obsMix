@@ -77,4 +77,11 @@ void MainWindow::addCallMenu(QMenu *menu, Input *input)
 		OBSDataAutoRelease now = obs_source_get_settings(in->source);
 		engine->setCallFlag(in, "call_p2p_only", !obs_data_get_bool(now, "call_p2p_only"));
 	}));
+	QAction *autoReconnect = advanced->addAction(tr("Reconnect by itself when the picture stops"));
+	autoReconnect->setCheckable(true);
+	autoReconnect->setChecked(obs_data_get_bool(s, "call_auto_reconnect"));
+	connect(autoReconnect, &QAction::triggered, this, withInput([this](Input *in) {
+		OBSDataAutoRelease now = obs_source_get_settings(in->source);
+		engine->setCallFlag(in, "call_auto_reconnect", !obs_data_get_bool(now, "call_auto_reconnect"));
+	}));
 }

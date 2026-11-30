@@ -36,7 +36,8 @@ private:
 	QLabel *state = nullptr, *videoStats = nullptr, *audioStats = nullptr, *link = nullptr;
 	QPushButton *mic = nullptr, *cam = nullptr, *selfView = nullptr; // selfView: the guest's own picture
 	QComboBox *camDevice = nullptr, *micDevice = nullptr, *size = nullptr, *fps = nullptr, *guestKbps = nullptr;
-	QCheckBox *agc = nullptr, *ns = nullptr, *ec = nullptr, *locked = nullptr, *p2p = nullptr;
+	QCheckBox *agc = nullptr, *ns = nullptr, *ec = nullptr, *locked = nullptr, *p2p = nullptr,
+		  *autoReconnect = nullptr;
 	QComboBox *selfCorner = nullptr;
 	QComboBox *videoSource = nullptr, *audioSource = nullptr, *quality = nullptr;
 	QListWidget *chat = nullptr;

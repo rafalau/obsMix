@@ -210,19 +210,36 @@ void Call::updateStats()
 		std::lock_guard<std::mutex> lock(mutex);
 		camOn = guestConfig.value(QStringLiteral("cam")).toBool(true);
 	}
+	bool autoOn = false;
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		autoOn = autoReconnect;
+	}
 	const bool stalled = guestConnected && camOn && af > prev[3] && vf == prev[2];
 	prev = {vb, ab, vf, af};
 	if (!stalled) {
+		if (stallReported) { // the picture came back by itself
+			blog(LOG_INFO, "[obsMix Call] '%s': %s's picture is back", obs_source_get_name(source), guestName.c_str());
+			setState(guestName + " - connected");
+		}
+		stallReported = false;
 		videoStalledSince = 0;
 	} else if (!videoStalledSince) {
 		videoStalledSince = t;
-	} else if (t - videoStalledSince >= StallReconnectNs) {
+	} else if (t - videoStalledSince >= StallReconnectNs && autoOn) {
 		blog(LOG_WARNING, "[obsMix Call] '%s': %s's picture stopped (sound still coming): connecting again",
 		     obs_source_get_name(source), guestName.c_str());
 		videoStalledSince = 0;
+		stallReported = false;
 		dropPeer(false);
 		startPeer();
 		return;
+	} else if (t - videoStalledSince >= StallReconnectNs && !stallReported) {
+		// Automatic reconnection off: the operator decides (Reset in the input's menu).
+		blog(LOG_WARNING, "[obsMix Call] '%s': %s's picture stopped (sound still coming); Reset connects again",
+		     obs_source_get_name(source), guestName.c_str());
+		setState(guestName + " - picture stopped (Reset to connect again)");
+		stallReported = true;
 	} else if (t - videoStalledSince >= StallKeyframeNs) {
 		wantKeyframe = true;
 	}
@@ -755,6 +772,7 @@ void callUpdate(void *data, obs_data_t *settings)
 			c->settingsChanged = true;
 		}
 		c->p2pOnly = obs_data_get_bool(settings, "call_p2p_only");
+		c->autoReconnect = obs_data_get_bool(settings, "call_auto_reconnect");
 		c->guestConfig = guestConfigOf(settings);
 		// What the guest changed and the settings do not have yet (libobs applies the settings of a
 		// video source a frame later, and the Engine writes them twice a second) stays: a config
@@ -948,6 +966,12 @@ VideoCall::Guest VideoCall::guest(obs_source_t *source)
 	return g;
 }
 
+bool VideoCall::pictureStopped(obs_source_t *source)
+{
+	Call *c = callOf(source);
+	return c && c->stallReported.load();
+}
+
 void VideoCall::reconnect(obs_source_t *source)
 {
 	if (Call *c = callOf(source))
@@ -957,6 +981,7 @@ void VideoCall::reconnect(obs_source_t *source)
 			blog(LOG_INFO, "[obsMix Call] '%s': reset by the operator: connecting to %s again",
 			     obs_source_get_name(call->source), call->guestName.c_str());
 			call->videoStalledSince = 0;
+			call->stallReported = false;
 			call->dropPeer(false);
 			call->startPeer();
 		});
