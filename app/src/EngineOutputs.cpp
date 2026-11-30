@@ -511,6 +511,16 @@ Engine::FrameStats Engine::shownFrameStats()
 			dropsBase = st;
 		}
 	}
+	// A new video format makes a new video output, whose counters start again from 0: the base
+	// starts again with them (subtracting the old base wrapped round to billions: "Drops 4294967...").
+	if (st.encoded < dropsBase.encoded || st.encodeSkipped < dropsBase.encodeSkipped) {
+		dropsBase.encoded = st.encoded;
+		dropsBase.encodeSkipped = st.encodeSkipped;
+	}
+	if (st.rendered < dropsBase.rendered || st.renderLagged < dropsBase.renderLagged) {
+		dropsBase.rendered = st.rendered;
+		dropsBase.renderLagged = st.renderLagged;
+	}
 	st.rendered -= dropsBase.rendered;
 	st.renderLagged -= dropsBase.renderLagged;
 	st.encoded -= dropsBase.encoded;

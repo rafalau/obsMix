@@ -228,6 +228,8 @@ void SelfTest::start()
 	}
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("assets")) {
 		addAssetReloadChecks();
+		addListEmptyChecks();
+		addDropsAfterFormatChecks();
 		add(0, [this] { finish(); });
 		next();
 		return;
@@ -720,6 +722,8 @@ void SelfTest::start()
 	addRaffleChecks();
 	addRaffleWheelChecks();
 	// 9u. Show Caption (SelfTestCaption.cpp).
+	addDropsAfterFormatChecks();
+	addListEmptyChecks();
 	addAssetReloadChecks();
 	addCaptionChecks();
 	// 9j. Audio Input (docs/23): the computer's sound as an input, heard at once (no Auto), Mono L

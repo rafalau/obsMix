@@ -944,6 +944,7 @@ private:
 	// Opens the item, playing or paused on its first frame; true if the player already had that file.
 	bool loadListItem(Input *input, int index, bool play);
 	void clearList(Input *input); // no items left: shows nothing
+	void showNoListItem(Input *input); // no item to show (none, or all off): black, waiting for items
 	void prefetchListImage(Input *input, int afterIndex);
 	// Next enabled item from `from` in `step` direction (wrapping only with Loop); -1 if none.
 	int nextEnabledItem(const Input *input, int from, int step) const;

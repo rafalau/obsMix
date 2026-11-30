@@ -241,12 +241,14 @@ void Engine::setListItems(Input *input, std::vector<ListItem> items)
 {
 	if (!input || input->type != InputType::List)
 		return;
-	// A List with items has at least one active item. (No items at all is allowed: the
-	// List stays, empty, until items are added again.)
-	if (!items.empty() && std::none_of(items.begin(), items.end(), [](const ListItem &i) { return i.enabled; }))
-		return;
+	// No items, or all of them off: the List stays (black) until items are added / switched on.
 	if (items.empty()) {
 		clearList(input);
+		return;
+	}
+	if (std::none_of(items.begin(), items.end(), [](const ListItem &i) { return i.enabled; })) {
+		input->list = std::move(items);
+		showNoListItem(input);
 		return;
 	}
 
@@ -283,6 +285,13 @@ void Engine::clearList(Input *input)
 	if (input->listTimer)
 		input->listTimer->stop();
 	input->list.clear();
+	showNoListItem(input);
+}
+
+void Engine::showNoListItem(Input *input)
+{
+	if (input->listTimer)
+		input->listTimer->stop();
 	input->listIndex = 0;
 	updateCaption(input); // a List's caption is its current video
 	input->listPlaying = false;
@@ -291,7 +300,9 @@ void Engine::clearList(Input *input)
 	VideoProxy::setTarget(input->proxy, input->source);
 	OBSDataAutoRelease media = obs_source_get_settings(input->source);
 	obs_data_set_string(media, "local_file", "");
+	obs_data_set_string(media, "next_file", ""); // nothing opened ahead either
 	obs_source_update(input->source, media);
+	obs_source_output_video(input->source, nullptr); // the last frame of the old file goes: black
 	emit listChanged(input);
 	emit stateChanged();
 }

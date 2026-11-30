@@ -344,13 +344,7 @@ void ListPanel::applyCheckboxes()
 	std::vector<ListItem> list = in->list;
 	for (int i = 0; i < items->topLevelItemCount() && i < int(list.size()); i++)
 		list[size_t(i)].enabled = items->topLevelItem(i)->checkState(0) == Qt::Checked;
-	if (std::none_of(list.begin(), list.end(), [](const ListItem &item) { return item.enabled; })) {
-		showMessage(this, tr("List"), tr("A lista precisa de pelo menos um item ativo."));
-		itemsSignature.clear();
-		refresh();
-		return;
-	}
-	engine->setListItems(in, std::move(list));
+	engine->setListItems(in, std::move(list)); // all off is allowed: the List shows nothing
 }
 
 void ListPanel::addFiles()
@@ -394,11 +388,7 @@ void ListPanel::removeSelected()
 	for (int row : rows)
 		if (row >= 0 && row < int(list.size()))
 			list.erase(list.begin() + row);
-	if (std::none_of(list.begin(), list.end(), [](const ListItem &item) { return item.enabled; })) {
-		showMessage(this, tr("List"), tr("A lista precisa de pelo menos um item ativo."));
-		return;
-	}
-	engine->setListItems(in, std::move(list));
+	engine->setListItems(in, std::move(list)); // every item removed is allowed: the List stays, black
 }
 
 void ListPanel::shuffle()

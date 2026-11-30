@@ -321,10 +321,7 @@ Input *Engine::inputFromJson(const QJsonObject &o, QStringList *missingFiles)
 				else
 					applyMediaMarks(in);
 			} else if (!items.empty()) {
-				// Only disabled items are left: enable them (a List with items needs an active one).
-				for (ListItem &i : items)
-					i.enabled = true;
-				setListItems(in, std::move(items));
+				setListItems(in, std::move(items)); // all off: kept off, the List shows nothing
 			}
 		}
 	} else {

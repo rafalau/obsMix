@@ -350,3 +350,18 @@ amostra. Esse degrau era o estalo; a volta já tinha fade.
   0,035 (antes 0,15–0,48).
 - **Falta:** a causa do bloco que não chega (tempo do áudio do player na libobs logo depois de retomar, no Linux):
   ainda é um silêncio de 21 ms, sem estalo. No Windows não foi visto.
+
+## List vazia ou com todos os itens desligados (2026-11-30)
+
+- **Antes**: a janela da List não deixava tirar todos os itens nem desmarcar todos ("A lista precisa de pelo menos
+  um item ativo").
+- **Agora pode**: a List continua no projeto, **preta**, esperando itens.
+  - Desmarcados, os itens são mantidos; ao marcar um de novo, ele volta.
+  - Ao abrir o projeto, uma List com tudo desligado continua assim (antes religava tudo sozinha).
+- **Como**: `Engine::showNoListItem`, que a List vazia também usa:
+  - fecha o arquivo e o próximo aberto antes;
+  - **limpa o último quadro** (`obs_source_output_video(nullptr)`): antes a List vazia ficava com a última imagem
+    do vídeo;
+  - o título e a caption mostram só o nome do input.
+- **Selftest**: todos desligados → preto, com os 2 itens mantidos; um ligado → imagem; lista esvaziada → preto; um
+  vídeo adicionado → imagem.

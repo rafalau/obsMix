@@ -765,7 +765,8 @@ QString Engine::inputLabel(const Input *input) const
 {
 	if (!input)
 		return {};
-	if (input->type == InputType::List && input->listIndex >= 0 && input->listIndex < int(input->list.size()))
+	if (input->type == InputType::List && input->listIndex >= 0 && input->listIndex < int(input->list.size()) &&
+	    input->list[size_t(input->listIndex)].enabled) // all items off: just the name (nothing shown)
 		return QStringLiteral("%1 - %2").arg(input->name, input->list[size_t(input->listIndex)].title);
 	// A stream not receiving yet says so (connecting, or a listener waiting for the other side).
 	if (input->type == InputType::Stream && !streamReceiving(input))

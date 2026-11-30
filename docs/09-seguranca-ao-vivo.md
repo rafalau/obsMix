@@ -260,3 +260,11 @@ durante o estresse (as 2 entradas de chamada estavam sem convidado), Windows.
 - **Medido depois**: fontes misturadas direto: 29 → 11 (Program, overlays, FTB e o mixer do obsMix). Gravação com
   o Master mudo: -91 dB.
 - Achado com o gdb no processo rodando (`obs->audio.root_nodes`).
+
+## Drops "indo para a lua" depois de trocar o formato de vídeo (2026-11-30)
+
+- **Sintoma**: o número do meio dos Drops (codificação) virava bilhões. Visto no selftest, que troca o frame rate.
+- **Causa**: a troca de formato cria uma saída de vídeo nova, e os contadores dela começam do 0. O obsMix subtraía a
+  base antiga, e o número sem sinal dava a volta.
+- **Correção**: `shownFrameStats` recomeça a base quando o contador fica menor que ela.
+- **Selftest**: os Drops ficam em números normais depois de uma troca de formato.

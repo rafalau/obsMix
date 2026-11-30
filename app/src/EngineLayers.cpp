@@ -497,7 +497,7 @@ void Engine::setCaption(Input *input, bool on)
 QString Engine::captionText(const Input *input) const
 {
 	if (input->type == InputType::List) {
-		if (input->listIndex >= 0 && input->listIndex < int(input->list.size()))
+		if (input->listIndex >= 0 && input->listIndex < int(input->list.size()) && input->list[size_t(input->listIndex)].enabled)
 			return QFileInfo(input->list[size_t(input->listIndex)].path).completeBaseName();
 		return input->name;
 	}
