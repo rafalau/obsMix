@@ -21,4 +21,8 @@ fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export OBSMIX_CALL_SERVER_DIR="${OBSMIX_CALL_SERVER_DIR:-$ROOT/server}"
 cd "$PREFIX/bin" # like rundir on Windows
+# High priority (nice -10): another heavy program on the machine (a build, a compression) must not take
+# the processor from the show - it cost obsMix up to 26 frames a second. Allowed by
+# /etc/security/limits.d/90-obsmix.conf (scripts/linux-setup.sh); without it obsMix opens at normal priority.
+renice -n -10 -p $$ > /dev/null 2>&1 || true
 exec ./obsmix "$@"

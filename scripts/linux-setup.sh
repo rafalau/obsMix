@@ -101,6 +101,15 @@ if [[ "$STEP" == all || "$STEP" == server ]]; then
 	(cd "$ROOT/server" && npm ci --no-audit --no-fund)
 fi
 
+# --- 5b. obsMix may run at high priority (nice -10, scripts/obsmix-run.sh) ----------------------------
+if [[ "$STEP" == all || "$STEP" == priority ]]; then
+	say "High priority for obsMix (limits.d; also applied to this session)"
+	echo "$USER - nice -10" | sudo tee /etc/security/limits.d/90-obsmix.conf > /dev/null
+	for p in $(pgrep -u "$USER" -x gnome-shell) $(pgrep -u "$USER" -x systemd); do
+		sudo prlimit --nice=30 --pid "$p" || true
+	done
+fi
+
 # --- 6. Build and install obsMix into ~/obsmix ------------------------------------------------------
 if [[ "$STEP" == all || "$STEP" == build ]]; then
 	say "Building obsMix"
