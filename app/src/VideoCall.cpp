@@ -167,8 +167,9 @@ void Call::onTick()
 	}
 	if (videoTrack && wantKeyframe && now() - lastKeyframeAsk > KeyframeIntervalNs) {
 		lastKeyframeAsk = now();
-		if (videoTrack->isOpen())
-			videoTrack->requestKeyframe();
+		keyframeAsks++;
+		if (videoTrack->isOpen() && videoTrack->requestKeyframe())
+			keyframeAsksSent++;
 	}
 	if (now() - lastStats >= 1000000000ULL) {
 		updateStats();
@@ -216,6 +217,14 @@ void Call::updateStats()
 		autoOn = autoReconnect;
 	}
 	const bool stalled = guestConnected && camOn && af > prev[3] && vf == prev[2];
+	if (stalled) { // what goes on while the picture is stopped (diagnostics)
+		blog(LOG_INFO,
+		     "[obsMix Call] '%s': picture stopped: %llu video packets in, %llu decoder errors, wantKeyframe %d, "
+		     "keyframe asks %llu (%llu sent), %llu frames decoded",
+		     obs_source_get_name(source), (unsigned long long)videoPackets.load(), (unsigned long long)decodeErrors.load(),
+		     int(wantKeyframe.load()), (unsigned long long)keyframeAsks.load(), (unsigned long long)keyframeAsksSent.load(),
+		     (unsigned long long)vf);
+	}
 	prev = {vb, ab, vf, af};
 	if (!stalled) {
 		if (stallReported) { // the picture came back by itself

@@ -157,6 +157,8 @@ struct Call : std::enable_shared_from_this<Call> {
 	void onSenderReport(bool video, uint64_t ntp, uint32_t rtp);
 	std::atomic<bool> wantKeyframe{true};
 	std::atomic<quint64> videoFrames{0}, audioFrames{0};
+	// Picture-stall diagnostics (logged while it is stopped): packets in, decoder errors, keyframe requests.
+	std::atomic<quint64> videoPackets{0}, decodeErrors{0}, keyframeAsks{0}, keyframeAsksSent{0};
 	std::atomic<quint64> videoBytes{0}, audioBytes{0};
 	std::atomic<int> videoWidth{0}, videoHeight{0};
 

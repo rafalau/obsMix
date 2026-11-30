@@ -243,3 +243,20 @@ durante o estresse (as 2 entradas de chamada estavam sem convidado), Windows.
   perda recente apaga.
 - **Log**: grava quanto havia antes de zerar.
 - **API**: o `<frames>` do XML continua contando desde a abertura (para quem mede de fora).
+
+## Som de inputs mudos na gravação, no stream e no NDI (2026-11-29, patch 0016)
+
+- **Sintoma** (visto no NDI): o som dos vídeos de uma List, com o áudio desligado e fora do Master, saía no NDI.
+- **Medido**: com o Master mudo, a gravação saía a -10 dB em vez de silêncio. Bastava uma List tocando numa layer
+  do input no ar.
+- **Causa**:
+  - um encoder com redução de tamanho na GPU (o retorno da Video Call em 1280x720) cria na libobs uma mistura
+    "só de encoder" que usa a mesma visão principal;
+  - o laço de áudio da libobs percorria essa visão duas vezes e marcava todas as fontes como "duplicadas";
+  - a libobs mistura direto, como raiz, toda fonte marcada como duplicada, fora do mixer do obsMix. Assim
+    entravam no mix 0 (gravação, stream, NDI) os inputs mudos, os convidados e até as saídas do mixer;
+  - também empurrava o buffer de áudio da libobs para 128–256 ms, por causa das chamadas.
+- **Correção** (patch 0016, `obs-audio.c`): cada visão é percorrida uma vez só, primeiro as misturas com áudio.
+- **Medido depois**: fontes misturadas direto: 29 → 11 (Program, overlays, FTB e o mixer do obsMix). Gravação com
+  o Master mudo: -91 dB.
+- Achado com o gdb no processo rodando (`obs->audio.root_nodes`).

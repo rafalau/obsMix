@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Sun, 29 Nov 2026 21:17:40 -0300
+Subject: [PATCH] libobs: walk each view once when building the audio tree
+
+An encoder-only mix (a GPU-scaled encoder: obsMix's Video Call return in 1280x720) shares its view
+with the mix it scales. The audio tree walked that view a second time, saw every source in it twice,
+tagged each one "duplicated" and mixed it raw into the output as a root node - bypassing the app's
+own mixer: muted inputs were heard in recordings, streams and NDI, and the call inputs pushed the
+audio buffering up. Each view is now walked once, the mixes with audio first.
+
+Measured (obsMix): root nodes 29 -> 11; a muted List on a layer on air, Master muted: -10 dB -> -91 dB.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ libobs/obs-audio.c | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/libobs/obs-audio.c b/libobs/obs-audio.c
+index 7040c801a..96426a84a 100644
+--- a/libobs/obs-audio.c
++++ b/libobs/obs-audio.c
+@@ -588,10 +588,26 @@ bool audio_callback(void *param, uint64_t start_ts_in, uint64_t end_ts_in, uint6
+ 	/* build audio render order */
+ 
+ 	pthread_mutex_lock(&obs->video.mixes_mutex);
++	/* obsMix: an encoder-only mix (a GPU-scaled encoder) shares the view of the mix it scales. Walking
++	 * that view a second time saw every source in it twice: each was tagged "duplicated" and mixed
++	 * raw into the output as a root node, bypassing the app's own mixer (muted inputs were heard in
++	 * recordings, streams and NDI). Each view is walked once, the mixes with audio first. */
++	struct obs_view *walked[32];
++	size_t walked_num = 0;
++	for (size_t pass = 0; pass < 2; pass++)
+ 	for (size_t j = 0; j < obs->video.mixes.num; j++) {
+ 		struct obs_view *view = obs->video.mixes.array[j]->view;
+ 		if (!view)
+ 			continue;
++		if (obs->video.mixes.array[j]->mix_audio != (pass == 0))
++			continue;
++		bool seen = false;
++		for (size_t k = 0; k < walked_num; k++)
++			seen = seen || walked[k] == view;
++		if (seen)
++			continue;
++		if (walked_num < sizeof(walked) / sizeof(walked[0]))
++			walked[walked_num++] = view;
+ 
+ 		pthread_mutex_lock(&view->channels_mutex);
+ 

@@ -150,6 +150,8 @@ void outputSound(obs_source_t *source, const AVFrame *f, uint64_t timestamp)
 void Call::push(Packet packet)
 {
 	(packet.video ? videoBytes : audioBytes) += packet.data.size();
+	if (packet.video)
+		videoPackets++;
 	{
 		std::lock_guard<std::mutex> lock(packetMutex);
 		if (packets.size() >= MaxQueuedPackets) {
@@ -194,8 +196,10 @@ void Call::decodeLoop()
 		packet->data = reinterpret_cast<uint8_t *>(p.data.data());
 		packet->size = int(p.data.size());
 		const int sent = avcodec_send_packet(ctx, packet);
-		if (sent < 0 && p.video)
+		if (sent < 0 && p.video) {
 			wantKeyframe = true; // broken picture: ask the guest for a fresh one
+			decodeErrors++;
+		}
 		const uint64_t timestamp = sync.apply(this, p.video, p.rtp, (p.video ? videoClock : audioClock).map(p.rtp, p.arrival),
 						      p.video ? 90000 : 48000, source);
 		while (avcodec_receive_frame(ctx, frame) == 0) {

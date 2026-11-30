@@ -133,5 +133,6 @@ Estado e o que falta: `docs/31-linux.md`.
 - ⚠️ Com o programa de referência aberto na mesma máquina: paradas ocasionais de ~300 ms da renderização e estalo intermitente no teste de áudio (também na versão anterior); causa não achada (docs/10).
 - ✅ Troca de item de List perdia ~0,4 quadro (o player enviava a textura do quadro pausado fora da thread de vídeo; patch 0013) e o vídeo trocado fechava no tick (patch 0014): 0 quadros em 180 trocas; teste de estresse `scripts/stress-test.py` (docs/09). Não medido em disco de rede.
 - ✅ Memória subindo com muitos vídeos (arenas do malloc): `mallopt(M_ARENA_MAX, 4)` no `main` (Linux).
+- ✅ Inputs mudos saindo na gravação/stream/NDI: a mistura do encoder com escala na GPU (retorno da chamada) fazia a libobs percorrer a visão principal duas vezes e misturar tudo direto (patch 0016, docs/09).
 - ✅ Salvar/abrir projeto (Preset) e recuperação após queda: o obsMix reabre como estava (autosave a cada mudança, `last.obsmix`); se travar ao reabrir, na próxima abre vazio (docs/11).
 - Ao criar estado novo numa entrada/mixer que o operador configura, acrescentá-lo a `Engine::projectJson()`/`loadProject()`.
