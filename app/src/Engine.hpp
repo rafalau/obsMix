@@ -619,6 +619,9 @@ public:
 	static bool isAssetFile(const QString &path);
 	Asset *addAsset(const QString &path, int folderId = 0); // nullptr if not a video/image
 	void removeAsset(Asset *asset);       // also takes it off the layers
+	// Reads the asset's file again (an image / video updated on disk), or takes another file
+	// (`path`): the asset stays the same, so every layer showing it keeps its settings.
+	bool reloadAsset(Asset *asset, const QString &path = QString());
 	void removeAllAssets();
 	void renameAsset(Asset *asset, const QString &name);
 	void moveAsset(Asset *asset, int folderId);

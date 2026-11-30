@@ -57,6 +57,29 @@ void Engine::endAssetBatch()
 	}
 }
 
+// The player of an asset: a video in a loop (paused until on air), or a still image decoded off the
+// video thread. Muted, in no mixer: assets have no sound.
+static OBSSourceAutoRelease createAssetSource(const QString &path, const QString &assetName, bool video)
+{
+	const QByteArray utf8 = path.toUtf8();
+	const QByteArray name = QStringLiteral("asset %1").arg(assetName).toUtf8();
+	OBSDataAutoRelease settings = obs_data_create();
+	OBSSourceAutoRelease source;
+	if (video) {
+		obs_data_set_string(settings, "local_file", utf8.constData());
+		obs_data_set_bool(settings, "looping", true);
+		obs_data_set_bool(settings, "start_paused", true); // plays only while on air
+		obs_data_set_bool(settings, "restart_on_activate", false);
+		obs_data_set_bool(settings, "close_when_inactive", false);
+		obs_data_set_bool(settings, "hw_decode", true);
+		source = obs_source_create_private("ffmpeg_source", name.constData(), settings);
+	} else {
+		obs_data_set_string(settings, "file", utf8.constData());
+		source = obs_source_create_private(StillImage::SourceId, name.constData(), settings);
+	}
+	return source;
+}
+
 Asset *Engine::addAsset(const QString &path, int folderId)
 {
 	const QString ext = QFileInfo(path).suffix().toLower();
@@ -70,21 +93,7 @@ Asset *Engine::addAsset(const QString &path, int folderId)
 	// Still images go through the off-thread decoder; GIFs are animated, so they go to the media
 	// player like a video.
 	asset->video = !AssetImageTypes.contains(ext) || ext == QLatin1String("gif");
-	const QByteArray utf8 = path.toUtf8();
-	const QByteArray name = QStringLiteral("asset %1").arg(asset->name).toUtf8();
-	OBSDataAutoRelease settings = obs_data_create();
-	if (asset->video) {
-		obs_data_set_string(settings, "local_file", utf8.constData());
-		obs_data_set_bool(settings, "looping", true);
-		obs_data_set_bool(settings, "start_paused", true); // plays only while on air
-		obs_data_set_bool(settings, "restart_on_activate", false);
-		obs_data_set_bool(settings, "close_when_inactive", false);
-		obs_data_set_bool(settings, "hw_decode", true);
-		asset->source = obs_source_create_private("ffmpeg_source", name.constData(), settings);
-	} else {
-		obs_data_set_string(settings, "file", utf8.constData());
-		asset->source = obs_source_create_private(StillImage::SourceId, name.constData(), settings);
-	}
+	asset->source = createAssetSource(path, asset->name, asset->video);
 	if (!asset->source)
 		return nullptr;
 	// No sound: the source is in no output channel and not in the mixer; muted to be sure.
@@ -113,6 +122,46 @@ void Engine::removeAsset(Asset *asset)
 		}
 	}
 	assetsTouched();
+}
+
+bool Engine::reloadAsset(Asset *asset, const QString &path)
+{
+	if (!asset)
+		return false;
+	const QString file = path.isEmpty() ? asset->path : path;
+	if (!isAssetFile(file) || !QFileInfo::exists(file))
+		return false;
+	const QString ext = QFileInfo(file).suffix().toLower();
+	const bool video = !AssetImageTypes.contains(ext) || ext == QLatin1String("gif");
+	// A name that was the old file's name follows the new file; a name the operator gave stays.
+	QString name = asset->name;
+	if (name == QFileInfo(asset->path).fileName())
+		name = QFileInfo(file).fileName();
+	OBSSourceAutoRelease fresh = createAssetSource(file, name, video);
+	if (!fresh)
+		return false;
+	obs_source_set_muted(fresh, true);
+	obs_source_set_audio_mixers(fresh, 0);
+	obs_source_inc_showing(fresh);
+	OBSSourceAutoRelease old = std::move(asset->source);
+	asset->source = std::move(fresh);
+	asset->path = file;
+	asset->name = name;
+	asset->video = video;
+	// Every layer showing it now draws the new player (same proxy, same placement and settings).
+	for (const auto &input : inputList)
+		for (int layer = 1; layer <= Input::SlotCount; layer++)
+			if (input->layers[size_t(layer - 1)].assetId == asset->id) {
+				setLayerTarget(input.get(), layer, asset->source);
+				applyLayerCaption(input.get(), layer);
+			}
+	if (isAssetOnAir(asset))
+		playAsset(asset);
+	obs_source_dec_showing(old); // released here; libobs closes it on its own threads
+	blog(LOG_INFO, "[obsMix] asset '%s' %s: %s", asset->name.toUtf8().constData(),
+	     path.isEmpty() ? "reloaded" : "now shows another file", QFileInfo(file).fileName().toUtf8().constData());
+	assetsTouched();
+	return true;
 }
 
 void Engine::removeAllAssets()

@@ -13,6 +13,7 @@
 #include <QHeaderView>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QMenu>
 #include <QMimeData>
 #include <QPointer>
 #include <QPushButton>
@@ -157,7 +158,9 @@ AssetsWindow::AssetsWindow(Engine *engine_, QWidget *parent) : QDialog(parent), 
 	auto *newFolder = new QPushButton(tr("New Folder"), this);
 	renameButton = new QPushButton(tr("Rename"), this);
 	removeButton = new QPushButton(tr("Remove"), this);
-	for (QPushButton *b : {addFiles, addFolder, newFolder, renameButton, removeButton})
+	reloadButton = new QPushButton(tr("Reload"), this);
+	changeButton = new QPushButton(tr("Change File..."), this);
+	for (QPushButton *b : {addFiles, addFolder, newFolder, renameButton, removeButton, reloadButton, changeButton})
 		toolbar->addWidget(b);
 	toolbar->addStretch(1);
 	outer->addLayout(toolbar);
@@ -248,6 +251,58 @@ AssetsWindow::AssetsWindow(Engine *engine_, QWidget *parent) : QDialog(parent), 
 			tree->editItem(item);
 	});
 	connect(removeButton, &QPushButton::clicked, this, &AssetsWindow::removeSelected);
+	// Right click on an asset / folder: the same actions as the buttons above.
+	tree->setContextMenuPolicy(Qt::CustomContextMenu);
+	connect(tree, &QWidget::customContextMenuRequested, this, [this](const QPoint &at) {
+		QTreeWidgetItem *item = tree->itemAt(at);
+		if (!item)
+			return;
+		if (!item->isSelected()) {
+			tree->clearSelection();
+			item->setSelected(true);
+		}
+		tree->setCurrentItem(item);
+		QMenu menu(this);
+		const bool asset = item->data(0, KindRole).toInt() != 1;
+		if (asset) {
+			menu.addAction(tr("Reload"), reloadButton, &QPushButton::click);
+			menu.addAction(tr("Change File..."), changeButton, &QPushButton::click);
+			menu.addSeparator();
+		}
+		menu.addAction(tr("Rename"), renameButton, &QPushButton::click);
+		menu.addAction(tr("Remove"), removeButton, &QPushButton::click);
+		menu.exec(tree->viewport()->mapToGlobal(at));
+	});
+	// Reload: the selected assets read their files again (updated on disk). Change File: another file
+	// for the current asset. Both keep the asset, so its layers keep their settings.
+	connect(reloadButton, &QPushButton::clicked, this, [this] {
+		int done = 0;
+		for (QTreeWidgetItem *item : tree->selectedItems())
+			if (item->data(0, KindRole).toInt() != 1 && engine->reloadAsset(engine->findAsset(item->data(0, IdRole).toInt())))
+				done++;
+		previewAssetId = -1; // the preview opens the new file too
+		showSelected();
+		info->setText(tr("%n asset(s) reloaded from disk.", nullptr, done));
+	});
+	connect(changeButton, &QPushButton::clicked, this, [this] {
+		QTreeWidgetItem *item = tree->currentItem();
+		Asset *asset = item && item->data(0, KindRole).toInt() != 1 ? engine->findAsset(item->data(0, IdRole).toInt()) : nullptr;
+		if (!asset)
+			return;
+		const QString path = QFileDialog::getOpenFileName(
+			this, tr("Change the file of %1").arg(asset->name), QFileInfo(asset->path).absolutePath(),
+			tr("Videos and images (*.mp4 *.m4v *.mov *.mkv *.avi *.wmv *.flv *.webm *.ts *.mts *.m2ts *.mxf "
+			   "*.mpg *.mpeg *.ogv *.png *.jpg *.jpeg *.bmp *.gif *.tga *.webp *.tif *.tiff);;All (*)"));
+		if (path.isEmpty())
+			return;
+		if (!engine->reloadAsset(asset, path)) {
+			info->setText(tr("That file cannot be used as an asset."));
+			return;
+		}
+		previewAssetId = -1;
+		showSelected();
+		info->setText(tr("%1 now shows %2; its layers keep their settings.").arg(asset->name, QFileInfo(path).fileName()));
+	});
 	connect(close, &QPushButton::clicked, this, &QDialog::close);
 	connect(playButton, &QPushButton::clicked, this, &AssetsWindow::togglePlay);
 
@@ -408,6 +463,9 @@ void AssetsWindow::showSelected()
 	const bool any = !tree->selectedItems().isEmpty();
 	removeButton->setEnabled(any);
 	renameButton->setEnabled(tree->currentItem() && tree->currentItem()->isSelected());
+	const bool oneAsset = tree->currentItem() && tree->currentItem()->isSelected() && tree->currentItem()->data(0, KindRole).toInt() != 1;
+	changeButton->setEnabled(oneAsset);
+	reloadButton->setEnabled(any);
 	if (!asset) {
 		QTreeWidgetItem *item = tree->currentItem();
 		if (item && item->isSelected() && item->data(0, KindRole).toInt() == 1)

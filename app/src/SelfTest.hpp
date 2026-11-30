@@ -94,6 +94,7 @@ private:
 	void addRtspChecks();             // SelfTestRtsp.cpp
 	void addRaffleChecks();           // SelfTestRaffle.cpp
 	void addRaffleWheelChecks();      // SelfTestRaffle.cpp
+	void addAssetReloadChecks();     // SelfTestAssets.cpp (docs/17)
 	void addCaptionChecks();          // SelfTestCaption.cpp
 	Input *captionIn = nullptr, *captionList = nullptr;
 	int captionOnDark = 0, captionTopDark = 0;

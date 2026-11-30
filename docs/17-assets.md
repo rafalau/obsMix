@@ -83,3 +83,17 @@ Isto **não existe no programa de referência**: lá uma layer só pode mostrar 
 - **Não testado**: arrastar uma pasta do Explorer (só pelo botão Add Folder); pasta com mais de 2000 arquivos; vídeo com alfa (WebM/ProRes) — só PNG; GIF animado; arrastar arquivos do Explorer para a janela
   (a simulação de mouse não faz arraste OLE, ver docs/05); asset em overlay; reabrir um arquivo de projeto com assets
   (o JSON é conferido no selftest, falta abrir o arquivo); arquivo em disco de rede.
+
+## Reload e Change File (2026-11-29)
+
+- **Reload** (botão na barra ou botão direito no asset): os assets selecionados leem o arquivo de novo. Serve para
+  uma imagem ou um vídeo atualizado no disco com o mesmo nome.
+- **Change File...**: o asset passa a mostrar outro arquivo.
+- **Nos dois casos o asset continua o mesmo**, então as layers que o mostram mantêm posição, recorte, caption e
+  tudo mais.
+  - `Engine::reloadAsset` cria um player novo e aponta para ele o proxy de cada layer (`setLayerTarget`).
+  - Se o asset estiver no ar, volta a tocar.
+  - O nome acompanha o arquivo novo, a não ser que o operador tenha renomeado o asset.
+- **Botão direito** num asset: Reload, Change File..., Rename, Remove. Numa pasta: Rename, Remove.
+- **Selftest** (`OBSMIX_SELFTEST_ONLY=assets`): uma imagem vermelha numa layer; o arquivo sobrescrito com azul +
+  Reload deixa a layer azul; Change File para uma verde deixa a layer verde, com o mesmo asset na layer.

@@ -54,6 +54,8 @@ private:
 	QLabel *timeLabel = nullptr;
 	QPushButton *playButton = nullptr;
 	QPushButton *renameButton = nullptr;
+	QPushButton *reloadButton = nullptr;
+	QPushButton *changeButton = nullptr;
 	QPushButton *removeButton = nullptr;
 	QTimer *timeTimer = nullptr;
 	QSet<int> expanded; // folder ids kept open across refills

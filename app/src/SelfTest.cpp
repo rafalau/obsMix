@@ -226,6 +226,12 @@ void SelfTest::start()
 		next();
 		return;
 	}
+	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("assets")) {
+		addAssetReloadChecks();
+		add(0, [this] { finish(); });
+		next();
+		return;
+	}
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("caption")) {
 		addCaptionChecks();
 		add(0, [this] { finish(); });
@@ -714,6 +720,7 @@ void SelfTest::start()
 	addRaffleChecks();
 	addRaffleWheelChecks();
 	// 9u. Show Caption (SelfTestCaption.cpp).
+	addAssetReloadChecks();
 	addCaptionChecks();
 	// 9j. Audio Input (docs/23): the computer's sound as an input, heard at once (no Auto), Mono L
 	// and Mute in Headphones kept when the project is saved and opened again.

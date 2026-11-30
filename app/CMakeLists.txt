@@ -217,6 +217,7 @@ target_sources(
     src/SelfTestRtsp.cpp
     src/SelfTestRaffle.cpp
     src/SelfTestCaption.cpp
+    src/SelfTestAssets.cpp
     src/Ptz.hpp
     src/PtzManager.hpp
     src/PtzView.hpp
