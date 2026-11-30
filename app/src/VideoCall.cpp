@@ -540,6 +540,9 @@ void Call::startPeer()
 	auto rvChain = std::make_shared<rtc::H264RtpPacketizer>(rtc::NalUnit::Separator::StartSequence, rvConfig);
 	rvChain->addToChain(std::make_shared<rtc::RtcpSrReporter>(rvConfig));
 	rvChain->addToChain(std::make_shared<rtc::RtcpNackResponder>());
+	// Paced: the packets of a big frame leave spread over a few ms instead of in one burst, which a
+	// mobile network loses (the guest's return stuttered at each cut / List change).
+	rvChain->addToChain(std::make_shared<rtc::PacingHandler>(ReturnPacingBitsPerSecond, std::chrono::milliseconds(5)));
 	rvTrack->setMediaHandler(rvChain);
 
 	rtc::Description::Audio ra("raudio", rtc::Description::Direction::SendOnly);

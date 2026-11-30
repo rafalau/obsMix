@@ -51,11 +51,13 @@ constexpr int ReturnAudioPayloadType = 112;
 constexpr size_t MaxQueuedPackets = 300;            // a stuck decoder never grows memory without end
 constexpr uint64_t ReconnectDelayNs = 2000000000;   // server lost: try again after 2 s
 constexpr uint64_t ServerSilenceNs = 45000000000;   // the server sends a keep-alive every 15 s
-constexpr int GuestMaxKbps = 4000;               // the guest page's own cap ("auto": up to 4 Mbps)
+constexpr int GuestMaxKbps = 4000;
+constexpr double ReturnPacingBitsPerSecond = 12e6; // 3x the highest return bitrate: smooth, still quick               // the guest page's own cap ("auto": up to 4 Mbps)
 constexpr uint64_t StallKeyframeNs = 2000000000;   // picture stopped, sound going: ask a keyframe after 2 s
 constexpr uint64_t StallReconnectNs = 6000000000;  // ... and connect to the guest again after 6 s
 constexpr uint64_t KeyframeIntervalNs = 500000000;  // ask for a keyframe at most every 0.5 s
-constexpr int64_t ReanchorNs = 300000000;           // sender clock this far from arrival: re-anchor
+constexpr int64_t ReanchorNs = 2000000000;          // sender clock this far from arrival: start over
+constexpr int64_t JitterMarginNs = 30000000;        // shown 30 ms after the fastest packet's delay
 constexpr uint64_t ConnectTimeoutNs = 12000000000;  // a connection not up by then is tried again
 
 uint64_t now();
@@ -67,15 +69,21 @@ struct Packet {
 	uint64_t arrival = 0;
 };
 
-// RTP time -> obsMix time (ns), anchored at the first packet's arrival; re-anchored when the two
-// drift apart (sender clock drift, a long gap).
+// RTP time -> obsMix time (ns): the sender's own timing (smooth, whatever the network does), placed
+// at the delay of the fastest packet so far plus a small margin for the network's jitter - as early
+// as the stream can be shown without stopping. That delay follows a path that got slower by 1 ms a
+// second and comes down (5 ms a packet at most) when packets get faster: no jumps of the timestamps,
+// which libobs answered with dropped, late or frozen pictures. A long gap / a new sender clock
+// starts over.
 struct Clock {
 	explicit Clock(uint32_t rate_) : rate(rate_) {}
 	uint32_t rate;
 	bool set = false;
 	uint32_t last = 0;
 	int64_t ticks = 0;
-	int64_t base = 0;
+	int64_t base = 0;       // arrival of the first packet (ns)
+	int64_t offset = 0;     // delay of the fastest packet (ns, against `base`)
+	int64_t lastArrival = 0;
 	uint64_t map(uint32_t rtp, uint64_t arrival);
 	void reset() { set = false; }
 };

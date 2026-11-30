@@ -72,10 +72,14 @@ obs_encoder_t *createEncoder(const QString &name, int kbps, bool hardware)
 		obs_data_set_string(s, "preset", "p3");
 		obs_data_set_string(s, "tune", "ll");
 		obs_data_set_bool(s, "lookahead", false); // on by default: 8 frames held, ~235 ms late
+		// A small rate buffer (200 ms of the bitrate): a cut / a new video in a List no longer makes one
+		// huge frame - a burst that a guest on a mobile network gets with losses (a stutter at each change).
+		obs_data_set_string(s, "opts", QStringLiteral("vbvBufferSize=%1").arg(kbps * 1000 / 5).toUtf8().constData());
 		return obs_video_encoder_create("obs_nvenc_h264_tex", utf8.constData(), s, nullptr);
 	}
 	obs_data_set_string(s, "preset", "veryfast");
 	obs_data_set_string(s, "tune", "zerolatency");
+	obs_data_set_string(s, "x264opts", QStringLiteral("vbv-bufsize=%1").arg(std::max(1, kbps / 5)).toUtf8().constData());
 	return obs_video_encoder_create("obs_x264", utf8.constData(), s, nullptr);
 }
 

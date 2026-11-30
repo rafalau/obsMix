@@ -334,3 +334,30 @@ convidado a câmera seguia normal.
 - **Rede de segurança**: a reconexão automática de 6 s, que funcionou às 18:48:48: a imagem voltou em 2 s.
 - **Não testado**: não reproduzimos a pausa. Se acontecer de novo, procurar no log
   `picture stopped (sound still coming)`.
+
+## Fluidez, atraso e retorno no celular (2026-11-29, testes com um convidado real no 4G)
+
+- **Teste**: o convidado no Preview e duas Lists de vídeo no Program.
+  - Primeiro, cortes a cada 8 s; depois, trocas de item a cada 2 s, alternando as duas Lists (mais de 700 trocas).
+  - Um vigia lia os contadores de quadros do XML a cada segundo, junto com os processos da máquina.
+- **Sincronia de lábios tirada**:
+  - nos momentos de oscilação da rede ela reajustava dezenas de vezes por segundo, empurrando o horário dos quadros
+    para frente e para trás;
+  - a libobs descarta quadros cujo horário volta: a imagem ficava "atrasada e travada";
+  - agora cada fluxo sai no seu próprio relógio, sem ajustes.
+- **Relógio novo** (`Clock::map`):
+  - segue o ritmo do remetente, posicionado no atraso do pacote **mais rápido** até então, mais 30 ms de folga;
+  - sobe 1 ms por segundo se o caminho ficar mais lento e desce no máximo 5 ms por pacote;
+  - só recomeça depois de 2 s de diferença (antes eram 300 ms, e o horário saltava em qualquer rajada).
+  - Atraso medido no selftest local: 79–108 ms.
+- **Retorno travando no celular a cada troca de vídeo**:
+  - a troca gera um quadro enorme, e a rajada se perde no 4G;
+  - agora a NVENC usa um buffer de taxa de 200 ms do bitrate (`vbvBufferSize`; no x264, `vbv-bufsize`), então
+    nenhum quadro sai muito maior que os outros;
+  - e o envio é espaçado (`rtc::PacingHandler`, 12 Mbps em fatias de 5 ms).
+  - No teste seguinte o convidado não viu mais a travada.
+- **Quadros perdidos que não eram do obsMix**: um empacotamento de outro app na mesma máquina (compressão xz usando
+  todos os núcleos) fez o obsMix perder 13–26 quadros por segundo enquanto rodava. **Nada pesado na máquina do
+  show durante a transmissão.**
+- **Ainda não reproduzido**: a imagem que congela de vez. Ela fica registrada no log, segundo a segundo, com
+  pacotes que chegam, erros do decodificador e pedidos de quadro-chave.
