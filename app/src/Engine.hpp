@@ -137,7 +137,11 @@ struct ColourKey {
 	int tolerance = 55;   // more = more shades of the screen go (shadows, hotspots)
 	int softness = 10;    // the soft edge between kept and keyed
 	int spill = 100;      // spill removal (the screen's colour reflected on the person)
-	bool edgeSmooth = true; // soften the matte over 3x3 pixels (no jagged edges)
+	int edgeBlur = 1;     // soften the matte's edge over this many pixels (0..10)
+	int shrink = 0;       // the edge in (+) or out (-), pixels (-10..10): no screen-coloured line round the person
+	int clipBlack = 0;    // matte levels 0..100: below clipBlack fully keyed (cleans a grey veil on the screen)...
+	int clipWhite = 100;  // ...above clipWhite fully kept (fills small holes in the person)
+	bool viewMatte = false; // while adjusting: the matte in black and white (not saved)
 	// Luma: what is darker than lumaMin or brighter than lumaMax becomes transparent (0..1).
 	double lumaMin = 0.0, lumaMinSmooth = 0.0, lumaMax = 1.0, lumaMaxSmooth = 0.0;
 

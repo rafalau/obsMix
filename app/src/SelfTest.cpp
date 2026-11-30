@@ -230,6 +230,7 @@ void SelfTest::start()
 		addAssetReloadChecks();
 		addListEmptyChecks();
 		addDropsAfterFormatChecks();
+		addChromaControlChecks();
 		add(0, [this] { finish(); });
 		next();
 		return;
@@ -723,6 +724,7 @@ void SelfTest::start()
 	addRaffleWheelChecks();
 	// 9u. Show Caption (SelfTestCaption.cpp).
 	addDropsAfterFormatChecks();
+	addChromaControlChecks();
 	addListEmptyChecks();
 	addAssetReloadChecks();
 	addCaptionChecks();

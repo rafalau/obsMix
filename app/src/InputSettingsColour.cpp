@@ -218,10 +218,35 @@ QWidget *InputSettingsDialog::colourKeyPage()
 	const ValueRow tolerance = intRow(1, tr("Tolerance:"), ChromaKey::DefaultTolerance, &ColourKey::tolerance);
 	const ValueRow softness = intRow(2, tr("Softness:"), ChromaKey::DefaultSoftness, &ColourKey::softness);
 	const ValueRow spill = intRow(3, tr("Spill Removal:"), ChromaKey::DefaultSpill, &ColourKey::spill);
-	auto *edgeSmooth = new QCheckBox(tr("Smooth Edges"), chroma);
-	cg->addWidget(edgeSmooth, 4, 1, 1, 3);
-	connect(edgeSmooth, &QCheckBox::toggled, this, [edit](bool on) { edit([on](ColourKey &k) { k.edgeSmooth = on; }); });
-	cg->setRowStretch(5, 1);
+	// Fine control of the matte (the precise cut): its levels, the edge in / out and its softness.
+	auto rangeRow = [&](int at, const QString &name, int lo, int hi, int fallback, int ColourKey::*field) {
+		return addValueRow(cg, at, name, lo, hi, lo, hi, 0, fallback,
+				   [edit, field](double v) { edit([&](ColourKey &k) { k.*field = int(std::lround(v)); }); });
+	};
+	const ValueRow clipBlack = rangeRow(4, tr("Clip Black:"), 0, 100, 0, &ColourKey::clipBlack);
+	const ValueRow clipWhite = rangeRow(5, tr("Clip White:"), 0, 100, 100, &ColourKey::clipWhite);
+	const ValueRow shrink = rangeRow(6, tr("Shrink Edge (px):"), -10, 10, 0, &ColourKey::shrink);
+	const ValueRow edgeBlur = rangeRow(7, tr("Edge Blur (px):"), 0, 10, 1, &ColourKey::edgeBlur);
+	auto *viewMatte = new QCheckBox(tr("Show Matte: white = kept, black = transparent (also on the Output while ticked)"), chroma);
+	cg->addWidget(viewMatte, 8, 1, 1, 3);
+	connect(viewMatte, &QCheckBox::toggled, this, [edit](bool on) { edit([on](ColourKey &k) { k.viewMatte = on; }); });
+	auto *howTo = new QLabel(tr("Precise cut: pick the screen with the Eyedropper, tick Show Matte, raise Tolerance until the "
+				    "screen is black, Clip Black until no grey is left on it, Clip White until the person is "
+				    "solid white, then Shrink Edge 1-2 px for a screen-coloured line and Edge Blur for a soft edge."),
+				 chroma);
+	howTo->setWordWrap(true);
+	howTo->setStyleSheet(QStringLiteral("color: #7A8794;"));
+	cg->addWidget(howTo, 9, 1, 1, 3);
+	// Show Matte is only for adjusting: off again when this window closes.
+	connect(chroma, &QObject::destroyed, engine, [engine = engine, id = input->id] {
+		Input *in = engine->findInput(id); // (the input may be gone already)
+		if (in && in->colourKey.viewMatte) {
+			ColourKey k = in->colourKey;
+			k.viewMatte = false;
+			engine->setColourKey(in, k);
+		}
+	});
+	cg->setRowStretch(10, 1);
 	outer->addWidget(chroma);
 
 	// Luma Key: darker than the black level or brighter than the white level becomes transparent.
@@ -278,8 +303,8 @@ QWidget *InputSettingsDialog::colourKeyPage()
 		engine->setKeyBackground(input, id > 0 ? engine->findInput(id) : nullptr, id < 0 ? engine->findAsset(-id) : nullptr);
 	});
 
-	auto refresh = [this, mode, chroma, luma, swatch, tolerance, softness, spill, edgeSmooth, lumaMin, lumaMinSmooth, lumaMax,
-			lumaMaxSmooth] {
+	auto refresh = [this, mode, chroma, luma, swatch, tolerance, softness, spill, clipBlack, clipWhite, shrink, edgeBlur, viewMatte,
+			lumaMin, lumaMinSmooth, lumaMax, lumaMaxSmooth] {
 		const ColourKey &k = input->colourKey;
 		{
 			const QSignalBlocker b1(mode);
@@ -291,9 +316,13 @@ QWidget *InputSettingsDialog::colourKeyPage()
 		tolerance.show(k.tolerance);
 		softness.show(k.softness);
 		spill.show(k.spill);
+		clipBlack.show(k.clipBlack);
+		clipWhite.show(k.clipWhite);
+		shrink.show(k.shrink);
+		edgeBlur.show(k.edgeBlur);
 		{
-			const QSignalBlocker block(edgeSmooth);
-			edgeSmooth->setChecked(k.edgeSmooth);
+			const QSignalBlocker block(viewMatte);
+			viewMatte->setChecked(k.viewMatte);
 		}
 		lumaMin.show(k.lumaMin);
 		lumaMinSmooth.show(k.lumaMinSmooth);

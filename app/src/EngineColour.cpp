@@ -72,7 +72,13 @@ QJsonObject ColourKey::toJson() const
 		o["tolerance"] = tolerance;
 		o["softness"] = softness;
 		o["spillRemoval"] = spill;
-		o["edgeSmooth"] = edgeSmooth;
+		o["edgeBlur"] = edgeBlur;
+		if (shrink)
+			o["shrink"] = shrink;
+		if (clipBlack)
+			o["clipBlack"] = clipBlack;
+		if (clipWhite != 100)
+			o["clipWhite"] = clipWhite;
 	} else {
 		o["lumaMin"] = lumaMin;
 		o["lumaMinSmooth"] = lumaMinSmooth;
@@ -96,7 +102,11 @@ ColourKey ColourKey::fromJson(const QJsonObject &o)
 	k.tolerance = std::clamp(o["tolerance"].toInt(ChromaKey::DefaultTolerance), 0, 100);
 	k.softness = std::clamp(o["softness"].toInt(ChromaKey::DefaultSoftness), 0, 100);
 	k.spill = std::clamp(o["spillRemoval"].toInt(ChromaKey::DefaultSpill), 0, 100);
-	k.edgeSmooth = o["edgeSmooth"].toBool(true);
+	// "edgeSmooth" (on / off) before the Edge Blur in pixels: on = 1 pixel.
+	k.edgeBlur = o.contains("edgeBlur") ? std::clamp(o["edgeBlur"].toInt(1), 0, 10) : (o["edgeSmooth"].toBool(true) ? 1 : 0);
+	k.shrink = std::clamp(o["shrink"].toInt(0), -10, 10);
+	k.clipBlack = std::clamp(o["clipBlack"].toInt(0), 0, 100);
+	k.clipWhite = std::clamp(o["clipWhite"].toInt(100), 0, 100);
 	k.lumaMin = std::clamp(o["lumaMin"].toDouble(0.0), 0.0, 1.0);
 	k.lumaMinSmooth = std::clamp(o["lumaMinSmooth"].toDouble(0.0), 0.0, 1.0);
 	k.lumaMax = std::clamp(o["lumaMax"].toDouble(1.0), 0.0, 1.0);
@@ -148,7 +158,11 @@ void Engine::applyColour(Input *input)
 		obs_data_set_int(keySettings, "tolerance", k.tolerance);
 		obs_data_set_int(keySettings, "softness", k.softness);
 		obs_data_set_int(keySettings, "spill", k.spill);
-		obs_data_set_bool(keySettings, "edge_smooth", k.edgeSmooth);
+		obs_data_set_int(keySettings, "edge_blur", k.edgeBlur);
+		obs_data_set_int(keySettings, "shrink", k.shrink);
+		obs_data_set_int(keySettings, "clip_black", k.clipBlack);
+		obs_data_set_int(keySettings, "clip_white", k.clipWhite);
+		obs_data_set_bool(keySettings, "view_matte", k.viewMatte);
 	} else if (k.mode == ColourKey::Mode::Luma) {
 		obs_data_set_double(keySettings, "luma_min", k.lumaMin);
 		obs_data_set_double(keySettings, "luma_min_smooth", k.lumaMinSmooth);

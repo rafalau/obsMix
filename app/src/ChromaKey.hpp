@@ -16,7 +16,9 @@
 //
 // Settings: "key_color" (0xAABBGGRR, as clicked), "tolerance" 0..100 (more = more of the screen's
 // shades go), "softness" 0..100 (width of the edge between kept and keyed), "spill" 0..100,
-// "edge_smooth" (soften the matte over 3x3 pixels: no jagged edges, no 4:2:0 colour fringes).
+// "edge_blur" (soften the matte's edge over 0..10 pixels: no jagged edges, no 4:2:0 colour fringes),
+// "shrink" (the edge in / out, -10..10 px), "clip_black" / "clip_white" (matte levels 0..100) and
+// "view_matte" (the matte in black and white while adjusting).
 namespace ChromaKey {
 constexpr const char *FilterId = "obsmix_chroma_key";
 constexpr int DefaultTolerance = 55;

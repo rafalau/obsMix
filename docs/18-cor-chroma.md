@@ -130,3 +130,32 @@ quando faço, que o verde tem algumas nuances e reflexo... no programa de refer�
 - **Não testado**: câmera real com o verde do usuário (só simulação); sobram pontinhos no canto mais escuro da imagem
   de teste (verde quase preto + ruído: subir a Tolerance resolve); Luma Key não mudou (ainda o do OBS).
 - Achado: a libobs não transpõe matrizes de efeito; o shader lê as linhas enviadas como colunas.
+
+## Controle fino do chroma (2026-11-30)
+
+Pedido do usuário: o recorte de uma câmera não ficava preciso. Novos controles na página Colour Key:
+
+| Controle | O que faz |
+|---|---|
+| **Show Matte** | mostra a máscara em preto e branco: branco = fica, preto = sai. Também sai no Output enquanto marcado, e se desliga sozinho ao fechar a janela. Não é salvo. |
+| **Clip Black** (0–100) | o que está abaixo vira transparente: tira o véu cinza do fundo |
+| **Clip White** (0–100) | o que está acima vira sólido: fecha furinhos na pessoa |
+| **Shrink Edge** (-10..10 px) | puxa a borda para dentro (+) ou para fora (-): tira a linha da cor do fundo em volta da pessoa |
+| **Edge Blur** (0–10 px) | suaviza a borda; substitui a caixa "Smooth Edges", que equivale a 1 px |
+
+- **Roteiro, que também aparece na página**:
+  1. Eyedropper no fundo;
+  2. Show Matte;
+  3. Tolerance até o fundo ficar preto;
+  4. Clip Black até não sobrar cinza nele;
+  5. Clip White até a pessoa ficar toda branca;
+  6. Shrink Edge 1–2 px;
+  7. Edge Blur para suavizar.
+- **Shader**:
+  - blur numa grade 3x3 com `blur` pixels de espaçamento;
+  - shrink pelo máximo (ou, se negativo, mínimo) de 8 vizinhos a `shrink` pixels;
+  - níveis da máscara em `clip_black` / `clip_white`.
+- **Selftest** (`OBSMIX_SELFTEST_ONLY=assets`): fundo verde com um quadrado branco.
+  - A máscara sai branca no quadrado e preta no fundo.
+  - Shrink 8 px recorta um ponto a 4 px da borda de dentro.
+  - Clip Black 90 tira um ponto meio recortado de um degradê verde → cinza.
