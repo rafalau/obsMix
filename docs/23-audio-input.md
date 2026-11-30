@@ -94,3 +94,17 @@
   levam o mesmo som). `AudioMixer.cpp` (InputStrip).
 - Testado no `--demo` com um arquivo de tom só no esquerdo: Stereo → só o esquerdo; Mono Left → os dois; Mono Right →
   nenhum; Mono (L+R) → os dois, ~6 dB abaixo.
+
+## Buffer de áudio subindo até 960 ms (2026-11-30, patch 0017)
+
+- **Visto ao vivo**: às 16:36:10 a saída do Bus A trocou de aparelho (HDMI Intel → HDMI NVIDIA). Em 1 s, a libobs
+  subiu o buffer de áudio de 21 em 21 ms até o máximo (960 ms, "source: obsMix Output Bus A"). Daí em diante o som
+  ficou atrasado quase 1 s.
+- **Causa**: as saídas do mixer (Master, fones, buses), as "feeds", são fontes de áudio alimentadas pelo próprio
+  mix, e por natureza ficam um bloco atrás. Contadas no buffer da libobs, um aparelho reaberto pode iniciar uma
+  cadeia em que cada aumento pede outro.
+- **Correção** (patch 0017): `obs_source_set_audio_not_buffering`. As feeds ficam fora da conta do buffer e
+  continuam tocando normalmente.
+- **Selftest**: trocar o aparelho de um bus não aumenta o buffer. Ele **não reproduziu** a escalada nem sem a
+  correção (5 → 11 ms), então serve de regressão, não de prova. O gatilho exato (provavelmente o HDMI da NVIDIA
+  sumindo e voltando) não foi reproduzido.

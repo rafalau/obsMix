@@ -3,6 +3,7 @@
 
 #include "SelfTest.hpp"
 
+#include "AudioEngine.hpp"
 #include "Engine.hpp"
 
 #include <QColor>
@@ -228,5 +229,49 @@ void SelfTest::addChromaControlChecks()
 			      .arg(st->veil)
 			      .arg(st->veilClipped));
 		engine->removeInput(st->in);
+	});
+}
+
+// A bus playing to a sound device that changes device (the operator picks another, a TV plugged in)
+// must not push libobs' audio buffering up: the output feeds are fed from the mix itself and left out
+// of the buffering (patch 0017; it went to 960 ms - picture and outputs held back).
+void SelfTest::addOutputDeviceChangeChecks()
+{
+	struct State {
+		QString savedDevice;
+		AudioEngine::Bus savedBus;
+		QStringList ids;
+		uint64_t before = 0, after = 0;
+	};
+	auto st = std::make_shared<State>();
+	const int bus = 1, output = AudioEngine::FirstBusOutput + 1; // Bus B
+	add(0, [this, st, bus, output] {
+		AudioEngine *a = engine->audio();
+		st->savedBus = a->bus(bus);
+		st->savedDevice = a->outputDevice(output);
+		a->outputDevices(&st->ids);
+		st->ids.removeAll(QString());
+		if (st->ids.size() < 2)
+			return;
+		a->setBusEnabled(bus, true);
+		a->setOutputDevice(output, st->ids[0]);
+	});
+	add(1500, [this, st, output] {
+		if (st->ids.size() < 2)
+			return;
+		st->before = engine->audio()->bufferingNs() / 1000000ULL;
+		engine->audio()->setOutputDevice(output, st->ids[1]); // another device
+	});
+	add(2500, [this, st, bus, output] {
+		AudioEngine *a = engine->audio();
+		if (st->ids.size() < 2) {
+			report << QStringLiteral("SKIP  audio: troca de aparelho de saida  (fewer than 2 sound devices)");
+			return;
+		}
+		st->after = a->bufferingNs() / 1000000ULL;
+		check(QStringLiteral("audio: trocar o aparelho de um bus nao aumenta o buffer de audio"), st->after < st->before + 100,
+		      QStringLiteral("libobs audio buffering %1 ms before, %2 ms after the device change").arg(st->before).arg(st->after));
+		a->setOutputDevice(output, st->savedDevice);
+		a->setBusEnabled(bus, st->savedBus.enabled);
 	});
 }

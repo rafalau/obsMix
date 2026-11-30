@@ -143,6 +143,9 @@ bool AudioEngine::start(uint32_t outputChannel)
 		feeds[i] = obs_source_create_private("obsmix_output_feed", name.constData(), nullptr);
 		if (!feeds[i])
 			return false;
+		// Fed from the mix itself, one tick behind by nature: never a reason for libobs to add audio
+		// buffering (a device reopened - the system's default output changed - pushed it to 960 ms).
+		obs_source_set_audio_not_buffering(feeds[i], true);
 	}
 	obs_source_set_volume(feeds[HeadphonesOutput], faderToMul(headphones));
 

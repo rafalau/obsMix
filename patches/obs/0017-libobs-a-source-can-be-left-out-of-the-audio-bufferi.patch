@@ -1,0 +1,90 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Mon, 30 Nov 2026 17:27:26 -0300
+Subject: [PATCH] libobs: a source can be left out of the audio buffering
+ (obs_source_set_audio_not_buffering)
+
+obsMix plays each mix to a sound device through a source fed from the mix itself, one tick behind by
+nature. Taken into the buffering, a reopened device (its device changed, or the system's default)
+started a chain that pushed the audio buffering to its maximum (960 ms, seen live): sound late and
+the picture held back. Such sources are now skipped when finding the minimum timestamp and when
+checking for an insufficient buffer.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ libobs/obs-audio.c    | 5 +++--
+ libobs/obs-internal.h | 3 +++
+ libobs/obs-source.c   | 7 +++++++
+ libobs/obs.h          | 4 ++++
+ 4 files changed, 17 insertions(+), 2 deletions(-)
+
+diff --git a/libobs/obs-audio.c b/libobs/obs-audio.c
+index 96426a84a..eabc50d6c 100644
+--- a/libobs/obs-audio.c
++++ b/libobs/obs-audio.c
+@@ -453,7 +453,7 @@ static inline const char *find_min_ts(struct obs_core_data *data, uint64_t *min_
+ 	obs_source_t *buffering_source = NULL;
+ 	struct obs_source *source = data->first_audio_source;
+ 	while (source) {
+-		if (!source->audio_pending && source->audio_ts && source->audio_ts < *min_ts) {
++		if (!source->audio_pending && !source->audio_not_buffering && source->audio_ts && source->audio_ts < *min_ts) {
+ 			*min_ts = source->audio_ts;
+ 			buffering_source = source;
+ 		}
+@@ -469,7 +469,8 @@ static inline bool mark_invalid_sources(struct obs_core_data *data, size_t sampl
+ 
+ 	struct obs_source *source = data->first_audio_source;
+ 	while (source) {
+-		recalculate |= audio_buffer_insufficient(source, sample_rate, min_ts);
++		if (!source->audio_not_buffering)
++			recalculate |= audio_buffer_insufficient(source, sample_rate, min_ts);
+ 		source = (struct obs_source *)source->next_audio_source;
+ 	}
+ 
+diff --git a/libobs/obs-internal.h b/libobs/obs-internal.h
+index 699a90037..19332b71d 100644
+--- a/libobs/obs-internal.h
++++ b/libobs/obs-internal.h
+@@ -888,6 +888,9 @@ struct obs_source {
+ 	float balance;
+ 	/* audio_is_duplicated: tracks whether a source appears multiple times in the audio tree during this tick */
+ 	bool audio_is_duplicated;
++	/* obsMix: an audio source that only carries a mix to a device (its data comes from the mix
++	 * itself): never a reason to add audio buffering */
++	bool audio_not_buffering;
+ 
+ 	/* async video data */
+ 	gs_texture_t *async_textures[MAX_AV_PLANES];
+diff --git a/libobs/obs-source.c b/libobs/obs-source.c
+index fdbc85b61..136b53a0e 100644
+--- a/libobs/obs-source.c
++++ b/libobs/obs-source.c
+@@ -5652,6 +5652,13 @@ enum obs_monitoring_type obs_source_get_monitoring_type(const obs_source_t *sour
+ 									  : OBS_MONITORING_TYPE_NONE;
+ }
+ 
++void obs_source_set_audio_not_buffering(obs_source_t *source, bool not_buffering)
++{
++	if (!obs_source_valid(source, "obs_source_set_audio_not_buffering"))
++		return;
++	source->audio_not_buffering = not_buffering;
++}
++
+ void obs_source_set_async_unbuffered(obs_source_t *source, bool unbuffered)
+ {
+ 	if (!obs_source_valid(source, "obs_source_set_async_unbuffered"))
+diff --git a/libobs/obs.h b/libobs/obs.h
+index b80102c23..d55108968 100644
+--- a/libobs/obs.h
++++ b/libobs/obs.h
+@@ -1548,6 +1548,10 @@ EXPORT uint64_t obs_source_get_audio_timestamp(const obs_source_t *source);
+ EXPORT void obs_source_get_audio_mix(const obs_source_t *source, struct obs_source_audio_mix *audio);
+ 
+ EXPORT void obs_source_set_async_unbuffered(obs_source_t *source, bool unbuffered);
++
++/* obsMix: the source's audio is left out of the audio buffering (a source fed from the mix itself,
++ * playing it to a device: one tick behind by nature, it would push the buffering up to its maximum) */
++EXPORT void obs_source_set_audio_not_buffering(obs_source_t *source, bool not_buffering);
+ EXPORT bool obs_source_async_unbuffered(const obs_source_t *source);
+ 
+ /** Used to decouple audio from video so that audio doesn't attempt to sync up

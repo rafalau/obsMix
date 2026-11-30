@@ -95,6 +95,7 @@ private:
 	void addRaffleChecks();           // SelfTestRaffle.cpp
 	void addRaffleWheelChecks();      // SelfTestRaffle.cpp
 	void addDropsAfterFormatChecks(); // SelfTestAssets.cpp
+	void addOutputDeviceChangeChecks(); // SelfTestAssets.cpp
 	void addChromaControlChecks();   // SelfTestAssets.cpp (docs/18)
 	void addListEmptyChecks();       // SelfTestAssets.cpp
 	void addAssetReloadChecks();     // SelfTestAssets.cpp (docs/17)
