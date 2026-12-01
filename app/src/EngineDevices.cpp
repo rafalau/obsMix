@@ -124,6 +124,21 @@ void Engine::checkDevices()
 			soundDevices << QString::fromUtf8(obs_data_get_string(settings, "device_id"));
 	}
 	soundDevices.removeDuplicates();
+	{
+		QPointer<Engine> guard(this);
+		SystemMute::watch(soundDevices, [guard](const QString &name) {
+			QMetaObject::invokeMethod(
+				qApp,
+				[guard, name] {
+					if (!guard)
+						return;
+					blog(LOG_WARNING, "[obsMix] '%s' was muted in the system: mute taken off at once",
+					     name.toUtf8().constData());
+					emit guard->deviceNotice(tr("%1 was muted in the system: unmuted").arg(name));
+				},
+				Qt::QueuedConnection);
+		});
+	}
 	if (!any)
 		return;
 	deviceCheckBusy = true;

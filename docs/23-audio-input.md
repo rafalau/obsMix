@@ -119,6 +119,10 @@ padrão do sistema.
 - `SystemMute.cpp` (Linux, libpulse): a verificação de dispositivos (`EngineDevices.cpp`, a cada 3 s, numa thread
   de trabalho) também tira o mudo do sistema das placas usadas pelos Audio Inputs de dispositivo ("default" =
   `@DEFAULT_SOURCE@`). Nunca espera mais de ~2 s pelo servidor de som.
+- **Na hora (2026-12-01):** além da conferência a cada 3 s, `SystemMute::watch` mantém uma conexão com o
+  servidor de som (thread própria do libpulse) e é avisado quando uma fonte muda: se uma das placas usadas ficou
+  muda, o mudo sai na hora. Medido: **16 ms** entre o mudo e a volta, em 3 de 3 (programa de teste); no obsMix com o projeto do usuário, 3 de 3 já sem mudo 0,2 s depois. Se o servidor de som reiniciar,
+  a conferência seguinte reconecta.
 - Quando tira o mudo: aviso na tela ("... was muted in the system: unmuted") e no log
   (`[obsMix] '...' was muted in the system: mute taken off`).
 - O mudo do **obsMix** (botão do input/mixer) não muda nada no sistema; este é só o mudo do sistema.
