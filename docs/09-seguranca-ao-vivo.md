@@ -268,3 +268,30 @@ durante o estresse (as 2 entradas de chamada estavam sem convidado), Windows.
   base antiga, e o número sem sinal dava a volta.
 - **Correção**: `shownFrameStats` recomeça a base quando o contador fica menor que ela.
 - **Selftest**: os Drops ficam em números normais depois de uma troca de formato.
+
+## Saída travando com janela escondida ou monitores mudando (Linux, 2026-12-01)
+
+Sintoma: surtos de quadros perdidos (até ~60 por segundo, a saída a ~1 quadro/s) ao mexer na configuração de
+monitores do GNOME, e drops "do nada" ao ir para outro programa. A GPU caía para ~4 %: o obsMix não estava
+sobrecarregado, estava esperando.
+
+Causa (pilha da thread `libobs: graphics` com gdb): `gl_x11_egl_device_present` → `eglSwapBuffers` (NVIDIA,
+`libnvidia-egl-xlib`) → `xcb_wait_for_special_event`. No XWayland, a troca de buffers de uma janela espera o
+compositor, que para de responder enquanto a janela não é mostrada (coberta, minimizada, monitores sendo
+reconfigurados): cerca de um quadro por segundo. As janelas de vídeo (Preview, PGM, prévias, Fullscreen) eram
+desenhadas e trocadas na mesma thread que monta a saída, então NDI, RTSP, gravação e stream esperavam junto.
+
+Correção (patch OBS 0018, `libobs-opengl/gl-x11-egl.c`):
+- cada janela tem uma thread `libobs: present` com um contexto EGL compartilhado, dona da superfície da janela;
+- a thread de vídeo desenha a janela numa textura (o "framebuffer padrão" da janela, `gs_swap_chain::default_fbo`)
+  e entrega com uma fence; a thread de apresentação copia para a janela e troca;
+- enquanto o quadro anterior não foi trocado, `gs_is_present_ready()` diz não e a janela é pulada naquele quadro:
+  só a prévia escondida para de atualizar;
+- ao fechar uma janela, nunca se espera a thread (ela pode estar presa numa troca): ela apaga a textura, o contexto
+  e a superfície quando termina.
+
+Testado: janela principal minimizada por 15 s → 900 quadros, 0 perdidos (antes: a saída a ~1 quadro/s); prévias
+certas e voltam a mexer ao restaurar. **Falta**: o teste do usuário mudando os monitores com a correção; o
+selftest completo.
+
+Também medido: a placa USB de captura e a troca de monitores **não** deixam a placa de som muda (docs/23).

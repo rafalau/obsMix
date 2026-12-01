@@ -1,0 +1,394 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Tue, 1 Dec 2026 17:22:15 -0300
+Subject: [PATCH] libobs-opengl: X11 EGL windows are presented from a thread of
+ their own
+
+On Xwayland the swap waits for the compositor, which stops answering
+while the window is not shown (covered, minimized, monitors being
+reconfigured): about one frame a second. Swapping on the graphics thread
+made the whole video output wait with it. Each window now gets a present
+thread with a shared context: the graphics thread draws into a texture
+and hands it over with a fence; the display is skipped while the last
+frame is still on its way.
+---
+ libobs-opengl/gl-nix.c       |   3 +-
+ libobs-opengl/gl-nix.h       |   3 +
+ libobs-opengl/gl-subsystem.c |   2 +-
+ libobs-opengl/gl-subsystem.h |   3 +
+ libobs-opengl/gl-x11-egl.c   | 231 ++++++++++++++++++++++++++++++++++-
+ 5 files changed, 235 insertions(+), 7 deletions(-)
+
+diff --git a/libobs-opengl/gl-nix.c b/libobs-opengl/gl-nix.c
+index 3b8c2204a..45f88efd9 100644
+--- a/libobs-opengl/gl-nix.c
++++ b/libobs-opengl/gl-nix.c
+@@ -126,8 +126,7 @@ extern void device_load_swapchain(gs_device_t *device, gs_swapchain_t *swap)
+ 
+ extern bool device_is_present_ready(gs_device_t *device)
+ {
+-	UNUSED_PARAMETER(device);
+-	return true;
++	return gl_vtable->device_is_present_ready ? gl_vtable->device_is_present_ready(device) : true;
+ }
+ 
+ extern void device_present(gs_device_t *device)
+diff --git a/libobs-opengl/gl-nix.h b/libobs-opengl/gl-nix.h
+index fcf4258d9..8d43b8297 100644
+--- a/libobs-opengl/gl-nix.h
++++ b/libobs-opengl/gl-nix.h
+@@ -83,4 +83,7 @@ struct gl_winsys_vtable {
+ 	bool (*device_sync_signal_syncobj_timeline_point)(gs_device_t *device, int syncobj_fd, uint64_t timeline_point);
+ 
+ 	bool (*device_sync_wait)(gs_device_t *device, gs_sync_t *sync);
++
++	/* Optional: false while the current swap chain cannot take a new frame yet (the display is skipped). */
++	bool (*device_is_present_ready)(gs_device_t *device);
+ };
+diff --git a/libobs-opengl/gl-subsystem.c b/libobs-opengl/gl-subsystem.c
+index 30d961cf3..ee2a15471 100644
+--- a/libobs-opengl/gl-subsystem.c
++++ b/libobs-opengl/gl-subsystem.c
+@@ -785,7 +785,7 @@ static inline struct fbo_info *get_fbo_by_tex(gs_texture_t *tex)
+ static bool set_current_fbo(gs_device_t *device, struct fbo_info *fbo)
+ {
+ 	if (device->cur_fbo != fbo) {
+-		GLuint fbo_obj = fbo ? fbo->fbo : 0;
++		GLuint fbo_obj = fbo ? fbo->fbo : (device->cur_swap ? device->cur_swap->default_fbo : 0);
+ 		if (!gl_bind_framebuffer(GL_DRAW_FRAMEBUFFER, fbo_obj))
+ 			return false;
+ 
+diff --git a/libobs-opengl/gl-subsystem.h b/libobs-opengl/gl-subsystem.h
+index 8ed780c72..bf6e838fc 100644
+--- a/libobs-opengl/gl-subsystem.h
++++ b/libobs-opengl/gl-subsystem.h
+@@ -601,6 +601,9 @@ struct gs_swap_chain {
+ 	gs_device_t *device;
+ 	struct gl_windowinfo *wi;
+ 	struct gs_init_data info;
++	/* What "no render target" draws into while this swap chain is loaded: 0 (the window) or, when the
++	 * platform presents the window from another thread, a framebuffer of its own. */
++	GLuint default_fbo;
+ };
+ 
+ struct fbo_info {
+diff --git a/libobs-opengl/gl-x11-egl.c b/libobs-opengl/gl-x11-egl.c
+index a8d1d5d12..8be90ddb5 100644
+--- a/libobs-opengl/gl-x11-egl.c
++++ b/libobs-opengl/gl-x11-egl.c
+@@ -27,8 +27,13 @@
+ 
+ #include <xcb/xcb.h>
+ 
++#include <pthread.h>
+ #include <stdio.h>
+ 
++#include <util/bmem.h>
++#include <util/platform.h>
++#include <util/threading.h>
++
+ #include "gl-egl-common.h"
+ #include "gl-x11-egl.h"
+ 
+@@ -67,6 +72,27 @@ static const EGLint ctx_config_attribs[] = {EGL_STENCIL_SIZE,
+ 					    EGL_WINDOW_BIT | EGL_PBUFFER_BIT,
+ 					    EGL_NONE};
+ 
++/* Each window is shown by a thread of its own. The graphics thread draws the window's picture into a
++ * texture and hands it over; the present thread copies it to the window and swaps. On Xwayland the swap
++ * waits for the compositor, which stops answering while the window is not shown (covered, minimized,
++ * monitors being changed): about one frame a second. Swapping on the graphics thread made the whole
++ * video output wait with it; now only that window stops updating (it is skipped while busy). */
++struct present_thread {
++	pthread_mutex_t mutex;
++	pthread_cond_t cond;
++	bool quit;
++	bool pending;       /* a frame waits to be shown */
++	volatile long busy; /* from present until the frame was swapped */
++	GLsync fence;
++	GLuint tex;         /* the frame; when the window goes, the thread deletes it */
++	uint32_t cx, cy;
++	EGLDisplay edisplay;
++	EGLContext context; /* shares objects with the graphics context */
++	EGLSurface surface;
++};
++
++static volatile long present_threads = 0;
++
+ struct gl_windowinfo {
+ 	/* Windows in X11 are defined with integers (XID).
+ 	 * xcb_window_t is a define for this... they are
+@@ -74,6 +100,12 @@ struct gl_windowinfo {
+ 	 */
+ 	xcb_window_t window;
+ 	EGLSurface surface;
++
++	/* Shown by a present thread (NULL: swapped here, as before). */
++	struct present_thread *present;
++	GLuint fbo; /* in the graphics context: the window's "default framebuffer" */
++	GLuint tex;
++	uint32_t tex_cx, tex_cy;
+ };
+ 
+ struct gl_platform {
+@@ -246,7 +278,107 @@ static void gl_context_destroy(struct gl_platform *plat)
+ static struct gl_windowinfo *gl_x11_egl_windowinfo_create(const struct gs_init_data *info)
+ {
+ 	UNUSED_PARAMETER(info);
+-	return bmalloc(sizeof(struct gl_windowinfo));
++	return bzalloc(sizeof(struct gl_windowinfo));
++}
++
++static void *present_thread_main(void *data)
++{
++	struct present_thread *pt = data;
++	GLuint read_fbo = 0;
++
++	os_set_thread_name("libobs: present");
++
++	const bool current = eglMakeCurrent(pt->edisplay, pt->surface, pt->surface, pt->context);
++	if (current) {
++		eglSwapInterval(pt->edisplay, 0);
++		glGenFramebuffers(1, &read_fbo);
++	} else {
++		blog(LOG_ERROR, "Present thread: failed to make context current: %s", get_egl_error_string());
++	}
++
++	for (;;) {
++		pthread_mutex_lock(&pt->mutex);
++		while (!pt->pending && !pt->quit)
++			pthread_cond_wait(&pt->cond, &pt->mutex);
++		const bool quit = pt->quit;
++		const bool pending = pt->pending;
++		GLsync fence = pt->fence;
++		const GLuint tex = pt->tex;
++		const uint32_t cx = pt->cx, cy = pt->cy;
++		pt->fence = NULL;
++		pt->pending = false;
++		pthread_mutex_unlock(&pt->mutex);
++
++		if (pending && current) {
++			if (fence) {
++				glWaitSync(fence, 0, GL_TIMEOUT_IGNORED);
++				glDeleteSync(fence);
++			}
++			if (!quit && tex) {
++				glBindFramebuffer(GL_READ_FRAMEBUFFER, read_fbo);
++				glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
++				glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
++				glBlitFramebuffer(0, 0, (GLint)cx, (GLint)cy, 0, 0, (GLint)cx, (GLint)cy,
++						  GL_COLOR_BUFFER_BIT, GL_NEAREST);
++				if (!eglSwapBuffers(pt->edisplay, pt->surface))
++					blog(LOG_ERROR, "Cannot swap EGL buffers: %s", get_egl_error_string());
++			}
++		}
++		os_atomic_set_long(&pt->busy, 0);
++		if (quit)
++			break;
++	}
++
++	if (current) {
++		glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
++		glDeleteFramebuffers(1, &read_fbo);
++		if (pt->tex)
++			glDeleteTextures(1, &pt->tex);
++		glFinish();
++	}
++	eglMakeCurrent(pt->edisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++	eglDestroyContext(pt->edisplay, pt->context);
++	eglDestroySurface(pt->edisplay, pt->surface);
++	pthread_cond_destroy(&pt->cond);
++	pthread_mutex_destroy(&pt->mutex);
++	bfree(pt);
++	os_atomic_dec_long(&present_threads);
++	return NULL;
++}
++
++/* In the graphics context (a swap chain is created there). False: the window is swapped as before. */
++static bool start_present_thread(const struct gl_platform *plat, struct gs_swap_chain *swap)
++{
++	struct present_thread *pt = bzalloc(sizeof(struct present_thread));
++	pt->edisplay = plat->edisplay;
++	pt->surface = swap->wi->surface;
++	pt->context = eglCreateContext(plat->edisplay, plat->config, plat->context, ctx_attribs);
++	if (EGL_NO_CONTEXT == pt->context) {
++		blog(LOG_WARNING, "Present thread: no shared context (%s), swapping on the graphics thread",
++		     get_egl_error_string());
++		bfree(pt);
++		return false;
++	}
++	pthread_mutex_init(&pt->mutex, NULL);
++	pthread_cond_init(&pt->cond, NULL);
++
++	pthread_t thread;
++	os_atomic_inc_long(&present_threads);
++	if (pthread_create(&thread, NULL, present_thread_main, pt) != 0) {
++		os_atomic_dec_long(&present_threads);
++		blog(LOG_WARNING, "Present thread: could not start, swapping on the graphics thread");
++		eglDestroyContext(plat->edisplay, pt->context);
++		pthread_cond_destroy(&pt->cond);
++		pthread_mutex_destroy(&pt->mutex);
++		bfree(pt);
++		return false;
++	}
++	pthread_detach(thread);
++
++	glGenFramebuffers(1, &swap->wi->fbo);
++	swap->wi->present = pt;
++	swap->default_fbo = swap->wi->fbo;
++	return true;
+ }
+ 
+ static void gl_x11_egl_windowinfo_destroy(struct gl_windowinfo *info)
+@@ -369,6 +501,10 @@ static void gl_x11_egl_platform_destroy(struct gl_platform *plat)
+ 	if (!plat)
+ 		return;
+ 
++	/* Present threads still ending (a window closed while its swap was held): a moment for them. */
++	for (int i = 0; i < 100 && os_atomic_load_long(&present_threads) > 0; i++)
++		os_sleep_ms(10);
++
+ 	gl_context_destroy(plat);
+ 	eglTerminate(plat->edisplay);
+ 	if (plat->close_xdisplay)
+@@ -430,6 +566,8 @@ static bool gl_x11_egl_platform_init_swapchain(struct gs_swap_chain *swap)
+ 
+ 	xcb_map_window(xcb_conn, wid);
+ 
++	start_present_thread(plat, swap);
++
+ 	status = true;
+ 	goto success;
+ 
+@@ -443,15 +581,34 @@ success:
+ 
+ static void gl_x11_egl_platform_cleanup_swapchain(struct gs_swap_chain *swap)
+ {
+-	UNUSED_PARAMETER(swap);
+-	/* Really nothing to clean up? */
++	struct gl_windowinfo *wi = swap->wi;
++	struct present_thread *pt = wi ? wi->present : NULL;
++	if (!pt)
++		return;
++
++	/* Never waits for the thread: it may be inside a swap the compositor is holding. It deletes the
++	 * texture and its own context and surface when it ends. */
++	glDeleteFramebuffers(1, &wi->fbo);
++	glFlush();
++	pthread_mutex_lock(&pt->mutex);
++	pt->tex = wi->tex;
++	pt->quit = true;
++	pthread_cond_signal(&pt->cond);
++	pthread_mutex_unlock(&pt->mutex);
++
++	wi->present = NULL;
++	wi->fbo = 0;
++	wi->tex = 0;
++	swap->default_fbo = 0;
+ }
+ 
+ static void gl_x11_egl_device_enter_context(gs_device_t *device)
+ {
+ 	const EGLContext context = device->plat->context;
+ 	const EGLDisplay display = device->plat->edisplay;
+-	const EGLSurface surface = (device->cur_swap) ? device->cur_swap->wi->surface : device->plat->pbuffer;
++	/* A window with a present thread is never current here: that thread owns its surface. */
++	const EGLSurface surface = (device->cur_swap && !device->cur_swap->wi->present) ? device->cur_swap->wi->surface
++										     : device->plat->pbuffer;
+ 
+ 	if (!eglMakeCurrent(display, surface, surface, context))
+ 		blog(LOG_ERROR, "Failed to make context current: %s", get_egl_error_string());
+@@ -473,6 +630,13 @@ static void *gl_x11_egl_device_get_device_obj(gs_device_t *device)
+ 
+ static void gl_x11_egl_getclientsize(const struct gs_swap_chain *swap, uint32_t *width, uint32_t *height)
+ {
++	if (swap->wi->present) {
++		/* What is drawn is the texture, made at the swap chain's size (no round trip to the server). */
++		*width = swap->info.cx;
++		*height = swap->info.cy;
++		return;
++	}
++
+ 	xcb_connection_t *xcb_conn = XGetXCBConnection(swap->device->plat->xdisplay);
+ 	xcb_window_t window = swap->wi->window;
+ 
+@@ -513,6 +677,45 @@ static void gl_x11_egl_device_load_swapchain(gs_device_t *device, gs_swapchain_t
+ 	device->cur_swap = swap;
+ 
+ 	device_enter_context(device);
++
++	/* With no render target set, draw into this window's framebuffer (0 = the window itself). */
++	if (!device->cur_fbo)
++		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, swap ? swap->default_fbo : 0);
++}
++
++static bool gl_x11_egl_device_is_present_ready(gs_device_t *device)
++{
++	gs_swapchain_t *swap = device->cur_swap;
++	struct gl_windowinfo *wi = swap ? swap->wi : NULL;
++	if (!wi || !wi->present)
++		return true;
++
++	/* The last frame is still on its way (the window is not being shown): skip this one. */
++	if (os_atomic_load_long(&wi->present->busy))
++		return false;
++
++	const uint32_t cx = swap->info.cx, cy = swap->info.cy;
++	if (!cx || !cy)
++		return false;
++	if (!wi->tex || wi->tex_cx != cx || wi->tex_cy != cy) {
++		GLint prev_tex = 0, prev_fbo = 0;
++		glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev_tex);
++		glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &prev_fbo);
++		if (wi->tex)
++			glDeleteTextures(1, &wi->tex);
++		glGenTextures(1, &wi->tex);
++		glBindTexture(GL_TEXTURE_2D, wi->tex);
++		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)cx, (GLsizei)cy, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
++		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
++		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
++		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, wi->fbo);
++		glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, wi->tex, 0);
++		glBindTexture(GL_TEXTURE_2D, (GLuint)prev_tex);
++		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)prev_fbo);
++		wi->tex_cx = cx;
++		wi->tex_cy = cy;
++	}
++	return true;
+ }
+ 
+ static void gl_x11_egl_device_present(gs_device_t *device)
+@@ -525,6 +728,25 @@ static void gl_x11_egl_device_present(gs_device_t *device)
+ 		free(xcb_event);
+ 	}
+ 
++	struct gl_windowinfo *wi = device->cur_swap->wi;
++	struct present_thread *pt = wi->present;
++	if (pt) {
++		GLsync fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
++		glFlush();
++		pthread_mutex_lock(&pt->mutex);
++		if (pt->fence)
++			glDeleteSync(pt->fence);
++		pt->fence = fence;
++		pt->tex = wi->tex;
++		pt->cx = wi->tex_cx;
++		pt->cy = wi->tex_cy;
++		pt->pending = true;
++		os_atomic_set_long(&pt->busy, 1);
++		pthread_cond_signal(&pt->cond);
++		pthread_mutex_unlock(&pt->mutex);
++		return;
++	}
++
+ 	if (eglSwapInterval(device->plat->edisplay, 0) == EGL_FALSE) {
+ 		blog(LOG_ERROR, "eglSwapInterval failed");
+ 	}
+@@ -658,6 +880,7 @@ static const struct gl_winsys_vtable egl_x11_winsys_vtable = {
+ 	.device_sync_export_syncobj_timeline_point = gl_x11_egl_device_sync_export_syncobj_timeline_point,
+ 	.device_sync_signal_syncobj_timeline_point = gl_x11_egl_device_sync_signal_syncobj_timeline_point,
+ 	.device_sync_wait = gl_x11_egl_device_sync_wait,
++	.device_is_present_ready = gl_x11_egl_device_is_present_ready,
+ };
+ 
+ const struct gl_winsys_vtable *gl_x11_egl_get_winsys_vtable(void)
