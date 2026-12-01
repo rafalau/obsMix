@@ -299,3 +299,10 @@ certas e voltam a mexer ao restaurar; cores conferidas pelas barras de uma placa
 selftest completo.
 
 Também medido: a placa USB de captura e a troca de monitores **não** deixam a placa de som muda (docs/23).
+
+Depois (patch 0020 + `ObsDisplay::renderSize`): no Linux as janelas de vídeo desenham no máximo na resolução do
+projeto (mantendo a proporção da janela) e a cópia final amplia; o Fullscreen 4K de um projeto 1080p desenha
+1920×1080. Medido: **não mudou os drops** (Render Time ~12 ms com ou sem; o Fullscreen soma ~20 % de GPU, que é
+do compositor). Sobra um quadro perdido a cada **8,55 s**, regular, com ou sem Fullscreen (às 17:03, antes do
+patch 0018, era ~1 a cada 28 s): **causa ainda não achada**; próximo passo, comparar com a thread de apresentação
+desligada.

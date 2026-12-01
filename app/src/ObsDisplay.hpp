@@ -61,6 +61,12 @@ protected:
 private:
 	void createDisplay();
 	QSize pixelSize() const;
+	// What the picture is drawn at: the window's size, but on Linux never more than the project's
+	// size (a 4K Fullscreen of a 1080p project drew 4x the pixels each frame for nothing; the copy to
+	// the window scales it up, libobs-opengl patch 0020).
+	QSize renderSize() const;
+	QSize lastRenderSize;
+	void resizeDisplay();
 	static void draw(void *param, uint32_t cx, uint32_t cy);
 
 	Mode mode;

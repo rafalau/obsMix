@@ -47,8 +47,7 @@ ObsDisplay::ObsDisplay(Mode mode_, QWidget *parent) : QWidget(parent), mode(mode
 		if (!display) {
 			createDisplay();
 		} else {
-			QSize size = pixelSize();
-			obs_display_resize(display, size.width(), size.height());
+			resizeDisplay();
 		}
 	});
 }
@@ -86,12 +85,39 @@ QSize ObsDisplay::pixelSize() const
 	return size() * devicePixelRatioF();
 }
 
+QSize ObsDisplay::renderSize() const
+{
+	const QSize window = pixelSize();
+#if defined(__linux__)
+	obs_video_info ovi = {};
+	if (window.width() > 0 && window.height() > 0 && obs_get_video_info(&ovi) && ovi.base_width && ovi.base_height) {
+		const double f = std::max(double(ovi.base_width) / window.width(), double(ovi.base_height) / window.height());
+		if (f < 1.0)
+			return QSize(std::max(1, int(window.width() * f + 0.5)), std::max(1, int(window.height() * f + 0.5)));
+	}
+#endif
+	return window;
+}
+
+void ObsDisplay::resizeDisplay()
+{
+	if (!display)
+		return;
+	const QSize size = renderSize();
+	if (size == lastRenderSize)
+		obs_display_update_color_space(display); // the same picture size: only the window follows
+	else
+		obs_display_resize(display, size.width(), size.height());
+	lastRenderSize = size;
+}
+
 void ObsDisplay::createDisplay()
 {
 	if (display || !windowHandle() || !windowHandle()->isExposed())
 		return;
 
-	QSize size = pixelSize();
+	QSize size = renderSize();
+	lastRenderSize = size;
 	gs_init_data info = {};
 	info.cx = uint32_t(size.width());
 	info.cy = uint32_t(size.height());
@@ -115,10 +141,8 @@ void ObsDisplay::resizeEvent(QResizeEvent *event)
 {
 	QWidget::resizeEvent(event);
 	createDisplay();
-	if (display && isVisible()) {
-		QSize size = pixelSize();
-		obs_display_resize(display, size.width(), size.height());
-	}
+	if (display && isVisible())
+		resizeDisplay();
 }
 
 void ObsDisplay::mousePressEvent(QMouseEvent *event)

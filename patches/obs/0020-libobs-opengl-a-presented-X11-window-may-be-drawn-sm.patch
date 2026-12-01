@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Tue, 1 Dec 2026 19:03:36 -0300
+Subject: [PATCH] libobs-opengl: a presented X11 window may be drawn smaller
+ than itself
+
+The present thread scales the picture to the window's size (linear
+blit), and the window follows its parent's size instead of the drawing
+size; gs_update_color_space resizes it when only the window changed.
+---
+ libobs-opengl/gl-subsystem.c |  4 ++++
+ libobs-opengl/gl-x11-egl.c   | 22 ++++++++++++++++++++--
+ 2 files changed, 24 insertions(+), 2 deletions(-)
+
+diff --git a/libobs-opengl/gl-subsystem.c b/libobs-opengl/gl-subsystem.c
+index ee2a15471..e2599c7d5 100644
+--- a/libobs-opengl/gl-subsystem.c
++++ b/libobs-opengl/gl-subsystem.c
+@@ -383,6 +383,10 @@ void device_update_color_space(gs_device_t *device)
+ {
+ 	if (!device->cur_swap)
+ 		blog(LOG_WARNING, "device_display_change (GL): No active swap");
++#if !defined(_WIN32) && !defined(__APPLE__)
++	else
++		gl_update(device); /* the window may have changed size while the picture did not */
++#endif
+ }
+ 
+ void device_get_size(const gs_device_t *device, uint32_t *cx, uint32_t *cy)
+diff --git a/libobs-opengl/gl-x11-egl.c b/libobs-opengl/gl-x11-egl.c
+index c60f737a0..1d5c11e4a 100644
+--- a/libobs-opengl/gl-x11-egl.c
++++ b/libobs-opengl/gl-x11-egl.c
+@@ -319,8 +319,14 @@ static void *present_thread_main(void *data)
+ 				glBindFramebuffer(GL_READ_FRAMEBUFFER, read_fbo);
+ 				glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+ 				glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+-				glBlitFramebuffer(0, 0, (GLint)cx, (GLint)cy, 0, 0, (GLint)cx, (GLint)cy,
+-						  GL_COLOR_BUFFER_BIT, GL_NEAREST);
++				/* The picture may be drawn smaller than the window (obsMix draws at most the
++				 * project's size): scaled up here, almost free. */
++				EGLint ww = (EGLint)cx, wh = (EGLint)cy;
++				eglQuerySurface(pt->edisplay, pt->surface, EGL_WIDTH, &ww);
++				eglQuerySurface(pt->edisplay, pt->surface, EGL_HEIGHT, &wh);
++				const bool same = ww == (EGLint)cx && wh == (EGLint)cy;
++				glBlitFramebuffer(0, 0, (GLint)cx, (GLint)cy, 0, 0, ww, wh, GL_COLOR_BUFFER_BIT,
++						  same ? GL_NEAREST : GL_LINEAR);
+ 				if (!eglSwapBuffers(pt->edisplay, pt->surface))
+ 					blog(LOG_ERROR, "Cannot swap EGL buffers: %s", get_egl_error_string());
+ 			}
+@@ -657,6 +663,18 @@ static void gl_x11_egl_update(gs_device_t *device)
+ 
+ 	uint32_t values[] = {device->cur_swap->info.cx, device->cur_swap->info.cy};
+ 
++	/* Shown by a present thread: the window covers its parent whatever size the picture is drawn at
++	 * (the copy scales it). Asked again with gs_update_color_space when only the parent changed. */
++	if (device->cur_swap->wi->present) {
++		xcb_connection_t *xcb_conn = XGetXCBConnection(display);
++		xcb_get_geometry_reply_t *parent = get_window_geometry(xcb_conn, device->cur_swap->info.window.id);
++		if (parent) {
++			values[0] = parent->width;
++			values[1] = parent->height;
++			free(parent);
++		}
++	}
++
+ 	xcb_configure_window(XGetXCBConnection(display), window, XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT,
+ 			     values);
+ }
