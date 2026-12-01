@@ -907,6 +907,7 @@ signals:
 	void fullscreenRequested(int on); // the API: 1 on, 0 off, -1 toggle (MainWindow)
 	void raffleChanged(Input *input); // its set-up or result changed (a draw from the API, Reset...)
 	void stateChanged();
+	void deviceNotice(const QString &text); // something about a device the operator should know (said on the screen)
 	void streamEvent(int channel, const QString &text, bool problem); // connected, lost, back, stopped...
 	void videoFormatChanged(); // Output Size or Master Frame Rate changed
 

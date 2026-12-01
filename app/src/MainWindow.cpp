@@ -984,6 +984,8 @@ QWidget *MainWindow::buildBottomBar()
 	connect(engine, &Engine::streamEvent, this, [this](int, const QString &text, bool problem) {
 		Toast::show(this, text, problem ? Toast::Kind::Error : Toast::Kind::Done, problem ? 5000 : 2500);
 	});
+	connect(engine, &Engine::deviceNotice, this,
+		[this](const QString &text) { Toast::show(this, text, Toast::Kind::Error, 5000); });
 	connect(streamArrow, &QPushButton::clicked, this, [this, popupAbove] {
 		// Each channel on its own (the Stream button starts / stops the enabled ones).
 		QMenu menu(this);

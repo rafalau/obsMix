@@ -85,6 +85,8 @@ target_sources(
     src/EngineStreamHealth.cpp
     src/EngineExternal.cpp
     src/EngineDevices.cpp
+    src/SystemMute.cpp
+    src/SystemMute.hpp
     src/EngineSnapshot.cpp
     src/PerformanceWindow.cpp
     src/EngineProject.cpp
@@ -312,6 +314,7 @@ add_custom_command(
 # Linux runs the installed tree (scripts/linux-build.sh): the titles go next to the program there too.
 if(OS_LINUX)
   target_link_libraries(obsmix PRIVATE xcb) # LinuxWindows.cpp: window properties over XWayland / X11
+  target_link_libraries(obsmix PRIVATE pulse) # SystemMute.cpp: a sound input muted in the system
   install(DIRECTORY titles DESTINATION "${OBS_EXECUTABLE_DESTINATION}" COMPONENT Runtime)
 endif()
 

@@ -108,3 +108,20 @@
 - **Selftest**: trocar o aparelho de um bus não aumenta o buffer. Ele **não reproduziu** a escalada nem sem a
   correção (5 → 11 ms), então serve de regressão, não de prova. O gatilho exato (provavelmente o HDMI da NVIDIA
   sumindo e voltando) não foi reproduzido.
+
+## Placa muda no sistema (2026-12-01)
+
+Antes de um show, a placa de som abriu **muda no próprio sistema** (PipeWire/PulseAudio): o obsMix gravava dela e
+recebia silêncio. A placa não tem mudo de verdade no hardware, então o mudo fica num arquivo de estado do sistema
+(WirePlumber) e volta a cada boot. O suspeito é a tecla de mudo do microfone, que no GNOME deixa muda a entrada
+padrão do sistema.
+
+- `SystemMute.cpp` (Linux, libpulse): a verificação de dispositivos (`EngineDevices.cpp`, a cada 3 s, numa thread
+  de trabalho) também tira o mudo do sistema das placas usadas pelos Audio Inputs de dispositivo ("default" =
+  `@DEFAULT_SOURCE@`). Nunca espera mais de ~2 s pelo servidor de som.
+- Quando tira o mudo: aviso na tela ("... was muted in the system: unmuted") e no log
+  (`[obsMix] '...' was muted in the system: mute taken off`).
+- O mudo do **obsMix** (botão do input/mixer) não muda nada no sistema; este é só o mudo do sistema.
+
+Testado: com a placa muda no sistema, ao abrir o obsMix o mudo saiu em ~2 s; deixada muda com o app aberto, saiu
+em até 3 s. Não rodou o selftest completo (a mudança fica só na verificação de dispositivos).

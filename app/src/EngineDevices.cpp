@@ -7,6 +7,7 @@
 
 #include "CameraControls.hpp"
 #include "DefaultAudioDevice.hpp"
+#include "SystemMute.hpp"
 
 #include <obs.h>
 #include <util/platform.h>
@@ -113,8 +114,16 @@ void Engine::checkDevices()
 		return;
 	// Only when an input uses a device: nothing to ask otherwise.
 	bool any = false;
-	for (const auto &in : inputList)
+	QStringList soundDevices; // their system mute is taken off (SystemMute.hpp)
+	for (const auto &in : inputList) {
 		any = any || in->type == InputType::Camera || in->type == InputType::AudioInput;
+		if (in->type != InputType::AudioInput || in->released)
+			continue;
+		OBSDataAutoRelease settings = obs_source_get_settings(in->source);
+		if (AudioInputKind(obs_data_get_int(settings, "obsmix_audio_kind")) == AudioInputKind::Device)
+			soundDevices << QString::fromUtf8(obs_data_get_string(settings, "device_id"));
+	}
+	soundDevices.removeDuplicates();
 	if (!any)
 		return;
 	deviceCheckBusy = true;
@@ -122,17 +131,23 @@ void Engine::checkDevices()
 	const QByteArray audioId = audioInputSourceId(AudioInputKind::Device);
 	QPointer<Engine> self(this);
 	checksRunning++;
-	std::thread([self, cameraId, audioId] {
+	std::thread([self, cameraId, audioId, soundDevices] {
 		DefaultAudioDevice::ThreadScope com; // the device lists use COM on Windows
 		QSet<QString> cameras, cameraNames, sounds;
 		listed(cameraId.constData(), videoKey(), &cameras, &cameraNames);
 		listed(audioId.constData(), "device_id", &sounds, nullptr);
+		const QStringList unmuted = SystemMute::unmute(soundDevices);
 		checksRunning--;
 		QMetaObject::invokeMethod(
 			qApp,
-			[self, cameras, cameraNames, sounds] {
-				if (self)
-					self->devicesListed(cameras, cameraNames, sounds);
+			[self, cameras, cameraNames, sounds, unmuted] {
+				if (!self)
+					return;
+				for (const QString &name : unmuted) {
+					blog(LOG_WARNING, "[obsMix] '%s' was muted in the system: mute taken off", name.toUtf8().constData());
+					emit self->deviceNotice(tr("%1 was muted in the system: unmuted").arg(name));
+				}
+				self->devicesListed(cameras, cameraNames, sounds);
 			},
 			Qt::QueuedConnection);
 	}).detach();
