@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Tue, 1 Dec 2026 18:02:35 -0300
+Subject: [PATCH] libobs-opengl: the X11 EGL present texture is sRGB
+
+libobs draws to a display with GL_FRAMEBUFFER_SRGB on; the window's own
+buffer encodes to sRGB, an RGBA8 texture kept the colours linear and
+every display came out dark. The present thread copies the bytes as
+they are.
+---
+ libobs-opengl/gl-x11-egl.c | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/libobs-opengl/gl-x11-egl.c b/libobs-opengl/gl-x11-egl.c
+index 8be90ddb5..c60f737a0 100644
+--- a/libobs-opengl/gl-x11-egl.c
++++ b/libobs-opengl/gl-x11-egl.c
+@@ -291,6 +291,7 @@ static void *present_thread_main(void *data)
+ 	const bool current = eglMakeCurrent(pt->edisplay, pt->surface, pt->surface, pt->context);
+ 	if (current) {
+ 		eglSwapInterval(pt->edisplay, 0);
++		glDisable(GL_FRAMEBUFFER_SRGB); /* the blit copies the encoded bytes, no conversion */
+ 		glGenFramebuffers(1, &read_fbo);
+ 	} else {
+ 		blog(LOG_ERROR, "Present thread: failed to make context current: %s", get_egl_error_string());
+@@ -705,7 +706,11 @@ static bool gl_x11_egl_device_is_present_ready(gs_device_t *device)
+ 			glDeleteTextures(1, &wi->tex);
+ 		glGenTextures(1, &wi->tex);
+ 		glBindTexture(GL_TEXTURE_2D, wi->tex);
+-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)cx, (GLsizei)cy, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
++		/* sRGB like the window's own buffer: with GL_FRAMEBUFFER_SRGB on, libobs' linear colours are encoded
++		 * on the way in (an RGBA8 texture kept them linear: everything came out dark). The present thread's
++		 * blit copies the bytes as they are. */
++		glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, (GLsizei)cx, (GLsizei)cy, 0, GL_RGBA, GL_UNSIGNED_BYTE,
++			     NULL);
+ 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+ 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+ 		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, wi->fbo);

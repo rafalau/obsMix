@@ -281,17 +281,21 @@ compositor, que para de responder enquanto a janela não é mostrada (coberta, m
 reconfigurados): cerca de um quadro por segundo. As janelas de vídeo (Preview, PGM, prévias, Fullscreen) eram
 desenhadas e trocadas na mesma thread que monta a saída, então NDI, RTSP, gravação e stream esperavam junto.
 
-Correção (patch OBS 0018, `libobs-opengl/gl-x11-egl.c`):
+Correção (patches OBS 0018 e 0019, `libobs-opengl/gl-x11-egl.c`):
 - cada janela tem uma thread `libobs: present` com um contexto EGL compartilhado, dona da superfície da janela;
 - a thread de vídeo desenha a janela numa textura (o "framebuffer padrão" da janela, `gs_swap_chain::default_fbo`)
   e entrega com uma fence; a thread de apresentação copia para a janela e troca;
 - enquanto o quadro anterior não foi trocado, `gs_is_present_ready()` diz não e a janela é pulada naquele quadro:
   só a prévia escondida para de atualizar;
+- a textura é **sRGB** (`GL_SRGB8_ALPHA8`, patch 0019), como o buffer da própria janela: a libobs desenha com
+  `GL_FRAMEBUFFER_SRGB` ligado, e numa textura RGBA8 as cores ficavam lineares (tudo escuro nas janelas do obsMix:
+  barras de 75 % com cinza 129 em vez de ~191). A cópia para a janela é byte a byte;
 - ao fechar uma janela, nunca se espera a thread (ela pode estar presa numa troca): ela apaga a textura, o contexto
   e a superfície quando termina.
 
 Testado: janela principal minimizada por 15 s → 900 quadros, 0 perdidos (antes: a saída a ~1 quadro/s); prévias
-certas e voltam a mexer ao restaurar. **Falta**: o teste do usuário mudando os monitores com a correção; o
+certas e voltam a mexer ao restaurar; cores conferidas pelas barras de uma placa de captura (branco 253, amarelo
+252/239/0). **Falta**: o teste do usuário mudando os monitores com a correção; o
 selftest completo.
 
 Também medido: a placa USB de captura e a troca de monitores **não** deixam a placa de som muda (docs/23).
