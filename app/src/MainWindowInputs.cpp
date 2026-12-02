@@ -394,8 +394,9 @@ void MainWindow::dropEvent(QDropEvent *event)
 				for (const Dropped &d : *dropped) {
 					if (d.files.isEmpty())
 						self->addFile(d.path);
-					else
-						self->engine->addListInput(QFileInfo(d.path).fileName(), d.files);
+					else // a folder comes in as a List, in the open tab too
+						self->putInShownCategory(
+							self->engine->addListInput(QFileInfo(d.path).fileName(), d.files));
 				}
 				if (ignored)
 					self->showNotice(tr("%n dropped item(s) skipped: no video, picture or sound in them", nullptr, ignored));

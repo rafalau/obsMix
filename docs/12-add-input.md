@@ -111,6 +111,9 @@ Uma alternativa ao Add Input: arquivos e pastas soltos na janela do obsMix viram
 - **Leitura numa thread de trabalho**: antes, a pasta era lida na thread da interface quando o mouse entrava na janela
   (uma pasta grande ou de rede travaria a tela); agora o soltar é aceito na hora e a leitura vem depois.
 - O log registra cada item solto ("[obsMix] dropped: ... (folder|file)").
+- **Entra na aba aberta** (2026-12-02): com uma aba colorida aberta, o arquivo e também a pasta (List) soltos entram
+  nela; antes a pasta ia só para TODAS (sem categoria) e precisava ser arrastada para a aba. Testado no Linux (modo
+  demo, soltar simulado com a aba 2 aberta: a pasta e o vídeo entraram na aba 2 e aparecem nela).
 - **Testado**:
   - na tela, com um arrasto de verdade do Windows (o mesmo mecanismo do Explorer: `DoDragDrop`) de quatro pastas, uma
     pasta vazia, um som, uma foto e um vídeo. Resultado: quatro List, Audio, Image, Video e o aviso da pasta vazia;
