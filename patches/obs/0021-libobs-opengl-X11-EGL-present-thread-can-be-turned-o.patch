@@ -1,0 +1,209 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Wed, 2 Dec 2026 12:29:45 -0300
+Subject: [PATCH] libobs-opengl: X11 EGL present thread can be turned off, one
+ flush per pass, texture only grows
+
+OBS_X11_PRESENT_THREAD=0 swaps the windows on the graphics thread as before.
+The frames of one pass are handed to their threads together after a single
+flush when the graphics context is left (a flush per window cost frames).
+The window texture only grows (steps of 256 px, the frame in its corner) and
+an outgrown one is deleted by the present thread: re-creating it on the
+graphics thread took up to ~45 ms.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ libobs-opengl/gl-x11-egl.c | 89 +++++++++++++++++++++++++++++++++-----
+ 1 file changed, 77 insertions(+), 12 deletions(-)
+
+diff --git a/libobs-opengl/gl-x11-egl.c b/libobs-opengl/gl-x11-egl.c
+index 1d5c11e4a..a45a22eac 100644
+--- a/libobs-opengl/gl-x11-egl.c
++++ b/libobs-opengl/gl-x11-egl.c
+@@ -29,6 +29,8 @@
+ 
+ #include <pthread.h>
+ #include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
+ 
+ #include <util/bmem.h>
+ #include <util/platform.h>
+@@ -85,7 +87,9 @@ struct present_thread {
+ 	volatile long busy; /* from present until the frame was swapped */
+ 	GLsync fence;
+ 	GLuint tex;         /* the frame; when the window goes, the thread deletes it */
+-	uint32_t cx, cy;
++	GLuint old_tex;     /* a texture outgrown by the window, deleted by the thread (a delete on the graphics
++			     * thread took up to ~45 ms there) */
++	uint32_t cx, cy;    /* the part of tex holding the frame (tex may be larger) */
+ 	EGLDisplay edisplay;
+ 	EGLContext context; /* shares objects with the graphics context */
+ 	EGLSurface surface;
+@@ -93,6 +97,37 @@ struct present_thread {
+ 
+ static volatile long present_threads = 0;
+ 
++/* Frames handed over in this pass of the graphics context, signalled together after one flush when it
++ * leaves (a flush per window, ~20 a frame, cost the output frames). Graphics context only. */
++#define MAX_QUEUED_PRESENTS 64
++static struct present_thread *queued_presents[MAX_QUEUED_PRESENTS];
++static size_t queued_present_count = 0;
++
++static void send_queued_presents(void)
++{
++	if (!queued_present_count)
++		return;
++	glFlush();
++	for (size_t i = 0; i < queued_present_count; i++) {
++		struct present_thread *pt = queued_presents[i];
++		pthread_mutex_lock(&pt->mutex);
++		pt->pending = true;
++		pthread_cond_signal(&pt->cond);
++		pthread_mutex_unlock(&pt->mutex);
++	}
++	queued_present_count = 0;
++}
++
++static void unqueue_present(struct present_thread *pt)
++{
++	for (size_t i = 0; i < queued_present_count; i++) {
++		if (queued_presents[i] == pt) {
++			queued_presents[i] = queued_presents[--queued_present_count];
++			return;
++		}
++	}
++}
++
+ struct gl_windowinfo {
+ 	/* Windows in X11 are defined with integers (XID).
+ 	 * xcb_window_t is a define for this... they are
+@@ -306,10 +341,14 @@ static void *present_thread_main(void *data)
+ 		GLsync fence = pt->fence;
+ 		const GLuint tex = pt->tex;
+ 		const uint32_t cx = pt->cx, cy = pt->cy;
++		const GLuint old_tex = pt->old_tex;
++		pt->old_tex = 0;
+ 		pt->fence = NULL;
+ 		pt->pending = false;
+ 		pthread_mutex_unlock(&pt->mutex);
+ 
++		if (old_tex && current)
++			glDeleteTextures(1, &old_tex);
+ 		if (pending && current) {
+ 			if (fence) {
+ 				glWaitSync(fence, 0, GL_TIMEOUT_IGNORED);
+@@ -341,6 +380,8 @@ static void *present_thread_main(void *data)
+ 		glDeleteFramebuffers(1, &read_fbo);
+ 		if (pt->tex)
+ 			glDeleteTextures(1, &pt->tex);
++		if (pt->old_tex)
++			glDeleteTextures(1, &pt->old_tex);
+ 		glFinish();
+ 	}
+ 	eglMakeCurrent(pt->edisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+@@ -356,6 +397,11 @@ static void *present_thread_main(void *data)
+ /* In the graphics context (a swap chain is created there). False: the window is swapped as before. */
+ static bool start_present_thread(const struct gl_platform *plat, struct gs_swap_chain *swap)
+ {
++	/* OBS_X11_PRESENT_THREAD=0: swap on the graphics thread, as before (to compare, or as a way back). */
++	const char *env = getenv("OBS_X11_PRESENT_THREAD");
++	if (env && strcmp(env, "0") == 0)
++		return false;
++
+ 	struct present_thread *pt = bzalloc(sizeof(struct present_thread));
+ 	pt->edisplay = plat->edisplay;
+ 	pt->surface = swap->wi->surface;
+@@ -596,8 +642,10 @@ static void gl_x11_egl_platform_cleanup_swapchain(struct gs_swap_chain *swap)
+ 	/* Never waits for the thread: it may be inside a swap the compositor is holding. It deletes the
+ 	 * texture and its own context and surface when it ends. */
+ 	glDeleteFramebuffers(1, &wi->fbo);
++	unqueue_present(pt);
+ 	glFlush();
+ 	pthread_mutex_lock(&pt->mutex);
++	pt->pending = pt->fence != NULL; /* a queued frame: its fence is deleted by the thread */
+ 	pt->tex = wi->tex;
+ 	pt->quit = true;
+ 	pthread_cond_signal(&pt->cond);
+@@ -625,6 +673,8 @@ static void gl_x11_egl_device_leave_context(gs_device_t *device)
+ {
+ 	const EGLDisplay display = device->plat->edisplay;
+ 
++	send_queued_presents();
++
+ 	if (!eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT)) {
+ 		blog(LOG_ERROR, "Failed to reset current context: %s", get_egl_error_string());
+ 	}
+@@ -716,18 +766,31 @@ static bool gl_x11_egl_device_is_present_ready(gs_device_t *device)
+ 	const uint32_t cx = swap->info.cx, cy = swap->info.cy;
+ 	if (!cx || !cy)
+ 		return false;
+-	if (!wi->tex || wi->tex_cx != cx || wi->tex_cy != cy) {
++	/* The frame is drawn in the bottom left cx x cy of the texture (the viewport), which only grows, in
++	 * steps of 256: a window being laid out or resized does not make a new one every frame. */
++	if (!wi->tex || wi->tex_cx < cx || wi->tex_cy < cy) {
+ 		GLint prev_tex = 0, prev_fbo = 0;
+ 		glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev_tex);
+ 		glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &prev_fbo);
+-		if (wi->tex)
+-			glDeleteTextures(1, &wi->tex);
++		if (wi->tex) {
++			struct present_thread *pt = wi->present;
++			pthread_mutex_lock(&pt->mutex);
++			const GLuint drop = pt->old_tex;
++			pt->old_tex = wi->tex;
++			if (pt->tex == wi->tex)
++				pt->tex = 0;
++			pthread_mutex_unlock(&pt->mutex);
++			if (drop) /* not taken yet (the window is not being shown): rare */
++				glDeleteTextures(1, &drop);
++		}
++		const uint32_t tcx = ((cx > wi->tex_cx ? cx : wi->tex_cx) + 255u) & ~255u;
++		const uint32_t tcy = ((cy > wi->tex_cy ? cy : wi->tex_cy) + 255u) & ~255u;
+ 		glGenTextures(1, &wi->tex);
+ 		glBindTexture(GL_TEXTURE_2D, wi->tex);
+ 		/* sRGB like the window's own buffer: with GL_FRAMEBUFFER_SRGB on, libobs' linear colours are encoded
+ 		 * on the way in (an RGBA8 texture kept them linear: everything came out dark). The present thread's
+ 		 * blit copies the bytes as they are. */
+-		glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, (GLsizei)cx, (GLsizei)cy, 0, GL_RGBA, GL_UNSIGNED_BYTE,
++		glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, (GLsizei)tcx, (GLsizei)tcy, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+ 			     NULL);
+ 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+ 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+@@ -735,8 +798,8 @@ static bool gl_x11_egl_device_is_present_ready(gs_device_t *device)
+ 		glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, wi->tex, 0);
+ 		glBindTexture(GL_TEXTURE_2D, (GLuint)prev_tex);
+ 		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)prev_fbo);
+-		wi->tex_cx = cx;
+-		wi->tex_cy = cy;
++		wi->tex_cx = tcx;
++		wi->tex_cy = tcy;
+ 	}
+ 	return true;
+ }
+@@ -755,18 +818,20 @@ static void gl_x11_egl_device_present(gs_device_t *device)
+ 	struct present_thread *pt = wi->present;
+ 	if (pt) {
+ 		GLsync fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+-		glFlush();
+ 		pthread_mutex_lock(&pt->mutex);
+ 		if (pt->fence)
+ 			glDeleteSync(pt->fence);
+ 		pt->fence = fence;
+ 		pt->tex = wi->tex;
+-		pt->cx = wi->tex_cx;
+-		pt->cy = wi->tex_cy;
+-		pt->pending = true;
++		pt->cx = device->cur_swap->info.cx;
++		pt->cy = device->cur_swap->info.cy;
+ 		os_atomic_set_long(&pt->busy, 1);
+-		pthread_cond_signal(&pt->cond);
+ 		pthread_mutex_unlock(&pt->mutex);
++		/* Sent with the others when the graphics context is left (one flush for all). */
++		if (queued_present_count < MAX_QUEUED_PRESENTS)
++			queued_presents[queued_present_count++] = pt;
++		else
++			send_queued_presents(), queued_presents[queued_present_count++] = pt;
+ 		return;
+ 	}
+ 

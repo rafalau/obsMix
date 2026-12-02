@@ -306,3 +306,25 @@ projeto (mantendo a proporção da janela) e a cópia final amplia; o Fullscreen
 do compositor). Sobra um quadro perdido a cada **8,55 s**, regular, com ou sem Fullscreen (às 17:03, antes do
 patch 0018, era ~1 a cada 28 s): **causa ainda não achada**; próximo passo, comparar com a thread de apresentação
 desligada.
+
+**Show de 2026-12-01 com essa versão** (log de 19:05 às 22:22): stream de 2 h 41 min sem cair, 96 quadros perdidos
+na renderização em 581 254 (0,0 %), 0 na saída; o pinga-pinga de 8,55 s não apareceu (era da sessão aberta antes,
+sumiu ao reabrir); a placa de som não ficou muda nenhuma vez.
+
+**Depois do show (2026-12-02):**
+- Chave para voltar atrás sem recompilar: `OBS_X11_PRESENT_THREAD=0` apresenta as janelas na thread de vídeo, como
+  antes (sem a thread própria, sem a cópia ampliada; o `ObsDisplay` volta a desenhar no tamanho da janela).
+- Selftest alternando com e sem a thread: com ela, "List sem perder quadros" perdia 1 e o envio SRT/NDI/RTSP 6–7;
+  sem, 0 e 1–2. Duas causas achadas e corrigidas (patch 0018):
+  - um `glFlush` por janela (≈20 por quadro): agora as janelas do quadro vão juntas, num só flush ao sair do
+    contexto (`send_queued_presents`). List voltou a 0 perdidos.
+  - a textura da janela era recriada a cada mudança de tamanho, apagando a velha na thread de vídeo (medido até
+    46 ms): agora ela só cresce (passos de 256 px, o quadro fica no canto) e a velha é apagada pela thread da janela.
+- O que sobra no envio SRT/NDI/RTSP vem de **criar uma janela de vídeo** (entrada nova): 30–85 ms dentro do driver
+  NVIDIA no XWayland (criar a superfície e o primeiro make current nela), **com ou sem a thread** (medido: 23–31
+  quadros perdidos no teste da legenda sem a thread, 19–32 com). Esperar o primeiro make current da thread dentro
+  da criação não mudou nada (descartado). Ao vivo: adicionar entrada no ar pode perder 1–9 quadros, como antes.
+- **Ainda em aberto:** o teste "SRT/NDI/RTSP: sem perder quadros enquanto envia" segue perdendo 6–7 com a thread
+  (1–2 sem), nas 4 rodadas depois das correções; as perdas caem quando as entradas SRT e NDI do teste entram (cada
+  uma cria uma janela de vídeo enquanto 3 encoders e o NDI estão enviando). Não achado o porquê da diferença.
+  "NDI: fluido com rede irregular" falha às vezes, com ou sem a thread.
