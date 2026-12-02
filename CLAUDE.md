@@ -24,7 +24,7 @@ obsMix é uma **mesa de corte de vídeo ao vivo** própria — open source (GPL-
 - Cada coisa no seu módulo; `Engine` (motor) não conhece widgets; widgets não chamam libobs para ações de mídia.
 - Nada de polling rápido sem necessidade; timers da interface ≥ 33 ms, exceto o `markTimer` (15 ms, barato).
 - Código novo pequeno e legível, no arquivo do assunto (ver Estrutura); arquivo passando de ~900 linhas → dividir.
-- Depois de mexer no motor: rodar `obsmix.exe --selftest <vídeo1> <vídeo2> [foto]` (tem que dar tudo PASS — hoje 119 com o servidor RTSP de teste rodando (`scripts/rtsp-test-server.py`, `OBSMIX_SELFTEST_RTSP`; sem ele, SKIP RTSP) (o de MIDI só onde há porta MIDI de loopback) (rodam sempre em 1080p29,97, qualquer que seja o formato escolhido), NDI incluso quando o runtime NDI está instalado); ao criar função de mídia nova, acrescentar a verificação dela no `SelfTest.cpp`.
+- Depois de mexer no motor: rodar `obsmix.exe --selftest <vídeo1> <vídeo2> [foto]` (tem que dar tudo PASS — hoje 139 no Windows (2026-12-02) com o servidor RTSP de teste rodando (`scripts/rtsp-test-server.py`, `OBSMIX_SELFTEST_RTSP`; sem ele, SKIP RTSP) (o de MIDI só onde há porta MIDI de loopback) (rodam sempre em 1080p29,97, qualquer que seja o formato escolhido; use vídeos com áudio calmo ou tom puro fora de 440 Hz: música alta com batida faz o detector de estalos acusar falso, e 440 Hz é a "voz" do teste de Video Call), NDI incluso quando o runtime NDI está instalado); ao criar função de mídia nova, acrescentar a verificação dela no `SelfTest.cpp`.
 - Compilar sem warnings (o OBS trata vários como erro).
 
 ### 3. A base OBS precisa continuar fácil de atualizar
