@@ -221,7 +221,7 @@ void MainWindow::showSettings(int page)
 			if (fullscreenTarget(d))
 				placeFullscreen(d); // the monitor may have changed
 			else
-				fullscreenWindows[size_t(d)]->close(); // that Fullscreen was switched off (None)
+				hideFullscreen(d); // that Fullscreen was switched off (None)
 		}
 	}
 	mixer->refresh();
@@ -267,18 +267,28 @@ void MainWindow::setInputsLocked(bool on)
 bool MainWindow::fullscreenOn() const
 {
 	for (const auto &window : fullscreenWindows)
-		if (window)
+		if (window && window->isVisible())
 			return true;
 	return false;
+}
+
+// Off = hidden, not destroyed: making its display again cost 6-12 lost frames each time (Linux/NVIDIA,
+// measured 2026-12-02). Hidden, it draws nothing. Destroyed when obsMix closes.
+void MainWindow::hideFullscreen(int display)
+{
+	auto *window = qobject_cast<ObsDisplay *>(fullscreenWindows[size_t(display)].data());
+	if (!window)
+		return;
+	window->hide();
+	window->setDrawing(false);
 }
 
 // Fullscreen 1 and 2: the button opens every Fullscreen that has a monitor, or closes them.
 void MainWindow::toggleFullscreen()
 {
 	if (fullscreenOn()) {
-		for (auto &window : fullscreenWindows)
-			if (window)
-				window->close();
+		for (int d = 0; d < int(fullscreenWindows.size()); d++)
+			hideFullscreen(d);
 		return;
 	}
 	for (int d = 0; d < int(fullscreenWindows.size()); d++) {
@@ -286,9 +296,14 @@ void MainWindow::toggleFullscreen()
 			continue;
 		// The Output, or what the arrow next to Fullscreen chose (Preview, MultiView, an input); it
 		// follows changes while open (refreshState).
+		if (auto *kept = qobject_cast<ObsDisplay *>(fullscreenWindows[size_t(d)].data())) {
+			kept->setSource(engine->fullscreenSource(d));
+			kept->setDrawing(true);
+			placeFullscreen(d);
+			continue;
+		}
 		auto *window = new ObsDisplay(ObsDisplay::Mode::Program);
 		window->setSource(engine->fullscreenSource(d));
-		window->setAttribute(Qt::WA_DeleteOnClose);
 		window->setWindowTitle(tr("obsMix — Fullscreen %1").arg(d + 1));
 		// Only a triple click leaves fullscreen, so a stray click or key press during a show cannot.
 		// Qt reports the 2nd click of a fast series as a double click, so count both as presses.
@@ -298,11 +313,15 @@ void MainWindow::toggleFullscreen()
 			count = (timer.isValid() && timer.elapsed() <= QApplication::doubleClickInterval()) ? count + 1 : 1;
 			timer.restart();
 			if (count >= 3)
-				window->close();
+				window->close(); // hides it (closeEvent below is not overridden: a plain hide)
 		};
 		connect(window, &ObsDisplay::clicked, window, press);
 		connect(window, &ObsDisplay::doubleClicked, window, press);
-		connect(window, &QObject::destroyed, this, [this] {
+		// However it goes away (button, API, triple click, the window manager) it stops drawing and the
+		// button follows.
+		connect(window->windowHandle(), &QWindow::visibleChanged, this, [this, window](bool visible) {
+			if (!visible)
+				window->setDrawing(false);
 			QTimer::singleShot(0, this, [this] {
 				fullscreenButton->setChecked(fullscreenOn());
 				engine->setFullscreenShown(fullscreenOn());
@@ -511,6 +530,12 @@ void MainWindow::placeFullscreen(int display)
 	QScreen *screen = fullscreenTarget(display);
 	if (!window || !screen)
 		return;
+	// Kept from last time on the same monitor: straight back to full screen (going through a normal
+	// window first resized its picture twice).
+	if (window->windowHandle() && window->windowHandle()->screen() == screen && window->geometry() == screen->geometry()) {
+		window->showFullScreen();
+		return;
+	}
 	window->showNormal();
 	if (window->windowHandle())
 		window->windowHandle()->setScreen(screen);
@@ -575,8 +600,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
 		return;
 	}
 	for (auto &window : fullscreenWindows)
-		if (window)
-			window->close();
+		delete window.data(); // kept hidden while obsMix runs; destroyed before libobs shuts down
 	// Remember the mixer layout, then bring a floating mixer home so it is destroyed with this
 	// window (before libobs shuts down) while still reopening floating next time.
 	// Bring floating panels home so they are destroyed with this window (before libobs shuts

@@ -134,6 +134,7 @@ private:
 	QTimer *streamBlink = nullptr; // the Stream button blinks orange while a stream reconnects
 	void showPerformance();
 	void toggleFullscreen();
+	void hideFullscreen(int display);
 	// List and Audio Mixer float each in a window of their own; docked ones share the panel
 	// right of the inputs and its tabs (MainWindowOutputs.cpp).
 	void detachPanel(SidePage page);

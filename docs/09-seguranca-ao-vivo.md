@@ -328,3 +328,11 @@ sumiu ao reabrir); a placa de som não ficou muda nenhuma vez.
   (1–2 sem), nas 4 rodadas depois das correções; as perdas caem quando as entradas SRT e NDI do teste entram (cada
   uma cria uma janela de vídeo enquanto 3 encoders e o NDI estão enviando). Não achado o porquê da diferença.
   "NDI: fluido com rede irregular" falha às vezes, com ou sem a thread.
+
+**Ligar o Fullscreen perdia 6–12 quadros (2026-12-02, Linux, monitor 4K em pé):** a janela era criada e destruída a
+cada vez. Medido: um ffplay em tela cheia no mesmo monitor não perde nenhum, então era do obsMix. Agora a janela do
+Fullscreen fica escondida ao desligar (sem desenhar: `ObsDisplay::setDrawing(false)`) e volta direto para tela cheia
+quando o monitor é o mesmo (passar por janela normal antes redimensionava a imagem duas vezes); é destruída só ao
+fechar o obsMix. Medido com o projeto do usuário, ligando/desligando pela API 5 vezes: a 1ª vez depois de abrir
+perde 11 (a janela nasce), as outras 1–2; desligar 0–2. Não testado: sair com triplo clique e trocar o monitor
+do Fullscreen em Settings com essa mudança.

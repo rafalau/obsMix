@@ -58,6 +58,13 @@ ObsDisplay::~ObsDisplay()
 	display = nullptr;
 }
 
+void ObsDisplay::setDrawing(bool on)
+{
+	drawing = on;
+	if (display)
+		obs_display_set_enabled(display, on);
+}
+
 void ObsDisplay::setScope(int mode)
 {
 	if (mode && !scopeOwner) {
@@ -129,8 +136,11 @@ void ObsDisplay::createDisplay()
 		return;
 
 	display = obs_display_create(&info, 0xFF000000);
-	if (display)
+	if (display) {
 		obs_display_add_draw_callback(display, draw, this);
+		if (!drawing)
+			obs_display_set_enabled(display, false);
+	}
 }
 
 void ObsDisplay::paintEvent(QPaintEvent *event)
