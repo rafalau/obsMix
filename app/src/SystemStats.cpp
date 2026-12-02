@@ -4,8 +4,8 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
-#include <map>
-#include <vector>
+#include <cwchar>
+#include <cwctype>
 #include <map>
 #include <string>
 #include <vector>
@@ -15,6 +15,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <dxgi.h>
 #include <pdh.h>
 #include <pdhmsg.h>
 #include <psapi.h>
@@ -52,7 +53,7 @@ double readOne(PDH_HCOUNTER counter)
 	return v.doubleValue;
 }
 
-// "pid_1234_luid_0x..._phys_0_eng_3_engtype_3D" -> the engine ("luid_..._eng_3") and the pid.
+// "pid_1234_luid_0x..._phys_0_eng_3_engtype_3D" -> the engine ("_luid_..._eng_3") and the pid.
 bool splitEngine(const std::wstring &name, unsigned long *pid, std::wstring *engine)
 {
 	if (name.rfind(L"pid_", 0) != 0)
@@ -64,6 +65,66 @@ bool splitEngine(const std::wstring &name, unsigned long *pid, std::wstring *eng
 		return false;
 	*engine = name.substr(luid, type == std::wstring::npos ? std::wstring::npos : type - luid);
 	return true;
+}
+
+// The card an engine belongs to: "_luid_0x00000000_0x00014a22_phys_0_eng_3" -> "luid_0x00000000_0x00014a22".
+// Lower case: the counters may write the hex digits either way ("0x00014A22").
+std::wstring adapterOf(const std::wstring &engine)
+{
+	std::wstring luid = engine.size() > 27 ? engine.substr(1, 26) : std::wstring();
+	for (wchar_t &c : luid)
+		c = wchar_t(std::towlower(c));
+	return luid;
+}
+
+struct Adapter {
+	std::wstring luid; // as the counters name it
+	QString name;
+	SIZE_T memory = 0;
+};
+
+// The real graphics cards, the one with the most video memory first (the one obsMix renders on:
+// pickBestGpu). Named by maker; the full name only when two share one.
+std::vector<Adapter> listAdapters()
+{
+	std::vector<Adapter> out;
+	IDXGIFactory1 *factory = nullptr;
+	if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void **>(&factory))))
+		return out;
+	std::vector<DXGI_ADAPTER_DESC1> descs;
+	IDXGIAdapter1 *adapter = nullptr;
+	for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; i++) {
+		DXGI_ADAPTER_DESC1 desc = {};
+		adapter->GetDesc1(&desc);
+		adapter->Release();
+		if ((desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) || (desc.VendorId == 0x1414 && desc.DeviceId == 0x8c))
+			continue;
+		descs.push_back(desc);
+	}
+	factory->Release();
+	auto maker = [](UINT vendor) {
+		switch (vendor) {
+		case 0x10DE: return QStringLiteral("NVIDIA");
+		case 0x8086: return QStringLiteral("Intel");
+		case 0x1002:
+		case 0x1022: return QStringLiteral("AMD");
+		default: return QString();
+		}
+	};
+	for (const DXGI_ADAPTER_DESC1 &d : descs) {
+		wchar_t luid[40];
+		std::swprintf(luid, 40, L"luid_0x%08lx_0x%08lx", static_cast<unsigned long>(d.AdapterLuid.HighPart),
+			      static_cast<unsigned long>(d.AdapterLuid.LowPart));
+		QString name = maker(d.VendorId);
+		const bool shared = std::count_if(descs.begin(), descs.end(), [&](const DXGI_ADAPTER_DESC1 &o) {
+					    return o.VendorId == d.VendorId;
+				    }) > 1;
+		if (name.isEmpty() || shared)
+			name = QString::fromWCharArray(d.Description);
+		out.push_back({luid, name, d.DedicatedVideoMemory});
+	}
+	std::stable_sort(out.begin(), out.end(), [](const Adapter &a, const Adapter &b) { return a.memory > b.memory; });
+	return out;
 }
 
 ULONGLONG fileTime(const FILETIME &f)
@@ -253,8 +314,7 @@ struct Nvml {
 					break; // a process in both lists holds the same memory
 			}
 		}
-		v->gpuTotal = std::min(100.0, total);
-		v->gpuProcess = std::min(100.0, mine);
+		v->gpus = {{QStringLiteral("NVIDIA"), std::min(100.0, mine), std::min(100.0, total)}};
 		if (memoryKnown)
 			v->gpuMemory = memory;
 	}
@@ -295,6 +355,7 @@ void SystemStats::run()
 	PdhAddEnglishCounterW(query, L"\\GPU Process Memory(*)\\Dedicated Usage", 0, &gpuMemory);
 	PdhCollectQueryData(query);
 
+	const std::vector<Adapter> adapters = listAdapters();
 	const unsigned long self = GetCurrentProcessId();
 	HANDLE process = GetCurrentProcess();
 	SYSTEM_INFO info;
@@ -330,9 +391,9 @@ void SystemStats::run()
 		lastCpu = cpu;
 		lastAt = now;
 
-		// GPU: per engine, the sum of what every process uses; the card's use is its busiest engine
-		// (like Task Manager), obsMix's is its own busiest engine.
-		if (gpuEngine) {
+		// GPU, per card: per engine, the sum of what every process uses; the card's use is its busiest
+		// engine (like Task Manager), obsMix's is its own busiest engine there.
+		if (gpuEngine && !adapters.empty()) {
 			std::map<std::wstring, double> all, mine;
 			for (const auto &[name, value] : readArray(gpuEngine)) {
 				unsigned long pid = 0;
@@ -343,13 +404,17 @@ void SystemStats::run()
 				if (pid == self)
 					mine[engine] += value;
 			}
-			double busiest = 0, mineBusiest = 0;
-			for (const auto &[e, value] : all)
-				busiest = std::max(busiest, value);
-			for (const auto &[e, value] : mine)
-				mineBusiest = std::max(mineBusiest, value);
-			v.gpuTotal = std::min(100.0, busiest);
-			v.gpuProcess = std::min(100.0, mineBusiest);
+			for (const Adapter &a : adapters) {
+				SystemStats::Values::Gpu g;
+				g.name = a.name;
+				for (const auto &[e, value] : all)
+					if (adapterOf(e) == a.luid)
+						g.total = std::max(g.total, std::min(100.0, value));
+				for (const auto &[e, value] : mine)
+					if (adapterOf(e) == a.luid)
+						g.process = std::max(g.process, std::min(100.0, value));
+				v.gpus.push_back(g);
+			}
 		}
 		if (gpuMemory) {
 			double bytes = 0;

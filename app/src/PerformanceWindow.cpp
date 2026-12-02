@@ -157,8 +157,15 @@ void PerformanceWindow::refresh()
 	html += row(tr("Graphics card"), engine->gpuName());
 	html += row(tr("CPU obsMix"), percent(sys.cpuProcess), bar(sys.cpuProcess));
 	html += row(tr("CPU total"), percent(sys.cpuTotal), bar(sys.cpuTotal));
-	html += row(tr("GPU obsMix"), percent(sys.gpuProcess), bar(sys.gpuProcess));
-	html += row(tr("GPU total"), percent(sys.gpuTotal), bar(sys.gpuTotal));
+	if (sys.gpus.empty()) {
+		html += row(tr("GPU obsMix"), percent(-1), bar(-1));
+		html += row(tr("GPU total"), percent(-1), bar(-1));
+	}
+	for (const SystemStats::Values::Gpu &g : sys.gpus) {
+		const QString card = sys.gpus.size() > 1 ? g.name.toHtmlEscaped() + QLatin1Char(' ') : QString();
+		html += row(tr("GPU %1obsMix").arg(card), percent(g.process), bar(g.process));
+		html += row(tr("GPU %1total").arg(card), percent(g.total), bar(g.total));
+	}
 	html += row(tr("Video memory obsMix"), bytesText(sys.gpuMemory));
 	const qint64 total = qint64(os_get_sys_total_size());
 	const qint64 free = sys.ramAvailable >= 0 ? sys.ramAvailable : qint64(os_get_sys_free_size());

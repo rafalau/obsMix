@@ -71,6 +71,9 @@ que o programa está consumindo? ... se puder deixar as duas, melhor".
     pela mesma proporção utility/time (como a coluna do Gerenciador).
   - **GPU obsMix / Total**: por motor da placa (3D, cópia, vídeo...), a soma de todos os processos; a placa é o motor mais
     ocupado (como o Gerenciador); o do obsMix é o motor dele mais ocupado.
+    **Uma por placa** (2026-12-02): num notebook com duas placas aparece "GPU NVIDIA obsMix / Total" e "GPU Intel
+    obsMix / Total" (placas pelo DXGI, a que o obsMix usa primeiro; o LUID dos contadores comparado em minúsculas, o
+    PDH escreve "0x00014A22"). Achado assim: a Intel cheia era um player de outro programa recebendo o SRT do obsMix.
   - **GPU Mem**: memória de vídeo dedicada usada pelo obsMix (MB, ou GB acima de 1 GB). **RAM**: conjunto de trabalho
     privado do obsMix (a coluna "Memória" do Gerenciador).
   - O nome da placa passou para a dica da barra de status.

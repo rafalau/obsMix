@@ -1261,10 +1261,12 @@ void MainWindow::updateStatus()
 				      .arg(std::lround(sys.cpuTotal));
 	else
 		text += gap + QStringLiteral("<b>CPU:</b> %1 %").arg(std::lround(engine->cpuUsage()));
-	if (sys.gpuTotal >= 0)
-		text += gap + QStringLiteral("<b>GPU obsMix:</b> %1 %&nbsp;&nbsp;<b>Total:</b> %2 %")
-				      .arg(std::lround(sys.gpuProcess))
-				      .arg(std::lround(sys.gpuTotal));
+	// One per graphics card (hybrid notebooks: the dedicated one obsMix renders on, then the integrated).
+	for (const SystemStats::Values::Gpu &g : sys.gpus)
+		text += gap + QStringLiteral("<b>GPU %1obsMix:</b> %2 %&nbsp;&nbsp;<b>Total:</b> %3 %")
+				      .arg(sys.gpus.size() > 1 ? g.name.toHtmlEscaped() + QLatin1Char(' ') : QString())
+				      .arg(std::lround(g.process))
+				      .arg(std::lround(g.total));
 	if (sys.gpuMemory >= 0) {
 		const double mb = double(sys.gpuMemory) / (1024.0 * 1024);
 		text += gap + (mb < 1024 ? QStringLiteral("<b>GPU Mem:</b> %1 MB").arg(std::lround(mb))
