@@ -1,3 +1,4 @@
+#include "FrameWindow.hpp"
 #include "Engine.hpp"
 #include "CameraModes.hpp"
 
@@ -309,6 +310,7 @@ bool Engine::start(QString *error, const Progress &progress)
 	SrtSender::registerOutput();
 	RtspOutput::registerOutput();
 	NetSender::registerType();
+	FrameWindow::registerType();
 	Multiview::registerSource();
 	PortraitSource::registerSource();
 	PtzView::registerSource();

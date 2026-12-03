@@ -216,7 +216,15 @@ para a Intel. Medido com o projeto do usuário (1080p60), quadros perdidos em 10
 
 - Por isso a thread só liga no Wayland (XWayland): `main.cpp` define `OBS_X11_PRESENT_THREAD=1` com
   `WAYLAND_DISPLAY`, `0` numa sessão X11 (a variável posta à mão continua valendo).
-- O Fullscreen no X11 híbrido continua perdendo ~6 por segundo: é a cópia da tela cheia inteira entre as placas a
-  cada quadro. Testado e descartado: `_NET_WM_BYPASS_COMPOSITOR=2` (manter no compositor) não mudou nada.
+- O Fullscreen no X11 híbrido perdia ~6 por segundo (a janela GL inteira copiada entre as placas a cada quadro).
+  Testado e descartado: `_NET_WM_BYPASS_COMPOSITOR=2` (manter no compositor) não mudou nada; rodar tudo na Intel
+  (`OBSMIX_GPU=integrated`) foi pior (430 em 20 s: a Intel não dá conta do projeto).
+- **Fullscreen sem GL (`FrameWindow`)**: no X11 com PRIME (`__NV_PRIME_RENDER_OFFLOAD=1`, sem `WAYLAND_DISPLAY`;
+  `OBSMIX_FULLSCREEN_X=1/0` força) o Fullscreen é uma saída crua da libobs (como o NDI: BGRA já no tamanho mostrado)
+  e uma thread própria põe cada quadro na janela por memória compartilhada do X (`xcb_shm_put_image`). Medido:
+  ~60 → ~7 perdidos em 10 s (40 em 60 s). Sem pôr a imagem no X: 2 em 30 s (a leitura do quadro não custa); com a
+  janela principal minimizada: 0 em 30 s. O que sobra são as janelas GL da janela principal (Preview, Program,
+  entradas), copiadas entre as placas e esperando o X, mais lento enquanto o Fullscreen é redesenhado; a 30 fps no
+  Fullscreen perdeu o mesmo (não é a quantidade de dados).
 - Para usar esse notebook ao vivo: sessão Wayland (0,0 % no show de 2026-12-01) ou X11 no modo placa dedicada
   (MUX na BIOS, se houver; não testado). Computador com uma placa só: não há cópia entre placas (não testado).

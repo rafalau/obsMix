@@ -1,5 +1,6 @@
 // MainWindow: transitions menu, recording/stream, fullscreen output and the floating mixer.
 
+#include "FrameWindow.hpp"
 #include "MainWindow.hpp"
 #include "PtzPositions.hpp"
 
@@ -276,11 +277,11 @@ bool MainWindow::fullscreenOn() const
 // measured 2026-12-02). Hidden, it draws nothing. Destroyed when obsMix closes.
 void MainWindow::hideFullscreen(int display)
 {
-	auto *window = qobject_cast<ObsDisplay *>(fullscreenWindows[size_t(display)].data());
+	QWidget *window = fullscreenWindows[size_t(display)];
 	if (!window)
 		return;
 	window->hide();
-	window->setDrawing(false);
+	withFullscreenView(window, [](auto *view) { view->setDrawing(false); });
 }
 
 // Fullscreen 1 and 2: the button opens every Fullscreen that has a monitor, or closes them.
@@ -296,14 +297,21 @@ void MainWindow::toggleFullscreen()
 			continue;
 		// The Output, or what the arrow next to Fullscreen chose (Preview, MultiView, an input); it
 		// follows changes while open (refreshState).
-		if (auto *kept = qobject_cast<ObsDisplay *>(fullscreenWindows[size_t(d)].data())) {
-			kept->setSource(engine->fullscreenSource(d));
-			kept->setDrawing(true);
+		if (QWidget *kept = fullscreenWindows[size_t(d)]) {
+			withFullscreenView(kept, [&](auto *view) {
+				view->setSource(engine->fullscreenSource(d));
+				view->setDrawing(true);
+			});
 			placeFullscreen(d);
 			continue;
 		}
-		auto *window = new ObsDisplay(ObsDisplay::Mode::Program);
-		window->setSource(engine->fullscreenSource(d));
+		// X11 on a hybrid laptop: the Fullscreen without GL (FrameWindow.hpp).
+		QWidget *window = nullptr;
+		if (FrameWindow::wanted())
+			window = new FrameWindow;
+		else
+			window = new ObsDisplay(ObsDisplay::Mode::Program);
+		withFullscreenView(window, [&](auto *view) { view->setSource(engine->fullscreenSource(d)); });
 		window->setWindowTitle(tr("obsMix — Fullscreen %1").arg(d + 1));
 		// Only a triple click leaves fullscreen, so a stray click or key press during a show cannot.
 		// Qt reports the 2nd click of a fast series as a double click, so count both as presses.
@@ -315,13 +323,16 @@ void MainWindow::toggleFullscreen()
 			if (count >= 3)
 				window->close(); // hides it (closeEvent below is not overridden: a plain hide)
 		};
-		connect(window, &ObsDisplay::clicked, window, press);
-		connect(window, &ObsDisplay::doubleClicked, window, press);
+		withFullscreenView(window, [&](auto *view) {
+			using View = std::remove_pointer_t<decltype(view)>;
+			connect(view, &View::clicked, window, press);
+			connect(view, &View::doubleClicked, window, press);
+		});
 		// However it goes away (button, API, triple click, the window manager) it stops drawing and the
 		// button follows.
 		connect(window->windowHandle(), &QWindow::visibleChanged, this, [this, window](bool visible) {
 			if (!visible)
-				window->setDrawing(false);
+				withFullscreenView(window, [](auto *view) { view->setDrawing(false); });
 			QTimer::singleShot(0, this, [this] {
 				fullscreenButton->setChecked(fullscreenOn());
 				engine->setFullscreenShown(fullscreenOn());

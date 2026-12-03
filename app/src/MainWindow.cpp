@@ -1,3 +1,4 @@
+#include "FrameWindow.hpp"
 #include "MainWindow.hpp"
 #include "InputTriggers.hpp"
 #include "Omt.hpp"
@@ -1217,8 +1218,7 @@ void MainWindow::refreshTick()
 	updateTransport(programMonitor, engine->program());
 	// The Fullscreen follows its source (the Preview changes, an input is chosen in the arrow menu).
 	for (int d = 0; d < int(fullscreenWindows.size()); d++)
-		if (auto *fullscreen = qobject_cast<ObsDisplay *>(fullscreenWindows[size_t(d)].data()))
-			fullscreen->setSource(engine->fullscreenSource(d));
+		withFullscreenView(fullscreenWindows[size_t(d)], [&](auto *view) { view->setSource(engine->fullscreenSource(d)); });
 
 	for (auto &[input, tile] : tiles)
 		tile->refresh();
