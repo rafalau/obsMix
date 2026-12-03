@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- obsMix logo: original artwork. A round lens-like badge (the "studio" side) holding a V made of
-     two crossing strokes, orange (Preview) and green (Output), meeting where the mix happens,
-     with a red on-air dot. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- obsMix logo: original artwork. A round lens-like badge (the "studio" side) holding a V made of
+       two crossing strokes, orange (Preview) and green (Output), meeting where the mix happens,
+       with a red on-air dot. -->
+  <!-- (the comment stays after <svg: gdk-pixbuf recognises an SVG by its first bytes only) -->
+
   <defs>
     <radialGradient id="badge" cx="42%" cy="34%" r="70%">
       <stop offset="0" stop-color="#2E3740"/>
