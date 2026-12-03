@@ -9,13 +9,19 @@ BIN="$HOME/.local/bin"
 
 mkdir -p "$BIN" "$DATA/applications" "$DATA/icons/hicolor/scalable/apps"
 install -m 644 "$ROOT/app/resources/obsmix-logo.svg" "$DATA/icons/hicolor/scalable/apps/obsmix.svg"
-if command -v magick > /dev/null; then
-	for s in 16 24 32 48 64 128 256 512; do
-		mkdir -p "$DATA/icons/hicolor/${s}x${s}/apps"
-		magick -background none -density 384 "$ROOT/app/resources/obsmix-logo.svg" -resize "${s}x${s}" \
-			"$DATA/icons/hicolor/${s}x${s}/apps/obsmix.png"
-	done
-fi
+# The PNG sizes are drawn by GNOME's own SVG reader (gdk-pixbuf + librsvg): ImageMagick's built-in SVG
+# renderer drops the gradients, and the dock showed a black disc with two dots instead of the logo.
+python3 - "$ROOT/app/resources/obsmix-logo.svg" "$DATA/icons/hicolor" << 'PY'
+import os, sys
+import gi
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+svg, base = sys.argv[1], sys.argv[2]
+for s in (16, 24, 32, 48, 64, 128, 256, 512):
+    folder = os.path.join(base, f"{s}x{s}", "apps")
+    os.makedirs(folder, exist_ok=True)
+    GdkPixbuf.Pixbuf.new_from_file_at_size(svg, s, s).savev(os.path.join(folder, "obsmix.png"), "png", [], [])
+PY
 
 cat > "$BIN/obsmix" << EOF
 #!/usr/bin/env bash

@@ -38,6 +38,8 @@ PACKAGES=(
 	libffmpeg-nvenc-dev
 	# NDI discovery, debugging and the screen tests (docs/31)
 	avahi-daemon gdb mesa-utils xdotool imagemagick x11-utils python3-numpy
+	# the menu/dock icons drawn from the logo SVG (scripts/linux-install-desktop.sh): GNOME's own SVG reader
+	python3-gi gir1.2-gdkpixbuf-2.0 librsvg2-common
 	# the RTSP test server of the selftest (scripts/rtsp-test-server.py) and test clips
 	ffmpeg
 	# Video Call: the signalling server / guest page (server/, Node.js) and a browser for the selftest's guest
