@@ -75,9 +75,15 @@ struct Packet {
 // second and comes down (5 ms a packet at most) when packets get faster: no jumps of the timestamps,
 // which libobs answered with dropped, late or frozen pictures. A long gap / a new sender clock
 // starts over.
+//
+// Audio (neverLate): a packet that arrives after the time it would get is stamped at its arrival
+// instead and the delay follows it at once. A stamp in the past makes libobs add audio buffering
+// for all of obsMix, which it never takes back (seen 2026-12-03: 960 ms, then "audio is lagging"
+// restarts, with guests on slow networks).
 struct Clock {
-	explicit Clock(uint32_t rate_) : rate(rate_) {}
+	explicit Clock(uint32_t rate_, bool neverLate_ = false) : rate(rate_), neverLate(neverLate_) {}
 	uint32_t rate;
+	bool neverLate;
 	bool set = false;
 	uint32_t last = 0;
 	int64_t ticks = 0;
