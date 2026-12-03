@@ -132,7 +132,7 @@ InputTile::InputTile(Engine *engine_, Input *input, QWidget *parent) : QFrame(pa
 	layout->addWidget(header);
 
 	thumbnail = new ObsDisplay(ObsDisplay::Mode::Source, this);
-	thumbnail->setThumbnail(true); // ~15 fps on X11 with PRIME offload (ObsDisplay.hpp)
+	thumbnail->setThumbnail(true); // ~30 fps on X11 with PRIME offload (ObsDisplay.hpp)
 	thumbnail->setSource(in->sceneSource());
 	thumbnail->setPlaceholder(int(Placeholder::kindOf(in)));
 	thumbnail->setFixedHeight(ThumbHeight);

@@ -28,8 +28,9 @@ public:
 	void setDrawing(bool on);
 	// An input's thumbnail. On an X11 session of a hybrid laptop (screens on the integrated GPU, obsMix on
 	// NVIDIA) every swap of a GL window is copied between the GPUs while the video thread waits, and the
-	// thumbnails at 60 fps were what still lost frames (measured 2026-12-03: 0 lost with them off). There a
-	// thumbnail is drawn at ~15 fps, each on a different frame; elsewhere this changes nothing.
+	// thumbnails at 60 fps were what still lost frames (measured 2026-12-03: 0 lost with them off, 0 at 30 fps).
+	// There a thumbnail is drawn at ~30 fps (never less than 29.97), half of them on each frame of a 60p
+	// project; elsewhere this changes nothing.
 	// OBSMIX_THUMBNAIL_FPS sets the rate (0 = every frame).
 	void setThumbnail(bool on);
 	void setBaseSize(uint32_t width, uint32_t height);

@@ -63,7 +63,7 @@ uint32_t thumbnailDivisor = 0; // 0 = not worked out yet, 1 = every frame
 uint32_t workOutDivisor()
 {
 	const QByteArray fps = qgetenv("OBSMIX_THUMBNAIL_FPS");
-	double wanted = 15;
+	double wanted = 30; // at least 29.97: a 60p project draws them on every other frame, a 30p one on each
 	if (!fps.isEmpty())
 		wanted = fps.toDouble();
 	else if (!(qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") && qgetenv("__NV_PRIME_RENDER_OFFLOAD") == "1"))
