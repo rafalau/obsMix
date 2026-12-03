@@ -2,34 +2,54 @@
 # Puts obsMix in the system menu (GNOME dash and others) for this user: icon, a launcher in
 # ~/.local/bin and the .desktop entry (obsMix and Title Designer). Runs scripts/obsmix-run.sh, so the
 # program installed by scripts/linux-build.sh. Run again after moving the source folder.
+#
+# Safe to run with the desktop open (2026-12-03: rewriting the icons in place while the dock had them
+# loaded crashed GNOME Shell and ended the session). Everything is made in a temporary folder first; a
+# file is replaced only when it changed, and then in one step (rename), never half written; the menu
+# and icon caches are refreshed only when something changed.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 BIN="$HOME/.local/bin"
+ICONS="$DATA/icons/hicolor"
 
-mkdir -p "$BIN" "$DATA/applications" "$DATA/icons/hicolor/scalable/apps"
-install -m 644 "$ROOT/app/resources/obsmix-logo.svg" "$DATA/icons/hicolor/scalable/apps/obsmix.svg"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+CHANGED=0
+put() { # put <made file> <destination> <mode>
+	if cmp -s "$1" "$2"; then
+		return
+	fi
+	mkdir -p "$(dirname "$2")"
+	install -m "$3" "$1" "$2.new.$$"
+	mv -f "$2.new.$$" "$2"
+	CHANGED=1
+}
+
+put "$ROOT/app/resources/obsmix-logo.svg" "$ICONS/scalable/apps/obsmix.svg" 644
 # The PNG sizes are drawn by GNOME's own SVG reader (gdk-pixbuf + librsvg): ImageMagick's built-in SVG
 # renderer drops the gradients, and the dock showed a black disc with two dots instead of the logo.
-python3 - "$ROOT/app/resources/obsmix-logo.svg" "$DATA/icons/hicolor" << 'PY'
+SIZES=(16 24 32 48 64 128 256 512)
+python3 - "$ROOT/app/resources/obsmix-logo.svg" "$TMP" "${SIZES[@]}" << 'PY'
 import os, sys
 import gi
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import GdkPixbuf
-svg, base = sys.argv[1], sys.argv[2]
-for s in (16, 24, 32, 48, 64, 128, 256, 512):
-    folder = os.path.join(base, f"{s}x{s}", "apps")
-    os.makedirs(folder, exist_ok=True)
-    GdkPixbuf.Pixbuf.new_from_file_at_size(svg, s, s).savev(os.path.join(folder, "obsmix.png"), "png", [], [])
+svg, out = sys.argv[1], sys.argv[2]
+for s in map(int, sys.argv[3:]):
+    GdkPixbuf.Pixbuf.new_from_file_at_size(svg, s, s).savev(os.path.join(out, f"{s}.png"), "png", [], [])
 PY
+for s in "${SIZES[@]}"; do
+	put "$TMP/$s.png" "$ICONS/${s}x${s}/apps/obsmix.png" 644
+done
 
-cat > "$BIN/obsmix" << EOF
+cat > "$TMP/obsmix" << LAUNCHER
 #!/usr/bin/env bash
 exec "$ROOT/scripts/obsmix-run.sh" "\$@"
-EOF
-chmod 755 "$BIN/obsmix"
+LAUNCHER
+put "$TMP/obsmix" "$BIN/obsmix" 755
 
-cat > "$DATA/applications/obsmix.desktop" << EOF
+cat > "$TMP/obsmix.desktop" << DESKTOP
 [Desktop Entry]
 Type=Application
 Name=obsMix
@@ -48,8 +68,13 @@ Actions=designer;
 [Desktop Action designer]
 Name=Title Designer
 Exec=$BIN/obsmix --designer
-EOF
+DESKTOP
+put "$TMP/obsmix.desktop" "$DATA/applications/obsmix.desktop" 644
 
-command -v update-desktop-database > /dev/null && update-desktop-database -q "$DATA/applications" || true
-command -v gtk-update-icon-cache > /dev/null && gtk-update-icon-cache -q -t "$DATA/icons/hicolor" || true
-echo "obsMix installed in the menu ($DATA/applications/obsmix.desktop)"
+if [[ $CHANGED == 1 ]]; then
+	command -v update-desktop-database > /dev/null && update-desktop-database -q "$DATA/applications" || true
+	command -v gtk-update-icon-cache > /dev/null && gtk-update-icon-cache -q -t "$ICONS" || true
+	echo "obsMix installed in the menu ($DATA/applications/obsmix.desktop)"
+else
+	echo "obsMix already in the menu, nothing changed ($DATA/applications/obsmix.desktop)"
+fi
