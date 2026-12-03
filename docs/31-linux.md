@@ -203,3 +203,20 @@ bloco que falta ainda vira 21 ms de silêncio logo depois de play/restart/seek (
 
 Uma placa só com driver Windows não entra. Quando houver um driver V4L2 + ALSA, ela entra pelo mesmo caminho da
 câmera (`v4l2_input`) e do Audio Input (`pulse_input_capture`/ALSA).
+
+## Sessão X11 (GNOME on Xorg) num notebook híbrido (2026-12-03)
+
+Notebook com as telas na Intel e o obsMix desenhando na NVIDIA (PRIME): cada janela de vídeo é copiada da NVIDIA
+para a Intel. Medido com o projeto do usuário (1080p60), quadros perdidos em 10 s:
+
+| | thread de apresentação ligada (patch 0018) | desligada |
+|---|---|---|
+| janela principal, sem Fullscreen | ~200 | 0–1 |
+| com Fullscreen (1080×1920, monitor também na Intel) | ~200 | ~60 |
+
+- Por isso a thread só liga no Wayland (XWayland): `main.cpp` define `OBS_X11_PRESENT_THREAD=1` com
+  `WAYLAND_DISPLAY`, `0` numa sessão X11 (a variável posta à mão continua valendo).
+- O Fullscreen no X11 híbrido continua perdendo ~6 por segundo: é a cópia da tela cheia inteira entre as placas a
+  cada quadro. Testado e descartado: `_NET_WM_BYPASS_COMPOSITOR=2` (manter no compositor) não mudou nada.
+- Para usar esse notebook ao vivo: sessão Wayland (0,0 % no show de 2026-12-01) ou X11 no modo placa dedicada
+  (MUX na BIOS, se houver; não testado). Computador com uma placa só: não há cópia entre placas (não testado).

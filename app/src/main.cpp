@@ -177,6 +177,12 @@ int main(int argc, char *argv[])
 	// The video displays (ObsDisplay) only work on X11: on a Wayland session run through XWayland.
 	if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
 		qputenv("QT_QPA_PLATFORM", "xcb");
+	// Video windows presented from a thread of their own (OBS patch 0018): on XWayland it keeps a hidden
+	// window or a monitor change from stalling the output. On an X11 session it does the opposite on a
+	// laptop drawing on NVIDIA with the screens on Intel (PRIME): ~200 frames lost in 10 s against 1
+	// without it (measured 2026-12-03). So only under Wayland; OBS_X11_PRESENT_THREAD set by hand wins.
+	if (!qEnvironmentVariableIsSet("OBS_X11_PRESENT_THREAD"))
+		qputenv("OBS_X11_PRESENT_THREAD", qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") ? "0" : "1");
 #endif
 	QApplication app(argc, argv);
 	app.installEventFilter(new NoToolTips(&app));
