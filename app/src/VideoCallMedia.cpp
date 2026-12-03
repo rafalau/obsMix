@@ -51,6 +51,8 @@ uint64_t Clock::map(uint32_t rtp, uint64_t arrival)
 	lastArrival = std::max(lastArrival, a);
 	if (delay < offset)
 		offset = std::max(delay, offset - 5000000); // faster packets: down, 5 ms a packet at most
+	if (neverLate && delay > offset)
+		offset = delay; // late audio: follow the delay now (a stamp in the past grows libobs' buffering)
 	return uint64_t(media + offset + JitterMarginNs);
 }
 
@@ -136,7 +138,7 @@ void Call::decodeLoop()
 	AVCodecContext *video = nullptr, *audio = nullptr;
 	AVPacket *packet = av_packet_alloc();
 	AVFrame *frame = av_frame_alloc();
-	Clock videoClock(90000), audioClock(48000);
+	Clock videoClock(90000), audioClock(48000, true);
 	while (true) {
 		Packet p;
 		{
