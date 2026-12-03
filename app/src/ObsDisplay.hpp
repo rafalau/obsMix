@@ -26,6 +26,12 @@ public:
 	// Off: the display stays (its window is kept, hidden) but draws nothing. Creating a window's display
 	// costs 30-85 ms in the driver on Linux/NVIDIA (frames lost), so the Fullscreen is hidden, not closed.
 	void setDrawing(bool on);
+	// An input's thumbnail. On an X11 session of a hybrid laptop (screens on the integrated GPU, obsMix on
+	// NVIDIA) every swap of a GL window is copied between the GPUs while the video thread waits, and the
+	// thumbnails at 60 fps were what still lost frames (measured 2026-12-03: 0 lost with them off). There a
+	// thumbnail is drawn at ~15 fps, each on a different frame; elsewhere this changes nothing.
+	// OBSMIX_THUMBNAIL_FPS sets the rate (0 = every frame).
+	void setThumbnail(bool on);
 	void setBaseSize(uint32_t width, uint32_t height);
 	// Source mode: fit the source by its own size (any size), instead of the output canvas.
 	void setFitSource(bool on) { fitSource = on; }
@@ -74,7 +80,9 @@ private:
 
 	Mode mode;
 	OBSDisplay display;
-	bool drawing = true;
+	std::atomic<bool> drawing = true;
+	bool thumbnail = false;
+	static void paceThumbnails(void *, float);
 	std::mutex sourceMutex;
 	OBSSource source;
 	// 0 = follow the output size (Settings > Display); set for a source shown at its own size.

@@ -10,6 +10,8 @@
 #include <QWindow>
 
 #include <algorithm>
+#include <cmath>
+#include <vector>
 
 #if !defined(_WIN32) && !defined(__APPLE__)
 #include <obs-nix-platform.h>
@@ -52,8 +54,64 @@ ObsDisplay::ObsDisplay(Mode mode_, QWidget *parent) : QWidget(parent), mode(mode
 	});
 }
 
+namespace {
+// The thumbnails drawn at a lower rate (setThumbnail), read on the video thread each frame.
+std::mutex thumbnailMutex;
+std::vector<ObsDisplay *> thumbnails;
+uint32_t thumbnailDivisor = 0; // 0 = not worked out yet, 1 = every frame
+
+uint32_t workOutDivisor()
+{
+	const QByteArray fps = qgetenv("OBSMIX_THUMBNAIL_FPS");
+	double wanted = 15;
+	if (!fps.isEmpty())
+		wanted = fps.toDouble();
+	else if (!(qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") && qgetenv("__NV_PRIME_RENDER_OFFLOAD") == "1"))
+		return 1; // Wayland, or one GPU: every frame
+	obs_video_info ovi = {};
+	if (wanted <= 0 || !obs_get_video_info(&ovi) || !ovi.fps_den)
+		return 1;
+	const double rate = double(ovi.fps_num) / ovi.fps_den;
+	return uint32_t(std::max(1.0, std::round(rate / wanted)));
+}
+} // namespace
+
+// libobs' video thread, before the frame is drawn: each thumbnail draws on one frame in `divisor`, the
+// thumbnails spread over the frames (only a few swaps per frame). A skipped one keeps its last picture.
+void ObsDisplay::paceThumbnails(void *, float)
+{
+	static uint64_t frame = 0;
+	frame++;
+	std::lock_guard<std::mutex> lock(thumbnailMutex);
+	for (size_t i = 0; i < thumbnails.size(); i++) {
+		ObsDisplay *d = thumbnails[i];
+		if (d->display)
+			obs_display_set_enabled(d->display, d->drawing && (frame + i) % thumbnailDivisor == 0);
+	}
+}
+
+void ObsDisplay::setThumbnail(bool on)
+{
+	std::lock_guard<std::mutex> lock(thumbnailMutex);
+	if (!thumbnailDivisor) {
+		thumbnailDivisor = workOutDivisor();
+		if (thumbnailDivisor > 1) {
+			obs_add_tick_callback(paceThumbnails, nullptr);
+			blog(LOG_INFO, "[obsMix] thumbnails drawn on 1 frame in %u (X11 with PRIME offload)", thumbnailDivisor);
+		}
+	}
+	if (thumbnailDivisor <= 1 || on == thumbnail)
+		return;
+	thumbnail = on;
+	if (on)
+		thumbnails.push_back(this);
+	else
+		thumbnails.erase(std::remove(thumbnails.begin(), thumbnails.end(), this), thumbnails.end());
+}
+
 ObsDisplay::~ObsDisplay()
 {
+	setThumbnail(false); // before the display goes: the video thread reads it
 	// Destroying the display waits for any in-flight draw callback, so the source can go after it.
 	display = nullptr;
 }
@@ -135,7 +193,11 @@ void ObsDisplay::createDisplay()
 	if (!toGsWindow(windowHandle(), info.window))
 		return;
 
-	display = obs_display_create(&info, 0xFF000000);
+	OBSDisplay created = obs_display_create(&info, 0xFF000000);
+	{
+		std::lock_guard<std::mutex> lock(thumbnailMutex); // paceThumbnails reads it
+		display = std::move(created);
+	}
 	if (display) {
 		obs_display_add_draw_callback(display, draw, this);
 		if (!drawing)

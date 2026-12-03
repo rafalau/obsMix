@@ -228,3 +228,9 @@ para a Intel. Medido com o projeto do usuário (1080p60), quadros perdidos em 10
   Fullscreen perdeu o mesmo (não é a quantidade de dados).
 - Para usar esse notebook ao vivo: sessão Wayland (0,0 % no show de 2026-12-01) ou X11 no modo placa dedicada
   (MUX na BIOS, se houver; não testado). Computador com uma placa só: não há cópia entre placas (não testado).
+- **Janelinhas dos inputs a ~15 fps** (`ObsDisplay::setThumbnail`, só no X11 com PRIME; `OBSMIX_THUMBNAIL_FPS`
+  muda a taxa, 0 = todo quadro): com elas desligadas o resto (Preview, Program, Fullscreen) perdia 0; eram ~16
+  janelas de 208×118 trocando 60 vezes por segundo, cada troca copiada entre as placas. Agora cada uma desenha 1
+  quadro em 4 (1080p60), espalhadas pelos quadros (um callback de tick da libobs liga/desliga cada display).
+  Medido com o Fullscreen ligado: **0 perdidos em 60 s**. O vídeo continua decodificado no tamanho do arquivo; só a
+  miniatura se atualiza menos.
