@@ -81,7 +81,7 @@ namespace {
 
 
 // The top bar mirrors the monitor row (Preview | transitions | Output) with these values.
-constexpr int TransitionColumnWidth = 100;
+constexpr int TransitionColumnWidth = 115; // as wide as Fullscreen (with its arrow) above them
 constexpr int MasterMeterWidth = 12; // the Master's level, right of the transition buttons
 constexpr int MasterMeterGap = 3;
 constexpr int MonitorRowMargin = 6;
@@ -286,7 +286,7 @@ QWidget *MainWindow::buildTopBar()
 	ll->addStretch();
 
 	auto *middle = new QWidget(bar);
-	middle->setFixedWidth(TransitionColumnWidth + MasterMeterGap + MasterMeterWidth); // over the buttons and the meter
+	middle->setFixedWidth(TransitionColumnWidth); // over the buttons; the Master's meter sticks out right of it
 	auto *ml = new QHBoxLayout(middle);
 	ml->setContentsMargins(0, 0, 0, 0);
 	ml->setSpacing(1);
