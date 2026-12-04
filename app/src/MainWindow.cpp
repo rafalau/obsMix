@@ -286,7 +286,7 @@ QWidget *MainWindow::buildTopBar()
 	ll->addStretch();
 
 	auto *middle = new QWidget(bar);
-	middle->setFixedWidth(TransitionColumnWidth); // over the buttons; the Master's meter sticks out right of it
+	middle->setFixedWidth(TransitionColumnWidth + MasterMeterGap + MasterMeterWidth); // over the column below
 	auto *ml = new QHBoxLayout(middle);
 	ml->setContentsMargins(0, 0, 0, 0);
 	ml->setSpacing(1);
@@ -314,6 +314,7 @@ QWidget *MainWindow::buildTopBar()
 	});
 	ml->addWidget(fullscreenButton, 1);
 	ml->addWidget(screens);
+	ml->addSpacing(MasterMeterGap + MasterMeterWidth - ml->spacing()); // over the Master's meter: Fullscreen as wide as the buttons
 	auto [right, rl] = section();
 	rl->addStretch();
 	// "SRT" while the Output is sent over SRT: orange waiting / connecting, green connected. On the
