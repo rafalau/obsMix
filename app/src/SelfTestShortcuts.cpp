@@ -98,13 +98,19 @@ void SelfTest::addShortcutChecks()
 		shortcuts->deckPressed(deckDown.deckKey, deckDown.deckLabel, true);
 		const bool deckRelease = engine->preview() == a;
 		QString found;
-		auto finding = connect(shortcuts, &Shortcuts::deckFound, shortcuts, [&found](const QString &k, const QString &) { found += k + ';'; });
+		auto finding = connect(shortcuts, &Shortcuts::deckFound, shortcuts, [&found](const QString &k, const QString &, bool released) {
+			found += k + (released ? QStringLiteral(" release;") : QStringLiteral(" press;"));
+		});
 		shortcuts->setDeckFinding(true);
 		shortcuts->deckPressed(QStringLiteral("selftest:2,0"), QString());
 		shortcuts->deckPressed(QStringLiteral("selftest:2,0"), QString(), true);
 		shortcuts->setDeckFinding(false);
 		disconnect(finding);
-		const bool findPressOnly = found == QStringLiteral("selftest:2,0;");
+		const bool findBoth = found == QStringLiteral("selftest:2,0 press;selftest:2,0 release;");
+		const bool midiStates = !Shortcuts::isRelease({QString(), MidiInput::Message::Note, 1, 60, 100}) &&
+					Shortcuts::isRelease({QString(), MidiInput::Message::Note, 1, 60, 0}) &&
+					!Shortcuts::isRelease({QString(), MidiInput::Message::Control, 1, 20, 127}) &&
+					Shortcuts::isRelease({QString(), MidiInput::Message::Control, 1, 20, 0});
 		window->activateWindow();
 		window->setFocus();
 		QWidget *target = QApplication::focusWidget() ? QApplication::focusWidget() : window;
@@ -117,16 +123,17 @@ void SelfTest::addShortcutChecks()
 		const QJsonArray both = shortcuts->toJson();
 		shortcuts->fromJson(both);
 		const bool keptRelease = shortcuts->list().size() == 4 && !shortcuts->list()[0].onRelease && shortcuts->list()[1].onRelease;
-		check(QStringLiteral("atalhos: apertar e soltar (Stream Deck e tecla), Find so no aperto"),
-		      deckPress && deckRelease && deckTitle && findPressOnly && keyPress && keyRelease && keptRelease,
-		      QStringLiteral("deck press %1 release %2 title %3; Find %4; key press %5 release %6; read back %7")
+		check(QStringLiteral("atalhos: apertar e soltar (Stream Deck, tecla, MIDI), Find/Learn reconhecem Press e Release"),
+		      deckPress && deckRelease && deckTitle && findBoth && midiStates && keyPress && keyRelease && keptRelease,
+		      QStringLiteral("deck press %1 release %2 title %3; Find %4 MIDI states %8; key press %5 release %6; read back %7")
 			      .arg(deckPress)
 			      .arg(deckRelease)
 			      .arg(deckTitle)
 			      .arg(found)
 			      .arg(keyPress)
 			      .arg(keyRelease)
-			      .arg(keptRelease));
+			      .arg(keptRelease)
+			      .arg(midiStates));
 		shortcuts->setList(saved);
 		engine->removeInput(a);
 		engine->removeInput(b);

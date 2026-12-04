@@ -41,11 +41,13 @@ aparelho>:<coluna>,<linha>&label=Key N (<modelo>)`) e a cada 300 ms põe o títu
 
 ### Apertar e soltar (2026-12-04, pedido do usuário)
 
-Cada atalho tem **When: Pressed / Released**. A mesma tecla pode ter um atalho no aperto e outro ao soltar
+Cada atalho é de **Press** (aperto) ou **Release** (soltura). O **Find** (Stream Deck) e o **Learn** (MIDI)
+reconhecem sozinhos o que chegou: apertar grava Press; para Release, segura-se a tecla/botão, clica-se Find/Learn e
+solta-se. O estado aparece ao lado da tecla no editor ("Key 2 (Stream Deck Original) · Release") e na coluna When da
+lista; o campo **When** mostra o reconhecido e serve para escolher à mão (tecla do teclado). A mesma tecla pode ter um atalho no aperto e outro ao soltar
 (segurar para falar: AudioOn em Pressed, AudioOff em Released); a checagem de repetidos é por tecla + When.
 
-- **Stream Deck**: os dois plugins avisam também a tecla solta (`/api/streamdeck?release=<id>`); o Find só pega o
-  aperto. Uma tecla com os dois atalhos mostra o título e o tally do de aperto.
+- **Stream Deck**: os dois plugins avisam também a tecla solta (`/api/streamdeck?release=<id>`). Uma tecla com os dois atalhos mostra o título e o tally do de aperto.
 - **Teclado**: o soltar de uma tecla cujo aperto era de um atalho roda os atalhos Released dela (mesmo que os
   modificadores tenham sido soltos antes ou o foco tenha mudado).
 - **MIDI**: nota solta (note off ou velocity 0) roda os Released; um CC usado como botão é solto ao descer de 64.
@@ -53,7 +55,7 @@ Cada atalho tem **When: Pressed / Released**. A mesma tecla pode ter um atalho n
 - Plugin do StreamController: o id da tecla (número de série do aparelho, lido por USB) é calculado uma vez, não a
   cada 300 ms; o log do StreamController mostra "obsMix Shortcut: Key N (...) is <id>" e avisa quando o obsMix não
   responde.
-- **Testado**: selftest `atalhos: apertar e soltar` (tecla do Stream Deck e F9: aperto e soltura, Find só no
-  aperto, salvo e lido de volta; `OBSMIX_SELFTEST_ONLY=shortcuts`); a API aceita `release=`; o plugin carregou e
+- **Testado**: selftest `atalhos: apertar e soltar` (tecla do Stream Deck e F9: aperto e soltura; Find entrega Press e
+  Release; nota/CC reconhecidos como Press/Release; salvo e lido de volta; `OBSMIX_SELFTEST_ONLY=shortcuts`); a API aceita `release=`; o plugin carregou e
   identificou a tecla do usuário ("Key 2 (Stream Deck Original)"). **Não testado**: com o aparelho na mão, nem a
   nota MIDI solta (só o aperto está no selftest), nem o plugin do Windows (só `node --check`).

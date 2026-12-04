@@ -58,6 +58,9 @@ public:
 	// Learn: the next MIDI button / fader moved is handed to `learned` instead of running anything.
 	void setLearning(bool on);
 	static QString midiText(const Shortcut &s); // "Note 60 ch 1 (X-Touch)"; empty without MIDI
+	static QString stateText(const Shortcut &s); // "Press" / "Release"
+	// Learn: a MIDI message is a press or a release (note off / velocity 0, a control under 64).
+	static bool isRelease(const MidiInput::Message &m) { return m.value == 0 || (m.kind == MidiInput::Message::Control && m.value < 64); }
 	// Stream Deck (the plugin, through the API: /api/streamdeck). A key pressed runs its shortcuts,
 	// or is handed to `deckFound` while Find waits. deckState: what each key shows (JSON).
 	void deckPressed(const QString &key, const QString &label, bool released = false);
@@ -67,7 +70,7 @@ public:
 signals:
 	void changed();
 	void learned(const MidiInput::Message &message);
-	void deckFound(const QString &key, const QString &label);
+	void deckFound(const QString &key, const QString &label, bool released);
 
 protected:
 	bool eventFilter(QObject *watched, QEvent *event) override;
