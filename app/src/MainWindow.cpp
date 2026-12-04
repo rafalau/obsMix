@@ -731,8 +731,9 @@ QWidget *MainWindow::buildCategoryBar()
 {
 	auto *bar = barWidget(this, 34);
 	auto *l = new QHBoxLayout(bar);
-	l->setContentsMargins(8, 4, 8, 4);
-	l->setSpacing(5);
+	l->setContentsMargins(8, 4, 8, 0); // tabs sit on the line over the inputs
+	bar->setStyleSheet(QStringLiteral("QWidget#bar { border-bottom: 2px solid #4A5163; }"));
+	l->setSpacing(3);
 
 	// Dropping an input on a tab puts it in that category (TODAS: none).
 	auto toCategory = [this](int category) {
@@ -766,8 +767,8 @@ QWidget *MainWindow::buildCategoryBar()
 		b->setCheckable(true);
 		b->setMinimumWidth(30);
 		b->setContextMenuPolicy(Qt::CustomContextMenu);
-		b->setStyleSheet(QStringLiteral("QPushButton { background: %1; } QPushButton:checked { border: 2px solid white; }"
-						" QPushButton:pressed { border: 2px solid #FFD54A; }")
+		b->setStyleSheet(QStringLiteral("QPushButton { background: %1; } QPushButton:checked { border: 2px solid white; border-bottom: none; }"
+						" QPushButton:pressed { border: 2px solid #FFD54A; border-bottom: none; }")
 					 .arg(Theme::CategoryColors[i].name()));
 		connect(b, &QPushButton::clicked, this, [this, i] {
 			activeCategory = i;

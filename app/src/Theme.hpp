@@ -47,7 +47,7 @@ QPushButton#overlayButton:checked { background: #F59E0B; border-color: #FBBF24; 
 QWidget#bar QPushButton#barButton { background: transparent; border: 1px solid transparent; border-radius: 6px; font-weight: 600; color: #E9ECF2; }
 QWidget#bar QPushButton#barButton:hover { background: #3A4050; border-color: #4A5163; color: #FFFFFF; }
 QWidget#bar QPushButton#barButton:checked { background: #8B6CFF; color: #FFFFFF; }
-QPushButton#category { padding: 2px 12px; font-weight: 600; border-radius: 11px; }
+QPushButton#category { padding: 2px 14px; font-weight: 600; border: none; border-top-left-radius: 8px; border-top-right-radius: 8px; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 QLabel#monitorHeader { font-size: 10pt; font-weight: 600; padding-left: 10px; }
 QLabel#timecode { background: transparent; color: #FFFFFF; font-family: "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: 12pt; qproperty-alignment: AlignCenter; }
 QLabel#status { background: #1B1D23; color: #A3ABBA; padding-left: 10px; }
