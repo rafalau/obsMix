@@ -1,9 +1,15 @@
 # obsMix plugin for StreamController (Stream Deck on Linux; docs/27).
 #
-# One action, "obsMix Function": the key runs an obsMix function through its control API
-# (http://<host>:<port>/api/?Function=...&Input=...&Value=..., the same as Shortcuts and Triggers).
-# A key with an input shows a tally: red while the input is on air (Output or an Overlay), green
-# while it is in Preview. One thread reads obsMix's state every 300 ms for all keys.
+# - obsMix Shortcut (as the program of reference does, the same as the Windows plugin): the key only tells
+#   obsMix it was pressed (/api/streamdeck?press=<deck serial>:<column>,<row>&label=Key N (deck)); what it does
+#   is set in obsMix (Shortcuts > Add > Stream Deck > Find). obsMix also says what each key shows: title
+#   and tally (GET /api/streamdeck, JSON).
+# - obsMix Function: the key runs an obsMix function through its control API
+#   (http://<host>:<port>/api/?Function=...&Input=...&Value=..., the same as Shortcuts and Triggers).
+#   A key with an input shows a tally: red while the input is on air (Output or an Overlay), green
+#   while it is in Preview.
+# - obsMix Push to Talk.
+# One thread reads obsMix's state every 300 ms for all keys.
 import json
 import os
 import threading
@@ -86,6 +92,18 @@ def run_api(base, params):
         return False
 
 
+def read_deck(base, press=None, label=None, timeout=1.5):
+    """obsMix's Stream Deck keys ({"keys": {id: {"title", "tally"}}, "finding"}); a press first when given."""
+    url = base + "streamdeck"
+    if press:
+        url += "?" + urllib.parse.urlencode({"press": press, "label": label or ""})
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            return json.loads(r.read()) if r.status == 200 else None
+    except Exception:
+        return None
+
+
 def microphone(live, size=256):
     """A microphone drawn for the key: white on red when the sound is on, grey and crossed when off."""
     from PIL import Image, ImageDraw
@@ -150,11 +168,19 @@ class Tally:
         while True:
             with self.lock:
                 actions = list(self.actions)
-            bases = {a.base() for a in actions if a.wants_tally()}
+            shortcuts = [a for a in actions if isinstance(a, ShortcutAction)]
+            others = [a for a in actions if not isinstance(a, ShortcutAction)]
+            decks = {b: read_deck(b, timeout=0.8) for b in {a.base() for a in shortcuts}}
+            for a in shortcuts:
+                try:
+                    a.show_deck(decks.get(a.base()))
+                except Exception as e:
+                    log.debug(f"obsMix deck: {e}")
+            bases = {a.base() for a in others if a.wants_tally()}
             states = {b: read_state(b, timeout=0.8) for b in bases}
             with self.lock:
                 self.states.update(states)
-            for a in actions:
+            for a in others:
                 try:
                     a.show_tally(states.get(a.base()) if a.wants_tally() else None)
                 except Exception as e:
@@ -305,6 +331,98 @@ class FunctionAction(KeyAction):
         return rows
 
 
+class ShortcutAction(KeyAction):
+    """The key only reports its presses; obsMix decides what it does (Shortcuts > Add > Stream Deck > Find)
+    and what it shows (title, tally)."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.shown = None
+
+    def setting(self, name, default=""):
+        return self.get_settings().get(name, default)
+
+    def put(self, name, value):
+        s = self.get_settings()
+        s[name] = value
+        self.set_settings(s)
+
+    def base(self):
+        return api_base(self.setting("address", DEFAULT_ADDRESS))
+
+    def where(self):
+        """Its id in obsMix (<deck serial>:<column>,<row>) and the name the operator reads ("Key 5 (Stream Deck MK.2)")."""
+        column, row = getattr(self.input_ident, "coords", (0, 0))
+        deck = self.deck_controller.deck
+        try:
+            serial = deck.get_serial_number()
+            name = deck.deck_type()
+            _, columns = deck.key_layout()
+        except Exception:
+            serial, name, columns = "deck", "Stream Deck", 5
+        return f"{serial}:{column},{row}", f"Key {row * columns + column + 1} ({name})"
+
+    def on_ready(self):
+        self.shown = None
+        TALLY.add(self)
+
+    def on_remove(self):
+        TALLY.remove(self)
+
+    def on_removed_from_cache(self):
+        TALLY.remove(self)
+
+    # The other key events: nothing (StreamController 1.5 passes them a data argument).
+    def on_key_up(self, *args):
+        pass
+
+    def on_key_short_up(self, *args):
+        pass
+
+    def on_key_hold_start(self, *args):
+        pass
+
+    def on_key_hold_stop(self, *args):
+        pass
+
+    def on_key_down(self, *args):
+        key, label = self.where()
+        base = self.base()
+
+        def press():
+            deck = read_deck(base, key, label)
+            if deck is None:
+                self.show_error(duration=1)
+            else:
+                self.show_deck(deck)
+
+        threading.Thread(target=press, daemon=True).start()
+
+    def show_deck(self, deck):
+        key, _ = self.where()
+        k = (deck or {}).get("keys", {}).get(key) or {}
+        shown = (k.get("title", ""), k.get("tally", ""))
+        if shown == self.shown:
+            return
+        self.shown = shown
+        self.set_center_label(shown[0], font_size=11)
+        tally = shown[1]
+        self.set_background_color(RED if tally == "program" else GREEN if tally == "preview" else NONE)
+
+    def get_config_rows(self):
+        key, label = self.where()
+        info = Adw.ActionRow(title=label, subtitle="In obsMix: Shortcuts > Add > Stream Deck > Find, then press this key")
+        address_row = Adw.EntryRow(title="obsMix address (host:port)")
+        address_row.set_text(str(self.setting("address", DEFAULT_ADDRESS)))
+
+        def address_changed(row):
+            self.put("address", row.get_text())
+            self.shown = None
+
+        address_row.connect("changed", address_changed)
+        return [info, address_row]
+
+
 class PushToTalkAction(KeyAction):
     """Hold to talk: the input's sound on while the key is held, off when it is let go. The key shows
     obsMix's own state of that sound (a microphone, red while on)."""
@@ -425,6 +543,18 @@ class ObsMixPlugin(PluginBase):
             },
         )
         self.add_action_holder(self.function_holder)
+        self.shortcut_holder = ActionHolder(
+            plugin_base=self,
+            action_base=ShortcutAction,
+            action_id_suffix="Shortcut",
+            action_name="obsMix Shortcut",
+            action_support={
+                Input.Key: ActionInputSupport.SUPPORTED,
+                Input.Dial: ActionInputSupport.UNSUPPORTED,
+                Input.Touchscreen: ActionInputSupport.UNSUPPORTED,
+            },
+        )
+        self.add_action_holder(self.shortcut_holder)
         self.talk_holder = ActionHolder(
             plugin_base=self,
             action_base=PushToTalkAction,

@@ -26,3 +26,15 @@ Como no programa de referência: no Stream Deck, a tecla só recebe a ação; o 
     antes continuam.
 - **Não testado**: com o aparelho na mão (arrastar a ação nova para uma tecla e apertar).
 - **Não feito**: a miniatura ao vivo do input na tecla (Display: Thumbnail no programa de referência, ~4×/s).
+
+### Linux: a mesma ação no StreamController (2026-12-04)
+
+O plugin do StreamController (`streamdeck/streamcontroller/com_obsmix_Control`, `install.sh`) ganhou a ação
+**obsMix Shortcut**, igual à do Windows: a tecla só avisa o aperto (`/api/streamdeck?press=<serial do
+aparelho>:<coluna>,<linha>&label=Key N (<modelo>)`) e a cada 300 ms põe o título (rótulo do centro) e o tally
+(fundo vermelho/verde) que o obsMix manda. As ações obsMix Function e Push to Talk continuam.
+
+- A identificação da tecla usa o número de série do aparelho (no Windows, o id que o app da Elgato dá): um preset
+  levado de um sistema para o outro precisa de um novo **Find** em cada tecla.
+- **Testado**: o plugin carrega no StreamController do usuário (log sem erro) e o obsMix responde em
+  `/api/streamdeck`. **Não testado**: arrastar a ação para uma tecla, Find e apertar (precisa do aparelho na mão).
