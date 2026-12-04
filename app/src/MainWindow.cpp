@@ -18,6 +18,8 @@
 #include "Engine.hpp"
 #include "FlowLayout.hpp"
 #include "Icons.hpp"
+#include "LevelMeter.hpp"
+#include "AudioEngine.hpp"
 #include "Placeholder.hpp"
 #include "InputTile.hpp"
 #include "SystemStats.hpp"
@@ -80,6 +82,8 @@ namespace {
 
 // The top bar mirrors the monitor row (Preview | transitions | Output) with these values.
 constexpr int TransitionColumnWidth = 100;
+constexpr int MasterMeterWidth = 10; // the Master's level, right of the transition buttons
+constexpr int MasterMeterGap = 4;
 constexpr int MonitorRowMargin = 6;
 constexpr int MonitorRowSpacing = 4;
 
@@ -187,7 +191,18 @@ MainWindow::MainWindow(Engine *engine_, QWidget *parent)
 	monitorsLayout->setSpacing(MonitorRowSpacing);
 	loadProgramView(); // what the PGM window shows (its gear)
 	monitorsLayout->addWidget(buildMonitor(false, previewMonitor), 1);
-	monitorsLayout->addWidget(buildTransitionColumn());
+	// The transition buttons and, right of them, the Master's level (as the program of reference shows it).
+	auto *centre = new QWidget(monitors);
+	auto *cl = new QHBoxLayout(centre);
+	cl->setContentsMargins(0, 0, 0, 0);
+	cl->setSpacing(MasterMeterGap);
+	cl->addWidget(buildTransitionColumn());
+	masterMeter = new LevelMeter(centre);
+	masterMeter->setFixedWidth(MasterMeterWidth);
+	AudioEngine *audio = engine->audio();
+	masterMeter->setSource([audio] { return std::pair<float, float>{audio->masterPeak().left.load(), audio->masterPeak().right.load()}; });
+	cl->addWidget(masterMeter);
+	monitorsLayout->addWidget(centre);
 	monitorsLayout->addWidget(buildMonitor(true, programMonitor), 1);
 
 	auto *lower = new QWidget(splitter);
@@ -279,7 +294,7 @@ QWidget *MainWindow::buildTopBar()
 	ll->addStretch();
 
 	auto *middle = new QWidget(bar);
-	middle->setFixedWidth(TransitionColumnWidth);
+	middle->setFixedWidth(TransitionColumnWidth + MasterMeterGap + MasterMeterWidth); // over the buttons and the meter
 	auto *ml = new QHBoxLayout(middle);
 	ml->setContentsMargins(0, 0, 0, 0);
 	ml->setSpacing(1);
@@ -1292,6 +1307,8 @@ void MainWindow::updateStatus()
 			.arg(st.encodeSkipped)
 			.arg(st.outputDropped)
 			.arg(recentLoss ? QStringLiteral("white") : status->palette().color(QPalette::WindowText).name());
+	if (masterMeter)
+		masterMeter->setDimmed(engine->audio()->masterMuted());
 	if (engine->audio()->anySolo())
 		text += QStringLiteral("&nbsp;&nbsp;&nbsp;<span style='background:#C8A000; color:black; font-weight:700'>"
 				       "&nbsp;SOLO&nbsp;</span>");
