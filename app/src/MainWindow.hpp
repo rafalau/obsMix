@@ -110,6 +110,7 @@ private:
 	void refreshState();
 	void updateTitle(); // "obsMix 1.0 beta - 1080p29,97 (1920x1080) - preset.obsmix"
 	void refreshTick();
+	QString monitorTitle(bool program, Input *input, const QString &programView) const;
 	void refreshMonitor(Monitor &monitor, Input *input, const QColor &colour);
 	// What the Program monitor shows (its gear, MainWindowProgramView.cpp): the Output unless chosen.
 	void loadProgramView();

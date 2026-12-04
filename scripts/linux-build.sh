@@ -11,13 +11,13 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OBS="$ROOT/obs-studio"
-BUILD="$OBS/build_ubuntu"
+BUILD="${OBSMIX_BUILD:-$ROOT/build-obs}"
 PREFIX="${OBSMIX_PREFIX:-$HOME/obsmix}"
 DEPS="${OBSMIX_DEPS:-$HOME/deps/install}"
 
 if [[ ! -f "$BUILD/build.ninja" || "${1:-}" == "--reconfigure" ]]; then
 	# The preset sets ENABLE_VLC etc. on every run: always pass all the options together.
-	cmake -S "$OBS" --preset ubuntu \
+	cmake -S "$OBS" -B "$BUILD" --preset ubuntu \
 		-DCMAKE_BUILD_TYPE=RelWithDebInfo \
 		-DENABLE_BROWSER=OFF -DENABLE_AJA=OFF -DENABLE_VLC=OFF -DENABLE_SCRIPTING=OFF \
 		-DENABLE_WEBSOCKET=OFF -DENABLE_NEW_MPEGTS_OUTPUT=OFF -DENABLE_FRONTEND=OFF \

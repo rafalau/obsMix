@@ -85,12 +85,15 @@ InputTile::InputTile(Engine *engine_, Input *input, QWidget *parent) : QFrame(pa
 {
 	setFixedWidth(TileWidth);
 	setAcceptDrops(true);
-	setStyleSheet(QStringLiteral("InputTile { background: #0A0F14; }"
-				     "QPushButton { background: #18305E; font-size: 8pt; padding: 0; min-height: %1px; }"
-				     "QPushButton:checked { background: #FF8C00; }"
-				     "QPushButton#audio:checked { background: #006454; }"
-				     "QPushButton#loop:checked { background: #006400; border: 1px solid #00A000; }"
-				     "QPushButton#settings { background: #8B0000; border: 1px solid #C00000; }")
+	setStyleSheet(QStringLiteral("InputTile { background: #1A1E26; border: 1px solid #262C38; border-radius: 10px; }"
+				     "QPushButton { background: #232935; color: #C9CFDA; border: none; border-radius: 4px; font-size: 8pt;"
+				     " font-weight: 600; padding: 0; min-height: %1px; }"
+				     "QPushButton:hover { background: #2F3646; color: #FFFFFF; }"
+				     "QPushButton:checked { background: #F59E0B; color: #111318; }"
+				     "QPushButton#audio:checked { background: #0F766E; color: #FFFFFF; }"
+				     "QPushButton#loop:checked { background: #15803D; }"
+				     "QPushButton#settings { background: #232935; }"
+				     "QPushButton#settings:hover { background: #7C5CFF; }")
 			      .arg(RowHeight));
 
 	auto *outer = new QHBoxLayout(this);
@@ -106,14 +109,14 @@ InputTile::InputTile(Engine *engine_, Input *input, QWidget *parent) : QFrame(pa
 	speedPanel->hide();
 	outer->addWidget(speedPanel);
 	auto *layout = new QVBoxLayout(body);
-	layout->setContentsMargins(0, 0, 0, 0);
-	layout->setSpacing(1);
+	layout->setContentsMargins(4, 2, 4, 4);
+	layout->setSpacing(3);
 
 	header = new QWidget(this);
-	header->setFixedHeight(24);
+	header->setFixedHeight(26);
 	header->setAttribute(Qt::WA_StyledBackground);
 	auto *headerLayout = new QHBoxLayout(header);
-	headerLayout->setContentsMargins(6, 0, 2, 0);
+	headerLayout->setContentsMargins(2, 0, 0, 0);
 	headerLayout->setSpacing(6);
 	numberLabel = new QLabel(header);
 	nameLabel = new QLabel(header);
@@ -141,7 +144,7 @@ InputTile::InputTile(Engine *engine_, Input *input, QWidget *parent) : QFrame(pa
 	auto *row1 = new QHBoxLayout;
 	auto *row2 = new QHBoxLayout;
 	for (auto *row : {row1, row2}) {
-		row->setSpacing(1);
+		row->setSpacing(2);
 		row->setContentsMargins(0, 0, 0, 0);
 	}
 	for (int i = 0; i < 8; i++) {
@@ -282,8 +285,8 @@ void InputTile::showDropMark(bool on)
 	if (dropMark == on)
 		return;
 	dropMark = on;
-	const QString normal = QStringLiteral("InputTile { background: #0A0F14; }");
-	const QString marked = QStringLiteral("InputTile { background: #FF8C00; }");
+	const QString normal = QStringLiteral("InputTile { background: #1A1E26; border: 1px solid #262C38; border-radius: 10px; }");
+	const QString marked = QStringLiteral("InputTile { background: #3A2A10; border: 2px solid #F59E0B; border-radius: 10px; }");
 	setStyleSheet(styleSheet().replace(on ? normal : marked, on ? marked : normal));
 }
 
@@ -388,8 +391,16 @@ void InputTile::refresh()
 		colour = Theme::PreviewOrange;
 
 	if (colour != headerColour) {
+		// Novo visual: no coloured bar; the number is a coloured tag and a line under the name shows the tally.
 		headerColour = colour;
-		header->setStyleSheet(QStringLiteral("background: %1;").arg(colour.name()));
+		const bool tally = colour != Theme::InputBlue;
+		header->setStyleSheet(QStringLiteral("QWidget { background: transparent; border-bottom: 2px solid %1; }")
+					      .arg(tally ? colour.name() : QStringLiteral("transparent")));
+		numberLabel->setStyleSheet(QStringLiteral("background: %1; color: %2; border: none; border-radius: 4px; padding: 0 5px;"
+							  " font-weight: 800; font-size: 8pt;")
+						   .arg(colour.name(), tally ? QStringLiteral("#0B0D11") : QStringLiteral("#E7EAF0")));
+		nameLabel->setStyleSheet(QStringLiteral("background: transparent; border: none; font-weight: 600; color: %1;")
+						 .arg(tally ? colour.lighter(130).name() : QStringLiteral("#E7EAF0")));
 	}
 
 	const bool speed = in->showSpeed && !in->minimized;
