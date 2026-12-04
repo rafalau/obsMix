@@ -138,7 +138,7 @@ void SeekBar::paintEvent(QPaintEvent *)
 	}
 
 	// Track
-	p.fillRect(QRect(t.left(), midY - 2, t.width(), 4), QColor(0x40, 0x4B, 0x56));
+	p.fillRect(QRect(t.left(), midY - 2, t.width(), 4), QColor(0x56, 0x5D, 0x6E));
 
 	// In / out marks (green square = start, red square = end), at the ends when not set
 	const int inX = markIn >= 0.0 ? t.left() + int(std::round(markIn * t.width())) : t.left();
@@ -151,7 +151,7 @@ void SeekBar::paintEvent(QPaintEvent *)
 	// Handle
 	const int x = t.left() + int(std::round(position * t.width()));
 	const QRect handle(x - HandleWidth / 2, midY - 9, HandleWidth, 18);
-	p.fillRect(handle, QColor(0x4A, 0x55, 0x60));
+	p.fillRect(handle, QColor(0x56, 0x5D, 0x6E));
 	p.setPen(QPen(Qt::white, 1));
 	p.drawRect(handle.adjusted(0, 0, -1, -1));
 }
@@ -215,7 +215,7 @@ void Knob::paintEvent(QPaintEvent *)
 	p.setRenderHint(QPainter::Antialiasing);
 	const qreal size = std::min(width(), height()) - 2;
 	const QRectF disc((width() - size) / 2.0, (height() - size) / 2.0, size, size);
-	p.setPen(QPen(QColor(0x3A, 0x43, 0x4C), 1));
+	p.setPen(QPen(QColor(0x4A, 0x51, 0x63), 1));
 	p.setBrush(QColor(0x2A, 0x31, 0x38));
 	p.drawEllipse(disc);
 
@@ -320,7 +320,7 @@ void Spinner::paintEvent(QPaintEvent *)
 	const QRectF r = QRectF(rect()).adjusted(w, w, -w, -w);
 	p.setPen(QPen(QColor(255, 255, 255, 40), w));
 	p.drawEllipse(r); // the track
-	QPen arc(QColor("#3B8EF0"), w);
+	QPen arc(QColor("#8B6CFF"), w);
 	arc.setCapStyle(Qt::RoundCap);
 	p.setPen(arc);
 	p.drawArc(r, -angle * 16, 100 * 16); // a quarter-and-a-bit, turning

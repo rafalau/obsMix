@@ -43,22 +43,22 @@ constexpr int PadButton = 64; // pan / tilt buttons (square)
 
 const char *PageStyle = R"(
 QPushButton#ptzPad { min-width: 64px; max-width: 64px; min-height: 64px; max-height: 64px; padding: 0;
-	border-radius: 10px; background: #2A323B; }
-QPushButton#ptzPad:pressed { background: #3B8EF0; border-color: #3B8EF0; }
+	border-radius: 10px; background: #3A4050; }
+QPushButton#ptzPad:pressed { background: #8B6CFF; border-color: #8B6CFF; }
 QPushButton#ptzHome { min-width: 64px; max-width: 64px; min-height: 64px; max-height: 64px; padding: 0;
-	border-radius: 32px; background: #232A31; }
-QPushButton#ptzHome:pressed { background: #3B8EF0; }
+	border-radius: 32px; background: #2A2E37; }
+QPushButton#ptzHome:pressed { background: #8B6CFF; }
 QPushButton#ptzWide { min-height: 44px; padding: 0 10px; font-size: 13px; font-weight: 600; }
-QPushButton#ptzWide:pressed { background: #3B8EF0; border-color: #3B8EF0; }
+QPushButton#ptzWide:pressed { background: #8B6CFF; border-color: #8B6CFF; }
 QPushButton#ptzSmall { min-width: 0; padding: 4px 10px; }
 QPushButton#ptzSave { background: #2E8B47; color: #FFFFFF; border: none; border-radius: 8px; font-weight: 600;
 	font-size: 14px; }
 QPushButton#ptzSave:hover { background: #36A153; }
 QPushButton#ptzSave:pressed { background: #26733B; }
-QPushButton#ptzSave:disabled { background: #2A323B; color: #5C6670; }
-QFrame#ptzCard { background: #232A31; border: 1px solid #333C46; border-radius: 8px; }
-QFrame#ptzCard[current="true"] { border: 2px solid #3B8EF0; }
-QFrame#ptzPanel { background: #1B2127; border: 1px solid #2C343C; border-radius: 10px; }
+QPushButton#ptzSave:disabled { background: #3A4050; color: #6A7285; }
+QFrame#ptzCard { background: #2A2E37; border: 1px solid #3F4553; border-radius: 8px; }
+QFrame#ptzCard[current="true"] { border: 2px solid #8B6CFF; }
+QFrame#ptzPanel { background: #1B2127; border: 1px solid #343945; border-radius: 10px; }
 QLabel#ptzTitle { color: #8A949E; font-weight: 600; text-transform: uppercase; }
 QLabel#ptzHint { color: #8A949E; }
 )";

@@ -203,7 +203,7 @@ protected:
 		QFont small = font();
 		small.setPixelSize(11);
 		p.setFont(small);
-		p.fillRect(rect(), QColor(0x0A, 0x0F, 0x14));
+		p.fillRect(rect(), QColor(0x16, 0x18, 0x1D));
 		const QVector<Row> list = rows();
 		p.setPen(QColor(0x9A, 0xA5, 0xB1));
 		if (list.isEmpty()) {
@@ -219,7 +219,7 @@ protected:
 		// Seconds along the top.
 		for (int s = 0; s <= int(length); s++) {
 			const double x = names + s * px;
-			p.setPen(QColor(0x40, 0x4B, 0x56));
+			p.setPen(QColor(0x56, 0x5D, 0x6E));
 			p.drawLine(QPointF(x, 14), QPointF(x, height()));
 			p.setPen(QColor(0x9A, 0xA5, 0xB1));
 			p.drawText(QPointF(x + 2, 11), QStringLiteral("%1 s").arg(s));
@@ -229,7 +229,7 @@ protected:
 			const Row &r = list[i];
 			const int y = 16 + i * rowH;
 			if (r.path == selected)
-				p.fillRect(QRect(0, y, width(), rowH), QColor(0x1A, 0x3C, 0x75));
+				p.fillRect(QRect(0, y, width(), rowH), QColor(0x4B, 0x3A, 0x99));
 			p.setPen(Qt::white);
 			p.drawText(QRect(4, y, names - 8, rowH), Qt::AlignVCenter | Qt::AlignLeft,
 				   p.fontMetrics().elidedText(r.name, Qt::ElideRight, names - 8));
@@ -397,7 +397,7 @@ TitleProperties::TitleProperties(TitleDesigner *owner) : designer(owner)
 			designer->changeSelected([i](Title::Element &e) {
 				Title::Brush &b = e.fill;
 				const QColor first = b.kind == Title::Brush::Solid ? b.color
-						     : b.stops.isEmpty()	   ? QColor(0x1A, 0x3C, 0x75)
+						     : b.stops.isEmpty()	   ? QColor(0x4B, 0x3A, 0x99)
 										   : b.stops.first().color;
 				if (i == 0) {
 					b.kind = Title::Brush::None;

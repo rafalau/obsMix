@@ -14,19 +14,19 @@
 namespace {
 
 const char *Style = R"(
-QDialog { background: #15191E; }
-QLabel { color: #E6EAEE; background: transparent; }
+QDialog { background: #1B1D23; }
+QLabel { color: #E7EAF0; background: transparent; }
 QLabel#name { font-weight: 700; font-size: 11pt; }
 QLabel#missing { color: #FF5A5A; font-weight: 700; }
-QPushButton { background: #2A323B; color: #FFFFFF; border: 1px solid #36404A; border-radius: 6px; padding: 7px 18px;
+QPushButton { background: #3A4050; color: #FFFFFF; border: 1px solid #4A5163; border-radius: 6px; padding: 7px 18px;
 	font-weight: 600; min-width: 90px; }
-QPushButton:hover { background: #333C46; }
+QPushButton:hover { background: #3F4553; }
 QPushButton:disabled { color: #6B7580; }
-QPushButton#open { background: #3B8EF0; border: none; }
-QPushButton#open:hover { background: #5AA2F5; }
-QTreeWidget { background: #FFFFFF; color: #111111; border: 1px solid #2C343C; outline: none; }
+QPushButton#open { background: #8B6CFF; border: none; }
+QPushButton#open:hover { background: #A994FF; }
+QTreeWidget { background: #FFFFFF; color: #111111; border: 1px solid #343945; outline: none; }
 QTreeWidget::item { padding: 2px; }
-QTreeWidget::item:selected { background: #CFE3FB; color: #111111; }
+QTreeWidget::item:selected { background: #E4DCFF; color: #111111; }
 QHeaderView::section { background: #F2F4F6; color: #111111; border: none; border-right: 1px solid #DADDE1; padding: 3px 6px; }
 )";
 

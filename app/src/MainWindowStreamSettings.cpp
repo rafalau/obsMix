@@ -44,7 +44,7 @@ const Service Services[] = {
 };
 
 const char *SwitchStyle = "QPushButton { min-width: 74px; min-height: 30px; border-radius: 15px; font-weight: 700;"
-			  " background: #3A424B; color: #C8D0D8; border: none; }"
+			  " background: #4A5163; color: #C8D0D8; border: none; }"
 			  "QPushButton:checked { background: #2EA043; color: white; }";
 
 // The service a URL belongs to (0: Custom).
@@ -195,7 +195,7 @@ bool MainWindow::showStreamSettings(bool startAfter)
 		p.onOff->setText(on ? tr("ON") : tr("OFF"));
 		p.fields->setVisible(on); // off: only the switch and why
 		const QString name = p.name->text().trimmed().isEmpty() ? tr("Stream %1").arg(c + 1) : p.name->text().trimmed();
-		QString text, colour = QStringLiteral("#AEB7C2");
+		QString text, colour = QStringLiteral("#A3ABBA");
 		if (live[c]) {
 			text = tr("Streaming now: changes apply the next time it starts.");
 			colour = QStringLiteral("#FF5A5A");

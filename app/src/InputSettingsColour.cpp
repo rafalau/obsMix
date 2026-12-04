@@ -50,7 +50,7 @@ public:
 	PickColourDialog(const QImage &frame, QWidget *parent) : QDialog(parent), frame(frame)
 	{
 		setWindowTitle(tr("Pick Key Colour"));
-		setStyleSheet("QDialog { background: #15191E; } QLabel#bar { background: #1E3A5F; color: #FFFFFF; padding: 10px; }");
+		setStyleSheet("QDialog { background: #1B1D23; } QLabel#bar { background: #3A2F6B; color: #FFFFFF; padding: 10px; }");
 		auto *l = new QVBoxLayout(this);
 		l->setContentsMargins(0, 0, 0, 0);
 		l->setSpacing(0);
@@ -274,7 +274,7 @@ QWidget *InputSettingsDialog::colourKeyPage()
 	outer->addLayout(bgRow);
 
 	auto *hint = new QLabel(tr("What is taken out shows black here, or the Background; on Output it is transparent."), page);
-	hint->setStyleSheet("color: #AEB7C2;");
+	hint->setStyleSheet("color: #A3ABBA;");
 	outer->addWidget(hint);
 	outer->addWidget(previewOf(engine, input, page), 1);
 

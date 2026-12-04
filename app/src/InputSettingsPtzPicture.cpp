@@ -158,7 +158,7 @@ QWidget *InputSettingsDialog::ptzPictureTab(std::function<QString()> address)
 				   "greyed out."),
 				tab);
 	note->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed); // one line; never widens the window
-	note->setStyleSheet(QStringLiteral("color: #AEB7C2;"));
+	note->setStyleSheet(QStringLiteral("color: #A3ABBA;"));
 	outer->addWidget(note);
 
 	// --- The camera's picture on the left (to see each change), the settings on the right ---------

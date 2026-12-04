@@ -25,16 +25,16 @@
 namespace {
 
 const char *Style = R"(
-CallManager { background: #1F2328; }
+CallManager { background: #23262E; }
 QLabel, QCheckBox, QGroupBox { color: #FFFFFF; }
-QGroupBox { border: 1px solid #39424C; border-radius: 4px; margin-top: 10px; padding-top: 8px; font-weight: 600; }
+QGroupBox { border: 1px solid #4A5163; border-radius: 4px; margin-top: 10px; padding-top: 8px; font-weight: 600; }
 QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 4px; }
 QLabel#state { font-size: 15px; font-weight: 600; }
 QLabel#stats { color: #9AA4AE; }
 QPushButton#toggle { min-width: 130px; }
 QPushButton#toggle:checked { background: #1F7A3A; }
 QPushButton#toggle:!checked { background: #8B1A1A; }
-QListWidget { background: #161B21; color: #E6E9EC; border: 1px solid #39424C; }
+QListWidget { background: #161B21; color: #E7EAF0; border: 1px solid #4A5163; }
 )";
 
 void fillCombo(QComboBox *combo, const QList<QPair<QString, QVariant>> &items)

@@ -123,7 +123,7 @@ void Icons::drawDesignerGlyph(QPainter &p, Glyph glyph, const QColor &c)
 		solid();
 		p.drawPath(eye.subtracted(ring).united(pupil));
 		if (glyph == G::EyeOff) {
-			p.setPen(QPen(QColor(0x1E, 0x23, 0x28), 4.5, Qt::SolidLine, Qt::RoundCap));
+			p.setPen(QPen(QColor(0x23, 0x26, 0x2E), 4.5, Qt::SolidLine, Qt::RoundCap));
 			p.drawLine(QPointF(4, 3.5), QPointF(20, 20.5));
 			p.setPen(QPen(c, 2, Qt::SolidLine, Qt::RoundCap));
 			p.drawLine(QPointF(4, 3.5), QPointF(20, 20.5));

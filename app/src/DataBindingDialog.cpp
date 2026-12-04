@@ -22,10 +22,10 @@ DataBindingDialog::DataBindingDialog(Engine *engine_, Input *input_, const QStri
 	auto *holder = new QWidget(this);
 	holder->setObjectName("pagesHolder");
 	holder->setStyleSheet(QStringLiteral(
-		"QWidget#pagesHolder, QWidget#pagesHolder QWidget { background: #1E2328; color: #E6EAEE; }"
-		"QComboBox, QLineEdit, QPlainTextEdit { background: #15191E; color: #FFFFFF; border: 1px solid #36404A; "
+		"QWidget#pagesHolder, QWidget#pagesHolder QWidget { background: #23262E; color: #E7EAF0; }"
+		"QComboBox, QLineEdit, QPlainTextEdit { background: #1B1D23; color: #FFFFFF; border: 1px solid #4A5163; "
 		"border-radius: 6px; padding: 4px 8px; }"
-		"QPushButton { background: #2A323B; border: 1px solid #36404A; border-radius: 6px; padding: 5px 14px; }"
+		"QPushButton { background: #3A4050; border: 1px solid #4A5163; border-radius: 6px; padding: 5px 14px; }"
 		"QLabel#heading { font-weight: 600; color: #FFFFFF; }"));
 	auto *form = new FormPage(holder);
 	auto *sourceRow = new QHBoxLayout;

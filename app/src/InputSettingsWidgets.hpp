@@ -113,7 +113,7 @@ inline ValueRow addValueRow(QGridLayout *grid, int row, const QString &name, dou
 inline void paintSwatch(QPushButton *swatch, const QColor &c)
 {
 	swatch->setStyleSheet(
-		QStringLiteral("QPushButton#swatch { background: %1; border: 1px solid #4A5664; }").arg(c.name()));
+		QStringLiteral("QPushButton#swatch { background: %1; border: 1px solid #565D6E; }").arg(c.name()));
 }
 
 

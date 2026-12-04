@@ -59,7 +59,7 @@ QString row(const QString &name, const QString &value, const QString &extra = QS
 
 QString section(const QString &title)
 {
-	return QStringLiteral("<tr><td colspan=3 style='padding-top:14px; color:#4FA3FF; font-size:15px'><b>%1</b></td></tr>").arg(title);
+	return QStringLiteral("<tr><td colspan=3 style='padding-top:14px; color:#A994FF; font-size:15px'><b>%1</b></td></tr>").arg(title);
 }
 
 QString lost(quint64 lostFrames, quint64 total)

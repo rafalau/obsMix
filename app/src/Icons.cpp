@@ -207,7 +207,7 @@ void drawGlyph(QPainter &p, Icons::Glyph glyph, const QColor &c)
 	case G::Camera:
 		p.drawRoundedRect(QRectF(2.5, 7, 19, 13), 2, 2);
 		p.drawRect(QRectF(8, 4.5, 7, 3));
-		p.setBrush(QColor(0x29, 0x30, 0x38));
+		p.setBrush(QColor(0x34, 0x39, 0x45));
 		p.drawEllipse(QPointF(12, 13.5), 4.2, 4.2);
 		p.setBrush(c);
 		p.drawEllipse(QPointF(12, 13.5), 2.2, 2.2);

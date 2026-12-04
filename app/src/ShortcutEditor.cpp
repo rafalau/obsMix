@@ -154,7 +154,7 @@ private:
 	{
 		const Look look = lookOf(trigger);
 		const bool listening = isChecked();
-		const QColor colour = listening ? QColor(0x7E, 0xB6, 0xF7) : QColor(0xAE, 0xB7, 0xC2);
+		const QColor colour = listening ? QColor(0xB9, 0xA8, 0xFF) : QColor(0xA3, 0xAB, 0xBA);
 		if (look.source == Source::None) {
 			icon->setPixmap(sourcePixmap({Source::Keyboard, Source::Midi, Source::Deck}, colour));
 			title->setText(listening ? tr("Listening... press a key, a MIDI button or a Stream Deck key")

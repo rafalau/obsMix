@@ -42,15 +42,15 @@ QString displayName(const QString &field)
 }
 
 const char *EditorStyle = R"(
-QPushButton#live { background: #232A31; color: #AEB7C2; border: 1px solid #36404A; border-radius: 6px;
+QPushButton#live { background: #2A2E37; color: #A3ABBA; border: 1px solid #4A5163; border-radius: 6px;
 	font-weight: 600; min-height: 34px; }
 QPushButton#live:checked { background: #1F7A35; color: #FFFFFF; border-color: #2A9A47; }
-QStackedWidget#pages QPlainTextEdit { background: #15191E; color: #FFFFFF; border: 1px solid #36404A;
-	border-radius: 6px; padding: 6px; font-size: 14pt; selection-background-color: #3B8EF0; }
-QStackedWidget#pages QPlainTextEdit:focus { border-color: #3B8EF0; }
+QStackedWidget#pages QPlainTextEdit { background: #1B1D23; color: #FFFFFF; border: 1px solid #4A5163;
+	border-radius: 6px; padding: 6px; font-size: 14pt; selection-background-color: #8B6CFF; }
+QStackedWidget#pages QPlainTextEdit:focus { border-color: #8B6CFF; }
 QStackedWidget#pages QLabel#fieldName { font-size: 12pt; font-weight: 600; color: #FFFFFF; }
-QStackedWidget#pages QPushButton#link { background: #3B8EF0; color: #FFFFFF; border: none; font-weight: 600; }
-QStackedWidget#pages QPushButton#link:hover { background: #5AA2F5; }
+QStackedWidget#pages QPushButton#link { background: #8B6CFF; color: #FFFFFF; border: none; font-weight: 600; }
+QStackedWidget#pages QPushButton#link:hover { background: #A994FF; }
 )";
 
 // Date / time of a field: a format with a live example.
@@ -163,7 +163,7 @@ TitleEditor::TitleEditor(Engine *engine_, Input *input_, QWidget *parent)
 	auto *left = new QWidget(this);
 	left->setFixedWidth(250);
 	left->setObjectName("menuColumn");
-	left->setStyleSheet(QStringLiteral("QWidget#menuColumn { background: #15191E; border-right: 1px solid #262D35; }"));
+	left->setStyleSheet(QStringLiteral("QWidget#menuColumn { background: #1B1D23; border-right: 1px solid #2C3039; }"));
 	left->setAttribute(Qt::WA_StyledBackground);
 	auto *ll = new QVBoxLayout(left);
 	ll->setContentsMargins(0, 0, 0, 10);

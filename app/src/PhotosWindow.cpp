@@ -27,11 +27,11 @@ namespace {
 constexpr int ThumbWidth = 160, ThumbHeight = 90;
 
 const char *Style = R"(
-PhotosWindow { background: #1F2328; }
+PhotosWindow { background: #23262E; }
 QLabel { color: #FFFFFF; }
 QLabel#name { font-weight: 600; }
 QCheckBox { color: #FFFFFF; }
-QListWidget { background: #1F2328; border: none; color: #C8D0D8; outline: none; }
+QListWidget { background: #23262E; border: none; color: #C8D0D8; outline: none; }
 QListWidget::item { border: 2px solid transparent; padding: 2px; }
 QListWidget::item:selected { border: 2px solid #2EA043; background: #24303A; color: #FFFFFF; }
 )";

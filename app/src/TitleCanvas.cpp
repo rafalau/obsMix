@@ -199,7 +199,7 @@ void TitleCanvas::paintEvent(QPaintEvent *)
 
 void TitleCanvas::paintScene(QPainter &p)
 {
-	p.fillRect(rect(), QColor(0x14, 0x18, 0x1C));
+	p.fillRect(rect(), QColor(0x1B, 0x1D, 0x23));
 	const QRectF v = view();
 	// Transparent parts show as a checkerboard (titles are drawn over the video).
 	const int cell = 12;

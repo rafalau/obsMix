@@ -188,7 +188,7 @@ void TitleCanvas::paintRulers(QPainter &p)
 	const QColor band(0x22, 0x27, 0x2D), tick(0x8A, 0x94, 0x9E), text(0xC8, 0xD0, 0xD8);
 	p.fillRect(QRectF(0, 0, width(), Ruler), band);
 	p.fillRect(QRectF(0, 0, Ruler, height()), band);
-	p.setPen(QColor(0x3A, 0x42, 0x4B));
+	p.setPen(QColor(0x4A, 0x51, 0x63));
 	p.drawLine(QPointF(Ruler, Ruler - 0.5), QPointF(width(), Ruler - 0.5));
 	p.drawLine(QPointF(Ruler - 0.5, Ruler), QPointF(Ruler - 0.5, height()));
 	QFont small = p.font();

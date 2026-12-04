@@ -513,7 +513,7 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 		auto *filter = new QLineEdit(holder);
 		filter->setPlaceholderText(tr("Type to filter"));
 		filter->setClearButtonEnabled(true);
-		filter->setStyleSheet(QStringLiteral("QLineEdit { background: #1A2027; color: #E6E9EC; border: 1px solid #3A434C; "
+		filter->setStyleSheet(QStringLiteral("QLineEdit { background: #1A2027; color: #E7EAF0; border: 1px solid #4A5163; "
 						     "padding: 3px 6px; }"));
 		column->addWidget(filter);
 		auto *box = new QTreeWidget(holder);

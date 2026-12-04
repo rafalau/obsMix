@@ -55,7 +55,7 @@ bool editTrigger(QWidget *parent, Engine *engine, const Input *owner, InputTrigg
 	form->addRow(QObject::tr("Function"), function);
 	auto *does = new QLabel(&d);
 	does->setWordWrap(true);
-	does->setStyleSheet(QStringLiteral("color: #7EC8FF;"));
+	does->setStyleSheet(QStringLiteral("color: #B9A8FF;"));
 	form->addRow(QString(), does);
 	auto *input = new QComboBox(&d);
 	input->addItem(QObject::tr("(this input)"), QString());

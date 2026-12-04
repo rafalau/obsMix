@@ -45,14 +45,14 @@ protected:
 		QPainter p(this);
 		p.setRenderHint(QPainter::Antialiasing);
 		const QRectF track = QRectF(rect()).adjusted(1, 4, -1, -4);
-		p.setPen(QPen(QColor(isEnabled() ? "#59636E" : "#3A4048"), 1));
-		p.setBrush(QColor("#1A1F24"));
+		p.setPen(QPen(QColor(isEnabled() ? "#6A7285" : "#3A4048"), 1));
+		p.setBrush(QColor("#1F2228"));
 		p.drawRoundedRect(track, track.height() / 2, track.height() / 2);
 		const double mid = track.center().x(), half = track.width() / 2 - track.height() / 2;
 		// How far it is pulled: a bar from the middle, brighter the faster.
 		if (offset != 0.0) {
 			const double x = mid + offset * half;
-			QColor c("#3C8CE7");
+			QColor c("#8B6CFF");
 			c.setAlphaF(0.45 + 0.55 * std::abs(offset));
 			p.setPen(Qt::NoPen);
 			p.setBrush(c);
@@ -62,7 +62,7 @@ protected:
 		f.setBold(true);
 		f.setPointSizeF(8.5);
 		p.setFont(f);
-		p.setPen(QColor(isEnabled() ? "#C8D0D8" : "#59636E"));
+		p.setPen(QColor(isEnabled() ? "#C8D0D8" : "#6A7285"));
 		p.drawText(track.adjusted(10, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, QStringLiteral("W"));
 		p.drawText(track.adjusted(0, 0, -10, 0), Qt::AlignVCenter | Qt::AlignRight, QStringLiteral("T"));
 		p.setFont(font());
@@ -72,7 +72,7 @@ protected:
 		const double r = track.height() / 2 - 2;
 		const QPointF knob(mid + offset * half, track.center().y());
 		p.setPen(Qt::NoPen);
-		p.setBrush(QColor(isEnabled() ? (offset != 0.0 ? "#FFFFFF" : "#D5DBE1") : "#59636E"));
+		p.setBrush(QColor(isEnabled() ? (offset != 0.0 ? "#FFFFFF" : "#D5DBE1") : "#6A7285"));
 		if (pressed)
 			p.drawEllipse(knob, r, r); // only while held: at rest the word ZOOM shows
 	}
