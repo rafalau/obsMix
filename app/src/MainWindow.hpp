@@ -167,6 +167,7 @@ private:
 	int activeCategory = -1;
 	void putInShownCategory(Input *input); // a new input joins the coloured tab that is open
 	QLineEdit *search = nullptr;
+	QLabel *searchCount = nullptr; // novo visual: "3 of 19" beside the search while it filters
 
 	QWidget *inputContainer = nullptr;
 	BigPreview *bigPreview = nullptr; // the input's big preview (monitor button)

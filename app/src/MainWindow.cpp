@@ -60,6 +60,7 @@
 #include <QStyle>
 #include <QScreen>
 #include <QSettings>
+#include <QAction>
 #include <QApplication>
 #include <QComboBox>
 #include <QElapsedTimer>
@@ -802,20 +803,32 @@ QWidget *MainWindow::buildCategoryBar()
 		categoryButtons.push_back(b);
 	}
 
-	// Novo visual: a rounded search field with a hint, apart from the tabs, lit while it filters.
-	l->addSpacing(14);
-	search = new QLineEdit(bar);
+	// Novo visual: a rounded search field level with the tabs (not on the line under them), lit while it
+	// filters, with how many inputs it leaves; finds by name or number; Esc clears it.
+	l->addSpacing(12);
+	// Field and count in a box that keeps them off the line under the tabs.
+	auto *searchBox = new QWidget(bar);
+	searchBox->setAttribute(Qt::WA_TranslucentBackground);
+	auto *sl = new QHBoxLayout(searchBox);
+	sl->setContentsMargins(0, 0, 0, 5);
+	sl->setSpacing(0);
+	search = new QLineEdit(searchBox);
 	search->setObjectName("inputSearch");
 	search->addAction(Icons::icon(Icons::Glyph::Search), QLineEdit::LeadingPosition);
-	search->setPlaceholderText(tr("Search inputs..."));
+	search->setPlaceholderText(tr("Find an input by name or number"));
 	search->setClearButtonEnabled(true);
-	search->setFixedSize(230, 26);
+	search->setFixedSize(280, 26);
 	search->setStyleSheet(QStringLiteral(
-		"QLineEdit#inputSearch { background: #2C3039; border: 1px solid #4A5163; border-radius: 13px; padding: 0 8px 0 2px;"
-		" color: #FFFFFF; }"
-		"QLineEdit#inputSearch:hover { border-color: #6A7285; }"
+		"QLineEdit#inputSearch { background: #343946; border: 1px solid #4A5163; border-radius: 13px; padding: 0 8px 0 4px;"
+		" color: #FFFFFF; font-size: 10pt; }"
+		"QLineEdit#inputSearch:hover { background: #3A4050; border-color: #6A7285; }"
 		"QLineEdit#inputSearch:focus { background: #1B1D23; border-color: #8B6CFF; }"
 		"QLineEdit#inputSearch[filtering=\"true\"] { border: 2px solid #8B6CFF; background: #2E2A45; }"));
+	auto *clear = new QAction(search);
+	clear->setShortcut(Qt::Key_Escape);
+	clear->setShortcutContext(Qt::WidgetShortcut);
+	connect(clear, &QAction::triggered, search, &QLineEdit::clear);
+	search->addAction(clear);
 	connect(search, &QLineEdit::textChanged, this, [this](const QString &text) {
 		const bool filtering = !text.trimmed().isEmpty();
 		if (search->property("filtering").toBool() != filtering) {
@@ -825,7 +838,14 @@ QWidget *MainWindow::buildCategoryBar()
 		}
 		applyFilter();
 	});
-	l->addWidget(search, 0, Qt::AlignVCenter);
+	sl->addWidget(search);
+	searchCount = new QLabel(searchBox);
+	searchCount->setStyleSheet(QStringLiteral("background: transparent; color: #B9A8FF; font-weight: 600; padding-left: 8px;"));
+	searchCount->setFixedWidth(150); // room kept, so the field never moves
+	searchCount->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+	searchBox->setFixedWidth(280 + 150);
+	sl->addWidget(searchCount);
+	l->addWidget(searchBox, 0, Qt::AlignBottom);
 	l->addStretch();
 
 	// "List" and "Audio Mixer" are the tabs of the panel right of the inputs. Clicking
