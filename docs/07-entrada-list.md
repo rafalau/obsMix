@@ -391,3 +391,17 @@ amostra. Esse degrau era o estalo; a volta já tinha fade.
 - **Não reproduzido**: o 1 s do show. Provável causa: a carga daquele momento (3 convidados decodificados, retornos
   NVENC, chroma, transmissão). O limite do teste é 250 ms. Fica para a próxima: abrir antes também o item
   escolhido no Preview, e a transição esperar o 1º quadro do vídeo novo.
+
+## Itens do menu do botão direito como na janela List (2026-12-04)
+
+- Pedido: o menu do botão direito de uma List (no bloco, no Preview ou no Program) mais parecido com a janela List,
+  com a setinha no vídeo que está tocando.
+- Os itens agora são desenhados como na janela List (`MainWindowInputs.cpp`, `addItems`):
+  - o item que está tocando fica em verde, em negrito e com a seta de play;
+  - os itens desligados ficam cinza e não podem ser clicados;
+  - a duração aparece à direita (numa imagem, os segundos da imagem);
+  - sem a numeração "1." de antes.
+- O filtro digitável, a rolagem depois de 12 itens e o Enter que escolhe o primeiro item continuam iguais. Photos e
+  as entradas do Title usam a mesma lista, sem coluna de tempo.
+- Testado: menu aberto no Preview com a List do projeto do usuário (gancho temporário, já removido), foto da janela
+  do menu. Não testado: clique real num item e o filtro digitado.

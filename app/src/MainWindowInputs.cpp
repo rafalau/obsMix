@@ -53,6 +53,7 @@
 #include <QMessageBox>
 #include <QCheckBox>
 #include <QListWidget>
+#include <QTreeWidget>
 #include <QPushButton>
 #include <QScreen>
 #include <QJsonArray>
@@ -484,7 +485,10 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 	// to it) - in a box that scrolls past 12 rows, so a long playlist never fills the screen. Typing
 	// filters it (the box above it takes the keys at once); Enter takes the first item left.
 	int picked = -1;
-	auto addItems = [&menu, &picked](const QStringList &labels, int current, const std::vector<bool> &enabled) {
+	// Drawn as the List window draws them: the one playing in green, bold, with the play arrow; items
+	// switched off in grey; the time on the right (a List).
+	auto addItems = [&menu, &picked](const QStringList &labels, int current, const std::vector<bool> &enabled,
+					 const QStringList &times = {}) {
 		if (labels.isEmpty())
 			return;
 		auto *holder = new QWidget;
@@ -497,45 +501,72 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 		filter->setStyleSheet(QStringLiteral("QLineEdit { background: #1A2027; color: #E6E9EC; border: 1px solid #3A434C; "
 						     "padding: 3px 6px; }"));
 		column->addWidget(filter);
-		auto *box = new QListWidget(holder);
+		auto *box = new QTreeWidget(holder);
 		column->addWidget(box);
 		box->setObjectName("menuItems");
+		box->setColumnCount(times.isEmpty() ? 1 : 2);
+		box->setHeaderHidden(true);
+		box->setRootIsDecorated(false);
+		box->setIndentation(0);
+		box->setUniformRowHeights(true);
 		box->setFrameShape(QFrame::NoFrame);
 		box->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 		box->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
 		box->setStyleSheet(QStringLiteral(
-			"QListWidget#menuItems { background: transparent; color: #E6E9EC; outline: none; }"
-			"QListWidget#menuItems::item { padding: 4px 12px; }"
-			"QListWidget#menuItems::item:hover { background: #3A4652; }"
-			"QListWidget#menuItems::item:selected { background: #2E6B3A; color: #FFFFFF; }"
-			"QListWidget#menuItems::item:disabled { color: #6A737C; }"));
-		int widest = 0;
+			"QTreeWidget#menuItems { background: transparent; outline: none; }"
+			"QTreeWidget#menuItems::item { padding: 4px 4px; }"
+			"QTreeWidget#menuItems::item:hover { background: #3A4652; }"
+			"QTreeWidget#menuItems::item:selected { background: #34404C; }"));
+		const QColor playing(0x3C, 0xE0, 0x6E), on(Qt::white), off(0x6E, 0x7A, 0x86);
+		const QIcon arrow = Icons::icon(Icons::Glyph::Play, playing);
+		QFont bold = box->font();
+		bold.setBold(true);
+		int widest = 0, timeWidth = 0;
 		for (int i = 0; i < labels.size(); i++) {
-			auto *item = new QListWidgetItem(QStringLiteral("%1. %2").arg(i + 1).arg(labels[i]), box);
-			if (i < int(enabled.size()) && !enabled[size_t(i)])
+			auto *item = new QTreeWidgetItem(box, {labels[i]});
+			const bool isCurrent = i == current;
+			const bool isOn = i >= int(enabled.size()) || enabled[size_t(i)];
+			item->setData(0, Qt::UserRole, i);
+			// The arrow only on the one playing (as in the List window).
+			item->setIcon(0, isCurrent ? arrow : QIcon());
+			if (i < times.size()) {
+				item->setText(1, times[i]);
+				item->setTextAlignment(1, Qt::AlignRight | Qt::AlignVCenter);
+				timeWidth = std::max(timeWidth, QFontMetrics(bold).horizontalAdvance(times[i]));
+			}
+			for (int c = 0; c < box->columnCount(); c++) {
+				item->setForeground(c, isCurrent ? playing : isOn ? on : off);
+				if (isCurrent)
+					item->setFont(c, bold);
+			}
+			if (!isOn)
 				item->setFlags(Qt::NoItemFlags);
-			widest = std::max(widest, box->fontMetrics().horizontalAdvance(item->text()));
+			widest = std::max(widest, QFontMetrics(bold).horizontalAdvance(labels[i]));
 		}
-		const int row = std::max(22, box->sizeHintForRow(0));
+		const int row = std::max(24, box->sizeHintForRow(0));
 		const int rows = std::min<int>(int(labels.size()), 12);
+		const int scroll = labels.size() > rows ? 14 : 0;
 		box->setFixedHeight(rows * row + 4);
-		box->setFixedWidth(std::clamp(widest + 40 + (labels.size() > rows ? 14 : 0), 220, 620));
-		if (current >= 0 && current < labels.size()) {
-			box->setCurrentRow(current);
-			box->scrollToItem(box->item(current), QAbstractItemView::PositionAtCenter);
+		const int width = std::clamp(widest + 40 + (timeWidth ? timeWidth + 24 : 0) + scroll, 260, 680);
+		box->setFixedWidth(width);
+		if (timeWidth) {
+			box->setColumnWidth(1, timeWidth + 16);
+			box->setColumnWidth(0, width - scroll - timeWidth - 20);
 		}
-		QObject::connect(box, &QListWidget::itemClicked, &menu, [&menu, &picked, box](QListWidgetItem *item) {
-			picked = box->row(item);
+		if (current >= 0 && current < labels.size())
+			box->scrollToItem(box->topLevelItem(current), QAbstractItemView::PositionAtCenter);
+		QObject::connect(box, &QTreeWidget::itemClicked, &menu, [&menu, &picked](QTreeWidgetItem *item) {
+			picked = item->data(0, Qt::UserRole).toInt();
 			menu.close();
 		});
 		QObject::connect(filter, &QLineEdit::textChanged, box, [box, labels](const QString &typed) {
 			const QString text = typed.trimmed();
-			for (int i = 0; i < box->count(); i++)
-				box->item(i)->setHidden(!text.isEmpty() && !labels[i].contains(text, Qt::CaseInsensitive));
+			for (int i = 0; i < box->topLevelItemCount(); i++)
+				box->topLevelItem(i)->setHidden(!text.isEmpty() && !labels[i].contains(text, Qt::CaseInsensitive));
 		});
 		QObject::connect(filter, &QLineEdit::returnPressed, &menu, [&menu, &picked, box] {
-			for (int i = 0; i < box->count(); i++)
-				if (!box->item(i)->isHidden() && (box->item(i)->flags() & Qt::ItemIsEnabled)) {
+			for (int i = 0; i < box->topLevelItemCount(); i++)
+				if (!box->topLevelItem(i)->isHidden() && (box->topLevelItem(i)->flags() & Qt::ItemIsEnabled)) {
 					picked = i;
 					menu.close();
 					return;
@@ -555,11 +586,20 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 	if (input->type == InputType::List) {
 		QStringList titles;
 		std::vector<bool> enabled;
+		QStringList times;
 		for (const ListItem &item : input->list) {
 			titles << item.title;
 			enabled.push_back(item.enabled);
+			// As the List window shows it: an image stays its seconds, a video its length.
+			const qint64 ms = Engine::isImageFile(item.path) ? qint64(input->imageSeconds) * 1000 : item.durationMs;
+			const qint64 sec = ms / 1000;
+			times << (ms < 0 ? QString()
+					 : QStringLiteral("%1:%2:%3")
+						   .arg(sec / 3600, 2, 10, QChar('0'))
+						   .arg((sec / 60) % 60, 2, 10, QChar('0'))
+						   .arg(sec % 60, 2, 10, QChar('0')));
 		}
-		addItems(titles, input->listIndex, enabled);
+		addItems(titles, input->listIndex, enabled, times);
 		editList = menu.addAction(tr("Edit Items"));
 		menu.addSeparator();
 	}
