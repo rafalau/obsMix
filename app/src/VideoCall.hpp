@@ -66,6 +66,14 @@ QJsonObject takeGuestChanges(obs_source_t *source);
 void reconnect(obs_source_t *source);
 // The guest's picture stopped while the sound goes on (and nothing reconnected it): the operator is told.
 bool pictureStopped(obs_source_t *source);
+// A stopped picture comes back by itself without a new connection: the decoder opened again, then
+// the guest page restarts sending its picture (counted here; peerStarts = connections made).
+struct Recovery {
+	quint64 decoderReopens = 0, senderRestarts = 0, peerStarts = 0;
+};
+Recovery recovery(obs_source_t *source);
+// --selftest: the guest's picture is thrown away until the guest page is asked to restart it.
+void testBreakPicture(obs_source_t *source);
 
 // Return feed (Engine, EngineCall.cpp). The sink can be called from any thread, also after the
 // input is gone (then it does nothing).

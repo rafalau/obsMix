@@ -11,6 +11,7 @@
 const params = new URLSearchParams(location.search);
 const room = location.pathname.split('/').filter(Boolean)[1];
 const test = params.get('test') === '1';
+const flat = test && params.get('flat') === '1'; // test picture: green and still, but for the clock
 const relayOnly = params.get('relay') === '1';
 const $ = (id) => document.getElementById(id);
 
@@ -124,12 +125,13 @@ function testStream() {
   let frame = 0;
   const draw = () => {
     const now = Date.now() >>> 0;
-    g.fillStyle = '#404850';
+    g.fillStyle = flat ? '#00B140' : '#404850'; // flat: a still green screen (few bits to send)
     g.fillRect(0, 0, 1280, 720);
     for (let i = 0; i < 32; i++) {
       g.fillStyle = (now >>> (31 - i)) & 1 ? '#FFFFFF' : '#000000';
       g.fillRect(i * 40, 0, 40, 40);
     }
+    if (flat) return;
     g.fillStyle = '#FFFFFF';
     g.font = 'bold 72px system-ui, sans-serif';
     g.fillText(`obsMix call test  ${frame++}`, 60, 400);
@@ -206,6 +208,24 @@ async function reopen(kind) {
   if (sender) await sender.replaceTrack(track);
   if (kind === 'video') $('selfVideo').srcObject = stream;
   fillSelect(kind === 'video' ? $('camSelect') : $('micSelect'), kind === 'video' ? devices.cams : devices.mics, currentId(kind));
+}
+
+// obsMix cannot read our picture any more (keyframes did not help): stop sending it for a moment and
+// start again, which gives the browser a fresh encoder state. Nothing changes on this page (own
+// picture, the studio's return and the sound go on).
+async function restartVideo() {
+  const sender = senderFor('video');
+  if (!sender) return;
+  const p = sender.getParameters();
+  if (!p.encodings || !p.encodings.length) return;
+  p.encodings[0].active = false;
+  await sender.setParameters(p).catch(() => {});
+  setTimeout(async () => {
+    const q = sender.getParameters();
+    if (!q.encodings || !q.encodings.length) return;
+    q.encodings[0].active = true;
+    await sender.setParameters(q).catch(() => {});
+  }, 300);
 }
 
 async function applyBitrate() {
@@ -287,6 +307,7 @@ function onControl(m) {
   else if (m.t === 'chat' && test && m.text === 'selftest:guest-mute') setMic(false); // the test guest mutes itself
   else if (m.t === 'chat') addChat(`${m.from || 'Studio'}: ${m.text}`, false);
   else if (m.t === 'hangup') end(t('ended'));
+  else if (m.t === 'restartVideo') restartVideo();
 }
 
 function addChat(text, mine) {

@@ -361,3 +361,36 @@ convidado a câmera seguia normal.
   show durante a transmissão.**
 - **Ainda não reproduzido**: a imagem que congela de vez. Ela fica registrada no log, segundo a segundo, com
   pacotes que chegam, erros do decodificador e pedidos de quadro-chave.
+
+## Imagem que congela de vez e volta sozinha (2026-12-03, show)
+
+- **No show**: a imagem de um convidado (notebook, Chrome, webcam USB, fundo verde) parou 6 vezes. Ficou no ar entre
+  ~1 e ~56 min a cada vez. O som seguiu, e a imagem também continuava chegando (~30 quadros/s), mas o decodificador
+  recusava **todos** os quadros; os pedidos de quadro-chave (mais de 1.000 no show) não resolviam. Só o Reset (nova
+  conexão) trazia a imagem de volta, por pouco tempo. Outros dois convidados, com a mesma webcam e o mesmo
+  servidor, não pararam nenhuma vez.
+- **Causa: ainda não achada.** Suspeitas:
+  - o navegador do convidado troca de codificador (o do chip de vídeo → outro) e passa a mandar algo que não
+    decodificamos;
+  - pacotes de enchimento (padding, bit P do RTP) que o navegador manda para sondar a rede quando a imagem pede
+    poucos bits (fundo liso) chegando ao H.264.
+
+  Teste local com o convidado de teste num fundo verde parado (`?test=1&flat=1` na página) por 90 s: nenhum
+  padding, nenhum erro. A rede do convidado não se reproduz aqui.
+- **Agora (`RtpGuard`, primeiro da cadeia do vídeo)**:
+  - tira o padding: pacote só de enchimento é descartado; o enchimento no fim de um pacote é cortado;
+  - descarta o que não é o tipo de payload do vídeo;
+  - conta pacotes, perdidos (buracos na sequência), com padding, outro tipo e quebrados.
+- **Recuperação sem reconectar** (o convidado não vê nada: a conexão, o retorno e o som continuam):
+  1. 2 s parado: pede quadro-chave (como antes);
+  2. 3 s: abre o decodificador da imagem de novo (só o da imagem; o relógio continua);
+  3. 5 s, e depois a cada 15 s: pede à página do convidado que reinicie a imagem que envia (`restartVideo`: a
+     codificação fica desligada 300 ms e volta). Assim o navegador recomeça do zero.
+  4. Reset e a reconexão automática continuam como antes.
+- **No log**: os 5 primeiros quadros recusados de cada parada (erro do FFmpeg e tipos de NAL: `7 8 5` = quadro-chave
+  com SPS/PPS; só `1` = quadros comuns) e, a cada 5 min, os números de RTP do convidado. Com isso, na próxima vez
+  dá para saber se chegam quadros-chave e se a rede perde pacotes.
+- **Selftest**: "imagem parada volta sozinha sem reconectar". A imagem do convidado de teste é jogada fora até a
+  página ser chamada. Ela volta sem conexão nova: ~7 s, decodificador aberto 1 vez, página chamada 1 vez.
+- **Não testado**: com o convidado real. O teste não prova que reiniciar o envio na página resolve o caso do show;
+  ele só prova que o obsMix chega a pedir e que a imagem segue depois do pedido.

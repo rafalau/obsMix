@@ -273,10 +273,32 @@ void SelfTest::addCallChecks()
 			      .arg(g.state["mic"].toBool())
 			      .arg(g.state["cam"].toBool())
 			      .arg(g.state["selfView"].toBool()));
-		stopProcessTree(callGuest);
+		// The guest's picture stops while the sound goes on (seen on air: keyframes did not help).
+		if (callInput) {
+			callRecoveryBefore = VideoCall::recovery(callInput->source);
+			VideoCall::testBreakPicture(callInput->source);
+		}
+	});
+	// It comes back by itself, without a new connection (the guest would see the return blink).
+	add(12000, [this] {
+		const VideoCall::Recovery r = callInput ? VideoCall::recovery(callInput->source) : VideoCall::Recovery{};
+		const quint64 before = callInput ? VideoCall::videoFrames(callInput->source) : 0;
+		QTimer::singleShot(1000, this, [this, r, before] {
+			const quint64 after = callInput ? VideoCall::videoFrames(callInput->source) : 0;
+			const bool connected = callInput && VideoCall::guestConnected(callInput->source);
+			check(QStringLiteral("video call: imagem parada volta sozinha sem reconectar (decoder de novo, pagina reinicia a imagem)"),
+			      connected && after > before + 15 && r.decoderReopens > callRecoveryBefore.decoderReopens &&
+				      r.senderRestarts > callRecoveryBefore.senderRestarts && r.peerStarts == callRecoveryBefore.peerStarts,
+			      QStringLiteral("%1 pictures in 1 s after, decoder reopened %2, page restarts %3, new connections %4")
+				      .arg(after - before)
+				      .arg(r.decoderReopens - callRecoveryBefore.decoderReopens)
+				      .arg(r.senderRestarts - callRecoveryBefore.senderRestarts)
+				      .arg(r.peerStarts - callRecoveryBefore.peerStarts));
+			stopProcessTree(callGuest);
+		});
 	});
 	// The guest leaves: the input goes black and waits (nothing else is touched).
-	add(2500, [this] {
+	add(3500, [this] { // (the guest left 1 s into the step before)
 		const bool waiting = callInput && !VideoCall::guestConnected(callInput->source) &&
 				     VideoCall::state(callInput->source).contains(QLatin1String("Waiting"));
 		check(QStringLiteral("video call: convidado sai, entrada espera o proximo"), waiting,

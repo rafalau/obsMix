@@ -220,12 +220,27 @@ void Call::updateStats()
 	if (stalled) { // what goes on while the picture is stopped (diagnostics)
 		blog(LOG_INFO,
 		     "[obsMix Call] '%s': picture stopped: %llu video packets in, %llu decoder errors, wantKeyframe %d, "
-		     "keyframe asks %llu (%llu sent), %llu frames decoded",
+		     "keyframe asks %llu (%llu sent), %llu frames decoded, decoder reopened %llu, sender restarts %llu; RTP %llu, lost %llu, "
+		     "padded %llu (padding only %llu), other type %llu, broken %llu",
 		     obs_source_get_name(source), (unsigned long long)videoPackets.load(), (unsigned long long)decodeErrors.load(),
 		     int(wantKeyframe.load()), (unsigned long long)keyframeAsks.load(), (unsigned long long)keyframeAsksSent.load(),
-		     (unsigned long long)vf);
+		     (unsigned long long)vf, (unsigned long long)decoderResets.load(), (unsigned long long)senderRestarts.load(),
+		     (unsigned long long)videoRtp->packets.load(),
+		     (unsigned long long)videoRtp->lost.load(), (unsigned long long)videoRtp->padded.load(),
+		     (unsigned long long)videoRtp->paddingOnly.load(), (unsigned long long)videoRtp->otherType.load(),
+		     (unsigned long long)videoRtp->broken.load());
 	}
 	prev = {vb, ab, vf, af};
+	if (guestConnected && t - lastRtpLog >= RtpLogIntervalNs) { // how the guest's network is doing (log)
+		lastRtpLog = t;
+		blog(LOG_INFO,
+		     "[obsMix Call] '%s': video RTP %llu, lost %llu, padded %llu (padding only %llu), other type %llu, "
+		     "broken %llu; %llu pictures, %llu decoder errors, keyframe asks %llu",
+		     obs_source_get_name(source), (unsigned long long)videoRtp->packets.load(), (unsigned long long)videoRtp->lost.load(),
+		     (unsigned long long)videoRtp->padded.load(), (unsigned long long)videoRtp->paddingOnly.load(),
+		     (unsigned long long)videoRtp->otherType.load(), (unsigned long long)videoRtp->broken.load(),
+		     (unsigned long long)vf, (unsigned long long)decodeErrors.load(), (unsigned long long)keyframeAsks.load());
+	}
 	if (!stalled) {
 		if (stallReported) { // the picture came back by itself
 			blog(LOG_INFO, "[obsMix Call] '%s': %s's picture is back", obs_source_get_name(source), guestName.c_str());
@@ -233,8 +248,30 @@ void Call::updateStats()
 		}
 		stallReported = false;
 		videoStalledSince = 0;
+		decoderResetThisStall = false;
 	} else if (!videoStalledSince) {
 		videoStalledSince = t;
+		errorLogBudget = 5; // the first refusals of this stall go to the log in detail
+	} else if (t - videoStalledSince >= StallDecoderResetNs && !decoderResetThisStall) {
+		// Keyframes did not help: a decoder stuck on something it was given. A fresh one costs
+		// nothing and the guest sees nothing (the connection and the return stay as they are).
+		blog(LOG_WARNING, "[obsMix Call] '%s': %s's picture stopped: opening the decoder again",
+		     obs_source_get_name(source), guestName.c_str());
+		decoderResetThisStall = true;
+		decoderResets++;
+		errorLogBudget = 5;
+		resetVideoDecoder = true; // the sound goes on untouched
+		wantKeyframe = true;
+	} else if (t - videoStalledSince >= StallSenderRestartNs && t - lastSenderRestart >= SenderRestartIntervalNs &&
+		   control && control->isOpen()) {
+		// Still nothing: the guest's browser restarts sending its picture (its page shows nothing of it).
+		blog(LOG_WARNING, "[obsMix Call] '%s': %s's picture stopped: asking the guest page to restart its picture",
+		     obs_source_get_name(source), guestName.c_str());
+		lastSenderRestart = t;
+		senderRestarts++;
+		errorLogBudget = 5;
+		sendControl(QJsonObject{{QStringLiteral("t"), QStringLiteral("restartVideo")}});
+		wantKeyframe = true;
 	} else if (t - videoStalledSince >= StallReconnectNs && autoOn) {
 		blog(LOG_WARNING, "[obsMix Call] '%s': %s's picture stopped (sound still coming): connecting again",
 		     obs_source_get_name(source), guestName.c_str());
@@ -473,6 +510,7 @@ void Call::onSenderReport(bool isVideo, uint64_t ntp, uint32_t rtp)
 
 void Call::startPeer()
 {
+	peerStarts++;
 	retryPeerAt = 0;
 	haveAnswer = false;
 	earlyCandidates.clear();
@@ -509,7 +547,8 @@ void Call::startPeer()
 	videoTrack = pc->addTrack(video);
 	auto videoChain = std::make_shared<rtc::H264RtpDepacketizer>(rtc::NalUnit::Separator::StartSequence);
 	videoChain->addToChain(std::make_shared<rtc::RtcpReceivingSession>()); // receiver reports, keyframe requests
-	videoChain->addToChain(std::make_shared<SenderReportWatch>(weak, true)); // lip sync (runs first)
+	videoChain->addToChain(std::make_shared<SenderReportWatch>(weak, true)); // lip sync
+	videoChain->addToChain(std::make_shared<RtpGuard>(videoRtp, VideoPayloadType)); // runs first: padding off
 	videoTrack->setMediaHandler(videoChain);
 	videoTrack->onFrame([weak](rtc::binary data, rtc::FrameInfo info) {
 		if (auto c = weak.lock())
@@ -976,6 +1015,23 @@ VideoCall::Guest VideoCall::guest(obs_source_t *source)
 	g.videoStats = QString::fromStdString(c->videoStats);
 	g.audioStats = QString::fromStdString(c->audioStats);
 	return g;
+}
+
+VideoCall::Recovery VideoCall::recovery(obs_source_t *source)
+{
+	Recovery r;
+	if (Call *c = callOf(source)) {
+		r.decoderReopens = c->decoderResets;
+		r.senderRestarts = c->senderRestarts;
+		r.peerStarts = c->peerStarts;
+	}
+	return r;
+}
+
+void VideoCall::testBreakPicture(obs_source_t *source)
+{
+	if (Call *c = callOf(source))
+		c->testBrokenUntilRestart = c->senderRestarts + 1;
 }
 
 bool VideoCall::pictureStopped(obs_source_t *source)

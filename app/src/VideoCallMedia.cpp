@@ -56,7 +56,77 @@ uint64_t Clock::map(uint32_t rtp, uint64_t arrival)
 	return uint64_t(media + offset + JitterMarginNs);
 }
 
+void RtpGuard::incoming(rtc::message_vector &messages, const rtc::message_callback &)
+{
+	rtc::message_vector kept;
+	kept.reserve(messages.size());
+	for (auto &m : messages) {
+		if (!m || m->type == rtc::Message::Control) { // RTCP goes on as it is
+			kept.push_back(std::move(m));
+			continue;
+		}
+		const auto *b = reinterpret_cast<const uint8_t *>(m->data());
+		const size_t size = m->size();
+		if (size < 12 || (b[0] >> 6) != 2) {
+			counts->broken++;
+			continue;
+		}
+		size_t header = 12 + size_t(b[0] & 0x0F) * 4;
+		if ((b[0] & 0x10) && size >= header + 4)
+			header += 4 + (size_t(b[header + 2]) << 8 | b[header + 3]) * 4;
+		if (header > size) {
+			counts->broken++;
+			continue;
+		}
+		if ((b[1] & 0x7F) != payloadType) { // not the picture (nothing else was agreed on)
+			counts->otherType++;
+			continue;
+		}
+		counts->packets++;
+		const uint16_t seq = uint16_t(b[2] << 8 | b[3]);
+		if (haveSeq) {
+			const int16_t gap = int16_t(seq - nextSeq);
+			if (gap > 0)
+				counts->lost += quint64(gap);
+			if (gap >= 0)
+				nextSeq = uint16_t(seq + 1);
+		} else {
+			haveSeq = true;
+			nextSeq = uint16_t(seq + 1);
+		}
+		if (b[0] & 0x20) { // padding: its length is the last byte
+			counts->padded++;
+			const size_t pad = b[size - 1];
+			if (pad == 0 || header + pad > size) {
+				counts->broken++;
+				continue;
+			}
+			if (header + pad == size) { // nothing but padding (bandwidth probe)
+				counts->paddingOnly++;
+				continue;
+			}
+			m->resize(size - pad);
+			reinterpret_cast<uint8_t *>(m->data())[0] &= uint8_t(~0x20);
+		}
+		kept.push_back(std::move(m));
+	}
+	messages.swap(kept);
+}
+
 namespace {
+
+// The NAL unit types in an Annex B access unit ("7 8 5": SPS, PPS, IDR slice), for the log.
+std::string nalTypes(const uint8_t *data, int size)
+{
+	std::string out;
+	for (int i = 0; i + 3 < size && out.size() < 60; i++) {
+		if (data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1) {
+			out += std::to_string(data[i + 3] & 0x1F) + ' ';
+			i += 2;
+		}
+	}
+	return out.empty() ? std::string("none") : out;
+}
 
 AVCodecContext *openDecoder(AVCodecID id)
 {
@@ -119,8 +189,11 @@ void outputSound(obs_source_t *source, const AVFrame *f, uint64_t timestamp)
 void Call::push(Packet packet)
 {
 	(packet.video ? videoBytes : audioBytes) += packet.data.size();
-	if (packet.video)
+	if (packet.video) {
 		videoPackets++;
+		if (senderRestarts < testBrokenUntilRestart)
+			return; // --selftest: a picture that stopped
+	}
 	{
 		std::lock_guard<std::mutex> lock(packetMutex);
 		if (packets.size() >= MaxQueuedPackets) {
@@ -155,6 +228,8 @@ void Call::decodeLoop()
 			videoClock.reset();
 			audioClock.reset();
 		}
+		if (resetVideoDecoder.exchange(false))
+			avcodec_free_context(&video); // its clock goes on: no jump in the picture's timing
 		AVCodecContext *&ctx = p.video ? video : audio;
 		if (!ctx)
 			ctx = openDecoder(p.video ? AV_CODEC_ID_H264 : AV_CODEC_ID_OPUS);
@@ -166,6 +241,13 @@ void Call::decodeLoop()
 		if (sent < 0 && p.video) {
 			wantKeyframe = true; // broken picture: ask the guest for a fresh one
 			decodeErrors++;
+			if (errorLogBudget > 0) { // what the decoder refused (a few per stall, for the log)
+				errorLogBudget--;
+				char err[AV_ERROR_MAX_STRING_SIZE] = {};
+				av_strerror(sent, err, sizeof(err));
+				blog(LOG_INFO, "[obsMix Call] '%s': decoder refused %d bytes (%s), NAL types %s",
+				     obs_source_get_name(source), packet->size, err, nalTypes(packet->data, packet->size).c_str());
+			}
 		}
 		// No lip-sync holds (they moved the timestamps back and forth): each stream on its own clock.
 		const uint64_t timestamp = (p.video ? videoClock : audioClock).map(p.rtp, p.arrival);

@@ -54,10 +54,14 @@ constexpr uint64_t ServerSilenceNs = 45000000000;   // the server sends a keep-a
 constexpr int GuestMaxKbps = 4000;
 constexpr double ReturnPacingBitsPerSecond = 12e6; // 3x the highest return bitrate: smooth, still quick               // the guest page's own cap ("auto": up to 4 Mbps)
 constexpr uint64_t StallKeyframeNs = 2000000000;   // picture stopped, sound going: ask a keyframe after 2 s
+constexpr uint64_t StallDecoderResetNs = 3000000000; // ... open the decoder again after 3 s (the guest sees nothing)
+constexpr uint64_t StallSenderRestartNs = 5000000000; // ... then the guest page restarts its picture (every 15 s)
+constexpr uint64_t SenderRestartIntervalNs = 15000000000;
 constexpr uint64_t StallReconnectNs = 6000000000;  // ... and connect to the guest again after 6 s
 constexpr uint64_t KeyframeIntervalNs = 500000000;  // ask for a keyframe at most every 0.5 s
 constexpr int64_t ReanchorNs = 2000000000;          // sender clock this far from arrival: start over
 constexpr int64_t JitterMarginNs = 30000000;        // shown 30 ms after the fastest packet's delay
+constexpr uint64_t RtpLogIntervalNs = 300000000000; // the guest's video network figures to the log every 5 min
 constexpr uint64_t ConnectTimeoutNs = 12000000000;  // a connection not up by then is tried again
 
 uint64_t now();
@@ -92,6 +96,26 @@ struct Clock {
 	int64_t lastArrival = 0;
 	uint64_t map(uint32_t rtp, uint64_t arrival);
 	void reset() { set = false; }
+};
+
+// What arrives on the guest's video track before it is put together into pictures (counted for
+// the log when the picture stops). Padding (RTP P bit) is taken off here: a browser sends padding
+// packets on the video's own stream to probe the network when its picture needs fewer bits than it
+// may send (a still, flat picture - a green screen), and those bytes must never reach H.264.
+struct RtpCounts {
+	std::atomic<quint64> packets{0}, padded{0}, paddingOnly{0}, otherType{0}, lost{0}, broken{0};
+};
+
+class RtpGuard : public rtc::MediaHandler {
+public:
+	RtpGuard(std::shared_ptr<RtpCounts> counts, int payloadType) : counts(std::move(counts)), payloadType(payloadType) {}
+	void incoming(rtc::message_vector &messages, const rtc::message_callback &send) override;
+
+private:
+	std::shared_ptr<RtpCounts> counts;
+	int payloadType;
+	bool haveSeq = false;
+	uint16_t nextSeq = 0;
 };
 
 struct Call : std::enable_shared_from_this<Call> {
@@ -140,6 +164,7 @@ struct Call : std::enable_shared_from_this<Call> {
 	std::vector<std::pair<std::string, std::string>> earlyCandidates; // before the answer: kept for after it
 	uint64_t lastStats = 0;
 	uint64_t videoStalledSince = 0;
+	uint64_t lastRtpLog = 0;
 	std::atomic<bool> stallReported{false}; // "picture stopped" shown (automatic reconnection off) // sound arriving but no picture since then (0 = picture fine)
 	std::array<quint64, 4> lastCounts{}; // video / audio bytes, video / audio frames at lastStats
 	std::vector<rtc::IceServer> iceServers; // from the call server ('hosting'): STUN and TURN
@@ -159,6 +184,7 @@ struct Call : std::enable_shared_from_this<Call> {
 	std::deque<Packet> packets;
 	std::atomic<bool> stop{false};
 	std::atomic<bool> resetDecoders{false};
+	std::atomic<bool> resetVideoDecoder{false}; // the picture's decoder only (picture stuck)
 	// Lip sync: the guest's RTCP sender reports (which sender clock time each stream's RTP time is),
 	// [0] audio, [1] video. Written by the network threads, read by the decode thread.
 	struct SenderReport {
@@ -173,6 +199,13 @@ struct Call : std::enable_shared_from_this<Call> {
 	std::atomic<quint64> videoFrames{0}, audioFrames{0};
 	// Picture-stall diagnostics (logged while it is stopped): packets in, decoder errors, keyframe requests.
 	std::atomic<quint64> videoPackets{0}, decodeErrors{0}, keyframeAsks{0}, keyframeAsksSent{0};
+	std::shared_ptr<RtpCounts> videoRtp = std::make_shared<RtpCounts>();
+	std::atomic<quint64> decoderResets{0};
+	bool decoderResetThisStall = false; // control thread
+	uint64_t lastSenderRestart = 0;     // control thread: last "restartVideo" sent to the guest page
+	std::atomic<quint64> senderRestarts{0}, peerStarts{0};
+	std::atomic<quint64> testBrokenUntilRestart{0}; // --selftest: picture thrown away until this many restarts
+	std::atomic<int> errorLogBudget{0};  // decode errors still to be written out in detail (log)
 	std::atomic<quint64> videoBytes{0}, audioBytes{0};
 	std::atomic<int> videoWidth{0}, videoHeight{0};
 

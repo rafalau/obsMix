@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine.hpp"
+#include "VideoCall.hpp"
 
 #include <QElapsedTimer>
 #include <QImage>
@@ -122,6 +123,7 @@ private:
 	QString callMusicFile;
 	bool callBusWasEnabled = false;
 	bool callGuestMuteKept = false;
+	VideoCall::Recovery callRecoveryBefore;
 	QString callProfile;
 	std::vector<int> callDelays;
 	uint32_t callLagBefore = 0;
