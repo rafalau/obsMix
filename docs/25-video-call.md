@@ -394,3 +394,34 @@ convidado a câmera seguia normal.
   página ser chamada. Ela volta sem conexão nova: ~7 s, decodificador aberto 1 vez, página chamada 1 vez.
 - **Não testado**: com o convidado real. O teste não prova que reiniciar o envio na página resolve o caso do show;
   ele só prova que o obsMix chega a pedir e que a imagem segue depois do pedido.
+
+## Som do convidado sem estalos e sem encher o buffer (2026-12-03, depois do show)
+
+- **Antes do show (c571a8b)**: o som de um convidado com rede ruim chegava atrasado, recebia horário no passado,
+  e a libobs aumentava o buffer de áudio de todo o obsMix (chegou a 960 ms, com "audio is lagging"). A correção
+  daquela hora fazia o atraso pular para frente a cada pacote atrasado e cair 5 ms por pacote: o buffer ficou em
+  42 ms no show, mas o convidado com a rede mais instável **estalava**.
+- **Por quê**: a libobs mantém o som de uma fonte contínuo enquanto o horário novo está a menos de 70 ms do
+  esperado. Acima disso, ela pula: com um buraco ou com uma sobreposição, e os dois soam como estalo. O atraso subindo
+  e descendo o tempo todo passava dos 70 ms várias vezes.
+- **Modelo** (Python, fora do repositório): rede com jitter + rajadas de atraso, e a regra de 70 ms da libobs.
+  Em 10 min:
+
+  | | rede média | rede muito instável |
+  |---|---|---|
+  | antes do show: atrasados (buffer cresce) | 285 | 1.497 |
+  | no show: estalos | 141 | 655 |
+  | agora: silêncios postos | ~60 | ~120–250 |
+
+  O atraso médio ficou parecido com o do show (~130 ms na rede média).
+- **Agora (`AudioTimeline`)**:
+  - o som sai como uma sequência contínua de amostras: a libobs nunca vê pulo nem horário no passado;
+  - o atraso alvo é o de 95 % dos pacotes dos últimos 5 s + 30 ms;
+  - um pacote mais atrasado que isso: põe silêncio uma vez, com 30 ms de folga;
+  - atraso sobrando (depois de uma rajada): só sai de blocos quietos (abaixo de -45 dB), encurtados;
+  - pacote perdido: silêncio do tamanho dele, e o resto fica no lugar.
+  - A imagem continua no `Clock` de antes.
+- **No log**, a cada 5 min: silêncios postos, blocos encurtados e ms perdidos de som do convidado.
+- **Selftest**: "som do convidado contínuo com rede instável (modelo, 10 min)": 0 quebras, 0 horários antes de
+  chegar, 65 silêncios, atraso 130 ms. Chamada local: 0 silêncios, atraso da imagem 83 ms.
+- **Não testado**: com o convidado real da rede ruim; a sincronia de lábios com ele.

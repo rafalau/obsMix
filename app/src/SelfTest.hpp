@@ -75,6 +75,7 @@ private:
 	Input *speedVideo = nullptr; // playback speed check
 	// Video Call (SelfTestCall.cpp)
 	void addCallChecks();
+	void addCallAudioTimelineCheck();
 	void addTransitionOptionChecks(); // SelfTestInputs.cpp
 	void addTitleAnimationChecks();   // SelfTestTitle.cpp
 	void addListSwitchChecks();       // SelfTestListSwitch.cpp

@@ -79,15 +79,10 @@ struct Packet {
 // second and comes down (5 ms a packet at most) when packets get faster: no jumps of the timestamps,
 // which libobs answered with dropped, late or frozen pictures. A long gap / a new sender clock
 // starts over.
-//
-// Audio (neverLate): a packet that arrives after the time it would get is stamped at its arrival
-// instead and the delay follows it at once. A stamp in the past makes libobs add audio buffering
-// for all of obsMix, which it never takes back (seen 2026-12-03: 960 ms, then "audio is lagging"
-// restarts, with guests on slow networks).
+// Used for the picture; the sound has its own (AudioTimeline).
 struct Clock {
-	explicit Clock(uint32_t rate_, bool neverLate_ = false) : rate(rate_), neverLate(neverLate_) {}
+	explicit Clock(uint32_t rate_) : rate(rate_) {}
 	uint32_t rate;
-	bool neverLate;
 	bool set = false;
 	uint32_t last = 0;
 	int64_t ticks = 0;
@@ -116,6 +111,40 @@ private:
 	int payloadType;
 	bool haveSeq = false;
 	uint16_t nextSeq = 0;
+};
+
+// The guest's sound on obsMix's clock as one unbroken run of samples: libobs never sees a jump (a
+// jump of the stamps, forward or back, is a click) and never a stamp in the past (that grows the
+// audio buffering of all of obsMix for good). The delay sits at what the network needed lately
+// (95 % of the packets of the last 5 s) plus a margin:
+// - a packet later than that: silence is put in once, with some room to spare;
+// - more delay than needed (after a burst): taken back only from quiet blocks (shortened);
+// - a lost packet: silence of its length (the rest stays in place).
+// Measured with a model of libobs' placing (2026-12-03): half the clicks of following each late
+// packet at moderate jitter, a fifth at heavy jitter, about the same delay.
+struct AudioTimeline {
+	static constexpr uint32_t Rate = 48000;
+	static constexpr size_t History = 250; // 5 s of 20 ms packets
+	struct Place {
+		uint64_t timestamp = 0; // of the first sample (after the silence)
+		uint32_t silence = 0;   // samples of silence before the block
+		uint32_t keep = 0;      // samples of the block to use (from its start)
+	};
+	// false: an old or repeated packet, dropped.
+	bool place(uint32_t rtp, uint64_t arrival, uint32_t samples, bool quiet, Place &out);
+	void reset() { set = false; }
+	quint64 inserts = 0, trims = 0, lostSamples = 0;
+
+private:
+	bool set = false;
+	uint32_t nextRtp = 0;  // RTP time of the next sample expected
+	int64_t base = 0;      // obsMix time of RTP `rtpBase`
+	uint32_t rtpBase = 0;
+	int64_t next = 0;      // obsMix time of the next sample out
+	std::array<int64_t, History> delays{};
+	size_t count = 0, at = 0, sinceTarget = 0;
+	int64_t target = 0;    // delay wanted (ns)
+	int64_t mediaTime(uint32_t rtp) const { return base + int64_t(int32_t(rtp - rtpBase)) * 1000000000LL / Rate; }
 };
 
 struct Call : std::enable_shared_from_this<Call> {
@@ -201,6 +230,7 @@ struct Call : std::enable_shared_from_this<Call> {
 	std::atomic<quint64> videoPackets{0}, decodeErrors{0}, keyframeAsks{0}, keyframeAsksSent{0};
 	std::shared_ptr<RtpCounts> videoRtp = std::make_shared<RtpCounts>();
 	std::atomic<quint64> decoderResets{0};
+	std::atomic<quint64> audioInserts{0}, audioTrims{0}, audioLostSamples{0}; // AudioTimeline (decode thread)
 	bool decoderResetThisStall = false; // control thread
 	uint64_t lastSenderRestart = 0;     // control thread: last "restartVideo" sent to the guest page
 	std::atomic<quint64> senderRestarts{0}, peerStarts{0};

@@ -15,6 +15,7 @@ extern "C" {
 }
 
 #include <algorithm>
+#include <vector>
 #include <chrono>
 #include <cstdlib>
 
@@ -51,9 +52,65 @@ uint64_t Clock::map(uint32_t rtp, uint64_t arrival)
 	lastArrival = std::max(lastArrival, a);
 	if (delay < offset)
 		offset = std::max(delay, offset - 5000000); // faster packets: down, 5 ms a packet at most
-	if (neverLate && delay > offset)
-		offset = delay; // late audio: follow the delay now (a stamp in the past grows libobs' buffering)
 	return uint64_t(media + offset + JitterMarginNs);
+}
+
+bool AudioTimeline::place(uint32_t rtp, uint64_t arrival, uint32_t samples, bool quiet, Place &out)
+{
+	constexpr int64_t Margin = 30000000, Headroom = 30000000, Slack = 10000000, Restart = 2000000000;
+	const int64_t a = int64_t(arrival);
+	out = {};
+	if (set) {
+		const int32_t ahead = int32_t(rtp - nextRtp);
+		if (ahead < 0)
+			return false; // old, repeated or out of order: its place is gone
+		// A long gap or a new clock on the guest's side: start over below.
+		if (int64_t(ahead) > int64_t(Rate) || std::llabs((a - mediaTime(rtp)) - target) > Restart)
+			set = false;
+	}
+	if (!set) {
+		set = true;
+		rtpBase = rtp;
+		base = a;
+		count = at = sinceTarget = 0;
+		target = Margin;
+		next = a + Margin;
+		nextRtp = rtp;
+	}
+	// Lost packets: silence of their length, so what follows stays where it belongs.
+	const uint32_t lost = rtp - nextRtp;
+	out.silence = lost;
+	lostSamples += lost;
+	next += int64_t(lost) * 1000000000LL / Rate;
+	const int64_t media = mediaTime(rtp);
+	delays[at] = a - media;
+	at = (at + 1) % History;
+	count = std::min(count + 1, History);
+	if (++sinceTarget >= 10 || count < 10) { // 95 % of the last 5 s (a sort of 250 values, 5x a second)
+		sinceTarget = 0;
+		std::array<int64_t, History> sorted;
+		std::copy(delays.begin(), delays.begin() + count, sorted.begin());
+		const size_t k = (count - 1) * 95 / 100;
+		std::nth_element(sorted.begin(), sorted.begin() + k, sorted.begin() + count);
+		target = sorted[k] + Margin;
+	}
+	out.keep = samples;
+	if (next < a) { // late: silence once, with room to spare
+		const int64_t gap = a + Headroom - next;
+		out.silence += uint32_t(gap * Rate / 1000000000LL);
+		next += int64_t(uint32_t(gap * Rate / 1000000000LL)) * 1000000000LL / Rate;
+		inserts++;
+	} else if (quiet && next - media > target + Slack) { // more delay than needed: shorten a quiet block
+		const int64_t extra = next - media - target;
+		const uint32_t cut = uint32_t(std::min<int64_t>(int64_t(samples), extra * Rate / 1000000000LL));
+		out.keep = samples - cut;
+		if (cut)
+			trims++;
+	}
+	out.timestamp = uint64_t(next);
+	next += int64_t(out.keep) * 1000000000LL / Rate;
+	nextRtp = rtp + samples;
+	return true;
 }
 
 void RtpGuard::incoming(rtc::message_vector &messages, const rtc::message_callback &)
@@ -168,15 +225,46 @@ void outputPicture(obs_source_t *source, const AVFrame *f, uint64_t timestamp)
 	obs_source_output_video(source, &frame);
 }
 
-void outputSound(obs_source_t *source, const AVFrame *f, uint64_t timestamp)
+// Quiet enough to shorten without being heard (below -45 dBFS RMS on the first channel).
+bool quietBlock(const AVFrame *f)
 {
 	if (f->format != AV_SAMPLE_FMT_FLTP || f->nb_samples <= 0)
+		return false;
+	const float *s = reinterpret_cast<const float *>(f->extended_data[0]);
+	double sum = 0;
+	for (int i = 0; i < f->nb_samples; i++)
+		sum += double(s[i]) * s[i];
+	return sum / f->nb_samples < 3.2e-5; // (-45 dB)^2
+}
+
+void outputSilence(obs_source_t *source, uint32_t frames, int channels, uint64_t timestamp)
+{
+	static const std::vector<float> zeros(4800, 0.0f); // 100 ms
+	while (frames > 0) {
+		const uint32_t n = std::min<uint32_t>(frames, uint32_t(zeros.size()));
+		obs_source_audio audio = {};
+		for (int ch = 0; ch < channels; ch++)
+			audio.data[ch] = reinterpret_cast<const uint8_t *>(zeros.data());
+		audio.frames = n;
+		audio.samples_per_sec = AudioTimeline::Rate;
+		audio.format = AUDIO_FORMAT_FLOAT_PLANAR;
+		audio.speakers = channels == 1 ? SPEAKERS_MONO : SPEAKERS_STEREO;
+		audio.timestamp = timestamp;
+		obs_source_output_audio(source, &audio);
+		timestamp += uint64_t(n) * 1000000000ULL / AudioTimeline::Rate;
+		frames -= n;
+	}
+}
+
+void outputSound(obs_source_t *source, const AVFrame *f, uint64_t timestamp, uint32_t keep)
+{
+	if (f->format != AV_SAMPLE_FMT_FLTP || f->nb_samples <= 0 || keep == 0)
 		return;
 	obs_source_audio audio = {};
 	const int channels = std::min(f->ch_layout.nb_channels, 2);
 	for (int ch = 0; ch < channels; ch++)
 		audio.data[ch] = f->extended_data[ch];
-	audio.frames = uint32_t(f->nb_samples);
+	audio.frames = std::min<uint32_t>(keep, uint32_t(f->nb_samples));
 	audio.samples_per_sec = uint32_t(f->sample_rate);
 	audio.format = AUDIO_FORMAT_FLOAT_PLANAR;
 	audio.speakers = channels == 1 ? SPEAKERS_MONO : SPEAKERS_STEREO;
@@ -211,7 +299,8 @@ void Call::decodeLoop()
 	AVCodecContext *video = nullptr, *audio = nullptr;
 	AVPacket *packet = av_packet_alloc();
 	AVFrame *frame = av_frame_alloc();
-	Clock videoClock(90000), audioClock(48000, true);
+	Clock videoClock(90000);
+	AudioTimeline audioTime;
 	while (true) {
 		Packet p;
 		{
@@ -226,7 +315,7 @@ void Call::decodeLoop()
 			avcodec_free_context(&video);
 			avcodec_free_context(&audio);
 			videoClock.reset();
-			audioClock.reset();
+			audioTime.reset();
 		}
 		if (resetVideoDecoder.exchange(false))
 			avcodec_free_context(&video); // its clock goes on: no jump in the picture's timing
@@ -250,7 +339,8 @@ void Call::decodeLoop()
 			}
 		}
 		// No lip-sync holds (they moved the timestamps back and forth): each stream on its own clock.
-		const uint64_t timestamp = (p.video ? videoClock : audioClock).map(p.rtp, p.arrival);
+		const uint64_t timestamp = p.video ? videoClock.map(p.rtp, p.arrival) : 0;
+		uint32_t audioRtp = p.rtp; // the next block's RTP time (a packet may hold more than one)
 		while (avcodec_receive_frame(ctx, frame) == 0) {
 			if (p.video) {
 				if (frame->flags & AV_FRAME_FLAG_KEY)
@@ -263,7 +353,19 @@ void Call::decodeLoop()
 				outputPicture(source, frame, timestamp);
 				videoFrames++;
 			} else {
-				outputSound(source, frame, timestamp);
+				AudioTimeline::Place place;
+				if (frame->nb_samples > 0 &&
+				    audioTime.place(audioRtp, p.arrival, uint32_t(frame->nb_samples), quietBlock(frame), place)) {
+					const int channels = std::min(frame->ch_layout.nb_channels, 2);
+					if (place.silence)
+						outputSilence(source, std::min<uint32_t>(place.silence, AudioTimeline::Rate), channels,
+							      place.timestamp - uint64_t(place.silence) * 1000000000ULL / AudioTimeline::Rate);
+					outputSound(source, frame, place.timestamp, place.keep);
+				}
+				audioRtp += uint32_t(std::max(frame->nb_samples, 0));
+				audioInserts = audioTime.inserts;
+				audioTrims = audioTime.trims;
+				audioLostSamples = audioTime.lostSamples;
 				audioFrames++;
 			}
 			av_frame_unref(frame);

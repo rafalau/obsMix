@@ -7,6 +7,7 @@
 #include "AudioEngine.hpp"
 #include "Engine.hpp"
 #include "VideoCall.hpp"
+#include "VideoCallInternal.hpp"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -18,6 +19,8 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <cmath>
+#include <random>
 #include <vector>
 
 namespace {
@@ -92,8 +95,62 @@ void stopProcessTree(QProcess *process)
 
 } // namespace
 
+// The guest's sound through 10 min of an unsteady network (a model: jitter plus bursts of delay,
+// some packets lost): one unbroken run of samples for libobs, never stamped before it arrived, and
+// few places where silence had to be put in.
+void SelfTest::addCallAudioTimelineCheck()
+{
+	add(0, [this] {
+		std::mt19937 random(7);
+		std::normal_distribution<double> jitter(0.0, 15.0);
+		std::uniform_real_distribution<double> unit(0.0, 1.0);
+		VideoCallImpl::AudioTimeline timeline;
+		const int64_t ms = 1000000;
+		int64_t lastArrival = 0, burst = 0, expected = -1, delaySum = 0;
+		int burstLeft = 0, breaks = 0, past = 0, blocks = 0;
+		for (int i = 0; i < 30000; i++) {
+			if (!burstLeft && unit(random) < 0.002) {
+				burst = int64_t((60 + unit(random) * 190) * double(ms));
+				burstLeft = 3 + int(unit(random) * 12);
+			}
+			int64_t delay = 60 * ms + int64_t(std::abs(jitter(random)) * double(ms)) + (burstLeft ? burst : 0);
+			if (burstLeft) {
+				burstLeft--;
+				burst = burst * 4 / 5;
+			}
+			const int64_t arrival = std::max(lastArrival, int64_t(1000000000) + int64_t(i) * 20 * ms + delay);
+			lastArrival = arrival;
+			if (unit(random) < 0.005)
+				continue; // lost
+			const bool quiet = unit(random) < 0.3;
+			VideoCallImpl::AudioTimeline::Place place;
+			if (!timeline.place(uint32_t(i) * 960, uint64_t(arrival), 960, quiet, place))
+				continue;
+			const int64_t start = int64_t(place.timestamp) - int64_t(place.silence) * 1000000000LL / 48000;
+			if (expected >= 0 && std::llabs(start - expected) > 1 * ms)
+				breaks++;
+			if (int64_t(place.timestamp) < arrival)
+				past++;
+			expected = int64_t(place.timestamp) + int64_t(place.keep) * 1000000000LL / 48000;
+			delaySum += int64_t(place.timestamp) - (1000000000 + int64_t(i) * 20 * ms);
+			blocks++;
+		}
+		const int64_t delayMs = blocks ? delaySum / blocks / ms : -1;
+		check(QStringLiteral("video call: som do convidado continuo com rede instavel (modelo, 10 min)"),
+		      breaks == 0 && past == 0 && timeline.inserts < 120 && delayMs < 200,
+		      QStringLiteral("%1 breaks, %2 stamped before arriving, silence put in %3x, shortened %4x, lost %5 ms, delay %6 ms")
+			      .arg(breaks)
+			      .arg(past)
+			      .arg(timeline.inserts)
+			      .arg(timeline.trims)
+			      .arg(timeline.lostSamples / 48)
+			      .arg(delayMs));
+	});
+}
+
 void SelfTest::addCallChecks()
 {
+	addCallAudioTimelineCheck();
 	callMusicFile = files.value(0);
 	const QString serverDir = findServerDir();
 	const QString node = QStandardPaths::findExecutable(QStringLiteral("node"));

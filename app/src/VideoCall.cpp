@@ -235,11 +235,14 @@ void Call::updateStats()
 		lastRtpLog = t;
 		blog(LOG_INFO,
 		     "[obsMix Call] '%s': video RTP %llu, lost %llu, padded %llu (padding only %llu), other type %llu, "
-		     "broken %llu; %llu pictures, %llu decoder errors, keyframe asks %llu",
+		     "broken %llu; %llu pictures, %llu decoder errors, keyframe asks %llu; sound: late (silence put in) %llu, "
+		     "shortened %llu, lost %llu ms",
 		     obs_source_get_name(source), (unsigned long long)videoRtp->packets.load(), (unsigned long long)videoRtp->lost.load(),
 		     (unsigned long long)videoRtp->padded.load(), (unsigned long long)videoRtp->paddingOnly.load(),
 		     (unsigned long long)videoRtp->otherType.load(), (unsigned long long)videoRtp->broken.load(),
-		     (unsigned long long)vf, (unsigned long long)decodeErrors.load(), (unsigned long long)keyframeAsks.load());
+		     (unsigned long long)vf, (unsigned long long)decodeErrors.load(), (unsigned long long)keyframeAsks.load(),
+		     (unsigned long long)audioInserts.load(), (unsigned long long)audioTrims.load(),
+		     (unsigned long long)(audioLostSamples.load() / 48));
 	}
 	if (!stalled) {
 		if (stallReported) { // the picture came back by itself
