@@ -103,7 +103,7 @@ void LevelMeter::paintEvent(QPaintEvent *)
 	const int barWidth = std::max(1, (width() - gap) / 2);
 	for (int i = 0; i < 2; i++) {
 		const QRect bar(i * (barWidth + gap), 0, barWidth, h);
-		p.fillRect(bar, QColor(0, 0, 0, 90)); // the empty track, barely there
+		p.fillRect(bar, QColor(0, 0, 0, 140)); // the empty track
 		const int lit = int(position(shown[i]) * h);
 		if (lit <= 0)
 			continue;
