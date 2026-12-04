@@ -199,6 +199,7 @@ target_sources(
     src/TitlePropertiesTicker.cpp
     src/TitleOptionsBar.cpp
     src/Shortcuts.cpp
+    src/LevelMeter.cpp
     src/ShortcutsWindow.cpp
     src/ShortcutEditor.cpp
     src/ShortcutsLook.cpp
@@ -249,6 +250,7 @@ target_sources(
     src/TitleDesignerPanels.hpp
     src/TitleOptionsBar.hpp
     src/Shortcuts.hpp
+    src/LevelMeter.hpp
     src/ShortcutsWindow.hpp
     src/ShortcutEditor.hpp
     src/ShortcutsLook.hpp

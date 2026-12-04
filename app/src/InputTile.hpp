@@ -4,6 +4,7 @@
 #include <QFrame>
 
 #include <array>
+#include <memory>
 
 class Engine;
 class ObsDisplay;
@@ -22,11 +23,15 @@ struct Input;
 // Dragging the title moves the input to where it is dropped (another tile's number); a
 // right-click on the title minimizes it to a narrow strip (number and name), and on the strip
 // restores it.
+class LevelMeter;
+class VolMeterTap;
+
 class InputTile : public QFrame {
 	Q_OBJECT
 
 public:
 	InputTile(Engine *engine, Input *input, QWidget *parent = nullptr);
+	~InputTile() override;
 	static constexpr const char *Mime = "application/x-obsmix-input"; // a dragged input (its id)
 
 	Input *input() const { return in; }
@@ -70,6 +75,9 @@ private:
 	QPushButton *closeButton = nullptr;
 	bool locked = false;
 	ObsDisplay *thumbnail = nullptr;
+	// Beside the picture of an input with sound: its level (thin stereo meter, grey while muted).
+	LevelMeter *meter = nullptr;
+	std::unique_ptr<VolMeterTap> tap;
 	std::array<QPushButton *, 8> overlayButtons{};
 	QPushButton *loopButton = nullptr;
 	QPushButton *playButton = nullptr;

@@ -1,4 +1,6 @@
 #include "InputTile.hpp"
+#include "AudioMixer.hpp"
+#include "LevelMeter.hpp"
 #include "Placeholder.hpp"
 
 #include "Engine.hpp"
@@ -24,7 +26,8 @@
 
 #include <algorithm>
 
-static constexpr int TileWidth = 208 + 4; // novo visual: + the 2 px edge on both sides, so the picture keeps its size
+static constexpr int MeterWidth = 6; // the level meter beside the picture (+ 1 px gap)
+static constexpr int TileWidth = 208 + MeterWidth + 1 + 4; // novo visual: + the 2 px edge on both sides
 static constexpr int ThumbHeight = 118;
 static constexpr int RowHeight = 18;
 static constexpr int StripWidth = 24; // a minimized input
@@ -130,7 +133,20 @@ InputTile::InputTile(Engine *engine_, Input *input, QWidget *parent) : QFrame(pa
 	thumbnail->setSource(in->sceneSource());
 	thumbnail->setPlaceholder(int(Placeholder::kindOf(in)));
 	thumbnail->setFixedHeight(ThumbHeight);
-	layout->addWidget(thumbnail);
+	// The picture, and beside it the input's level when it has sound (the column is kept for every input,
+	// so all the blocks are alike).
+	auto *pictureRow = new QHBoxLayout;
+	pictureRow->setContentsMargins(0, 0, 0, 0);
+	pictureRow->setSpacing(1);
+	pictureRow->addWidget(thumbnail, 1);
+	meter = new LevelMeter(this);
+	meter->setFixedSize(MeterWidth, ThumbHeight);
+	pictureRow->addWidget(meter);
+	if (in->source && (obs_source_get_output_flags(in->source) & OBS_SOURCE_AUDIO)) {
+		tap = std::make_unique<VolMeterTap>(in->source);
+		meter->setSource([t = tap.get()] { return t->levels(); });
+	}
+	layout->addLayout(pictureRow);
 
 	auto *row1 = new QHBoxLayout;
 	auto *row2 = new QHBoxLayout;
@@ -396,6 +412,8 @@ QPushButton *InputTile::makeButton(const QString &text)
 	return b;
 }
 
+InputTile::~InputTile() = default; // the level tap is complete here
+
 void InputTile::refresh()
 {
 	thumbnail->setPlaceholder(int(Placeholder::kindOf(in))); // a List may become music only
@@ -454,4 +472,5 @@ void InputTile::refresh()
 		playButton->setIcon(Icons::icon(playing ? Icons::Glyph::Pause : Icons::Glyph::Play));
 	}
 	audioButton->setChecked(!engine->isMuted(in));
+	meter->setDimmed(engine->isMuted(in));
 }

@@ -84,6 +84,7 @@ private:
 	QWidget *buildPtzBar(bool program, Monitor &monitor);  // MainWindowMonitorBar.cpp
 	void updateMonitorBar(Monitor &monitor, Input *input); // shows the part under the monitor that fits
 	QWidget *buildTransitionColumn();
+	class LevelMeter *masterMeter = nullptr;
 	QWidget *buildCategoryBar();
 	QWidget *buildInputArea();
 	QWidget *buildBottomBar();
