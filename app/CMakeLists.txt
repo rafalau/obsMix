@@ -28,6 +28,8 @@ target_sources(
     src/Engine.cpp
     src/Engine.hpp
     src/ChromaKey.hpp
+    src/ShaderTransitions.hpp
+    src/TransitionEffects.hpp
     src/EngineList.cpp
     src/EnginePhotos.cpp
     src/EngineRaffle.cpp
@@ -81,6 +83,7 @@ target_sources(
     src/SettingsOutputs.cpp
     src/EngineMedia.cpp
     src/EngineSpeed.cpp
+    src/EngineTransitions.cpp
     src/EngineOutputs.cpp
     src/EngineStreamHealth.cpp
     src/EngineExternal.cpp
@@ -98,6 +101,8 @@ target_sources(
     src/EngineAssets.cpp
     src/EngineColour.cpp
     src/ChromaKey.cpp
+    src/ShaderTransitions.cpp
+    src/TransitionEffects.cpp
     src/EngineTitleTime.cpp
     src/InputSettingsColour.cpp
     src/InputSettingsWidgets.hpp
@@ -227,6 +232,7 @@ target_sources(
     src/SelfTestRtsp.cpp
     src/SelfTestRaffle.cpp
     src/SelfTestCaption.cpp
+    src/SelfTestTransitions.cpp
     src/SelfTestAssets.cpp
     src/Ptz.hpp
     src/PtzManager.hpp

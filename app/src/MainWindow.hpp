@@ -127,6 +127,7 @@ private:
 	void addCallMenu(class QMenu *menu, Input *input); // MainWindowCall.cpp
 	void confirmCloseInput(Input *input);
 	void showSlotMenu(int slot, QPushButton *anchor);
+	bool editStinger(struct StingerSettings *settings); // MainWindowOutputs.cpp
 	void renameCategory(int index);
 	void toggleRecord();
 	void toggleStream();

@@ -7,6 +7,7 @@
 
 #include "Gpu.hpp"
 #include "MediaProbe.hpp"
+#include "ShaderTransitions.hpp"
 #include "Ndi.hpp"
 #include "Omt.hpp"
 #include "RtspSource.hpp"
@@ -176,18 +177,6 @@ Engine::~Engine()
 	shutdown();
 }
 
-const std::vector<TransitionType> &Engine::transitionTypes()
-{
-	static const std::vector<TransitionType> types = {
-		{"fade_transition", QStringLiteral("Fade")},
-		{"wipe_transition", QStringLiteral("Wipe")},
-		{"slide_transition", QStringLiteral("Slide")},
-		{"swipe_transition", QStringLiteral("Swipe")},
-		{"fade_to_color_transition", QStringLiteral("Fade to Black")},
-		{"cut_transition", QStringLiteral("Cut")},
-	};
-	return types;
-}
 
 namespace {
 // Plugin-loading progress, driven by libobs' "Loading module: <file>" log lines.
@@ -322,8 +311,8 @@ bool Engine::start(QString *error, const Progress &progress)
 	}
 
 	report(95, tr("Preparing transitions and outputs..."));
-	const char *defaultSlots[TransitionSlotCount] = {"fade_transition", "wipe_transition", "slide_transition",
-							 "swipe_transition"};
+	ShaderTransitions::registerSources();
+	const char *defaultSlots[TransitionSlotCount] = {"Fade", "Wipe", "Slide", "Swipe"};
 	for (int i = 0; i < TransitionSlotCount; i++)
 		setSlotType(i, defaultSlots[i]);
 
@@ -448,6 +437,7 @@ void Engine::shutdown()
 	activeTransition = nullptr;
 	cutTransition = nullptr;
 	quickPlayTransition = nullptr;
+	effectTransitions.clear();
 	ftbTransition = nullptr;
 	blackSource = nullptr;
 
@@ -846,9 +836,9 @@ void Engine::transition(int slotIndex)
 	if (!previewInput || tbarRunning || slotIndex < 0 || slotIndex >= TransitionSlotCount)
 		return;
 	Input *dest = previewInput;
-	const TransitionSlot &s = transitionSlots[slotIndex];
-	runTransition(s.transition, s.durationMs, dest);
-	finishSwap(dest, s.durationMs);
+	const int ms = slotRunMs(slotIndex);
+	runTransition(transitionSlots[slotIndex].transition, ms, dest);
+	finishSwap(dest, ms);
 }
 
 void Engine::quickPlay(Input *input)
@@ -885,7 +875,7 @@ void Engine::setTBar(float t)
 			activeTransition = tr;
 		}
 		tbarTarget = previewInput;
-		obs_transition_start(tr, OBS_TRANSITION_MODE_MANUAL, uint32_t(transitionSlots[0].durationMs),
+		obs_transition_start(tr, OBS_TRANSITION_MODE_MANUAL, uint32_t(slotRunMs(0)),
 				     tbarTarget->sceneSource());
 		tbarRunning = true;
 		autoPlay(tbarTarget);
@@ -903,43 +893,6 @@ void Engine::setTBar(float t)
 		tbarTarget = nullptr;
 		emit stateChanged();
 	}
-}
-
-void Engine::setSlotType(int i, const QString &typeId)
-{
-	if (i < 0 || i >= TransitionSlotCount)
-		return;
-
-	QString label = typeId;
-	for (const auto &t : transitionTypes())
-		if (typeId == t.id)
-			label = t.label;
-
-	TransitionSlot &s = transitionSlots[i];
-	QByteArray id = typeId.toUtf8();
-	QByteArray name = QStringLiteral("Transition %1").arg(i + 1).toUtf8();
-	OBSSourceAutoRelease fresh = makeTransition(id.constData(), name.constData());
-	if (!fresh)
-		return;
-
-	if (s.transition && s.transition == activeTransition) {
-		obs_transition_set(fresh, programInput ? programInput->sceneSource() : nullptr);
-		obs_set_output_source(ProgramChannel, fresh);
-		activeTransition = fresh;
-	}
-
-	s.typeId = typeId;
-	s.label = label;
-	s.transition = std::move(fresh);
-	emit stateChanged();
-}
-
-void Engine::setSlotDuration(int i, int durationMs)
-{
-	if (i < 0 || i >= TransitionSlotCount)
-		return;
-	transitionSlots[i].durationMs = durationMs;
-	emit stateChanged();
 }
 
 void Engine::toggleOverlay(int index, Input *input)

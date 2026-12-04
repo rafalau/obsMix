@@ -240,16 +240,28 @@ Result run(Engine *engine, const QString &functionName, const Params &p)
 				e->transition(s - 1);
 				return {};
 			};
-		// Fade / Merge / Wipe...: the transition slot of that type (else slot 1), with that input.
-		for (const char *name : {"Fade", "Merge", "Wipe", "Slide", "Swipe", "Stinger1", "Zoom", "CubeZoom", "Fly"})
-			t[QString::fromLatin1(name).toLower()] = [name](Engine *e, Input *in, const Params &) -> Result {
+		// Fade / Merge / Wipe / Zoom / CubeZoom / Iris...: that effect (TransitionEffects), with that input
+		// and Duration (ms): a button with it runs, else the effect runs on its own. Stinger1..4: the
+		// buttons that are Stingers, in order.
+		for (const TransitionEffect &effect : TransitionEffects::list())
+			if (!TransitionEffects::isStinger(effect))
+				t[QString::fromLatin1(effect.name).toLower()] = [name = QString::fromLatin1(effect.name)](
+											Engine *e, Input *in, const Params &p) -> Result {
+					if (in)
+						e->setPreview(in);
+					e->transitionEffect(name, p.value(QStringLiteral("Duration")).toInt());
+					return {};
+				};
+		for (int n = 1; n <= Engine::TransitionSlotCount; n++)
+			t[QStringLiteral("stinger%1").arg(n)] = [n](Engine *e, Input *in, const Params &) -> Result {
 				if (in)
 					e->setPreview(in);
-				int slot = 0;
+				int seen = 0;
 				for (int s = 0; s < Engine::TransitionSlotCount; s++)
-					if (e->slot(s).label.compare(QLatin1String(name), Qt::CaseInsensitive) == 0)
-						slot = s;
-				e->transition(slot);
+					if (e->slot(s).typeId == QLatin1String("Stinger") && ++seen == n) {
+						e->transition(s);
+						break;
+					}
 				return {};
 			};
 		t["quickplay"] = withInput([](Engine *e, Input *in, const Params &) { e->quickPlay(in); });
@@ -849,13 +861,20 @@ QList<QPair<QString, QStringList>> functionGroups()
 		for (const char *mode : {"", "In", "Out", "Off", "Last"})
 			overlays << QStringLiteral("OverlayInput%1%2").arg(n).arg(QLatin1String(mode));
 	overlays << QStringLiteral("OverlayInputAllOff");
+	// Every transition effect by name (Fade, Zoom, CubeZoom, Iris...) and Stinger1..4.
+	QStringList effects;
+	for (const TransitionEffect &effect : TransitionEffects::list())
+		if (!TransitionEffects::isStinger(effect) && qstrcmp(effect.name, "Cut") != 0 && qstrcmp(effect.name, "FadeToBlack") != 0)
+			effects << QString::fromLatin1(effect.name);
+	for (int n = 1; n <= Engine::TransitionSlotCount; n++)
+		effects << QStringLiteral("Stinger%1").arg(n);
 	return {
 		{QStringLiteral("Transition"),
-		 {QStringLiteral("Cut"), QStringLiteral("Fade"), QStringLiteral("Merge"), QStringLiteral("Wipe"), QStringLiteral("Slide"),
-		  QStringLiteral("Swipe"), QStringLiteral("Zoom"), QStringLiteral("CubeZoom"), QStringLiteral("Fly"), QStringLiteral("Transition1"),
-		  QStringLiteral("Transition2"), QStringLiteral("Transition3"), QStringLiteral("Transition4"), QStringLiteral("QuickPlay"),
-		  QStringLiteral("CutDirect"), QStringLiteral("PreviewInput"), QStringLiteral("ActiveInput"), QStringLiteral("FadeToBlack"),
-		  QStringLiteral("SetFader")}},
+		 QStringList{QStringLiteral("Cut"), QStringLiteral("Transition1"), QStringLiteral("Transition2"),
+			     QStringLiteral("Transition3"), QStringLiteral("Transition4"), QStringLiteral("QuickPlay"),
+			     QStringLiteral("CutDirect"), QStringLiteral("PreviewInput"), QStringLiteral("ActiveInput"),
+			     QStringLiteral("FadeToBlack"), QStringLiteral("SetFader")} +
+			 effects},
 		{QStringLiteral("Overlay"), overlays},
 		{QStringLiteral("Fullscreen"), {QStringLiteral("Fullscreen"), QStringLiteral("FullscreenOn"), QStringLiteral("FullscreenOff")}},
 		{QStringLiteral("Statistics"), {QStringLiteral("ResetDrops")}},
@@ -942,8 +961,11 @@ Usage usage(const QString &function)
 		return {U::Required, volume, QObject::tr("The input's volume")};
 
 	// Switching
-	if (is({"cut", "fade", "merge", "wipe", "slide", "swipe", "zoom", "cubezoom", "fly", "transition1", "transition2",
-		"transition3", "transition4"}))
+	const TransitionEffect *effect = TransitionEffects::find(f);
+	if (effect && !TransitionEffects::isStinger(*effect) && f != QLatin1String("fadetoblack") && f != QLatin1String("cut"))
+		return {U::Optional, QString(), QObject::tr("This transition to the Preview (or to the Input, when chosen); Duration in ms")};
+	if (f.startsWith(QLatin1String("stinger")) ||
+	    is({"cut", "transition1", "transition2", "transition3", "transition4"}))
 		return {U::Optional, QString(), QObject::tr("Transition to the Preview (or to the Input, when chosen)")};
 	if (is({"cutdirect", "activeinput"}))
 		return {U::Required, QString(), QObject::tr("The input straight to the Output (the Preview stays)")};

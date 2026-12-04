@@ -236,8 +236,14 @@ QJsonObject Engine::projectJson() const
 		inputs.append(inputJson(owned.get()));
 
 	QJsonArray transitionList;
-	for (const TransitionSlot &s : transitionSlots)
-		transitionList.append(QJsonObject{{"type", s.typeId}, {"durationMs", s.durationMs}});
+	for (const TransitionSlot &s : transitionSlots) {
+		QJsonObject slot{{"type", s.typeId}, {"durationMs", s.durationMs}};
+		if (!s.stinger.path.isEmpty()) {
+			slot["stingerPath"] = s.stinger.path;
+			slot["stingerPointMs"] = s.stinger.pointMs;
+		}
+		transitionList.append(slot);
+	}
 
 	QJsonObject project;
 	project["version"] = 1;
@@ -413,8 +419,15 @@ void Engine::loadProject(const QJsonObject &project, QStringList *missingFiles)
 	for (int i = 0; i < TransitionSlotCount && i < transitionList.size(); i++) {
 		const QJsonObject s = transitionList[i].toObject();
 		const QString type = s["type"].toString();
-		if (!type.isEmpty() && type != transitionSlots[size_t(i)].typeId)
+		StingerSettings stinger;
+		stinger.path = s["stingerPath"].toString();
+		stinger.pointMs = s["stingerPointMs"].toInt(500);
+		if (!stinger.path.isEmpty() && type == QLatin1String("Stinger"))
+			setSlotStinger(i, stinger); // reads the video's length in a worker
+		else if (!type.isEmpty() && type != transitionSlots[size_t(i)].typeId)
 			setSlotType(i, type);
+		if (type != QLatin1String("Stinger"))
+			transitionSlots[size_t(i)].stinger = stinger; // kept for when the button is a Stinger again
 		setSlotDuration(i, qBound(0, s["durationMs"].toInt(transitionSlots[size_t(i)].durationMs), 10000));
 	}
 

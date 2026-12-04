@@ -60,6 +60,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <memory>
 
 // ---------------------------------------------------------------------------
@@ -69,27 +70,109 @@ void MainWindow::showSlotMenu(int slot, QPushButton *anchor)
 {
 	QMenu menu(this);
 	const TransitionSlot &current = engine->slot(slot);
-	for (const auto &type : Engine::transitionTypes()) {
-		QAction *a = menu.addAction(type.label);
+	// The effects: the common ones at the top, the families in submenus (the one in use is ticked).
+	std::map<QString, QMenu *> groups;
+	const std::pair<const char *, QString> groupLabels[] = {
+		{"3D", tr("Zoom / 3D")}, {"Wipe", tr("Wipe")}, {"Slide", tr("Slide")}, {"Swipe", tr("Swipe")}};
+	for (const TransitionEffect &effect : TransitionEffects::list()) {
+		if (TransitionEffects::isStinger(effect))
+			continue;
+		QMenu *in = &menu;
+		if (*effect.group) {
+			QMenu *&sub = groups[QString::fromLatin1(effect.group)];
+			if (!sub) {
+				QString title = QString::fromLatin1(effect.group);
+				for (const auto &[group, label] : groupLabels)
+					if (qstrcmp(group, effect.group) == 0)
+						title = label;
+				sub = menu.addMenu(title);
+			}
+			in = sub;
+		}
+		QAction *a = in->addAction(tr(effect.label));
 		a->setCheckable(true);
-		a->setChecked(current.typeId == type.id);
-		a->setData(QString::fromUtf8(type.id));
+		a->setChecked(current.typeId == QLatin1String(effect.name));
+		a->setData(QString::fromLatin1(effect.name));
+		if (a->isChecked() && in != &menu)
+			in->setTitle(in->title() + QStringLiteral("  \u2713"));
 	}
 	menu.addSeparator();
-	QAction *duration = menu.addAction(tr("Duração: %1 ms...").arg(current.durationMs));
+	QAction *stinger = menu.addAction(current.typeId == QLatin1String("Stinger")
+						  ? tr("Stinger: %1...").arg(QFileInfo(current.stinger.path).fileName())
+						  : tr("Stinger..."));
+	stinger->setCheckable(true);
+	stinger->setChecked(current.typeId == QLatin1String("Stinger"));
+	menu.addSeparator();
+	QAction *duration = menu.addAction(tr("Duration: %1 ms...").arg(current.durationMs));
+	duration->setEnabled(current.typeId != QLatin1String("Stinger")); // a stinger runs as long as its video
 
 	QAction *chosen = menu.exec(anchor->mapToGlobal(QPoint(anchor->width(), 0)));
 	if (!chosen)
 		return;
 	if (chosen == duration) {
 		bool ok = false;
-		int ms = QInputDialog::getInt(this, tr("Duração da transição"), tr("Milissegundos:"),
-					      current.durationMs, 0, 10000, 100, &ok);
+		const int ms = QInputDialog::getInt(this, tr("Transition duration"), tr("Milliseconds:"), current.durationMs, 0,
+						    10000, 100, &ok);
 		if (ok)
 			engine->setSlotDuration(slot, ms);
+	} else if (chosen == stinger) {
+		StingerSettings settings = current.stinger;
+		if (editStinger(&settings))
+			engine->setSlotStinger(slot, settings);
 	} else {
 		engine->setSlotType(slot, chosen->data().toString());
 	}
+}
+
+// The stinger of a transition button: its video (a logo or vignette over the picture, with alpha or not)
+// and the moment the picture underneath switches.
+bool MainWindow::editStinger(StingerSettings *settings)
+{
+	QDialog dialog(this);
+	dialog.setWindowTitle(tr("Stinger"));
+	auto *l = new QVBoxLayout(&dialog);
+	auto *info = new QLabel(tr("A video played over the picture; the picture underneath switches at the cut point "
+				   "(when the video covers the screen). WebM / MOV with alpha keep their transparency."),
+				&dialog);
+	info->setWordWrap(true);
+	l->addWidget(info);
+	auto *grid = new QGridLayout;
+	auto *path = new QLineEdit(QDir::toNativeSeparators(settings->path), &dialog);
+	path->setMinimumWidth(420);
+	auto *browse = new QPushButton(tr("Browse"), &dialog);
+	auto *point = new QSpinBox(&dialog);
+	point->setRange(0, 60000);
+	point->setSingleStep(50);
+	point->setSuffix(tr(" ms"));
+	point->setValue(settings->pointMs);
+	grid->addWidget(new QLabel(tr("Video"), &dialog), 0, 0);
+	grid->addWidget(path, 0, 1);
+	grid->addWidget(browse, 0, 2);
+	grid->addWidget(new QLabel(tr("Cut point"), &dialog), 1, 0);
+	grid->addWidget(point, 1, 1, Qt::AlignLeft);
+	l->addLayout(grid);
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+	l->addWidget(buttons);
+	connect(browse, &QPushButton::clicked, &dialog, [this, path] {
+		const QString start = path->text().isEmpty() ? QString() : QFileInfo(path->text()).absolutePath();
+		const QString file = QFileDialog::getOpenFileName(
+			this, tr("Stinger video"), start,
+			tr("Videos (*.webm *.mov *.mp4 *.mkv *.avi *.m4v *.mxf);;All files (*)"));
+		if (!file.isEmpty())
+			path->setText(QDir::toNativeSeparators(file));
+	});
+	connect(buttons, &QDialogButtonBox::accepted, &dialog, [&dialog, path] {
+		if (QFileInfo(QDir::fromNativeSeparators(path->text().trimmed())).isFile())
+			dialog.accept();
+		else
+			path->setFocus();
+	});
+	connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+	if (dialog.exec() != QDialog::Accepted)
+		return false;
+	settings->path = QDir::fromNativeSeparators(path->text().trimmed());
+	settings->pointMs = point->value();
+	return true;
 }
 
 void MainWindow::onTBarMoved(int value)

@@ -23,6 +23,7 @@
 #include <memory>
 #include <vector>
 
+#include "TransitionEffects.hpp"
 #include "AudioEngine.hpp"
 #include "Raffle.hpp"
 #include "SrtLink.hpp"
@@ -405,6 +406,8 @@ struct TransitionSlot {
 	QString label;
 	int durationMs = 500;
 	OBSSourceAutoRelease transition;
+	StingerSettings stinger;    // Stinger: its video and switch point
+	qint64 stingerLengthMs = -1; // the video's length (read in a worker), -1 while unknown
 };
 
 // Settings behind the ⚙ next to Record and Stream (saved between sessions).
@@ -445,10 +448,6 @@ struct StreamSettings {
 	}
 };
 
-struct TransitionType {
-	const char *id;
-	QString label;
-};
 
 class Engine : public QObject {
 	Q_OBJECT
@@ -781,10 +780,14 @@ public:
 	bool tbarActive() const { return tbarRunning; }
 
 	const TransitionSlot &slot(int i) const { return transitionSlots[i]; }
-	void setSlotType(int i, const QString &typeId);
+	void setSlotType(int i, const QString &effectName); // TransitionEffects name (old projects: libobs id)
 	void setSlotDuration(int i, int durationMs);
+	void setSlotStinger(int i, const StingerSettings &stinger); // and makes the slot a Stinger
+	// How long the slot's transition runs: its duration, or a stinger's whole video.
+	int slotRunMs(int i) const;
+	// API Fade / Zoom / CubeZoom...: that effect now, with Duration (ms; <= 0: the slot's or 1 s).
+	void transitionEffect(const QString &effectName, int durationMs);
 	void pauseAll();
-	static const std::vector<TransitionType> &transitionTypes();
 
 	// Overlays (channels 1..8) and fade to black (channel 9)
 	void toggleOverlay(int index, Input *input);
@@ -1057,6 +1060,7 @@ private:
 	std::array<TransitionSlot, TransitionSlotCount> transitionSlots;
 	OBSSourceAutoRelease cutTransition;
 	OBSSourceAutoRelease quickPlayTransition;
+	std::map<QString, OBSSourceAutoRelease> effectTransitions; // API effects no button has (by name)
 	obs_source_t *activeTransition = nullptr;
 	bool tbarRunning = false;
 	Input *tbarTarget = nullptr;
