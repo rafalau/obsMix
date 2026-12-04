@@ -24,7 +24,7 @@
 
 #include <algorithm>
 
-static constexpr int TileWidth = 208;
+static constexpr int TileWidth = 208 + 4; // novo visual: + the 2 px edge on both sides, so the picture keeps its size
 static constexpr int ThumbHeight = 118;
 static constexpr int RowHeight = 18;
 static constexpr int StripWidth = 24; // a minimized input
@@ -288,16 +288,12 @@ void InputTile::showDropMark(bool on)
 void InputTile::applyLook()
 {
 	const bool tally = headerColour.isValid() && headerColour != Theme::InputBlue;
-	QString card = QStringLiteral("InputTile { background: #343945; border: none; }");
-	if (dropMark) {
-		card = QStringLiteral("InputTile { background: #3A2A10; border: 2px solid #F59E0B; border-radius: 0; }");
-	} else if (tally) {
-		card = QStringLiteral("InputTile { background: #343945; border: 2px solid %1; border-radius: 0; }").arg(headerColour.name());
-	}
-	// The border shows around the contents (they are flush otherwise).
-	const int edge = dropMark || tally ? 2 : 0;
+	// The 2 px edge is always there (same size for every tile, nothing moves): the page's colour when idle,
+	// green / red in Preview / on air, amber for a drop mark.
+	const QString edgeColour = dropMark ? QStringLiteral("#F59E0B") : tally ? headerColour.name() : QStringLiteral("#23262E");
+	const QString card = QStringLiteral("InputTile { background: #343945; border: 2px solid %1; border-radius: 0; }").arg(edgeColour);
 	if (layout())
-		layout()->setContentsMargins(edge, edge, edge, edge);
+		layout()->setContentsMargins(2, 2, 2, 2);
 	setStyleSheet(card + QStringLiteral("QPushButton { background: #3F4553; color: #E9ECF2; border: none; border-radius: 4px; font-size: 8pt;"
 					    " font-weight: 600; padding: 0; min-height: %1px; }"
 					    "QPushButton:hover { background: #4C5364; color: #FFFFFF; }"
