@@ -16,6 +16,8 @@ class FunctionPicker : public QWidget {
 public:
 	explicit FunctionPicker(const QString &current, QWidget *parent = nullptr);
 	QString function() const { return chosen; }
+	// Chooses a function by its name (the quick buttons); the search is cleared to show it.
+	void setFunction(const QString &name);
 
 signals:
 	void changed(const QString &function);

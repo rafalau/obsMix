@@ -90,3 +90,23 @@ Preview), em vez do título. Salvo no preset (`"streamDeck": {"picture": true}`)
   Preview) e `tally como borda da imagem, sem perder quadros` (no ar: borda vermelha, 0 quadros perdidos).
   **Não testado**: na tecla de verdade (StreamController e app da Elgato), nem com inputs de vídeo/câmera (o
   selftest usa um input de cor).
+
+### Janelas novas: lista e editor como uma frase (2026-12-04, pedido do usuário: "muito simplória")
+
+- **Editor** (`ShortcutEditor.cpp`): três passos numerados, que se leem como uma frase: **1 When I use** (o
+  campo grande que escuta: tracejado azul enquanto espera, depois mostra o que pegou com o desenho do teclado, da
+  mesa MIDI ou do Stream Deck: "Stream Deck · Key 2 / Stream Deck Original", "MIDI · Note 36 / Channel 1 ·
+  porta"), com **On press | On release** num botão de duas partes logo abaixo (o campo ainda detecta sozinho
+  segurar/soltar, mas agora dá para ver e trocar), **2 obsMix does** (botões rápidos Cut, Fade, PreviewInput,
+  OverlayInput1, AudioOn, AudioOff, StartStopRecording + a busca e a lista de antes + uma linha com o que a função
+  faz), **3 On** (Input, Value só quando a função usa, Note). Para tecla do Stream Deck aparece **The Stream Deck
+  key shows**: dois cartões com o desenho da tecla, *Name and tally* ou *Live picture* (era a caixa "Key shows").
+  Rodapé: Try it now, Cancel, Save.
+- **Lista** (`ShortcutsWindow.cpp`): busca e **+ Add shortcut** no alto; cada linha com a tecla desenhada (F1,
+  Ctrl+2, 36, 2), o tipo (Keyboard / MIDI · Note / Stream Deck), *On press* em azul ou *On release* em laranja,
+  a função, o input, a nota/valor e Edit/Remove (Remove pergunta antes). Sem atalhos: uma tela vazia que diz o
+  que fazer.
+- Visual comum (estilo, desenhos, peças) em `ShortcutsLook.*`; `Shortcuts.cpp` ficou só com o motor.
+- **Testado**: as janelas renderizadas por um gancho temporário (`QWidget::grab`, removido) com teclado, MIDI e
+  Stream Deck, lista vazia e cheia; selftest dos atalhos todo PASS. **Não testado**: clicar de verdade (no
+  Wayland os cliques simulados não chegam), as teclas/aparelhos reais nessa janela nova.

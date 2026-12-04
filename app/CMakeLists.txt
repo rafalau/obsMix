@@ -199,6 +199,9 @@ target_sources(
     src/TitlePropertiesTicker.cpp
     src/TitleOptionsBar.cpp
     src/Shortcuts.cpp
+    src/ShortcutsWindow.cpp
+    src/ShortcutEditor.cpp
+    src/ShortcutsLook.cpp
     src/DeckPictures.cpp
     src/DeckPictures.hpp
     src/Midi.cpp
@@ -246,6 +249,9 @@ target_sources(
     src/TitleDesignerPanels.hpp
     src/TitleOptionsBar.hpp
     src/Shortcuts.hpp
+    src/ShortcutsWindow.hpp
+    src/ShortcutEditor.hpp
+    src/ShortcutsLook.hpp
     src/Midi.hpp
     third_party/qrcodegen/qrcodegen.cpp
     third_party/rtmidi/RtMidi.cpp

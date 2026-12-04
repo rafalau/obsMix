@@ -105,3 +105,15 @@ void FunctionPicker::select(QTreeWidgetItem *item)
 	chosen = name;
 	emit changed(chosen);
 }
+
+void FunctionPicker::setFunction(const QString &name)
+{
+	search->clear();
+	for (int g = 0; g < tree->topLevelItemCount(); g++)
+		for (int i = 0; i < tree->topLevelItem(g)->childCount(); i++)
+			if (QTreeWidgetItem *it = tree->topLevelItem(g)->child(i); it->data(0, Qt::UserRole).toString() == name) {
+				tree->setCurrentItem(it);
+				tree->scrollToItem(it, QAbstractItemView::PositionAtCenter);
+				return;
+			}
+}
