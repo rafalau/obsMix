@@ -26,7 +26,7 @@
 
 #include <algorithm>
 
-static constexpr int MeterWidth = 6; // the level meter beside the picture (+ 1 px gap)
+static constexpr int MeterWidth = 6; // the level meter along the right side (+ 1 px gap)
 static constexpr int TileWidth = 208 + MeterWidth + 1 + 4; // novo visual: + the 2 px edge on both sides
 static constexpr int ThumbHeight = 118;
 static constexpr int RowHeight = 18;
@@ -98,6 +98,16 @@ InputTile::InputTile(Engine *engine_, Input *input, QWidget *parent) : QFrame(pa
 	strip->setFixedWidth(StripWidth);
 	strip->hide();
 	outer->addWidget(body);
+	// The input's level along the whole right side of the block, when it has sound (the column is kept for
+	// every input, so all the blocks are alike).
+	outer->addSpacing(1);
+	meter = new LevelMeter(this);
+	meter->setFixedWidth(MeterWidth);
+	outer->addWidget(meter);
+	if (in->source && (obs_source_get_output_flags(in->source) & OBS_SOURCE_AUDIO)) {
+		tap = std::make_unique<VolMeterTap>(in->source);
+		meter->setSource([t = tap.get()] { return t->levels(); });
+	}
 	outer->addWidget(strip);
 	speedPanel = makeSpeedPanel();
 	speedPanel->hide();
@@ -133,20 +143,7 @@ InputTile::InputTile(Engine *engine_, Input *input, QWidget *parent) : QFrame(pa
 	thumbnail->setSource(in->sceneSource());
 	thumbnail->setPlaceholder(int(Placeholder::kindOf(in)));
 	thumbnail->setFixedHeight(ThumbHeight);
-	// The picture, and beside it the input's level when it has sound (the column is kept for every input,
-	// so all the blocks are alike).
-	auto *pictureRow = new QHBoxLayout;
-	pictureRow->setContentsMargins(0, 0, 0, 0);
-	pictureRow->setSpacing(1);
-	pictureRow->addWidget(thumbnail, 1);
-	meter = new LevelMeter(this);
-	meter->setFixedSize(MeterWidth, ThumbHeight);
-	pictureRow->addWidget(meter);
-	if (in->source && (obs_source_get_output_flags(in->source) & OBS_SOURCE_AUDIO)) {
-		tap = std::make_unique<VolMeterTap>(in->source);
-		meter->setSource([t = tap.get()] { return t->levels(); });
-	}
-	layout->addLayout(pictureRow);
+	layout->addWidget(thumbnail);
 
 	auto *row1 = new QHBoxLayout;
 	auto *row2 = new QHBoxLayout;
@@ -439,6 +436,7 @@ void InputTile::refresh()
 		minimizedShown = in->minimized;
 		speedShown = speed;
 		body->setVisible(!minimizedShown);
+		meter->setVisible(!minimizedShown);
 		strip->setVisible(minimizedShown);
 		speedPanel->setVisible(speedShown);
 		setFixedWidth(minimizedShown ? StripWidth : TileWidth + (speedShown ? SpeedWidth : 0));

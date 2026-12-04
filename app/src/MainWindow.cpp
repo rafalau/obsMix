@@ -191,18 +191,7 @@ MainWindow::MainWindow(Engine *engine_, QWidget *parent)
 	monitorsLayout->setSpacing(MonitorRowSpacing);
 	loadProgramView(); // what the PGM window shows (its gear)
 	monitorsLayout->addWidget(buildMonitor(false, previewMonitor), 1);
-	// The transition buttons and, right of them, the Master's level (as the program of reference shows it).
-	auto *centre = new QWidget(monitors);
-	auto *cl = new QHBoxLayout(centre);
-	cl->setContentsMargins(0, 0, 0, 0);
-	cl->setSpacing(MasterMeterGap);
-	cl->addWidget(buildTransitionColumn());
-	masterMeter = new LevelMeter(centre);
-	masterMeter->setFixedWidth(MasterMeterWidth);
-	AudioEngine *audio = engine->audio();
-	masterMeter->setSource([audio] { return std::pair<float, float>{audio->masterPeak().left.load(), audio->masterPeak().right.load()}; });
-	cl->addWidget(masterMeter);
-	monitorsLayout->addWidget(centre);
+	monitorsLayout->addWidget(buildTransitionColumn());
 	monitorsLayout->addWidget(buildMonitor(true, programMonitor), 1);
 
 	auto *lower = new QWidget(splitter);
@@ -617,11 +606,28 @@ QWidget *MainWindow::buildMonitor(bool program, Monitor &m)
 
 QWidget *MainWindow::buildTransitionColumn()
 {
+	// The buttons (always TransitionColumnWidth wide) with the Master's level beside them, from Quick Play to
+	// the overlays (as the program of reference shows it); the T-Bar under them.
 	auto *w = new QWidget(this);
-	w->setFixedWidth(TransitionColumnWidth);
-	auto *l = new QVBoxLayout(w);
+	w->setFixedWidth(TransitionColumnWidth + MasterMeterGap + MasterMeterWidth);
+	auto *column = new QVBoxLayout(w);
+	column->setContentsMargins(0, 0, 0, 0);
+	column->setSpacing(6);
+	auto *top = new QHBoxLayout;
+	top->setContentsMargins(0, 0, 0, 0);
+	top->setSpacing(MasterMeterGap);
+	auto *buttons = new QWidget(w);
+	buttons->setFixedWidth(TransitionColumnWidth);
+	auto *l = new QVBoxLayout(buttons);
 	l->setContentsMargins(0, 0, 0, 0);
 	l->setSpacing(6);
+	top->addWidget(buttons);
+	masterMeter = new LevelMeter(w);
+	masterMeter->setFixedWidth(MasterMeterWidth);
+	AudioEngine *audio = engine->audio();
+	masterMeter->setSource([audio] { return std::pair<float, float>{audio->masterPeak().left.load(), audio->masterPeak().right.load()}; });
+	top->addWidget(masterMeter);
+	column->addLayout(top);
 
 	auto makeTransitionButton = [w](const QString &text) {
 		auto *b = new QPushButton(text, w);
@@ -691,9 +697,10 @@ QWidget *MainWindow::buildTransitionColumn()
 	tbar->setRange(0, 100);
 	tbar->setFixedHeight(50);
 	connect(tbar, &QSlider::sliderMoved, this, &MainWindow::onTBarMoved);
-	l->addWidget(tbar);
+	tbar->setFixedWidth(TransitionColumnWidth);
+	column->addWidget(tbar, 0, Qt::AlignLeft);
 
-	l->addStretch();
+	column->addStretch();
 	// When the monitors are made smaller the transition buttons that do not fit are hidden,
 	// last first (Quick Play, Cut, FTB, the overlays and the T-Bar always stay).
 	const int fixed = 3 * 34 + 2 * OverlaySide + OverlayGap + 4 + 50 + 6 * 5; // Quick Play, Cut, FTB, overlays, T-Bar, gaps

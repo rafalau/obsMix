@@ -189,8 +189,9 @@ Capturar as telas secundárias (Settings, Input Settings, Add Input, Audio Setti
 
 ## VU dos inputs e do Master (2026-12-04, pedido do usuário)
 
-Como no programa de referência: um medidor de nível fino (estéreo, sem escala) **ao lado da imagem de cada
-input que tem som** e **à direita dos botões de transição para o Master** (`LevelMeter.*`).
+Como no programa de referência: um medidor de nível fino (estéreo, sem escala) **na lateral direita inteira de cada
+bloco de input que tem som** e **à direita dos botões de transição para o Master**, do Quick Play aos overlays,
+acima do T-Bar, sem estreitar os botões (`LevelMeter.*`).
 - Escala -60…0 dBFS; verde até -18, amarelo até -6, vermelho acima; sobe na hora e desce ~24 dB/s; cinza quando o
   input (ou o Master) está mudo.
 - Input: o nível da própria fonte (`VolMeterTap`, o mesmo do mixer, antes do fader); a coluna do medidor existe em
@@ -198,5 +199,5 @@ input que tem som** e **à direita dos botões de transição para o Master** (`
 - Master: `AudioEngine::masterPeak()`; a parte do meio da barra de cima ficou da largura dos botões + medidor.
 - Todos os medidores são redesenhados por um timer só (50 ms), e só quando mudam um pixel.
 - **Testado**: no preset real com vídeos tocando (medidor do input e do Master acendendo, captura da tela).
-  **Não testado**: mudo (cinza), muitos inputs com som ao mesmo tempo (custo), input cujo dispositivo reconecta
+  Mudo (cinza) visto num input com o áudio desligado. **Não testado**: muitos inputs com som ao mesmo tempo (custo), input cujo dispositivo reconecta
   (o medidor segue a fonte criada com o bloco).
