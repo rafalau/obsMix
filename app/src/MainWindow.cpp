@@ -177,8 +177,8 @@ MainWindow::MainWindow(Engine *engine_, QWidget *parent)
 
 	auto *splitter = new QSplitter(Qt::Vertical, central);
 	splitter->setHandleWidth(4);
-	splitter->setStyleSheet("QSplitter::handle { background: #0B0D11; border: none; image: none; }"
-			       "QSplitter::handle:hover { background: #7C5CFF; }");
+	splitter->setStyleSheet("QSplitter::handle { background: #1B1D23; border: none; image: none; }"
+			       "QSplitter::handle:hover { background: #8B6CFF; }");
 	splitter->setChildrenCollapsible(false);
 
 	auto *monitors = new QWidget(splitter);
@@ -209,7 +209,7 @@ MainWindow::MainWindow(Engine *engine_, QWidget *parent)
 	auto *rule = new QWidget(central);
 	rule->setFixedHeight(1);
 	rule->setAttribute(Qt::WA_StyledBackground);
-	rule->setStyleSheet("background: #1F2430;");
+	rule->setStyleSheet("background: #3A4050;");
 	root->addWidget(rule);
 	root->addWidget(buildBottomBar());
 	setInputsLocked(QSettings().value("inputsLocked", false).toBool());
@@ -269,11 +269,11 @@ QWidget *MainWindow::buildTopBar()
 	};
 
 	auto [left, ll] = section();
-	auto *brand = new QLabel(QStringLiteral("<span style='color:#7C5CFF'>obs</span><span style='color:#FFFFFF'>Mix</span>"), left);
+	auto *brand = new QLabel(QStringLiteral("<span style='color:#8B6CFF'>obs</span><span style='color:#FFFFFF'>Mix</span>"), left);
 	brand->setStyleSheet("background: transparent; padding: 0 6px 0 10px; font-size: 13pt; font-weight: 800;");
 	ll->addWidget(brand);
 	auto *preset = new QLabel(tr("PRESET"), left);
-	preset->setStyleSheet("background: transparent; padding: 0 4px 0 10px; color: #5B6373; font-size: 8pt; font-weight: 700;");
+	preset->setStyleSheet("background: transparent; padding: 0 4px 0 10px; color: #7A8292; font-size: 8pt; font-weight: 700;");
 	ll->addWidget(preset);
 	for (const QString &name : {tr("New"), tr("Open"), tr("Save"), tr("Save As"), tr("Last")}) {
 		presetButtons.push_back(barButton(name, left, false)); // enabled by setProjectStore()
@@ -304,7 +304,7 @@ QWidget *MainWindow::buildTopBar()
 	fullscreenArrow = screens;
 	// While the Fullscreen is on, the whole button (and its arrow) is green.
 	connect(fullscreenButton, &QPushButton::toggled, this, [this](bool on) {
-		const QString lit = QStringLiteral("background: #7C5CFF; border-color: #9B82FF; color: #FFFFFF;");
+		const QString lit = QStringLiteral("background: #8B6CFF; border-color: #A994FF; color: #FFFFFF;");
 		fullscreenButton->setStyleSheet(on ? lit : QString());
 		fullscreenArrow->setStyleSheet(on ? lit + QStringLiteral(" padding: 0;") : QStringLiteral("padding: 0;"));
 	});
@@ -819,8 +819,8 @@ QWidget *MainWindow::buildInputArea()
 	inputSplitter = new QSplitter(Qt::Horizontal, w);
 	inputSplitter->setChildrenCollapsible(false);
 	inputSplitter->setHandleWidth(5);
-	inputSplitter->setStyleSheet("QSplitter::handle { background: #0B0D11; }"
-				     "QSplitter::handle:hover { background: #7C5CFF; }");
+	inputSplitter->setStyleSheet("QSplitter::handle { background: #1B1D23; }"
+				     "QSplitter::handle:hover { background: #8B6CFF; }");
 	l->addWidget(inputSplitter);
 
 	auto *scroll = new QScrollArea(inputSplitter);
@@ -871,13 +871,13 @@ QWidget *MainWindow::buildBottomBar()
 	// Layout of the bottom bar: "Add Input ▴", then [⚙][Record] [⚙][External]
 	// [⚙][Stream ▴] [⚙][MultiCorder] [⚙][PlayList], then Overlay and the tool icons on the right.
 	auto *bar = barWidget(this, 40);
-	bar->setStyleSheet("QPushButton { background: #1F2430; border: 1px solid #2E3545; border-radius: 7px; font-weight: 600; padding: 0 10px; }"
-			   "QPushButton:hover { background: #2A3040; border-color: #7C5CFF; }"
-			   "QPushButton:pressed { background: #15181E; }"
+	bar->setStyleSheet("QPushButton { background: #3A4050; border: 1px solid #4A5163; border-radius: 7px; font-weight: 600; padding: 0 10px; }"
+			   "QPushButton:hover { background: #464C5C; border-color: #8B6CFF; }"
+			   "QPushButton:pressed { background: #2C3039; }"
 			   "QPushButton#arrow { padding: 0; font-weight: 400; }"
 			   "QPushButton#onAir:checked { background: #DC2626; border-color: #F87171; }"
 			   "QPushButton[live=\"true\"] { background: #DC2626; border-color: #F87171; }"
-			   "QPushButton#menuRed { background: #7C5CFF; border-color: #9B82FF; }"
+			   "QPushButton#menuRed { background: #8B6CFF; border-color: #A994FF; }"
 			   // A stream in trouble: orange (blinking while it reconnects; still once it stopped by an error).
 			   "QPushButton[trouble=\"true\"] { background: #C26A00; border-color: #FF9A1F; color: white; }"
 			   "QPushButton[trouble=\"true\"][blink=\"true\"] { background: #6E3C00; border-color: #C26A00; }"
@@ -1104,14 +1104,13 @@ QWidget *MainWindow::buildBottomBar()
 QString MainWindow::monitorTitle(bool program, Input *input, const QString &programView) const
 {
 	const QColor c = input ? (program ? Theme::ProgramGreen : Theme::PreviewOrange) : Theme::InputBlue;
-	const QString tag = QStringLiteral("<span style='background:%1; color:%2; font-weight:800; font-size:8pt'>&nbsp;%3&nbsp;</span>")
-				    .arg(c.name(), input ? QStringLiteral("#0B0D11") : QStringLiteral("#C9CFDA"),
-					 program ? tr("PROGRAM") : tr("PREVIEW"));
+	const QString tag = QStringLiteral("<span style='background:%1; color:#FFFFFF; font-weight:800; font-size:8pt'>&nbsp;%2&nbsp;</span>")
+				    .arg(c.darker(135).name(), program ? tr("PROGRAM") : tr("PREVIEW"));
 	if (program && !programView.isEmpty())
 		return tag + QStringLiteral("&nbsp;&nbsp;&nbsp;") + programView.toHtmlEscaped();
 	if (!input)
 		return tag;
-	return QStringLiteral("%1&nbsp;&nbsp;&nbsp;<span style='color:#8A93A3'>%2</span>&nbsp;&nbsp;%3")
+	return QStringLiteral("%1&nbsp;&nbsp;&nbsp;<span style='color:#FFFFFF'>%2</span>&nbsp;&nbsp;%3")
 		.arg(tag)
 		.arg(engine->numberOf(input))
 		.arg(engine->inputLabel(input).toHtmlEscaped());
@@ -1123,8 +1122,7 @@ void MainWindow::refreshMonitor(Monitor &m, Input *input, const QColor &colour)
 	// a dark header, a coloured line under it and a coloured tag (PREVIEW green, PROGRAM red).
 	const bool program = &m == &programMonitor;
 	const QColor c = input ? colour : Theme::InputBlue;
-	m.header->setStyleSheet(QStringLiteral("background: #15181E; border-top-left-radius: 8px; border-top-right-radius: 8px;"
-					       " border-bottom: 3px solid %1;")
+	m.header->setStyleSheet(QStringLiteral("background: %1; border-top-left-radius: 8px; border-top-right-radius: 8px;")
 					.arg(c.name()));
 	m.title->setTextFormat(Qt::RichText);
 	m.title->setText(monitorTitle(program, input, programViewLabel()));

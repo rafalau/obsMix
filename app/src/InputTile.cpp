@@ -284,23 +284,20 @@ void InputTile::showDropMark(bool on)
 void InputTile::applyLook()
 {
 	const bool tally = headerColour.isValid() && headerColour != Theme::InputBlue;
-	QString card = QStringLiteral("InputTile { background: #1A1E26; border: 1px solid #262C38; border-radius: 10px; }");
+	QString card = QStringLiteral("InputTile { background: #343945; border: 1px solid #424856; border-radius: 10px; }");
 	if (dropMark) {
 		card = QStringLiteral("InputTile { background: #3A2A10; border: 2px solid #F59E0B; border-radius: 10px; }");
 	} else if (tally) {
-		const QColor base(0x1A, 0x1E, 0x26);
-		const QColor tint((base.red() * 78 + headerColour.red() * 22) / 100, (base.green() * 78 + headerColour.green() * 22) / 100,
-				  (base.blue() * 78 + headerColour.blue() * 22) / 100);
-		card = QStringLiteral("InputTile { background: %1; border: 2px solid %2; border-radius: 10px; }").arg(tint.name(), headerColour.name());
+		card = QStringLiteral("InputTile { background: #343945; border: 2px solid %1; border-radius: 10px; }").arg(headerColour.name());
 	}
-	setStyleSheet(card + QStringLiteral("QPushButton { background: #232935; color: #C9CFDA; border: none; border-radius: 4px; font-size: 8pt;"
+	setStyleSheet(card + QStringLiteral("QPushButton { background: #3F4553; color: #E9ECF2; border: none; border-radius: 4px; font-size: 8pt;"
 					    " font-weight: 600; padding: 0; min-height: %1px; }"
-					    "QPushButton:hover { background: #2F3646; color: #FFFFFF; }"
-					    "QPushButton:checked { background: #F59E0B; color: #111318; }"
+					    "QPushButton:hover { background: #4C5364; color: #FFFFFF; }"
+					    "QPushButton:checked { background: #F59E0B; color: #23262E; }"
 					    "QPushButton#audio:checked { background: #0F766E; color: #FFFFFF; }"
 					    "QPushButton#loop:checked { background: #15803D; }"
-					    "QPushButton#settings { background: #232935; }"
-					    "QPushButton#settings:hover { background: #7C5CFF; }")
+					    "QPushButton#settings { background: #3F4553; }"
+					    "QPushButton#settings:hover { background: #8B6CFF; }")
 				     .arg(RowHeight));
 }
 
@@ -405,18 +402,13 @@ void InputTile::refresh()
 		colour = Theme::PreviewOrange;
 
 	if (colour != headerColour) {
-		// Novo visual: in Preview / on air the header is the tally colour (dark text), the card follows it.
+		// Novo visual: the header is always a coloured bar (slate; green in Preview, red on air), white text,
+		// the number on a darker tag.
 		headerColour = colour;
-		const bool tally = colour != Theme::InputBlue;
-		header->setStyleSheet(tally ? QStringLiteral("QWidget { background: %1; border-radius: 6px; }").arg(colour.name())
-					    : QStringLiteral("QWidget { background: transparent; }"));
-		numberLabel->setStyleSheet(tally ? QStringLiteral("background: #0B0D11; color: %1; border-radius: 4px; padding: 0 5px;"
-								  " font-weight: 800; font-size: 8pt;")
-							   .arg(colour.name())
-						 : QStringLiteral("background: #2C3240; color: #E7EAF0; border-radius: 4px; padding: 0 5px;"
-								  " font-weight: 800; font-size: 8pt;"));
-		nameLabel->setStyleSheet(tally ? QStringLiteral("background: transparent; font-weight: 800; color: #0B0D11;")
-					       : QStringLiteral("background: transparent; font-weight: 600; color: #E7EAF0;"));
+		header->setStyleSheet(QStringLiteral("QWidget { background: %1; border-radius: 6px; }").arg(colour.name()));
+		numberLabel->setStyleSheet(QStringLiteral("background: rgba(0, 0, 0, 70); color: #FFFFFF; border-radius: 4px; padding: 0 5px;"
+							  " font-weight: 800; font-size: 8pt;"));
+		nameLabel->setStyleSheet(QStringLiteral("background: transparent; font-weight: 700; color: #FFFFFF;"));
 		applyLook();
 	}
 
