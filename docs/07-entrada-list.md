@@ -365,3 +365,29 @@ amostra. Esse degrau era o estalo; a volta já tinha fade.
   - o título e a caption mostram só o nome do input.
 - **Selftest**: todos desligados → preto, com os 2 itens mantidos; um ligado → imagem; lista esvaziada → preto; um
   vídeo adicionado → imagem.
+
+## Filtro digitável (2026-12-03, pedido no show)
+
+- **Menu do botão direito**: acima dos itens, um campo "Type to filter" que já recebe o teclado quando o menu
+  abre. Mostra só os itens cujo nome tem o texto (sem diferenciar maiúsculas), e Enter vai ao primeiro item que
+  sobrou. O clique continua igual.
+- **Janela da List**: campo "Filter" ao lado de "Image duration". Só esconde linhas: a ordem, os números e o
+  duplo clique continuam valendo para a lista inteira.
+- Testado no app (`--demo`): digitar "alarm" no menu deixou só "2. Alarm01.wav", e Enter levou a List até ele;
+  "img1" na janela deixou só img14.jpg.
+
+## Imagem parada na troca (2026-12-03, show)
+
+- **No show**: às vezes a imagem da List parava na troca de vídeo, até ~1 s. Um caso no log: item escolhido fora da
+  ordem numa List em Preview e levado ao ar logo depois, com Wipe. Ele foi aberto na hora, porque só o próximo da
+  lista fica aberto antes, e o Wipe passou sobre a imagem parada.
+- **Medido aqui, sem a carga do show**, no selftest `OBSMIX_SELFTEST_ONLY=listfreeze` (`SelfTestListFreeze.cpp`).
+  A imagem é lida a cada 10 ms, e o teste mede o tempo mais longo sem mudança:
+  - o vídeo recomeça em Loop: 32–60 ms;
+  - item fora da ordem direto ao ar: 51–167 ms com Cut, Fade, Wipe e Slide, com os vídeos 1080p do usuário
+    (Dropbox) e com os de teste.
+  - Abrir um desses vídeos e decodificar o 1º quadro (FFmpeg): ~160 ms em software, ~260 ms com a placa de
+    vídeo (D3D11VA).
+- **Não reproduzido**: o 1 s do show. Provável causa: a carga daquele momento (3 convidados decodificados, retornos
+  NVENC, chroma, transmissão). O limite do teste é 250 ms. Fica para a próxima: abrir antes também o item
+  escolhido no Preview, e a transição esperar o 1º quadro do vídeo novo.

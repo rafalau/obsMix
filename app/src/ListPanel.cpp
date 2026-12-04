@@ -12,6 +12,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
+#include <QLineEdit>
 #include <QLabel>
 #include <QMessageBox>
 #include <QMimeData>
@@ -111,7 +112,12 @@ ListPanel::ListPanel(Engine *engine_, QWidget *parent) : QWidget(parent), engine
 	imageRow->setSpacing(6);
 	imageRow->addWidget(imageLabel);
 	imageRow->addWidget(imageSeconds);
-	imageRow->addStretch();
+	imageRow->addSpacing(10);
+	// Type to show only the items whose name has that text (a long playlist, on air).
+	filter = new QLineEdit(editor);
+	filter->setPlaceholderText(tr("Filter"));
+	filter->setClearButtonEnabled(true);
+	imageRow->addWidget(filter, 1);
 
 	auto *actions = new QHBoxLayout;
 	actions->setSpacing(3);
@@ -173,6 +179,7 @@ ListPanel::ListPanel(Engine *engine_, QWidget *parent) : QWidget(parent), engine
 		if (!rebuilding)
 			engine->setListInterlaced(input(), on);
 	});
+	connect(filter, &QLineEdit::textChanged, this, &ListPanel::applyFilter);
 	connect(add, &QPushButton::clicked, this, &ListPanel::addFiles);
 	connect(edit, &QPushButton::clicked, this, &ListPanel::editSelected);
 	connect(remove, &QPushButton::clicked, this, &ListPanel::removeSelected);
@@ -311,6 +318,16 @@ void ListPanel::rebuildItems(Input *in)
 	if (selected >= 0 && selected < items->topLevelItemCount())
 		items->setCurrentItem(items->topLevelItem(selected));
 	rebuilding = false;
+	applyFilter();
+}
+
+void ListPanel::applyFilter()
+{
+	const QString text = filter->text().trimmed();
+	for (int i = 0; i < items->topLevelItemCount(); i++) {
+		QTreeWidgetItem *row = items->topLevelItem(i);
+		row->setHidden(!text.isEmpty() && !row->text(0).contains(text, Qt::CaseInsensitive));
+	}
 }
 
 void ListPanel::updateLive(Input *in)

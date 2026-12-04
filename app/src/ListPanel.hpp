@@ -5,6 +5,7 @@
 class Engine;
 class QComboBox;
 class QLabel;
+class QLineEdit;
 class QPushButton;
 class QSpinBox;
 class QStackedLayout;
@@ -32,6 +33,7 @@ protected:
 private:
 	void syncSelector();
 	void rebuildItems(Input *in);
+	void applyFilter();
 	void updateLive(Input *in);
 	void applyCheckboxes();
 	void addFiles();
@@ -55,5 +57,6 @@ private:
 	QPushButton *loop = nullptr;
 	QPushButton *interlaced = nullptr;
 	QSpinBox *imageSeconds = nullptr;
+	QLineEdit *filter = nullptr;
 	QTreeWidget *items = nullptr;
 };

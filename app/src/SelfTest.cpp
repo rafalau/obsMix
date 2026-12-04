@@ -214,6 +214,12 @@ void SelfTest::start()
 		next();
 		return;
 	}
+	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("listfreeze")) {
+		addListFreezeChecks();
+		add(0, [this] { finish(); });
+		next();
+		return;
+	}
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("call")) {
 		addCallChecks();
 		add(0, [this] { finish(); });
@@ -713,6 +719,7 @@ void SelfTest::start()
 	addTitleAnimationChecks();
 	// 9p. A List switching videos on air: no black, sound at once, no clicks (SelfTestListSwitch.cpp).
 	addListSwitchChecks();
+	addListFreezeChecks();
 	addCutToAirChecks();
 	// 9p. PTZ cameras (SelfTestPtz.cpp): a pretend VISCA camera on this machine.
 	addPtzChecks();

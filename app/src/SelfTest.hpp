@@ -79,6 +79,14 @@ private:
 	void addTransitionOptionChecks(); // SelfTestInputs.cpp
 	void addTitleAnimationChecks();   // SelfTestTitle.cpp
 	void addListSwitchChecks();       // SelfTestListSwitch.cpp
+	void addListFreezeChecks();       // SelfTestListFreeze.cpp
+	void startFreezeSampler(Input *input);
+	qint64 stopFreezeSampler();
+	Input *freezeList = nullptr;
+	class QTimer *freezeSampler = nullptr;
+	QElapsedTimer freezeClock;
+	qint64 freezeLongest = 0, freezeRunStart = -1;
+	QByteArray freezeLast;
 	void addCutToAirChecks();
 	void addTriggerChecks();         // SelfTestShortcuts.cpp (docs/35)
 	void addShortcutChecks();        // SelfTestShortcuts.cpp         // SelfTestListSwitch.cpp

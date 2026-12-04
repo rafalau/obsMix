@@ -481,12 +481,24 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 		menu.addSeparator();
 	}
 	// The items of a List / the photos of a Photos input at the top of the menu (click one to jump
-	// to it) - in a box that scrolls past 12 rows, so a long playlist never fills the screen.
+	// to it) - in a box that scrolls past 12 rows, so a long playlist never fills the screen. Typing
+	// filters it (the box above it takes the keys at once); Enter takes the first item left.
 	int picked = -1;
 	auto addItems = [&menu, &picked](const QStringList &labels, int current, const std::vector<bool> &enabled) {
 		if (labels.isEmpty())
 			return;
-		auto *box = new QListWidget;
+		auto *holder = new QWidget;
+		auto *column = new QVBoxLayout(holder);
+		column->setContentsMargins(8, 4, 8, 0);
+		column->setSpacing(4);
+		auto *filter = new QLineEdit(holder);
+		filter->setPlaceholderText(tr("Type to filter"));
+		filter->setClearButtonEnabled(true);
+		filter->setStyleSheet(QStringLiteral("QLineEdit { background: #1A2027; color: #E6E9EC; border: 1px solid #3A434C; "
+						     "padding: 3px 6px; }"));
+		column->addWidget(filter);
+		auto *box = new QListWidget(holder);
+		column->addWidget(box);
 		box->setObjectName("menuItems");
 		box->setFrameShape(QFrame::NoFrame);
 		box->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -516,10 +528,27 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 			picked = box->row(item);
 			menu.close();
 		});
+		QObject::connect(filter, &QLineEdit::textChanged, box, [box, labels](const QString &typed) {
+			const QString text = typed.trimmed();
+			for (int i = 0; i < box->count(); i++)
+				box->item(i)->setHidden(!text.isEmpty() && !labels[i].contains(text, Qt::CaseInsensitive));
+		});
+		QObject::connect(filter, &QLineEdit::returnPressed, &menu, [&menu, &picked, box] {
+			for (int i = 0; i < box->count(); i++)
+				if (!box->item(i)->isHidden() && (box->item(i)->flags() & Qt::ItemIsEnabled)) {
+					picked = i;
+					menu.close();
+					return;
+				}
+		});
 		auto *action = new QWidgetAction(&menu);
-		action->setDefaultWidget(box);
+		action->setDefaultWidget(holder);
 		menu.addAction(action);
 		menu.addSeparator();
+		// The menu would take letters as shortcuts: the filter has the keyboard from the start.
+		QObject::connect(&menu, &QMenu::aboutToShow, filter, [filter] {
+			QTimer::singleShot(0, filter, [filter] { filter->setFocus(Qt::PopupFocusReason); });
+		});
 	};
 	// A List shows its items first, then Edit Items.
 	QAction *editList = nullptr;
