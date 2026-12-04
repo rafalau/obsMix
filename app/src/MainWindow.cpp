@@ -82,8 +82,8 @@ namespace {
 
 // The top bar mirrors the monitor row (Preview | transitions | Output) with these values.
 constexpr int TransitionColumnWidth = 100;
-constexpr int MasterMeterWidth = 10; // the Master's level, right of the transition buttons
-constexpr int MasterMeterGap = 4;
+constexpr int MasterMeterWidth = 12; // the Master's level, right of the transition buttons
+constexpr int MasterMeterGap = 3;
 constexpr int MonitorRowMargin = 6;
 constexpr int MonitorRowSpacing = 4;
 
