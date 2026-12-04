@@ -85,16 +85,7 @@ InputTile::InputTile(Engine *engine_, Input *input, QWidget *parent) : QFrame(pa
 {
 	setFixedWidth(TileWidth);
 	setAcceptDrops(true);
-	setStyleSheet(QStringLiteral("InputTile { background: #1A1E26; border: 1px solid #262C38; border-radius: 10px; }"
-				     "QPushButton { background: #232935; color: #C9CFDA; border: none; border-radius: 4px; font-size: 8pt;"
-				     " font-weight: 600; padding: 0; min-height: %1px; }"
-				     "QPushButton:hover { background: #2F3646; color: #FFFFFF; }"
-				     "QPushButton:checked { background: #F59E0B; color: #111318; }"
-				     "QPushButton#audio:checked { background: #0F766E; color: #FFFFFF; }"
-				     "QPushButton#loop:checked { background: #15803D; }"
-				     "QPushButton#settings { background: #232935; }"
-				     "QPushButton#settings:hover { background: #7C5CFF; }")
-			      .arg(RowHeight));
+	applyLook();
 
 	auto *outer = new QHBoxLayout(this);
 	outer->setContentsMargins(0, 0, 0, 0);
@@ -116,7 +107,7 @@ InputTile::InputTile(Engine *engine_, Input *input, QWidget *parent) : QFrame(pa
 	header->setFixedHeight(26);
 	header->setAttribute(Qt::WA_StyledBackground);
 	auto *headerLayout = new QHBoxLayout(header);
-	headerLayout->setContentsMargins(2, 0, 0, 0);
+	headerLayout->setContentsMargins(3, 0, 2, 0);
 	headerLayout->setSpacing(6);
 	numberLabel = new QLabel(header);
 	nameLabel = new QLabel(header);
@@ -285,9 +276,32 @@ void InputTile::showDropMark(bool on)
 	if (dropMark == on)
 		return;
 	dropMark = on;
-	const QString normal = QStringLiteral("InputTile { background: #1A1E26; border: 1px solid #262C38; border-radius: 10px; }");
-	const QString marked = QStringLiteral("InputTile { background: #3A2A10; border: 2px solid #F59E0B; border-radius: 10px; }");
-	setStyleSheet(styleSheet().replace(on ? normal : marked, on ? marked : normal));
+	applyLook();
+}
+
+// Novo visual: a card; in Preview / on air its border is green / red and its background tinted with it; a drop
+// mark (dragging an input over it) amber.
+void InputTile::applyLook()
+{
+	const bool tally = headerColour.isValid() && headerColour != Theme::InputBlue;
+	QString card = QStringLiteral("InputTile { background: #1A1E26; border: 1px solid #262C38; border-radius: 10px; }");
+	if (dropMark) {
+		card = QStringLiteral("InputTile { background: #3A2A10; border: 2px solid #F59E0B; border-radius: 10px; }");
+	} else if (tally) {
+		const QColor base(0x1A, 0x1E, 0x26);
+		const QColor tint((base.red() * 78 + headerColour.red() * 22) / 100, (base.green() * 78 + headerColour.green() * 22) / 100,
+				  (base.blue() * 78 + headerColour.blue() * 22) / 100);
+		card = QStringLiteral("InputTile { background: %1; border: 2px solid %2; border-radius: 10px; }").arg(tint.name(), headerColour.name());
+	}
+	setStyleSheet(card + QStringLiteral("QPushButton { background: #232935; color: #C9CFDA; border: none; border-radius: 4px; font-size: 8pt;"
+					    " font-weight: 600; padding: 0; min-height: %1px; }"
+					    "QPushButton:hover { background: #2F3646; color: #FFFFFF; }"
+					    "QPushButton:checked { background: #F59E0B; color: #111318; }"
+					    "QPushButton#audio:checked { background: #0F766E; color: #FFFFFF; }"
+					    "QPushButton#loop:checked { background: #15803D; }"
+					    "QPushButton#settings { background: #232935; }"
+					    "QPushButton#settings:hover { background: #7C5CFF; }")
+				     .arg(RowHeight));
 }
 
 void InputTile::dragEnterEvent(QDragEnterEvent *event)
@@ -391,16 +405,19 @@ void InputTile::refresh()
 		colour = Theme::PreviewOrange;
 
 	if (colour != headerColour) {
-		// Novo visual: no coloured bar; the number is a coloured tag and a line under the name shows the tally.
+		// Novo visual: in Preview / on air the header is the tally colour (dark text), the card follows it.
 		headerColour = colour;
 		const bool tally = colour != Theme::InputBlue;
-		header->setStyleSheet(QStringLiteral("QWidget { background: transparent; border-bottom: 2px solid %1; }")
-					      .arg(tally ? colour.name() : QStringLiteral("transparent")));
-		numberLabel->setStyleSheet(QStringLiteral("background: %1; color: %2; border: none; border-radius: 4px; padding: 0 5px;"
-							  " font-weight: 800; font-size: 8pt;")
-						   .arg(colour.name(), tally ? QStringLiteral("#0B0D11") : QStringLiteral("#E7EAF0")));
-		nameLabel->setStyleSheet(QStringLiteral("background: transparent; border: none; font-weight: 600; color: %1;")
-						 .arg(tally ? colour.lighter(130).name() : QStringLiteral("#E7EAF0")));
+		header->setStyleSheet(tally ? QStringLiteral("QWidget { background: %1; border-radius: 6px; }").arg(colour.name())
+					    : QStringLiteral("QWidget { background: transparent; }"));
+		numberLabel->setStyleSheet(tally ? QStringLiteral("background: #0B0D11; color: %1; border-radius: 4px; padding: 0 5px;"
+								  " font-weight: 800; font-size: 8pt;")
+							   .arg(colour.name())
+						 : QStringLiteral("background: #2C3240; color: #E7EAF0; border-radius: 4px; padding: 0 5px;"
+								  " font-weight: 800; font-size: 8pt;"));
+		nameLabel->setStyleSheet(tally ? QStringLiteral("background: transparent; font-weight: 800; color: #0B0D11;")
+					       : QStringLiteral("background: transparent; font-weight: 600; color: #E7EAF0;"));
+		applyLook();
 	}
 
 	const bool speed = in->showSpeed && !in->minimized;
