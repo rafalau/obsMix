@@ -100,8 +100,8 @@ InputTile::InputTile(Engine *engine_, Input *input, QWidget *parent) : QFrame(pa
 	speedPanel->hide();
 	outer->addWidget(speedPanel);
 	auto *layout = new QVBoxLayout(body);
-	layout->setContentsMargins(4, 2, 4, 4);
-	layout->setSpacing(3);
+	layout->setContentsMargins(0, 0, 0, 0);
+	layout->setSpacing(0);
 
 	header = new QWidget(this);
 	header->setFixedHeight(26);
@@ -181,8 +181,12 @@ InputTile::InputTile(Engine *engine_, Input *input, QWidget *parent) : QFrame(pa
 	row2->addWidget(big);
 	row2->addWidget(settings);
 
-	layout->addLayout(row1);
-	layout->addLayout(row2);
+	auto *rows = new QVBoxLayout;
+	rows->setContentsMargins(3, 3, 3, 3);
+	rows->setSpacing(2);
+	rows->addLayout(row1);
+	rows->addLayout(row2);
+	layout->addLayout(rows);
 
 	if (!in->hasTransport()) {
 		loopButton->setEnabled(false);
@@ -284,12 +288,16 @@ void InputTile::showDropMark(bool on)
 void InputTile::applyLook()
 {
 	const bool tally = headerColour.isValid() && headerColour != Theme::InputBlue;
-	QString card = QStringLiteral("InputTile { background: #343945; border: 1px solid #424856; border-radius: 10px; }");
+	QString card = QStringLiteral("InputTile { background: #343945; border: none; }");
 	if (dropMark) {
-		card = QStringLiteral("InputTile { background: #3A2A10; border: 2px solid #F59E0B; border-radius: 10px; }");
+		card = QStringLiteral("InputTile { background: #3A2A10; border: 2px solid #F59E0B; border-radius: 0; }");
 	} else if (tally) {
-		card = QStringLiteral("InputTile { background: #343945; border: 2px solid %1; border-radius: 10px; }").arg(headerColour.name());
+		card = QStringLiteral("InputTile { background: #343945; border: 2px solid %1; border-radius: 0; }").arg(headerColour.name());
 	}
+	// The border shows around the contents (they are flush otherwise).
+	const int edge = dropMark || tally ? 2 : 0;
+	if (layout())
+		layout()->setContentsMargins(edge, edge, edge, edge);
 	setStyleSheet(card + QStringLiteral("QPushButton { background: #3F4553; color: #E9ECF2; border: none; border-radius: 4px; font-size: 8pt;"
 					    " font-weight: 600; padding: 0; min-height: %1px; }"
 					    "QPushButton:hover { background: #4C5364; color: #FFFFFF; }"
@@ -405,7 +413,7 @@ void InputTile::refresh()
 		// Novo visual: the header is always a coloured bar (slate; green in Preview, red on air), white text,
 		// the number on a darker tag.
 		headerColour = colour;
-		header->setStyleSheet(QStringLiteral("QWidget { background: %1; border-radius: 6px; }").arg(colour.name()));
+		header->setStyleSheet(QStringLiteral("QWidget { background: %1; }").arg(colour.name()));
 		numberLabel->setStyleSheet(QStringLiteral("background: rgba(0, 0, 0, 70); color: #FFFFFF; border-radius: 4px; padding: 0 5px;"
 							  " font-weight: 800; font-size: 8pt;"));
 		nameLabel->setStyleSheet(QStringLiteral("background: transparent; font-weight: 700; color: #FFFFFF;"));

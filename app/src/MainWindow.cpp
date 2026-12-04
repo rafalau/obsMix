@@ -592,7 +592,7 @@ QWidget *MainWindow::buildMonitor(bool program, Monitor &m)
 			showInputSettings(in);
 	});
 	// The block is only as wide as the picture (no black side bars), centred in its half.
-	auto *box = new AspectBox(w, 26 + 26 + 36, this);
+	auto *box = new AspectBox(w, 32 + 26 + 36, this); // header (novo visual: 32), time line, transport
 	auto aspect = [this, box] { box->setAspect(double(engine->baseWidth()) / double(std::max(1u, engine->baseHeight()))); };
 	aspect();
 	connect(engine, &Engine::videoFormatChanged, box, aspect);
@@ -1122,7 +1122,7 @@ void MainWindow::refreshMonitor(Monitor &m, Input *input, const QColor &colour)
 	// a dark header, a coloured line under it and a coloured tag (PREVIEW green, PROGRAM red).
 	const bool program = &m == &programMonitor;
 	const QColor c = input ? colour : Theme::InputBlue;
-	m.header->setStyleSheet(QStringLiteral("background: %1; border-top-left-radius: 8px; border-top-right-radius: 8px;")
+	m.header->setStyleSheet(QStringLiteral("background: %1;")
 					.arg(c.name()));
 	m.title->setTextFormat(Qt::RichText);
 	m.title->setText(monitorTitle(program, input, programViewLabel()));
