@@ -41,21 +41,32 @@ aparelho>:<coluna>,<linha>&label=Key N (<modelo>)`) e a cada 300 ms põe o títu
 
 ### Apertar e soltar (2026-12-04, pedido do usuário)
 
-Cada atalho é de **Press** (aperto) ou **Release** (soltura). O **Find** (Stream Deck) e o **Learn** (MIDI)
-reconhecem sozinhos o que chegou: apertar grava Press; para Release, segura-se a tecla/botão, clica-se Find/Learn e
-solta-se. O estado aparece ao lado da tecla no editor ("Key 2 (Stream Deck Original) · Release") e na coluna When da
-lista; o campo **When** mostra o reconhecido e serve para escolher à mão (tecla do teclado). A mesma tecla pode ter um atalho no aperto e outro ao soltar
-(segurar para falar: AudioOn em Pressed, AudioOff em Released); a checagem de repetidos é por tecla + When.
+Como no programa de referência: no editor do atalho há **um campo só, Shortcut**, para teclado, MIDI e Stream Deck
+(as linhas Key / MIDI Learn / Stream Deck Find / When saíram). Clica-se no campo e usa-se a tecla; ele guarda o
+último código que chegou:
 
-- **Stream Deck**: os dois plugins avisam também a tecla solta (`/api/streamdeck?release=<id>`). Uma tecla com os dois atalhos mostra o título e o tally do de aperto.
-- **Teclado**: o soltar de uma tecla cujo aperto era de um atalho roda os atalhos Released dela (mesmo que os
-  modificadores tenham sido soltos antes ou o foco tenha mudado).
-- **MIDI**: nota solta (note off ou velocity 0) roda os Released; um CC usado como botão é solto ao descer de 64.
+- apertou e **soltou**: fica a soltura ("Key 2 (Stream Deck Original) Release", "F9 Release", "Note 60 ... Release");
+- apertou e **segurou** (e clicou no campo de novo para parar): fica o aperto ("... Press").
+
+Para segurar para falar: um atalho no Press (AudioOn) e outro no Release (AudioOff) da mesma tecla. O campo escuta
+até ser clicado de novo ou outra coisa ser clicada; um atalho novo já abre escutando. A lista mostra uma coluna
+Shortcut ("Key 2 (Stream Deck Original) Press"). Repetido = mesma tecla e mesmo estado.
+
+- **Stream Deck**: os dois plugins avisam também a tecla solta (`/api/streamdeck?release=<id>`). Uma tecla com os
+  dois atalhos mostra o título e o tally do de aperto.
+- **Teclado**: a soltura de uma tecla cujo aperto era de um atalho roda os atalhos Release dela (mesmo que os
+  modificadores tenham sido soltos antes ou o foco tenha mudado). No campo, Tab/Enter/Esc/Espaço também valem.
+- **MIDI**: nota solta (note off ou velocity 0) é Release; um CC usado como botão é Press ao subir de 64 e Release
+  ao descer. Fader de volume segue a posição.
 - Salvo no preset (`"release": true` no atalho).
 - Plugin do StreamController: o id da tecla (número de série do aparelho, lido por USB) é calculado uma vez, não a
   cada 300 ms; o log do StreamController mostra "obsMix Shortcut: Key N (...) is <id>" e avisa quando o obsMix não
   responde.
-- **Testado**: selftest `atalhos: apertar e soltar` (tecla do Stream Deck e F9: aperto e soltura; Find entrega Press e
-  Release; nota/CC reconhecidos como Press/Release; salvo e lido de volta; `OBSMIX_SELFTEST_ONLY=shortcuts`); a API aceita `release=`; o plugin carregou e
-  identificou a tecla do usuário ("Key 2 (Stream Deck Original)"). **Não testado**: com o aparelho na mão, nem a
-  nota MIDI solta (só o aperto está no selftest), nem o plugin do Windows (só `node --check`).
+- **Crash corrigido** (Linux): o seletor de funções (Shortcut e Triggers) derrubava o app ao abrir com uma função já
+  escolhida: o Qt 6.8 com a acessibilidade do GNOME (AT-SPI) quebra ao selecionar item numa lista ainda não
+  mostrada (`QAccessibleTableCell::rect`). A seleção agora é feita depois de a lista aparecer.
+- **Testado**: selftest `atalhos: apertar e soltar` (Stream Deck e F9: aperto e soltura; Find entrega Press e
+  Release; nota/CC reconhecidos; salvo e lido de volta; `OBSMIX_SELFTEST_ONLY=shortcuts`) e triggers; a API aceita
+  `release=`; o editor aberto e fotografado (sem crash); o plugin identificou a tecla do usuário.
+  **Não testado**: o campo com teclas de verdade (cliques simulados não chegam no Wayland), o aparelho Stream Deck
+  e o controlador MIDI na mão, o plugin do Windows (só `node --check`).

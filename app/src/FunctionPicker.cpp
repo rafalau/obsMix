@@ -4,6 +4,8 @@
 
 #include <QHeaderView>
 #include <QLineEdit>
+#include <QSignalBlocker>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -55,10 +57,14 @@ FunctionPicker::FunctionPicker(const QString &current, QWidget *parent) : QWidge
 					return;
 				}
 	});
-	if (currentItem) {
-		tree->setCurrentItem(currentItem);
-		tree->scrollToItem(currentItem, QAbstractItemView::PositionAtCenter);
-	}
+	// Selected once the list is on screen: selecting in a tree not shown yet crashes Qt 6.8's
+	// accessibility on Linux (AT-SPI, QAccessibleTableCell::rect on a cell of no view; seen 2026-12-04).
+	if (currentItem)
+		QTimer::singleShot(0, tree, [tree = tree, currentItem] {
+			const QSignalBlocker quiet(tree); // the function chosen is already `chosen`
+			tree->setCurrentItem(currentItem);
+			tree->scrollToItem(currentItem, QAbstractItemView::PositionAtCenter);
+		});
 	chosen = currentItem ? currentItem->data(0, Qt::UserRole).toString() : QString();
 }
 

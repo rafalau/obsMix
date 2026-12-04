@@ -59,6 +59,7 @@ public:
 	void setLearning(bool on);
 	static QString midiText(const Shortcut &s); // "Note 60 ch 1 (X-Touch)"; empty without MIDI
 	static QString stateText(const Shortcut &s); // "Press" / "Release"
+	static QString triggerText(const Shortcut &s); // "F9 Press", "Key 2 (Stream Deck Original) Release"
 	// Learn: a MIDI message is a press or a release (note off / velocity 0, a control under 64).
 	static bool isRelease(const MidiInput::Message &m) { return m.value == 0 || (m.kind == MidiInput::Message::Control && m.value < 64); }
 	// Stream Deck (the plugin, through the API: /api/streamdeck). A key pressed runs its shortcuts,

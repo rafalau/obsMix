@@ -26,6 +26,7 @@
 #include <QPushButton>
 #include <QStandardItemModel>
 #include <QTextEdit>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -60,7 +61,118 @@ QString inputLabel(Engine *engine, const QString &input)
 	return QObject::tr("(input removed)");
 }
 
-// Add / edit one shortcut: the key (press it), the function, the input and the value.
+// The shortcut's trigger, one field for everything: click it, then use a keyboard key, a MIDI button / fader
+// or a Stream Deck key (obsMix Shortcut action). It keeps the last thing that came in: pressed and held,
+// the press; pressed and let go, the release (hold to talk: one shortcut on the press, one on the release).
+// It listens until it is clicked again or something else is clicked.
+class TriggerField : public QPushButton {
+public:
+	TriggerField(Shortcuts *shortcuts, const Shortcut &start, QWidget *parent) : QPushButton(parent), shortcuts(shortcuts)
+	{
+		trigger = start;
+		setCheckable(true);
+		setFocusPolicy(Qt::StrongFocus);
+		setMinimumHeight(44);
+		connect(this, &QPushButton::toggled, this, [this](bool on) {
+			this->shortcuts->setLearning(on);
+			this->shortcuts->setDeckFinding(on);
+			refresh();
+		});
+		connect(shortcuts, &Shortcuts::learned, this, [this](const MidiInput::Message &m) {
+			if (!isChecked())
+				return;
+			clearTrigger();
+			trigger.midiPort = m.port;
+			trigger.midiKind = m.kind;
+			trigger.midiChannel = m.channel;
+			trigger.midiNumber = m.number;
+			trigger.onRelease = Shortcuts::isRelease(m);
+			refresh();
+		});
+		connect(shortcuts, &Shortcuts::deckFound, this, [this](const QString &key, const QString &label, bool released) {
+			if (!isChecked())
+				return;
+			clearTrigger();
+			trigger.deckKey = key;
+			trigger.deckLabel = label;
+			trigger.onRelease = released;
+			refresh();
+		});
+		refresh();
+	}
+
+	~TriggerField() override { stop(); }
+
+	// Only the trigger's fields (key, MIDI, Stream Deck, onRelease) are used.
+	const Shortcut &value() const { return trigger; }
+	bool empty() const { return trigger.key.isEmpty() && !trigger.midiKind && trigger.deckKey.isEmpty(); }
+	void stop() { setChecked(false); }
+	void clear()
+	{
+		clearTrigger();
+		trigger.onRelease = false;
+		refresh();
+	}
+
+protected:
+	bool event(QEvent *e) override
+	{
+		// While listening, every key is the shortcut's: Tab, Enter, Esc and Space too.
+		if (isChecked() && (e->type() == QEvent::KeyPress || e->type() == QEvent::KeyRelease)) {
+			auto *k = static_cast<QKeyEvent *>(e);
+			const int key = k->key();
+			const bool modifier = key == Qt::Key_Shift || key == Qt::Key_Control || key == Qt::Key_Alt ||
+					      key == Qt::Key_Meta || key == Qt::Key_unknown;
+			if (!k->isAutoRepeat() && !modifier) {
+				if (e->type() == QEvent::KeyPress) {
+					clearTrigger();
+					trigger.key = QKeySequence(k->keyCombination());
+					trigger.onRelease = false;
+					pressedKey = key;
+					refresh();
+				} else if (key == pressedKey) {
+					trigger.onRelease = true;
+					refresh();
+				}
+			}
+			e->accept();
+			return true;
+		}
+		return QPushButton::event(e);
+	}
+
+	void focusOutEvent(QFocusEvent *e) override
+	{
+		stop();
+		QPushButton::focusOutEvent(e);
+	}
+
+private:
+	void clearTrigger()
+	{
+		trigger.key = QKeySequence();
+		trigger.midiKind = 0;
+		trigger.midiPort.clear();
+		trigger.deckKey.clear();
+		trigger.deckLabel.clear();
+	}
+
+	void refresh()
+	{
+		const QString text = Shortcuts::triggerText(trigger);
+		if (isChecked())
+			setText(text.isEmpty() ? tr("Press a key, a MIDI button or a Stream Deck key... (click to stop)")
+					       : text + QStringLiteral("   -   ") + tr("listening (click to stop)"));
+		else
+			setText(text.isEmpty() ? tr("(none) - click, then press a key, a MIDI button or a Stream Deck key") : text);
+	}
+
+	Shortcuts *shortcuts;
+	Shortcut trigger;
+	int pressedKey = 0;
+};
+
+// Add / edit one shortcut: the trigger (one field), the function, the input and the value.
 class ShortcutEditor : public QDialog {
 public:
 	ShortcutEditor(Engine *engine, Shortcuts *shortcuts, const Shortcut &start, QWidget *parent)
@@ -70,86 +182,22 @@ public:
 		setStyleSheet(Theme::styleSheet());
 		auto *l = new QVBoxLayout(this);
 		auto *form = new QFormLayout;
-		// Press or Release: set by Find / Learn from what arrived, or chosen here.
-		when = new QComboBox(this);
-		when->addItem(tr("Press"), false);
-		when->addItem(tr("Release"), true);
-		when->setCurrentIndex(start.onRelease ? 1 : 0);
-		key = new QKeySequenceEdit(start.key, this);
-
-		key->setMaximumSequenceLength(1);
-		form->addRow(tr("Key (press it)"), key);
-		// MIDI: Learn listens to every controller; the next button / fader moved is this shortcut's.
-		midi = start;
-		auto *midiRow = new QHBoxLayout;
-		midiLabel = new QLabel(this);
-		learn = new QPushButton(tr("Learn"), this);
-		learn->setCheckable(true);
+		auto *triggerRow = new QHBoxLayout;
+		trigger = new TriggerField(shortcuts, start, this);
 		auto *clear = new QPushButton(tr("Clear"), this);
-		midiRow->addWidget(midiLabel, 1);
-		midiRow->addWidget(learn);
-		midiRow->addWidget(clear);
-		form->addRow(tr("MIDI"), midiRow);
-		showMidi();
-		connect(learn, &QPushButton::toggled, this, [this](bool on) {
-			this->shortcuts->setLearning(on);
-			if (on)
-				midiLabel->setText(tr("Press a button or move a fader on the MIDI controller (for its release: "
-						      "hold the button, click Learn, let go)..."));
-			else
-				showMidi();
-		});
+		triggerRow->addWidget(trigger, 1);
+		triggerRow->addWidget(clear);
+		form->addRow(tr("Shortcut"), triggerRow);
+		auto *how = new QLabel(tr("Click the field and use the key: let go, it keeps the release; to keep the press, hold the key "
+					  "and click the field again. Hold to talk: one shortcut on the press (AudioOn), one on the "
+					  "release (AudioOff)."),
+				       this);
+		how->setWordWrap(true);
+		how->setStyleSheet(QStringLiteral("color: #9AA5B1;"));
+		form->addRow(QString(), how);
 		connect(clear, &QPushButton::clicked, this, [this] {
-			learn->setChecked(false);
-			midi.midiKind = 0;
-			midi.midiPort.clear();
-			showMidi();
-		});
-		connect(shortcuts, &Shortcuts::learned, this, [this](const MidiInput::Message &m) {
-			if (!learn->isChecked())
-				return;
-			// What arrived first: the press, or, with the button already held when Learn was
-			// clicked, its release.
-			setState(Shortcuts::isRelease(m));
-			midi.midiPort = m.port;
-			midi.midiKind = m.kind;
-			midi.midiChannel = m.channel;
-			midi.midiNumber = m.number;
-			learn->setChecked(false); // shows it
-		});
-		// Stream Deck: Find waits for a key with the obsMix "Shortcut" action to be pressed.
-		deck = start;
-		auto *deckRow = new QHBoxLayout;
-		deckLabel = new QLabel(this);
-		find = new QPushButton(tr("Find"), this);
-		find->setCheckable(true);
-		auto *deckClear = new QPushButton(tr("Clear"), this);
-		deckRow->addWidget(deckLabel, 1);
-		deckRow->addWidget(find);
-		deckRow->addWidget(deckClear);
-		form->addRow(tr("Stream Deck"), deckRow);
-		showDeck();
-		connect(find, &QPushButton::toggled, this, [this](bool on) {
-			this->shortcuts->setDeckFinding(on);
-			if (on)
-				deckLabel->setText(tr("Press a Stream Deck key that has the obsMix Shortcut action (for its release: "
-						      "hold the key, click Find, let go)..."));
-			else
-				showDeck();
-		});
-		connect(deckClear, &QPushButton::clicked, this, [this] {
-			find->setChecked(false);
-			deck.deckKey.clear();
-			deck.deckLabel.clear();
-			showDeck();
-		});
-		connect(shortcuts, &Shortcuts::deckFound, this, [this](const QString &key, const QString &label, bool released) {
-			if (!find->isChecked())
-				return;
-			setState(released); // the press, or the release of a key held when Find was clicked
-			deck.deckKey = key;
-			deck.deckLabel = label;
-			find->setChecked(false); // shows it
+			trigger->stop();
+			trigger->clear();
 		});
 		function = new FunctionPicker(start.function, this);
 		form->addRow(tr("Function"), function);
@@ -177,11 +225,6 @@ public:
 		};
 		showUsage();
 		connect(function, &FunctionPicker::changed, this, showUsage);
-		form->addRow(tr("When"), when);
-		connect(when, &QComboBox::currentIndexChanged, this, [this] {
-			showMidi();
-			showDeck();
-		});
 		description = new QLineEdit(start.description, this);
 		description->setPlaceholderText(tr("Optional: your own note to find it in the list"));
 		form->addRow(tr("Description"), description);
@@ -193,6 +236,9 @@ public:
 		buttons->addStretch();
 		auto *ok = new QPushButton(tr("OK"), this);
 		auto *cancel = new QPushButton(tr("Cancel"), this);
+		ok->setAutoDefault(false);
+		cancel->setAutoDefault(false);
+		test->setAutoDefault(false);
 		buttons->addWidget(ok);
 		buttons->addWidget(cancel);
 		l->addLayout(buttons);
@@ -202,76 +248,45 @@ public:
 				showMessage(this, tr("Shortcut"), error);
 		});
 		connect(ok, &QPushButton::clicked, this, [this] {
+			trigger->stop();
 			if (function->function().isEmpty()) {
 				showMessage(this, tr("Shortcut"), tr("Choose a function in the list."));
 				return;
 			}
-			if (key->keySequence().isEmpty() && !midi.midiKind && deck.deckKey.isEmpty()) {
-				showMessage(this, tr("Shortcut"),
-					    tr("Press a key for this shortcut, Learn a MIDI button / fader or Find a Stream Deck key."));
+			if (trigger->empty()) {
+				showMessage(this, tr("Shortcut"), tr("Click the Shortcut field, then press a key, a MIDI button or a Stream Deck key."));
 				return;
 			}
 			accept();
 		});
 		connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
-		resize(760, 680);
-	}
-
-	~ShortcutEditor() override
-	{
-		shortcuts->setLearning(false);
-		shortcuts->setDeckFinding(false);
+		resize(760, 600);
+		if (trigger->empty())
+			QTimer::singleShot(0, trigger, [t = trigger] {
+				t->setFocus();
+				t->setChecked(true); // a new shortcut listens at once
+			});
 	}
 
 	Shortcut result() const
 	{
-		Shortcut s;
-		s.key = key->keySequence();
-		s.midiPort = midi.midiPort;
-		s.midiKind = midi.midiKind;
-		s.midiChannel = midi.midiChannel;
-		s.midiNumber = midi.midiNumber;
-		s.deckKey = deck.deckKey;
-		s.deckLabel = deck.deckLabel;
+		Shortcut s = trigger->value();
 		s.function = function->function();
 		const ApiFunctions::Usage u = ApiFunctions::usage(s.function);
 		s.input = u.input == ApiFunctions::Usage::InputUse::None ? QString() : input->currentData().toString();
 		s.value = u.value.isEmpty() ? QString() : value->text().trimmed();
 		s.description = description->text().trimmed();
-		s.onRelease = when->currentData().toBool();
 		return s;
 	}
 
 private:
-	void showMidi()
-	{
-		const QString text = Shortcuts::midiText(midi);
-		midiLabel->setText(text.isEmpty() ? tr("(none)") : text + QStringLiteral("  ·  ") + when->currentText());
-	}
-
-	void showDeck()
-	{
-		deckLabel->setText(deck.deckKey.isEmpty() ? tr("(none)")
-							  : deck.deckLabel + QStringLiteral("  ·  ") + when->currentText());
-	}
-
-	// Press / Release, as Find or Learn caught it (or chosen in When, for a keyboard key).
-	void setState(bool released) { when->setCurrentIndex(released ? 1 : 0); }
-
-	Shortcut midi; // only its MIDI fields are used
-	Shortcut deck; // only its Stream Deck fields are used
-	QLabel *deckLabel = nullptr;
-	QPushButton *find = nullptr;
-	QLabel *midiLabel = nullptr;
-	QPushButton *learn = nullptr;
 	Engine *engine;
 	Shortcuts *shortcuts;
-	QKeySequenceEdit *key = nullptr;
+	TriggerField *trigger = nullptr;
 	FunctionPicker *function = nullptr;
 	QComboBox *input = nullptr;
 	QLineEdit *value = nullptr;
 	QLineEdit *description = nullptr;
-	QComboBox *when = nullptr;
 };
 
 // The list: Key, Function, Input, Value; Add, Edit, Remove.
@@ -283,8 +298,8 @@ public:
 		setStyleSheet(Theme::styleSheet() + QStringLiteral("QTreeWidget { background: #0A0F14; border: 1px solid #404B56; }"));
 		auto *l = new QVBoxLayout(this);
 		tree = new QTreeWidget(this);
-		tree->setColumnCount(8);
-		tree->setHeaderLabels({tr("Key"), tr("MIDI"), tr("Stream Deck"), tr("When"), tr("Function"), tr("Input"), tr("Value"), tr("Description")});
+		tree->setColumnCount(5);
+		tree->setHeaderLabels({tr("Shortcut"), tr("Function"), tr("Input"), tr("Value"), tr("Description")});
 		tree->setRootIsDecorated(false);
 		tree->header()->setSectionResizeMode(QHeaderView::Stretch);
 		l->addWidget(tree, 1);
@@ -323,8 +338,7 @@ private:
 		tree->clear();
 		for (const Shortcut &s : shortcuts->list())
 			tree->addTopLevelItem(new QTreeWidgetItem(
-				{s.key.toString(QKeySequence::NativeText), Shortcuts::midiText(s), s.deckKey.isEmpty() ? QString() : s.deckLabel,
-				 Shortcuts::stateText(s), s.function, inputLabel(engine, s.input), s.value, s.description}));
+				{Shortcuts::triggerText(s), s.function, inputLabel(engine, s.input), s.value, s.description}));
 		if (row >= 0 && row < tree->topLevelItemCount())
 			tree->setCurrentItem(tree->topLevelItem(row));
 		else if (tree->topLevelItemCount())
@@ -351,7 +365,7 @@ private:
 			const bool sameDeck = !s.deckKey.isEmpty() && list[i].deckKey == s.deckKey;
 			if (i == row || (!sameKey && !sameMidi && !sameDeck))
 				continue;
-			const QString what = sameKey ? s.key.toString(QKeySequence::NativeText) : sameMidi ? Shortcuts::midiText(s) : s.deckLabel;
+			const QString what = Shortcuts::triggerText(s);
 			if (!confirmDestructive(this, tr("Shortcuts"), tr("%1 is already %2. Replace it?").arg(what, list[i].function),
 						tr("Replace")))
 				return;
@@ -395,6 +409,20 @@ QString Shortcuts::midiText(const Shortcut &s)
 QString Shortcuts::stateText(const Shortcut &s)
 {
 	return s.onRelease ? tr("Release") : tr("Press");
+}
+
+QString Shortcuts::triggerText(const Shortcut &s)
+{
+	QStringList parts;
+	if (!s.key.isEmpty())
+		parts << s.key.toString(QKeySequence::NativeText);
+	if (s.midiKind)
+		parts << midiText(s);
+	if (!s.deckKey.isEmpty())
+		parts << s.deckLabel;
+	if (parts.isEmpty())
+		return QString();
+	return parts.join(QStringLiteral(" / ")) + QStringLiteral(" ") + stateText(s);
 }
 
 void Shortcuts::setLearning(bool on)
