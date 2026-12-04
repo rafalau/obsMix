@@ -70,3 +70,23 @@ Shortcut ("Key 2 (Stream Deck Original) Press"). Repetido = mesma tecla e mesmo 
   `release=`; o editor aberto e fotografado (sem crash); o plugin identificou a tecla do usuário.
   **Não testado**: o campo com teclas de verdade (cliques simulados não chegam no Wayland), o aparelho Stream Deck
   e o controlador MIDI na mão, o plugin do Windows (só `node --check`).
+
+### Imagem do input na tecla do Stream Deck (2026-12-04, pedido do usuário)
+
+Como no programa de referência: no editor do atalho, **Key shows: The Stream Deck key shows the input's live
+picture**. A tecla mostra a imagem ao vivo do input do atalho, com o tally como borda (vermelha no ar, verde no
+Preview), em vez do título. Salvo no preset (`"streamDeck": {"picture": true}`).
+
+- **obsMix** (`DeckPictures.*`): a thread de vídeo, logo depois de montar a imagem principal
+  (`obs_add_main_rendered_callback`), desenha cada input pedido numa textura de 144×144 (o tamanho da maior
+  tecla; enquadrado, preto em volta) a cada 250 ms e lê de volta na passada seguinte (nunca espera a GPU, como os
+  scopes, docs/30). Uma thread própria põe a borda do tally e faz o JPEG (~4 KB). Nada roda se nenhuma tecla pede
+  imagem, nem se o plugin parou de perguntar há 3 s (Stream Deck fechado).
+- **API**: `/api/streamdeck` manda, nessas teclas, `picture` (JPEG em base64) e `pictureId` (muda a cada imagem;
+  o plugin só troca a imagem da tecla quando muda) e título vazio.
+- **Plugins**: StreamController põe a imagem com `set_media`; o do Windows com `setImage` (data URL JPEG). Sem
+  imagem (input removido, opção desligada) voltam ao título e tally de antes.
+- **Testado**: selftest `stream deck: tecla mostra a imagem do input` (144×144, cor do input, borda verde no
+  Preview) e `tally como borda da imagem, sem perder quadros` (no ar: borda vermelha, 0 quadros perdidos).
+  **Não testado**: na tecla de verdade (StreamController e app da Elgato), nem com inputs de vídeo/câmera (o
+  selftest usa um input de cor).

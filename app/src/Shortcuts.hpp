@@ -11,6 +11,7 @@
 class Engine;
 class QTreeWidget;
 
+#include "DeckPictures.hpp"
 #include "Midi.hpp"
 
 // Shortcuts (docs/27): a key and / or a MIDI controller's button / fader runs any
@@ -36,6 +37,8 @@ struct Shortcut {
 	// Runs when the key / button is let go instead of when it is pressed (hold to talk: AudioOn on
 	// press and AudioOff on release, two shortcuts on the same key).
 	bool onRelease = false;
+	// The Stream Deck key shows the input's live picture (with the tally as a border) instead of a title.
+	bool deckPicture = false;
 };
 
 class Shortcuts : public QObject {
@@ -80,6 +83,7 @@ private:
 	void onMidi(const MidiInput::Message &m);
 
 	Engine *engine;
+	std::unique_ptr<DeckPictures> pictures = std::make_unique<DeckPictures>();
 	QVector<Shortcut> items;
 	MidiInput midiInput;
 	bool learning = false;

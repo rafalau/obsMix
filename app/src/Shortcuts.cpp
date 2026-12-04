@@ -11,6 +11,7 @@
 
 #include <QAbstractSpinBox>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -225,6 +226,9 @@ public:
 		};
 		showUsage();
 		connect(function, &FunctionPicker::changed, this, showUsage);
+		picture = new QCheckBox(tr("The Stream Deck key shows the input's live picture (tally as a red / green border)"), this);
+		picture->setChecked(start.deckPicture);
+		form->addRow(tr("Key shows"), picture);
 		description = new QLineEdit(start.description, this);
 		description->setPlaceholderText(tr("Optional: your own note to find it in the list"));
 		form->addRow(tr("Description"), description);
@@ -276,6 +280,7 @@ public:
 		s.input = u.input == ApiFunctions::Usage::InputUse::None ? QString() : input->currentData().toString();
 		s.value = u.value.isEmpty() ? QString() : value->text().trimmed();
 		s.description = description->text().trimmed();
+		s.deckPicture = picture->isChecked();
 		return s;
 	}
 
@@ -283,6 +288,7 @@ private:
 	Engine *engine;
 	Shortcuts *shortcuts;
 	TriggerField *trigger = nullptr;
+	QCheckBox *picture = nullptr;
 	FunctionPicker *function = nullptr;
 	QComboBox *input = nullptr;
 	QLineEdit *value = nullptr;
@@ -500,7 +506,7 @@ QJsonArray Shortcuts::toJson() const
 		if (s.onRelease)
 			o["release"] = true;
 		if (!s.deckKey.isEmpty())
-			o["streamDeck"] = QJsonObject{{"key", s.deckKey}, {"label", s.deckLabel}};
+			o["streamDeck"] = QJsonObject{{"key", s.deckKey}, {"label", s.deckLabel}, {"picture", s.deckPicture}};
 		array.append(o);
 	}
 	return array;
@@ -525,6 +531,7 @@ void Shortcuts::fromJson(const QJsonArray &array)
 		const QJsonObject deck = o["streamDeck"].toObject();
 		s.deckKey = deck["key"].toString();
 		s.deckLabel = deck["label"].toString();
+		s.deckPicture = deck["picture"].toBool();
 		s.onRelease = o["release"].toBool();
 		if ((!s.key.isEmpty() || s.midiKind || !s.deckKey.isEmpty()) && !s.function.isEmpty())
 			list.push_back(s);
@@ -604,6 +611,7 @@ QByteArray Shortcuts::deckState() const
 	// Each Stream Deck key with a shortcut: its title (the Description, else the function and the
 	// input) and its tally (an input of its own: red on air, green in Preview).
 	QJsonObject keys;
+	QVector<DeckPictures::Wanted> wanted;
 	for (const Shortcut &s : items) {
 		if (s.deckKey.isEmpty() || (s.onRelease && keys.contains(s.deckKey)))
 			continue; // a key with a press and a release shortcut shows the press one
@@ -615,12 +623,28 @@ QByteArray Shortcuts::deckState() const
 		bool live = in && engine->program() == in;
 		for (int i = 0; in && i < Engine::OverlayCount && !live; i++)
 			live = engine->overlay(i) == in;
-		const QString tally = live ? QStringLiteral("program") : in && engine->preview() == in ? QStringLiteral("preview") : QString();
+		const bool preview = in && engine->preview() == in;
+		const QString tally = live ? QStringLiteral("program") : preview ? QStringLiteral("preview") : QString();
 		QString title = s.description;
 		if (title.isEmpty())
 			title = in ? QStringLiteral("%1\n%2").arg(s.function, in->name) : s.function;
-		keys.insert(s.deckKey, QJsonObject{{"title", title}, {"tally", tally}});
+		QJsonObject key{{"title", title}, {"tally", tally}};
+		if (s.deckPicture && in) {
+			// The picture (JPEG, base64; the tally is its border) and a number that changes with each one,
+			// so the plugin only sends a key a new picture. No title over it.
+			wanted.push_back({in->key, OBSGetWeakRef(in->sceneSource()),
+					  live ? DeckPictures::Program : preview ? DeckPictures::Preview : DeckPictures::Idle});
+			quint64 serial = 0;
+			const QByteArray jpeg = pictures->picture(in->key, &serial);
+			if (!jpeg.isEmpty()) {
+				key.insert("picture", QString::fromLatin1(jpeg));
+				key.insert("pictureId", QString::number(serial));
+				key.insert("title", QString());
+			}
+		}
+		keys.insert(s.deckKey, key);
 	}
+	pictures->setWanted(wanted);
 	return QJsonDocument(QJsonObject{{"keys", keys}, {"finding", deckFinding}}).toJson(QJsonDocument::Compact);
 }
 

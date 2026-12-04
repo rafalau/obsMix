@@ -9,7 +9,10 @@
 #include <RtMidi.h>
 
 #include <QApplication>
+#include <QImage>
 #include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QTimer>
@@ -223,6 +226,83 @@ void SelfTest::addShortcutChecks()
 		engine->removeInput(midi->a);
 		engine->removeInput(midi->b);
 		midi->out.reset();
+	});
+
+	// Stream Deck key with the input's live picture: a JPEG of the input comes in a few times a second,
+	// the tally is its border, and the program loses no frame while it is made.
+	struct Deck {
+		QVector<Shortcut> saved;
+		Input *in = nullptr;
+		Input *before = nullptr;
+		uint32_t lag = 0;
+		quint64 made = 0;
+	};
+	auto deck = std::make_shared<Deck>();
+	add(0, [this, deck] {
+		Shortcuts *shortcuts = Shortcuts::instance();
+		deck->in = engine->addColourInput(QColor(0, 60, 230), QStringLiteral("selftest deck picture"));
+		deck->before = engine->program();
+		if (!shortcuts || !deck->in)
+			return;
+		deck->saved = shortcuts->list();
+		Shortcut s;
+		s.deckKey = QStringLiteral("selftest:0,0");
+		s.deckLabel = QStringLiteral("Key 1 (selftest)");
+		s.function = QStringLiteral("Cut");
+		s.input = deck->in->key;
+		s.deckPicture = true;
+		shortcuts->setList({s});
+		shortcuts->deckState(); // the plugin's first read: the picture starts
+		deck->lag = engine->frameStats().renderLagged;
+	});
+	for (int i = 0; i < 6; i++) // the plugin reads every 300 ms
+		add(300, [] {
+			if (Shortcuts *shortcuts = Shortcuts::instance())
+				shortcuts->deckState();
+		});
+	auto picture = [](QImage *img) {
+		const QJsonObject key = QJsonDocument::fromJson(Shortcuts::instance()->deckState())["keys"]["selftest:0,0"].toObject();
+		*img = QImage::fromData(QByteArray::fromBase64(key["picture"].toString().toLatin1()), "JPG");
+		return key["pictureId"].toString();
+	};
+	add(300, [this, deck, picture] {
+		QImage img;
+		const QString id = picture(&img);
+		const QColor centre = img.isNull() ? QColor() : img.pixelColor(img.width() / 2, img.height() / 2);
+		const QColor edge = img.isNull() ? QColor() : img.pixelColor(3, img.height() / 2);
+		// Its edge: green in Preview (a new input goes there), else the picture itself.
+		const bool inPreview = engine->preview() == deck->in;
+		const bool edgeOk = inPreview ? edge.green() > 150 && edge.blue() < 100 : edge.blue() > 180;
+		const bool ok = !id.isEmpty() && img.width() == DeckPictures::Size && centre.blue() > 180 && centre.red() < 60 && edgeOk;
+		check(QStringLiteral("stream deck: tecla mostra a imagem do input"), ok,
+		      QStringLiteral("picture %1x%2 id %3, centre %4, edge %5 (in Preview %6)")
+			      .arg(img.width())
+			      .arg(img.height())
+			      .arg(id, centre.name(), edge.name())
+			      .arg(inPreview));
+		if (deck->in)
+			engine->cutDirect(deck->in);
+	});
+	for (int i = 0; i < 3; i++)
+		add(300, [] {
+			if (Shortcuts *shortcuts = Shortcuts::instance())
+				shortcuts->deckState();
+		});
+	add(300, [this, deck, picture] {
+		QImage img;
+		picture(&img);
+		const QColor edge = img.isNull() ? QColor() : img.pixelColor(3, img.height() / 2);
+		const QColor centre = img.isNull() ? QColor() : img.pixelColor(img.width() / 2, img.height() / 2);
+		const uint32_t lagged = engine->frameStats().renderLagged - deck->lag;
+		check(QStringLiteral("stream deck: tally como borda da imagem, sem perder quadros"),
+		      edge.red() > 180 && edge.blue() < 80 && centre.blue() > 180 && lagged == 0,
+		      QStringLiteral("on air: edge %1, centre %2; %3 frames lost").arg(edge.name(), centre.name()).arg(lagged));
+		if (deck->before)
+			engine->cutDirect(deck->before);
+		if (Shortcuts *shortcuts = Shortcuts::instance())
+			shortcuts->setList(deck->saved);
+		if (deck->in)
+			engine->removeInput(deck->in);
 	});
 }
 

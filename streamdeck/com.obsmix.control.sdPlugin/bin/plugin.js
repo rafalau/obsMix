@@ -212,6 +212,16 @@ function showDeck(base, state) {
 			continue;
 		const k = state && state.keys ? state.keys[key.id] : null;
 		setTitle(context, k ? k.title : '');
+		// "Key shows: the input's live picture": obsMix sends a JPEG with the tally as its border.
+		if (k && k.picture) {
+			if (key.pictureId !== k.pictureId) {
+				key.pictureId = k.pictureId;
+				key.shown = 'picture';
+				sendJson({ event: 'setImage', context, payload: { image: 'data:image/jpeg;base64,' + k.picture, target: 0 } });
+			}
+			continue;
+		}
+		key.pictureId = null;
 		setTally(context, k && k.tally ? k.tally : 'idle');
 	}
 }

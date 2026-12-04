@@ -414,11 +414,27 @@ class ShortcutAction(KeyAction):
     def show_deck(self, deck):
         key, _ = self.where()
         k = (deck or {}).get("keys", {}).get(key) or {}
-        shown = (k.get("title", ""), k.get("tally", ""))
+        # With "Key shows: the input's live picture" obsMix sends a JPEG (tally drawn as its border).
+        picture = k.get("pictureId", "")
+        shown = (k.get("title", ""), k.get("tally", ""), picture)
         if shown == self.shown:
             return
+        had_picture = bool(self.shown and self.shown[2])
         self.shown = shown
         self.set_center_label(shown[0], font_size=11)
+        if picture:
+            try:
+                import base64
+                import io
+                from PIL import Image
+                image = Image.open(io.BytesIO(base64.b64decode(k.get("picture", "")))).convert("RGB")
+                self.set_media(image=image, size=1)
+                self.set_background_color(NONE)
+                return
+            except Exception as e:
+                log.debug(f"obsMix picture: {e}")
+        elif had_picture:
+            self.set_media(image=None)
         tally = shown[1]
         self.set_background_color(RED if tally == "program" else GREEN if tally == "preview" else NONE)
 

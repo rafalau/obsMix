@@ -199,6 +199,8 @@ target_sources(
     src/TitlePropertiesTicker.cpp
     src/TitleOptionsBar.cpp
     src/Shortcuts.cpp
+    src/DeckPictures.cpp
+    src/DeckPictures.hpp
     src/Midi.cpp
     src/SelfTestShortcuts.cpp
     src/Placeholder.cpp
