@@ -87,7 +87,8 @@ void LevelMeter::tick()
 	for (int i = 0; i < 2; i++) {
 		// Up at once, down slowly; nothing drawn when it would not move a pixel.
 		const float next = level[i] >= shown[i] ? level[i] : std::max(level[i], shown[i] - FallPerTick);
-		const int before = int(position(shown[i]) * height()), after = int(position(next) * height());
+		const int length = std::max(width(), height());
+		const int before = int(position(shown[i]) * length), after = int(position(next) * length);
 		shown[i] = next;
 		changed = changed || before != after;
 	}
@@ -98,29 +99,37 @@ void LevelMeter::tick()
 void LevelMeter::paintEvent(QPaintEvent *)
 {
 	QPainter p(this);
-	const int h = height();
-	const int gap = width() >= 8 ? 2 : 1;
-	const int barWidth = std::max(1, (width() - gap) / 2);
+	// Standing (taller than wide): bars fill upwards, left and right side by side. Lying (wider than tall,
+	// under an input's picture): bars fill rightwards, left above right.
+	const bool lying = width() > height();
+	const int length = lying ? width() : height();
+	const int thickness = lying ? height() : width();
+	const int gap = thickness >= 8 ? 2 : 1;
+	const int barThickness = std::max(1, (thickness - gap) / 2);
+	const int yellowAt = int(position(-18.0f) * length), redAt = int(position(-6.0f) * length);
 	for (int i = 0; i < 2; i++) {
-		const QRect bar(i * (barWidth + gap), 0, barWidth, h);
-		p.fillRect(bar, QColor(0, 0, 0, 140)); // the empty track
-		const int lit = int(position(shown[i]) * h);
+		const int across = i * (barThickness + gap);
+		// A piece of bar from `from` to `to` along its length (0 = silence end).
+		auto rect = [&](int from, int to) {
+			return lying ? QRect(from, across, to - from, barThickness)
+				     : QRect(across, length - to, barThickness, to - from);
+		};
+		p.fillRect(rect(0, length), QColor(0, 0, 0, 140)); // the empty track
+		const int lit = int(position(shown[i]) * length);
 		if (lit <= 0)
 			continue;
 		// Green to -18, yellow to -6, red above (dBFS), as the levels of a mix are read.
-		const int yellowAt = h - int(position(-18.0f) * h), redAt = h - int(position(-6.0f) * h);
-		const int top = h - lit;
 		auto fill = [&](int from, int to, const QColor &colour) {
-			from = std::max(from, top);
+			to = std::min(to, lit);
 			if (to > from)
-				p.fillRect(QRect(bar.x(), from, bar.width(), to - from), colour);
+				p.fillRect(rect(from, to), colour);
 		};
 		if (dimmed) {
-			fill(0, h, QColor(0x80, 0x88, 0x90));
+			fill(0, length, QColor(0x80, 0x88, 0x90));
 		} else {
-			fill(yellowAt, h, QColor(0x2E, 0xCC, 0x40));
-			fill(redAt, yellowAt, QColor(0xF2, 0xC2, 0x1B));
-			fill(0, redAt, QColor(0xE8, 0x2A, 0x2A));
+			fill(0, yellowAt, QColor(0x2E, 0xCC, 0x40));
+			fill(yellowAt, redAt, QColor(0xF2, 0xC2, 0x1B));
+			fill(redAt, length, QColor(0xE8, 0x2A, 0x2A));
 		}
 	}
 }
