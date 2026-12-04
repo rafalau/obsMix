@@ -101,7 +101,12 @@ private:
 			const QUrlQuery q(url);
 			const QByteArray press = q.queryItemValue(QStringLiteral("press"), QUrl::FullyDecoded).toUtf8();
 			const QByteArray label = q.queryItemValue(QStringLiteral("label"), QUrl::FullyDecoded).toUtf8();
-			ask([press, label] { return QByteArray("DECK") + press + '\n' + label; },
+			// release=<key>: the key let go ("Released" shortcuts).
+			const QByteArray release = q.queryItemValue(QStringLiteral("release"), QUrl::FullyDecoded).toUtf8();
+			ask([press, release, label] {
+				return release.isEmpty() ? QByteArray("DECK") + press + '\n' + label
+							 : QByteArray("DECKUP") + release + '\n' + label;
+			},
 			    [respond](const QByteArray &json) { respond(200, "application/json", json); });
 			return;
 		}
@@ -237,10 +242,12 @@ QByteArray answer(Engine *engine, const QByteArray &request)
 		Shortcuts *shortcuts = Shortcuts::instance();
 		if (!shortcuts)
 			return QByteArray("{\"keys\":{}}");
+		const bool up = request.startsWith("DECKUP");
+		const int from = up ? 6 : 4;
 		const int nl = request.indexOf('\n');
-		const QString press = QString::fromUtf8(request.mid(4, nl - 4));
-		if (!press.isEmpty())
-			shortcuts->deckPressed(press, QString::fromUtf8(request.mid(nl + 1)));
+		const QString key = QString::fromUtf8(request.mid(from, nl - from));
+		if (!key.isEmpty())
+			shortcuts->deckPressed(key, QString::fromUtf8(request.mid(nl + 1)), up);
 		return shortcuts->deckState();
 	}
 	if (request.startsWith("ACTS")) {

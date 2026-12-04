@@ -75,6 +75,58 @@ void SelfTest::addShortcutChecks()
 			      .arg(typed)
 			      .arg(focused ? QString() : QStringLiteral(" (not checked: obsMix was not the active window)"))
 			      .arg(kept));
+
+		// Pressed and released (hold to talk): a Stream Deck key and a keyboard key, each with one
+		// shortcut on its press and one on its release; Find takes the press only.
+		Shortcut deckDown;
+		deckDown.deckKey = QStringLiteral("selftest:1,0");
+		deckDown.deckLabel = QStringLiteral("Key 2 (selftest)");
+		deckDown.function = QStringLiteral("PreviewInput");
+		deckDown.input = b->key;
+		Shortcut deckUp = deckDown;
+		deckUp.onRelease = true;
+		deckUp.input = a->key;
+		Shortcut keyDown = f9, keyUp = f9;
+		keyDown.input = b->key;
+		keyUp.onRelease = true;
+		keyUp.input = a->key;
+		shortcuts->setList({deckDown, deckUp, keyDown, keyUp});
+		engine->setPreview(a);
+		shortcuts->deckPressed(deckDown.deckKey, deckDown.deckLabel);
+		const bool deckPress = engine->preview() == b;
+		const bool deckTitle = shortcuts->deckState().contains("PreviewInput\\nselftest key B");
+		shortcuts->deckPressed(deckDown.deckKey, deckDown.deckLabel, true);
+		const bool deckRelease = engine->preview() == a;
+		QString found;
+		auto finding = connect(shortcuts, &Shortcuts::deckFound, shortcuts, [&found](const QString &k, const QString &) { found += k + ';'; });
+		shortcuts->setDeckFinding(true);
+		shortcuts->deckPressed(QStringLiteral("selftest:2,0"), QString());
+		shortcuts->deckPressed(QStringLiteral("selftest:2,0"), QString(), true);
+		shortcuts->setDeckFinding(false);
+		disconnect(finding);
+		const bool findPressOnly = found == QStringLiteral("selftest:2,0;");
+		window->activateWindow();
+		window->setFocus();
+		QWidget *target = QApplication::focusWidget() ? QApplication::focusWidget() : window;
+		QKeyEvent down(QEvent::KeyPress, Qt::Key_F9, Qt::NoModifier);
+		QApplication::sendEvent(target, &down);
+		const bool keyPress = engine->preview() == b;
+		QKeyEvent up(QEvent::KeyRelease, Qt::Key_F9, Qt::NoModifier);
+		QApplication::sendEvent(QApplication::focusWidget() ? QApplication::focusWidget() : window, &up);
+		const bool keyRelease = engine->preview() == a;
+		const QJsonArray both = shortcuts->toJson();
+		shortcuts->fromJson(both);
+		const bool keptRelease = shortcuts->list().size() == 4 && !shortcuts->list()[0].onRelease && shortcuts->list()[1].onRelease;
+		check(QStringLiteral("atalhos: apertar e soltar (Stream Deck e tecla), Find so no aperto"),
+		      deckPress && deckRelease && deckTitle && findPressOnly && keyPress && keyRelease && keptRelease,
+		      QStringLiteral("deck press %1 release %2 title %3; Find %4; key press %5 release %6; read back %7")
+			      .arg(deckPress)
+			      .arg(deckRelease)
+			      .arg(deckTitle)
+			      .arg(found)
+			      .arg(keyPress)
+			      .arg(keyRelease)
+			      .arg(keptRelease));
 		shortcuts->setList(saved);
 		engine->removeInput(a);
 		engine->removeInput(b);

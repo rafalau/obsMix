@@ -99,8 +99,8 @@ public:
 			showMidi();
 		});
 		connect(shortcuts, &Shortcuts::learned, this, [this](const MidiInput::Message &m) {
-			if (!learn->isChecked())
-				return;
+			if (!learn->isChecked() || (m.kind == MidiInput::Message::Note && m.value == 0))
+				return; // a note's release is not a new button
 			midi.midiPort = m.port;
 			midi.midiKind = m.kind;
 			midi.midiChannel = m.channel;
@@ -165,6 +165,11 @@ public:
 		};
 		showUsage();
 		connect(function, &FunctionPicker::changed, this, showUsage);
+		when = new QComboBox(this);
+		when->addItem(tr("Pressed"), false);
+		when->addItem(tr("Released"), true);
+		when->setCurrentIndex(start.onRelease ? 1 : 0);
+		form->addRow(tr("When"), when);
 		description = new QLineEdit(start.description, this);
 		description->setPlaceholderText(tr("Optional: your own note to find it in the list"));
 		form->addRow(tr("Description"), description);
@@ -221,6 +226,7 @@ public:
 		s.input = u.input == ApiFunctions::Usage::InputUse::None ? QString() : input->currentData().toString();
 		s.value = u.value.isEmpty() ? QString() : value->text().trimmed();
 		s.description = description->text().trimmed();
+		s.onRelease = when->currentData().toBool();
 		return s;
 	}
 
@@ -246,6 +252,7 @@ private:
 	QComboBox *input = nullptr;
 	QLineEdit *value = nullptr;
 	QLineEdit *description = nullptr;
+	QComboBox *when = nullptr;
 };
 
 // The list: Key, Function, Input, Value; Add, Edit, Remove.
@@ -257,8 +264,8 @@ public:
 		setStyleSheet(Theme::styleSheet() + QStringLiteral("QTreeWidget { background: #0A0F14; border: 1px solid #404B56; }"));
 		auto *l = new QVBoxLayout(this);
 		tree = new QTreeWidget(this);
-		tree->setColumnCount(7);
-		tree->setHeaderLabels({tr("Key"), tr("MIDI"), tr("Stream Deck"), tr("Function"), tr("Input"), tr("Value"), tr("Description")});
+		tree->setColumnCount(8);
+		tree->setHeaderLabels({tr("Key"), tr("MIDI"), tr("Stream Deck"), tr("When"), tr("Function"), tr("Input"), tr("Value"), tr("Description")});
 		tree->setRootIsDecorated(false);
 		tree->header()->setSectionResizeMode(QHeaderView::Stretch);
 		l->addWidget(tree, 1);
@@ -298,7 +305,7 @@ private:
 		for (const Shortcut &s : shortcuts->list())
 			tree->addTopLevelItem(new QTreeWidgetItem(
 				{s.key.toString(QKeySequence::NativeText), Shortcuts::midiText(s), s.deckKey.isEmpty() ? QString() : s.deckLabel,
-				 s.function, inputLabel(engine, s.input), s.value, s.description}));
+				 s.onRelease ? tr("Released") : tr("Pressed"), s.function, inputLabel(engine, s.input), s.value, s.description}));
 		if (row >= 0 && row < tree->topLevelItemCount())
 			tree->setCurrentItem(tree->topLevelItem(row));
 		else if (tree->topLevelItemCount())
@@ -314,8 +321,11 @@ private:
 		if (editor.exec() != QDialog::Accepted)
 			return;
 		const Shortcut s = editor.result();
-		// One key / MIDI control, one shortcut: the same one elsewhere is replaced.
+		// One key / MIDI control, one shortcut for its press and one for its release: the same one
+		// elsewhere is replaced.
 		for (int i = 0; i < list.size(); i++) {
+			if (list[i].onRelease != s.onRelease)
+				continue;
 			const bool sameKey = !s.key.isEmpty() && list[i].key == s.key;
 			const bool sameMidi = s.midiKind && list[i].midiKind == s.midiKind && list[i].midiPort == s.midiPort &&
 					      list[i].midiChannel == s.midiChannel && list[i].midiNumber == s.midiNumber;
@@ -385,7 +395,8 @@ void Shortcuts::onMidi(const MidiInput::Message &m)
 		if (s.midiKind != m.kind || s.midiPort != m.port || s.midiChannel != m.channel || s.midiNumber != m.number)
 			continue;
 		if (m.kind == MidiInput::Message::Note) {
-			run(s);
+			if ((m.value == 0) == s.onRelease)
+				run(s);
 			continue;
 		}
 		// A fader / knob on a volume, with no Value: its position is the value (0-100, SetFader 0-255).
@@ -397,8 +408,10 @@ void Shortcuts::onMidi(const MidiInput::Message &m)
 			const int top = s.function.compare(QLatin1String("SetFader"), Qt::CaseInsensitive) == 0 ? 255 : 100;
 			moved.value = QString::number((m.value * top + 63) / 127);
 			run(moved, nullptr, false);
-		} else if (before < 64 && m.value >= 64) {
-			run(s); // a control change used as a button: fires on the way up
+		} else if (!s.onRelease && before < 64 && m.value >= 64) {
+			run(s); // a control change used as a button: pressed on the way up...
+		} else if (s.onRelease && before >= 64 && m.value < 64) {
+			run(s); // ...released on the way down
 		}
 	}
 }
@@ -432,6 +445,8 @@ QJsonArray Shortcuts::toJson() const
 			      {"description", s.description}};
 		if (s.midiKind)
 			o["midi"] = QJsonObject{{"port", s.midiPort}, {"kind", s.midiKind}, {"channel", s.midiChannel}, {"number", s.midiNumber}};
+		if (s.onRelease)
+			o["release"] = true;
 		if (!s.deckKey.isEmpty())
 			o["streamDeck"] = QJsonObject{{"key", s.deckKey}, {"label", s.deckLabel}};
 		array.append(o);
@@ -458,6 +473,7 @@ void Shortcuts::fromJson(const QJsonArray &array)
 		const QJsonObject deck = o["streamDeck"].toObject();
 		s.deckKey = deck["key"].toString();
 		s.deckLabel = deck["label"].toString();
+		s.onRelease = o["release"].toBool();
 		if ((!s.key.isEmpty() || s.midiKind || !s.deckKey.isEmpty()) && !s.function.isEmpty())
 			list.push_back(s);
 	}
@@ -482,36 +498,53 @@ bool Shortcuts::run(const Shortcut &shortcut, QString *error, bool log)
 
 bool Shortcuts::eventFilter(QObject *watched, QEvent *event)
 {
-	if (event->type() != QEvent::KeyPress || items.isEmpty())
+	const bool press = event->type() == QEvent::KeyPress, release = event->type() == QEvent::KeyRelease;
+	if ((!press && !release) || items.isEmpty())
 		return QObject::eventFilter(watched, event);
 	auto *key = static_cast<QKeyEvent *>(event);
-	// Each key press reaches the filter once per widget on its way up: act on the first only.
+	// Each key event reaches the filter once per widget on its way up: act on the first only.
 	QWidget *focus = QApplication::focusWidget();
 	if (key->isAutoRepeat() || !watched->isWidgetType() || (focus && watched != focus))
 		return QObject::eventFilter(watched, event);
+	const int k = key->key();
+	if (release) {
+		// The release of a key whose press was a shortcut's, wherever the focus went meanwhile.
+		if (!keysDown.contains(k))
+			return QObject::eventFilter(watched, event);
+		const QKeySequence held(QKeyCombination::fromCombined(keysDown.take(k)));
+		for (const Shortcut &s : items)
+			if (s.onRelease && s.key == held)
+				run(s);
+		return true;
+	}
 	if (typing(QApplication::focusWidget()) || QApplication::activeModalWidget() ||
 	    qobject_cast<TitleDesigner *>(QApplication::activeWindow()))
 		return QObject::eventFilter(watched, event);
-	const int k = key->key();
 	if (k == Qt::Key_Shift || k == Qt::Key_Control || k == Qt::Key_Alt || k == Qt::Key_Meta || k == Qt::Key_unknown)
 		return QObject::eventFilter(watched, event);
 	const QKeySequence pressed(key->keyCombination());
+	bool mine = false;
 	for (const Shortcut &s : items)
 		if (!s.key.isEmpty() && s.key == pressed) {
-			run(s);
-			return true; // the key is the shortcut's, not the widget's
+			mine = true;
+			if (!s.onRelease)
+				run(s);
 		}
-	return QObject::eventFilter(watched, event);
+	if (!mine)
+		return QObject::eventFilter(watched, event);
+	keysDown.insert(k, key->keyCombination().toCombined());
+	return true; // the key is the shortcut's, not the widget's
 }
 
-void Shortcuts::deckPressed(const QString &key, const QString &label)
+void Shortcuts::deckPressed(const QString &key, const QString &label, bool released)
 {
 	if (deckFinding) {
-		emit deckFound(key, label);
+		if (!released)
+			emit deckFound(key, label);
 		return;
 	}
 	for (const Shortcut &s : items)
-		if (!s.deckKey.isEmpty() && s.deckKey == key)
+		if (!s.deckKey.isEmpty() && s.deckKey == key && s.onRelease == released)
 			run(s);
 }
 
@@ -521,8 +554,8 @@ QByteArray Shortcuts::deckState() const
 	// input) and its tally (an input of its own: red on air, green in Preview).
 	QJsonObject keys;
 	for (const Shortcut &s : items) {
-		if (s.deckKey.isEmpty())
-			continue;
+		if (s.deckKey.isEmpty() || (s.onRelease && keys.contains(s.deckKey)))
+			continue; // a key with a press and a release shortcut shows the press one
 		Input *in = nullptr;
 		if (!s.input.isEmpty() && s.input != QLatin1String("0") && s.input != QLatin1String("-1"))
 			for (const auto &candidate : engine->inputs())

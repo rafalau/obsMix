@@ -23,12 +23,12 @@ void onMidi(double, std::vector<unsigned char> *bytes, void *userData)
 	const int status = (*bytes)[0] & 0xF0, channel = ((*bytes)[0] & 0x0F) + 1;
 	const int number = (*bytes)[1] & 0x7F, value = (*bytes)[2] & 0x7F;
 	MidiInput::Message m;
-	if (status == 0x90 && value > 0)
-		m = {port->name, MidiInput::Message::Note, channel, number, value};
+	if (status == 0x90 || status == 0x80) // a note off (or a note on at velocity 0) comes with value 0
+		m = {port->name, MidiInput::Message::Note, channel, number, status == 0x80 ? 0 : value};
 	else if (status == 0xB0)
 		m = {port->name, MidiInput::Message::Control, channel, number, value};
 	else
-		return; // note off, pitch bend, clock...: not used
+		return; // pitch bend, clock...: not used
 	QPointer<MidiInput> owner = port->owner;
 	QMetaObject::invokeMethod(
 		owner.data(),

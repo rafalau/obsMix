@@ -92,11 +92,12 @@ def run_api(base, params):
         return False
 
 
-def read_deck(base, press=None, label=None, timeout=1.5):
-    """obsMix's Stream Deck keys ({"keys": {id: {"title", "tally"}}, "finding"}); a press first when given."""
+def read_deck(base, press=None, label=None, timeout=1.5, released=False):
+    """obsMix's Stream Deck keys ({"keys": {id: {"title", "tally"}}, "finding"}); a press (or, released,
+    the key let go) first when given."""
     url = base + "streamdeck"
     if press:
-        url += "?" + urllib.parse.urlencode({"press": press, "label": label or ""})
+        url += "?" + urllib.parse.urlencode({"release" if released else "press": press, "label": label or ""})
     try:
         with urllib.request.urlopen(url, timeout=timeout) as r:
             return json.loads(r.read()) if r.status == 200 else None
@@ -351,7 +352,10 @@ class ShortcutAction(KeyAction):
         return api_base(self.setting("address", DEFAULT_ADDRESS))
 
     def where(self):
-        """Its id in obsMix (<deck serial>:<column>,<row>) and the name the operator reads ("Key 5 (Stream Deck MK.2)")."""
+        """Its id in obsMix (<deck serial>:<column>,<row>) and the name the operator reads ("Key 5 (Stream Deck MK.2)").
+        Worked out once: the serial number is read from the device itself (USB), not to be asked every 300 ms."""
+        if getattr(self, "place", None):
+            return self.place
         column, row = getattr(self.input_ident, "coords", (0, 0))
         deck = self.deck_controller.deck
         try:
@@ -360,10 +364,14 @@ class ShortcutAction(KeyAction):
             _, columns = deck.key_layout()
         except Exception:
             serial, name, columns = "deck", "Stream Deck", 5
-        return f"{serial}:{column},{row}", f"Key {row * columns + column + 1} ({name})"
+        self.place = (f"{serial}:{column},{row}", f"Key {row * columns + column + 1} ({name})")
+        log.info(f"obsMix Shortcut: {self.place[1]} is {self.place[0]}")
+        return self.place
 
     def on_ready(self):
         self.shown = None
+        self.place = None
+        self.where()
         TALLY.add(self)
 
     def on_remove(self):
@@ -373,9 +381,6 @@ class ShortcutAction(KeyAction):
         TALLY.remove(self)
 
     # The other key events: nothing (StreamController 1.5 passes them a data argument).
-    def on_key_up(self, *args):
-        pass
-
     def on_key_short_up(self, *args):
         pass
 
@@ -385,18 +390,26 @@ class ShortcutAction(KeyAction):
     def on_key_hold_stop(self, *args):
         pass
 
+    # Pressed and let go: obsMix runs the key's "Pressed" and "Released" shortcuts (Shortcuts > When).
     def on_key_down(self, *args):
+        self.send(False)
+
+    def on_key_up(self, *args):
+        self.send(True)
+
+    def send(self, released):
         key, label = self.where()
         base = self.base()
 
-        def press():
-            deck = read_deck(base, key, label)
+        def go():
+            deck = read_deck(base, key, label, released=released)
             if deck is None:
+                log.warning(f"obsMix Shortcut: {base} did not answer ({label})")
                 self.show_error(duration=1)
             else:
                 self.show_deck(deck)
 
-        threading.Thread(target=press, daemon=True).start()
+        threading.Thread(target=go, daemon=True).start()
 
     def show_deck(self, deck):
         key, _ = self.where()

@@ -33,6 +33,9 @@ struct Shortcut {
 	QString input; // the input's key (UUID), "0" = Preview, "-1" = Program, empty = none
 	QString value;
 	QString description; // optional, the operator's own note ("Lance - leilão")
+	// Runs when the key / button is let go instead of when it is pressed (hold to talk: AudioOn on
+	// press and AudioOff on release, two shortcuts on the same key).
+	bool onRelease = false;
 };
 
 class Shortcuts : public QObject {
@@ -57,7 +60,7 @@ public:
 	static QString midiText(const Shortcut &s); // "Note 60 ch 1 (X-Touch)"; empty without MIDI
 	// Stream Deck (the plugin, through the API: /api/streamdeck). A key pressed runs its shortcuts,
 	// or is handed to `deckFound` while Find waits. deckState: what each key shows (JSON).
-	void deckPressed(const QString &key, const QString &label);
+	void deckPressed(const QString &key, const QString &label, bool released = false);
 	void setDeckFinding(bool on) { deckFinding = on; }
 	QByteArray deckState() const;
 
@@ -76,6 +79,9 @@ private:
 	QVector<Shortcut> items;
 	MidiInput midiInput;
 	bool learning = false;
+	// Keyboard keys held whose press was a shortcut's: key -> the combination pressed (modifiers may be
+	// let go first), so the release runs that combination's "Released" shortcuts.
+	QHash<int, int> keysDown;
 	bool deckFinding = false;
 	QHash<QString, int> lastCc; // "port/channel/number" -> last value (a CC used as a button fires on the way up)
 	QPointer<QDialog> window;

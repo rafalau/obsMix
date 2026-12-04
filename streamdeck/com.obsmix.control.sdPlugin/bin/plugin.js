@@ -216,10 +216,10 @@ function showDeck(base, state) {
 	}
 }
 
-async function readDeck(base, press, label) {
+async function readDeck(base, press, label, released) {
 	const params = new URLSearchParams();
 	if (press) {
-		params.set('press', press);
+		params.set(released ? 'release' : 'press', press);
 		params.set('label', label);
 	}
 	try {
@@ -346,6 +346,18 @@ function onMessage(text) {
 			keys.get(context).shown = null;
 		}
 		break;
+	case 'keyUp': {
+		// Let go: obsMix runs the key's "Released" shortcuts (Shortcuts > When).
+		const key = keys.get(context);
+		if (key && key.shortcut) {
+			const base = apiBase(key.settings);
+			readDeck(base, key.id, key.label, true).then((state) => {
+				if (state)
+					showDeck(base, state);
+			});
+		}
+		break;
+	}
 	case 'keyDown': {
 		const key = keys.get(context);
 		if (key && key.shortcut) {
