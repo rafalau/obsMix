@@ -26,8 +26,8 @@
 
 #include <algorithm>
 
-static constexpr int MeterWidth = 6; // the level meter along the right side (+ 1 px gap)
-static constexpr int TileWidth = 208 + MeterWidth + 1;
+static constexpr int MeterHeight = 6; // novo visual: the level meter under the picture
+static constexpr int TileWidth = 208 + 4; // novo visual: + the 2 px edge on both sides
 static constexpr int ThumbHeight = 118;
 static constexpr int RowHeight = 18;
 static constexpr int StripWidth = 24; // a minimized input
@@ -88,13 +88,7 @@ InputTile::InputTile(Engine *engine_, Input *input, QWidget *parent) : QFrame(pa
 {
 	setFixedWidth(TileWidth);
 	setAcceptDrops(true);
-	setStyleSheet(QStringLiteral("InputTile { background: #0A0F14; }"
-				     "QPushButton { background: #18305E; font-size: 8pt; padding: 0; min-height: %1px; }"
-				     "QPushButton:checked { background: #FF8C00; }"
-				     "QPushButton#audio:checked { background: #006454; }"
-				     "QPushButton#loop:checked { background: #006400; border: 1px solid #00A000; }"
-				     "QPushButton#settings { background: #8B0000; border: 1px solid #C00000; }")
-			      .arg(RowHeight));
+	applyLook();
 
 	auto *outer = new QHBoxLayout(this);
 	outer->setContentsMargins(0, 0, 0, 0);
@@ -104,29 +98,19 @@ InputTile::InputTile(Engine *engine_, Input *input, QWidget *parent) : QFrame(pa
 	strip->setFixedWidth(StripWidth);
 	strip->hide();
 	outer->addWidget(body);
-	// The input's level along the whole right side of the block, when it has sound (the column is kept for
-	// every input, so all the blocks are alike).
-	outer->addSpacing(1);
-	meter = new LevelMeter(this);
-	meter->setFixedWidth(MeterWidth);
-	outer->addWidget(meter);
-	if (in->source && !in->noAudio && (obs_source_get_output_flags(in->source) & OBS_SOURCE_AUDIO)) {
-		tap = std::make_unique<VolMeterTap>(in->source);
-		meter->setSource([t = tap.get()] { return t->levels(); });
-	}
 	outer->addWidget(strip);
 	speedPanel = makeSpeedPanel();
 	speedPanel->hide();
 	outer->addWidget(speedPanel);
 	auto *layout = new QVBoxLayout(body);
 	layout->setContentsMargins(0, 0, 0, 0);
-	layout->setSpacing(1);
+	layout->setSpacing(0);
 
 	header = new QWidget(this);
-	header->setFixedHeight(24);
+	header->setFixedHeight(26);
 	header->setAttribute(Qt::WA_StyledBackground);
 	auto *headerLayout = new QHBoxLayout(header);
-	headerLayout->setContentsMargins(6, 0, 2, 0);
+	headerLayout->setContentsMargins(3, 0, 2, 0);
 	headerLayout->setSpacing(6);
 	numberLabel = new QLabel(header);
 	nameLabel = new QLabel(header);
@@ -150,11 +134,20 @@ InputTile::InputTile(Engine *engine_, Input *input, QWidget *parent) : QFrame(pa
 	thumbnail->setPlaceholder(int(Placeholder::kindOf(in)));
 	thumbnail->setFixedHeight(ThumbHeight);
 	layout->addWidget(thumbnail);
+	// Novo visual: the input's level as a thin bar under the picture, as wide as it (the bar is there for
+	// every input, so all the blocks are alike; it lights only for those with sound).
+	meter = new LevelMeter(this);
+	meter->setFixedHeight(MeterHeight);
+	layout->addWidget(meter);
+	if (in->source && !in->noAudio && (obs_source_get_output_flags(in->source) & OBS_SOURCE_AUDIO)) {
+		tap = std::make_unique<VolMeterTap>(in->source);
+		meter->setSource([t = tap.get()] { return t->levels(); });
+	}
 
 	auto *row1 = new QHBoxLayout;
 	auto *row2 = new QHBoxLayout;
 	for (auto *row : {row1, row2}) {
-		row->setSpacing(1);
+		row->setSpacing(2);
 		row->setContentsMargins(0, 0, 0, 0);
 	}
 	for (int i = 0; i < 8; i++) {
@@ -200,8 +193,12 @@ InputTile::InputTile(Engine *engine_, Input *input, QWidget *parent) : QFrame(pa
 	row2->addWidget(big);
 	row2->addWidget(settings);
 
-	layout->addLayout(row1);
-	layout->addLayout(row2);
+	auto *rows = new QVBoxLayout;
+	rows->setContentsMargins(3, 3, 3, 3);
+	rows->setSpacing(2);
+	rows->addLayout(row1);
+	rows->addLayout(row2);
+	layout->addLayout(rows);
 
 	if (!in->hasTransport()) {
 		loopButton->setEnabled(false);
@@ -295,9 +292,29 @@ void InputTile::showDropMark(bool on)
 	if (dropMark == on)
 		return;
 	dropMark = on;
-	const QString normal = QStringLiteral("InputTile { background: #0A0F14; }");
-	const QString marked = QStringLiteral("InputTile { background: #FF8C00; }");
-	setStyleSheet(styleSheet().replace(on ? normal : marked, on ? marked : normal));
+	applyLook();
+}
+
+// Novo visual: a card; in Preview / on air its border is green / red and its background tinted with it; a drop
+// mark (dragging an input over it) amber.
+void InputTile::applyLook()
+{
+	const bool tally = headerColour.isValid() && headerColour != Theme::InputBlue;
+	// The 2 px edge is always there (same size for every tile, nothing moves): the page's colour when idle,
+	// green / red in Preview / on air, amber for a drop mark.
+	const QString edgeColour = dropMark ? QStringLiteral("#F59E0B") : tally ? headerColour.name() : QStringLiteral("#23262E");
+	const QString card = QStringLiteral("InputTile { background: #343945; border: 2px solid %1; border-radius: 0; }").arg(edgeColour);
+	if (layout())
+		layout()->setContentsMargins(2, 2, 2, 2);
+	setStyleSheet(card + QStringLiteral("QPushButton { background: #3F4553; color: #E9ECF2; border: none; border-radius: 4px; font-size: 8pt;"
+					    " font-weight: 600; padding: 0; min-height: %1px; }"
+					    "QPushButton:hover { background: #4C5364; color: #FFFFFF; }"
+					    "QPushButton:checked { background: #F59E0B; color: #23262E; }"
+					    "QPushButton#audio:checked { background: #0F766E; color: #FFFFFF; }"
+					    "QPushButton#loop:checked { background: #15803D; }"
+					    "QPushButton#settings { background: #3F4553; }"
+					    "QPushButton#settings:hover { background: #8B6CFF; }")
+				     .arg(RowHeight));
 }
 
 void InputTile::dragEnterEvent(QDragEnterEvent *event)
@@ -403,8 +420,14 @@ void InputTile::refresh()
 		colour = Theme::PreviewOrange;
 
 	if (colour != headerColour) {
+		// Novo visual: the header is always a coloured bar (slate; green in Preview, red on air), white text,
+		// the number on a darker tag.
 		headerColour = colour;
-		header->setStyleSheet(QStringLiteral("background: %1;").arg(colour.name()));
+		header->setStyleSheet(QStringLiteral("QWidget { background: %1; }").arg(colour.name()));
+		numberLabel->setStyleSheet(QStringLiteral("background: rgba(0, 0, 0, 70); color: #FFFFFF; border-radius: 4px; padding: 0 5px;"
+							  " font-weight: 800; font-size: 8pt;"));
+		nameLabel->setStyleSheet(QStringLiteral("background: transparent; font-weight: 700; color: #FFFFFF;"));
+		applyLook();
 	}
 
 	const bool speed = in->showSpeed && !in->minimized;

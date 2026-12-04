@@ -44,7 +44,7 @@ public:
 
 	void showText(const QString &text, Toast::Kind kind, int ms)
 	{
-		const char *colour = kind == Toast::Kind::Error ? "#B3261E" : kind == Toast::Kind::Busy ? "#1F5FAF" : "#1E7A34";
+		const char *colour = kind == Toast::Kind::Error ? "#B3261E" : kind == Toast::Kind::Busy ? "#5B45C2" : "#1E7A34";
 		label->setStyleSheet(QStringLiteral("QLabel { background: %1; color: white; font-size: 15px; font-weight: 600; "
 						    "padding: 10px 22px; border-radius: 6px; border: 1px solid rgba(255,255,255,90); }")
 					     .arg(QLatin1String(colour)));

@@ -463,11 +463,26 @@ void MainWindow::applyFilter()
 		categoryButtons[i]->setChecked(int(i) - 1 == activeCategory);
 
 	const QString text = search ? search->text().trimmed() : QString();
+	// Every word must be in the name, or the text is the input's number.
+	const QStringList words = text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+	bool isNumber = false;
+	const int number = text.toInt(&isNumber);
+	int shown = 0, inTab = 0;
 	for (auto &[input, tile] : tiles) {
 		bool visible = activeCategory < 0 || input->category == activeCategory;
-		if (!text.isEmpty() && !input->name.contains(text, Qt::CaseInsensitive))
-			visible = false;
+		inTab += visible;
+		if (visible && !words.isEmpty()) {
+			const bool byName = std::all_of(words.begin(), words.end(),
+							[&](const QString &w) { return input->name.contains(w, Qt::CaseInsensitive); });
+			visible = byName || (isNumber && engine->numberOf(input) == number);
+		}
+		shown += visible;
 		tile->setVisible(visible);
+	}
+	if (searchCount) {
+		searchCount->setText(words.isEmpty() ? QString() : shown ? tr("%1 of %2").arg(shown).arg(inTab) : tr("No input found"));
+		searchCount->setStyleSheet(shown ? QStringLiteral("background: transparent; color: #B9A8FF; font-weight: 600; padding-left: 8px;")
+						 : QStringLiteral("background: transparent; color: #F87171; font-weight: 600; padding-left: 8px;"));
 	}
 	flow->invalidate();
 }
@@ -498,7 +513,7 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 		auto *filter = new QLineEdit(holder);
 		filter->setPlaceholderText(tr("Type to filter"));
 		filter->setClearButtonEnabled(true);
-		filter->setStyleSheet(QStringLiteral("QLineEdit { background: #1A2027; color: #E6E9EC; border: 1px solid #3A434C; "
+		filter->setStyleSheet(QStringLiteral("QLineEdit { background: #1A2027; color: #E7EAF0; border: 1px solid #4A5163; "
 						     "padding: 3px 6px; }"));
 		column->addWidget(filter);
 		auto *box = new QTreeWidget(holder);

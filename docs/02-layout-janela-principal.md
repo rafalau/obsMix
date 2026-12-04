@@ -201,3 +201,25 @@ acima do T-Bar, sem estreitar os botões (`LevelMeter.*`).
 - **Testado**: no preset real com vídeos tocando (medidor do input e do Master acendendo, captura da tela).
   Mudo (cinza) visto num input com o áudio desligado. **Não testado**: muitos inputs com som ao mesmo tempo (custo), input cujo dispositivo reconecta
   (o medidor segue a fonte criada com o bloco).
+
+## Visual novo, agora o padrão (2026-12-04)
+
+Pedido: "mude a interface... para diferenciar... não quero que mude a funcionalidade, apenas layout"; feito numa
+cópia (`novo-visual`) e, aprovado pelo usuário, trazido para o `main`. O funcionamento é o mesmo; só muda a aparência.
+
+- **Paleta** (`Theme.hpp`): fundo cinza-azulado (#23262E, barras #1B1D23, botões #3A4050), destaque **violeta**
+  (#8B6CFF) no lugar do azul; Preview **verde** (#16A34A) e Program **vermelho** (#DC2626); input fora do ar com
+  cabeçalho cinza (#4A5163). Cantos arredondados nos botões e campos.
+- **Barra de cima**: marca "obsMix" + "PRESET"; botões sem moldura. **Cut** violeta.
+- **Monitores**: cabeçalho de 32 px na cor do tally, com a etiqueta PREVIEW / PROGRAM, número e nome
+  (`MainWindow::monitorTitle`); sem borda preta em volta.
+- **Inputs**: borda de 2 px sempre (cinza parado, cor do tally quando ativo, laranja ao arrastar), para o bloco não
+  mudar de tamanho; cabeçalho de cor sólida; **VU deitado embaixo da imagem**, da largura dela (o `LevelMeter` se
+  desenha deitado quando é mais largo que alto).
+- **Abas** retas embaixo, como abas de verdade. **Busca** arredondada acima da linha das abas: procura cada palavra
+  no nome ou pelo número, mostra "3 of 19" / "No input found", Esc limpa.
+- **Demais janelas** (Settings, Add Input, Input Settings, Audio, Shortcuts, Assets, Data Sources, Performance, Title
+  Editor/Designer, List...): mesma paleta. O que vai para o ar (títulos, MultiView, sorteio, caption, OFFLINE) não
+  mudou de cor.
+- Testado pelas fotos de cada janela (ver os commits do `novo-visual`). Não visto na tela: Title Editor/Designer,
+  Audio Settings do canal, Call Manager, Raffle, SlideShow, páginas PTZ/Colour/Triggers.

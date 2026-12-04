@@ -57,7 +57,7 @@ QLabel *infoBar(const QString &text, QWidget *parent)
 QIcon ndiTileIcon(const QImage &picture = {}, const QString &tag = QStringLiteral("NDI"))
 {
 	QPixmap pm(160, 90);
-	pm.fill(picture.isNull() ? QColor(0x14, 0x18, 0x1C) : QColor(Qt::black));
+	pm.fill(picture.isNull() ? QColor(0x1B, 0x1D, 0x23) : QColor(Qt::black));
 	QPainter p(&pm);
 	p.setRenderHint(QPainter::Antialiasing);
 	p.setRenderHint(QPainter::SmoothPixmapTransform);
@@ -821,7 +821,7 @@ QWidget *AddInputDialog::colourPage()
 	auto *swatch = new QPushButton(w);
 	swatch->setObjectName("swatch");
 	auto paintSwatch = [swatch, colour] {
-		swatch->setStyleSheet(QStringLiteral("QPushButton#swatch { background: %1; border: 1px solid #4A5664; }")
+		swatch->setStyleSheet(QStringLiteral("QPushButton#swatch { background: %1; border: 1px solid #565D6E; }")
 					      .arg(colour->name()));
 	};
 	paintSwatch();

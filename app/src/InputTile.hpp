@@ -69,6 +69,7 @@ private:
 	bool minimizedShown = false;
 	bool dropMark = false;
 	QColor headerColour;
+	void applyLook(); // the card's style sheet: tally, drop mark
 	QLabel *numberLabel = nullptr;
 	QLabel *nameLabel = nullptr;
 	QPushButton *closeButton = nullptr;

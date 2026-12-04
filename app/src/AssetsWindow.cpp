@@ -30,16 +30,16 @@
 namespace {
 
 const char *Style = R"(
-QDialog { background: #15191E; }
-QPushButton { background: #2A323B; color: #FFFFFF; border: 1px solid #36404A; border-radius: 6px; padding: 5px 12px;
+QDialog { background: #1B1D23; }
+QPushButton { background: #3A4050; color: #FFFFFF; border: 1px solid #4A5163; border-radius: 6px; padding: 5px 12px;
 	font-weight: 600; min-height: 22px; }
-QPushButton:hover { background: #333C46; }
+QPushButton:hover { background: #3F4553; }
 QPushButton:disabled { color: #6B7580; }
-QLabel { color: #E6EAEE; background: transparent; }
-QTreeWidget { background: #1B2026; color: #E6EAEE; border: 1px solid #2C343C; outline: none; }
+QLabel { color: #E7EAF0; background: transparent; }
+QTreeWidget { background: #1F2228; color: #E7EAF0; border: 1px solid #343945; outline: none; }
 QTreeWidget::item { padding: 3px; }
-QTreeWidget::item:selected { background: #1E3A5F; color: #FFFFFF; }
-QLineEdit { background: #15191E; color: #FFFFFF; border: 1px solid #3B8EF0; }
+QTreeWidget::item:selected { background: #3A2F6B; color: #FFFFFF; }
+QLineEdit { background: #1B1D23; color: #FFFFFF; border: 1px solid #8B6CFF; }
 )";
 
 constexpr const char *FolderKey = "assets/folder";

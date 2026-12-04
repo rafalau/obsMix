@@ -107,7 +107,7 @@ void SplashScreen::paintEvent(QPaintEvent *)
 	const QRectF card = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
 	QLinearGradient bg(card.topLeft(), card.bottomRight());
 	bg.setColorAt(0.0, QColor(0x24, 0x2A, 0x31));
-	bg.setColorAt(1.0, QColor(0x0A, 0x0F, 0x14));
+	bg.setColorAt(1.0, QColor(0x16, 0x18, 0x1D));
 	p.setPen(QPen(QColor(0x34, 0x3D, 0x46), 1));
 	p.setBrush(bg);
 	p.drawRoundedRect(card, 16, 16);
@@ -147,7 +147,7 @@ void SplashScreen::paintEvent(QPaintEvent *)
 	// Progress bar
 	const QRectF bar(Margin, height() - 52, width() - 2 * Margin, 8);
 	p.setPen(Qt::NoPen);
-	p.setBrush(QColor(0x0A, 0x0F, 0x14));
+	p.setBrush(QColor(0x16, 0x18, 0x1D));
 	p.drawRoundedRect(bar.adjusted(-1, -1, 1, 1), 5, 5);
 	if (percent > 0) {
 		QRectF fill = bar;

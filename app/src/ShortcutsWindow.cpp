@@ -147,7 +147,7 @@ private:
 		kind->setObjectName(QStringLiteral("rowSource"));
 		texts->addWidget(kind);
 		auto *when = new QLabel(s.onRelease ? tr("On release") : tr("On press"), w);
-		when->setStyleSheet(s.onRelease ? QStringLiteral("color: #F0A050; font-size: 8pt;") : QStringLiteral("color: #7EB6F7; font-size: 8pt;"));
+		when->setStyleSheet(s.onRelease ? QStringLiteral("color: #F0A050; font-size: 8pt;") : QStringLiteral("color: #B9A8FF; font-size: 8pt;"));
 		texts->addWidget(when);
 		l->addLayout(texts, 1);
 		return w;
@@ -205,7 +205,7 @@ private:
 			item->setFont(1, bold);
 			item->setForeground(1, QColor(Qt::white));
 			item->setForeground(2, QColor(0xC8, 0xC8, 0xC8));
-			item->setForeground(3, QColor(0xAE, 0xB7, 0xC2));
+			item->setForeground(3, QColor(0xA3, 0xAB, 0xBA));
 			tree->setItemWidget(item, 0, triggerCell(s));
 			tree->setItemWidget(item, 4, actionsCell(i));
 			if (i == selected)

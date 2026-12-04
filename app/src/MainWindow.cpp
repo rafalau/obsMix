@@ -60,6 +60,7 @@
 #include <QStyle>
 #include <QScreen>
 #include <QSettings>
+#include <QAction>
 #include <QApplication>
 #include <QComboBox>
 #include <QElapsedTimer>
@@ -181,8 +182,8 @@ MainWindow::MainWindow(Engine *engine_, QWidget *parent)
 
 	auto *splitter = new QSplitter(Qt::Vertical, central);
 	splitter->setHandleWidth(4);
-	splitter->setStyleSheet("QSplitter::handle { background: #14181C; border: none; image: none; }"
-			       "QSplitter::handle:hover { background: #2A323B; }");
+	splitter->setStyleSheet("QSplitter::handle { background: #1B1D23; border: none; image: none; }"
+			       "QSplitter::handle:hover { background: #8B6CFF; }");
 	splitter->setChildrenCollapsible(false);
 
 	auto *monitors = new QWidget(splitter);
@@ -213,7 +214,7 @@ MainWindow::MainWindow(Engine *engine_, QWidget *parent)
 	auto *rule = new QWidget(central);
 	rule->setFixedHeight(1);
 	rule->setAttribute(Qt::WA_StyledBackground);
-	rule->setStyleSheet("background: #353E48;");
+	rule->setStyleSheet("background: #3A4050;");
 	root->addWidget(rule);
 	root->addWidget(buildBottomBar());
 	setInputsLocked(QSettings().value("inputsLocked", false).toBool());
@@ -255,7 +256,7 @@ MainWindow::MainWindow(Engine *engine_, QWidget *parent)
 
 QWidget *MainWindow::buildTopBar()
 {
-	auto *bar = barWidget(this, 29);
+	auto *bar = barWidget(this, 40);
 	auto *l = new QHBoxLayout(bar);
 	// Same side margins and spacing as the monitor row, so the middle section sits exactly
 	// above the transition column (Fullscreen over Quick Play).
@@ -273,8 +274,11 @@ QWidget *MainWindow::buildTopBar()
 	};
 
 	auto [left, ll] = section();
-	auto *preset = new QLabel(tr("Preset"), left);
-	preset->setStyleSheet("background: transparent; padding: 0 12px;");
+	auto *brand = new QLabel(QStringLiteral("<span style='color:#8B6CFF'>obs</span><span style='color:#FFFFFF'>Mix</span>"), left);
+	brand->setStyleSheet("background: transparent; padding: 0 6px 0 10px; font-size: 13pt; font-weight: 800;");
+	ll->addWidget(brand);
+	auto *preset = new QLabel(tr("PRESET"), left);
+	preset->setStyleSheet("background: transparent; padding: 0 4px 0 10px; color: #7A8292; font-size: 8pt; font-weight: 700;");
 	ll->addWidget(preset);
 	for (const QString &name : {tr("New"), tr("Open"), tr("Save"), tr("Save As"), tr("Last")}) {
 		presetButtons.push_back(barButton(name, left, false)); // enabled by setProjectStore()
@@ -305,7 +309,7 @@ QWidget *MainWindow::buildTopBar()
 	fullscreenArrow = screens;
 	// While the Fullscreen is on, the whole button (and its arrow) is green.
 	connect(fullscreenButton, &QPushButton::toggled, this, [this](bool on) {
-		const QString lit = QStringLiteral("background: #2EA043; border-color: #2EA043; color: #FFFFFF;");
+		const QString lit = QStringLiteral("background: #8B6CFF; border-color: #A994FF; color: #FFFFFF;");
 		fullscreenButton->setStyleSheet(on ? lit : QString());
 		fullscreenArrow->setStyleSheet(on ? lit + QStringLiteral(" padding: 0;") : QStringLiteral("padding: 0;"));
 	});
@@ -377,7 +381,7 @@ QWidget *MainWindow::buildMonitor(bool program, Monitor &m)
 	l->setSpacing(0);
 
 	m.header = new QWidget(w);
-	m.header->setFixedHeight(26);
+	m.header->setFixedHeight(32);
 	m.header->setAttribute(Qt::WA_StyledBackground);
 	auto *hl = new QHBoxLayout(m.header);
 	hl->setContentsMargins(0, 0, 4, 0);
@@ -594,7 +598,7 @@ QWidget *MainWindow::buildMonitor(bool program, Monitor &m)
 			showInputSettings(in);
 	});
 	// The block is only as wide as the picture (no black side bars), centred in its half.
-	auto *box = new AspectBox(w, 26 + 26 + 36, this);
+	auto *box = new AspectBox(w, 32 + 26 + 36, this); // header (novo visual: 32), time line, transport
 	auto aspect = [this, box] { box->setAspect(double(engine->baseWidth()) / double(std::max(1u, engine->baseHeight()))); };
 	aspect();
 	connect(engine, &Engine::videoFormatChanged, box, aspect);
@@ -640,6 +644,7 @@ QWidget *MainWindow::buildTransitionColumn()
 	l->addWidget(quick);
 
 	auto *cut = makeTransitionButton(tr("Cut"));
+	cut->setObjectName("cutButton");
 	connect(cut, &QPushButton::clicked, engine, &Engine::cut);
 	l->addWidget(cut);
 
@@ -666,7 +671,7 @@ QWidget *MainWindow::buildTransitionColumn()
 
 	ftbButton = makeTransitionButton(tr("FTB"));
 	ftbButton->setCheckable(true);
-	ftbButton->setStyleSheet("QPushButton:checked { background: #8B0000; }");
+	ftbButton->setStyleSheet("QPushButton:checked { background: #DC2626; border-color: #F87171; }");
 	connect(ftbButton, &QPushButton::clicked, engine, &Engine::toggleFTB);
 	l->addWidget(ftbButton);
 
@@ -748,10 +753,11 @@ private:
 
 QWidget *MainWindow::buildCategoryBar()
 {
-	auto *bar = barWidget(this, 28);
+	auto *bar = barWidget(this, 34);
 	auto *l = new QHBoxLayout(bar);
-	l->setContentsMargins(4, 2, 4, 2);
-	l->setSpacing(2);
+	l->setContentsMargins(8, 4, 8, 0); // tabs sit on the line over the inputs
+	bar->setStyleSheet(QStringLiteral("QWidget#bar { border-bottom: 2px solid #4A5163; }"));
+	l->setSpacing(3);
 
 	// Dropping an input on a tab puts it in that category (TODAS: none).
 	auto toCategory = [this](int category) {
@@ -785,8 +791,8 @@ QWidget *MainWindow::buildCategoryBar()
 		b->setCheckable(true);
 		b->setMinimumWidth(30);
 		b->setContextMenuPolicy(Qt::CustomContextMenu);
-		b->setStyleSheet(QStringLiteral("QPushButton { background: %1; } QPushButton:checked { border: 2px solid white; }"
-						" QPushButton:pressed { border: 2px solid #FFD54A; }")
+		b->setStyleSheet(QStringLiteral("QPushButton { background: %1; } QPushButton:checked { border: 2px solid white; border-bottom: none; }"
+						" QPushButton:pressed { border: 2px solid #FFD54A; border-bottom: none; }")
 					 .arg(Theme::CategoryColors[i].name()));
 		connect(b, &QPushButton::clicked, this, [this, i] {
 			activeCategory = i;
@@ -797,11 +803,49 @@ QWidget *MainWindow::buildCategoryBar()
 		categoryButtons.push_back(b);
 	}
 
-	search = new QLineEdit(bar);
+	// Novo visual: a rounded search field level with the tabs (not on the line under them), lit while it
+	// filters, with how many inputs it leaves; finds by name or number; Esc clears it.
+	l->addSpacing(12);
+	// Field and count in a box that keeps them off the line under the tabs.
+	auto *searchBox = new QWidget(bar);
+	searchBox->setAttribute(Qt::WA_TranslucentBackground);
+	auto *sl = new QHBoxLayout(searchBox);
+	sl->setContentsMargins(0, 0, 0, 5);
+	sl->setSpacing(0);
+	search = new QLineEdit(searchBox);
+	search->setObjectName("inputSearch");
 	search->addAction(Icons::icon(Icons::Glyph::Search), QLineEdit::LeadingPosition);
-	search->setFixedWidth(140);
-	connect(search, &QLineEdit::textChanged, this, &MainWindow::applyFilter);
-	l->addWidget(search);
+	search->setPlaceholderText(tr("Find an input by name or number"));
+	search->setClearButtonEnabled(true);
+	search->setFixedSize(280, 26);
+	search->setStyleSheet(QStringLiteral(
+		"QLineEdit#inputSearch { background: #343946; border: 1px solid #4A5163; border-radius: 13px; padding: 0 8px 0 4px;"
+		" color: #FFFFFF; font-size: 10pt; }"
+		"QLineEdit#inputSearch:hover { background: #3A4050; border-color: #6A7285; }"
+		"QLineEdit#inputSearch:focus { background: #1B1D23; border-color: #8B6CFF; }"
+		"QLineEdit#inputSearch[filtering=\"true\"] { border: 2px solid #8B6CFF; background: #2E2A45; }"));
+	auto *clear = new QAction(search);
+	clear->setShortcut(Qt::Key_Escape);
+	clear->setShortcutContext(Qt::WidgetShortcut);
+	connect(clear, &QAction::triggered, search, &QLineEdit::clear);
+	search->addAction(clear);
+	connect(search, &QLineEdit::textChanged, this, [this](const QString &text) {
+		const bool filtering = !text.trimmed().isEmpty();
+		if (search->property("filtering").toBool() != filtering) {
+			search->setProperty("filtering", filtering);
+			search->style()->unpolish(search);
+			search->style()->polish(search);
+		}
+		applyFilter();
+	});
+	sl->addWidget(search);
+	searchCount = new QLabel(searchBox);
+	searchCount->setStyleSheet(QStringLiteral("background: transparent; color: #B9A8FF; font-weight: 600; padding-left: 8px;"));
+	searchCount->setFixedWidth(150); // room kept, so the field never moves
+	searchCount->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+	searchBox->setFixedWidth(280 + 150);
+	sl->addWidget(searchCount);
+	l->addWidget(searchBox, 0, Qt::AlignBottom);
 	l->addStretch();
 
 	// "List" and "Audio Mixer" are the tabs of the panel right of the inputs. Clicking
@@ -838,8 +882,8 @@ QWidget *MainWindow::buildInputArea()
 	inputSplitter = new QSplitter(Qt::Horizontal, w);
 	inputSplitter->setChildrenCollapsible(false);
 	inputSplitter->setHandleWidth(5);
-	inputSplitter->setStyleSheet("QSplitter::handle { background: #10161C; }"
-				     "QSplitter::handle:hover { background: #3A434C; }");
+	inputSplitter->setStyleSheet("QSplitter::handle { background: #1B1D23; }"
+				     "QSplitter::handle:hover { background: #8B6CFF; }");
 	l->addWidget(inputSplitter);
 
 	auto *scroll = new QScrollArea(inputSplitter);
@@ -889,14 +933,14 @@ QWidget *MainWindow::buildBottomBar()
 {
 	// Layout of the bottom bar: "Add Input ▴", then [⚙][Record] [⚙][External]
 	// [⚙][Stream ▴] [⚙][MultiCorder] [⚙][PlayList], then Overlay and the tool icons on the right.
-	auto *bar = barWidget(this, 32);
-	bar->setStyleSheet("QPushButton { background: #293038; border: 1px solid #3A434C; font-weight: 600; padding: 0 8px; }"
-			   "QPushButton:hover { background: #36404A; }"
-			   "QPushButton:pressed { background: #1A2027; }"
+	auto *bar = barWidget(this, 40);
+	bar->setStyleSheet("QPushButton { background: #3A4050; border: 1px solid #4A5163; border-radius: 7px; font-weight: 600; padding: 0 10px; }"
+			   "QPushButton:hover { background: #464C5C; border-color: #8B6CFF; }"
+			   "QPushButton:pressed { background: #2C3039; }"
 			   "QPushButton#arrow { padding: 0; font-weight: 400; }"
-			   "QPushButton#onAir:checked { background: #8B0000; border-color: #C00000; }"
-			   "QPushButton[live=\"true\"] { background: #8B0000; border-color: #C00000; }"
-			   "QPushButton#menuRed { background: #8B0000; border-color: #C00000; }"
+			   "QPushButton#onAir:checked { background: #DC2626; border-color: #F87171; }"
+			   "QPushButton[live=\"true\"] { background: #DC2626; border-color: #F87171; }"
+			   "QPushButton#menuRed { background: #8B6CFF; border-color: #A994FF; }"
 			   // A stream in trouble: orange (blinking while it reconnects; still once it stopped by an error).
 			   "QPushButton[trouble=\"true\"] { background: #C26A00; border-color: #FF9A1F; color: white; }"
 			   "QPushButton[trouble=\"true\"][blink=\"true\"] { background: #6E3C00; border-color: #C26A00; }"
@@ -904,12 +948,12 @@ QWidget *MainWindow::buildBottomBar()
 			   "QPushButton#onAir[trouble=\"true\"] { background: #C26A00; border-color: #FF9A1F; color: white; }"
 			   "QPushButton#onAir[trouble=\"true\"][blink=\"true\"] { background: #6E3C00; border-color: #C26A00; }");
 	auto *l = new QHBoxLayout(bar);
-	l->setContentsMargins(4, 3, 4, 3);
+	l->setContentsMargins(8, 5, 8, 5);
 	l->setSpacing(0);
 
 	auto labelButton = [bar](const QString &text, int width) {
 		auto *b = new QPushButton(text, bar);
-		b->setFixedSize(width, 25);
+		b->setFixedSize(width, 30);
 		b->setFocusPolicy(Qt::NoFocus);
 		return b;
 	};
@@ -918,7 +962,7 @@ QWidget *MainWindow::buildBottomBar()
 		b->setIcon(Icons::icon(Icons::Glyph::CaretUp));
 		b->setIconSize(QSize(14, 14));
 		b->setObjectName("arrow");
-		b->setFixedSize(17, 25);
+		b->setFixedSize(17, 30);
 		b->setFocusPolicy(Qt::NoFocus);
 		return b;
 	};
@@ -926,7 +970,7 @@ QWidget *MainWindow::buildBottomBar()
 		auto *b = new QPushButton(bar);
 		b->setIcon(Icons::icon(glyph));
 		b->setIconSize(QSize(18, 18));
-		b->setFixedSize(36, 25);
+		b->setFixedSize(34, 30);
 		b->setFocusPolicy(Qt::NoFocus);
 		return b;
 	};
@@ -1118,14 +1162,33 @@ QWidget *MainWindow::buildBottomBar()
 // ---------------------------------------------------------------------------
 // Refresh
 
+// Novo visual: the monitor header's text, a coloured PREVIEW / PROGRAM tag, the number and the name (or what
+// the PGM window shows instead, its gear).
+QString MainWindow::monitorTitle(bool program, Input *input, const QString &programView) const
+{
+	const QColor c = input ? (program ? Theme::ProgramGreen : Theme::PreviewOrange) : Theme::InputBlue;
+	const QString tag = QStringLiteral("<span style='background:%1; color:#FFFFFF; font-weight:800; font-size:8pt'>&nbsp;%2&nbsp;</span>")
+				    .arg(c.darker(135).name(), program ? tr("PROGRAM") : tr("PREVIEW"));
+	if (program && !programView.isEmpty())
+		return tag + QStringLiteral("&nbsp;&nbsp;&nbsp;") + programView.toHtmlEscaped();
+	if (!input)
+		return tag;
+	return QStringLiteral("%1&nbsp;&nbsp;&nbsp;<span style='color:#FFFFFF'>%2</span>&nbsp;&nbsp;%3")
+		.arg(tag)
+		.arg(engine->numberOf(input))
+		.arg(engine->inputLabel(input).toHtmlEscaped());
+}
+
 void MainWindow::refreshMonitor(Monitor &m, Input *input, const QColor &colour)
 {
-	// The application style sheet wins over palettes, so header colours are set as style sheets.
-	m.header->setStyleSheet(QStringLiteral("background: %1;").arg((input ? colour : Theme::Button).name()));
-	m.title->setText(input ? QStringLiteral("%1   %2").arg(engine->numberOf(input)).arg(engine->inputLabel(input))
-			       : QString());
-	if (&m == &programMonitor && !programViewLabel().isEmpty())
-		m.title->setText(programViewLabel()); // the PGM window shows something else (its gear)
+	// The application style sheet wins over palettes, so header colours are set as style sheets. Novo visual:
+	// a dark header, a coloured line under it and a coloured tag (PREVIEW green, PROGRAM red).
+	const bool program = &m == &programMonitor;
+	const QColor c = input ? colour : Theme::InputBlue;
+	m.header->setStyleSheet(QStringLiteral("background: %1;")
+					.arg(c.name()));
+	m.title->setTextFormat(Qt::RichText);
+	m.title->setText(monitorTitle(program, input, programViewLabel()));
 }
 
 void MainWindow::updateTitle()
@@ -1180,9 +1243,7 @@ void MainWindow::refreshTick()
 		m.next->setEnabled(list);
 		// The header also names the current List item, which changes as the list plays.
 		if (in) {
-			QString title = QStringLiteral("%1   %2").arg(engine->numberOf(in)).arg(engine->inputLabel(in));
-			if (&m == &programMonitor && !programViewLabel().isEmpty())
-				title = programViewLabel();
+			const QString title = monitorTitle(&m == &programMonitor, in, programViewLabel());
 			if (m.title->text() != title)
 				m.title->setText(title);
 		}
@@ -1271,7 +1332,7 @@ void MainWindow::updateStatus()
 	const SystemStats::Values sys = systemStats->latest();
 	const QString gap = QStringLiteral("&nbsp;&nbsp;&nbsp;");
 
-	QString text = QStringLiteral("<span style='color:#00FF00; font-weight:600'>%1</span>"
+	QString text = QStringLiteral("<span style='color:#4ADE80; font-weight:600'>%1</span>"
 				      "%4<b>FPS:</b> %2%4<b>Render Time:</b> %3 ms")
 			       .arg(engine->formatLabel())
 			       .arg(std::lround(fps))

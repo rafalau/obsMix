@@ -33,8 +33,8 @@ constexpr float MeterFloorDb = -60.0f;
 constexpr float DecayDbPerSecond = 24.0f;
 constexpr qint64 PeakHoldMs = 1500;
 
-const char *StripStyle = "QFrame#strip { background: #0A0F14; border: 1px solid #1E2328; }"
-			 "QPushButton { background: #293038; padding: 0; font-size: 8pt; min-height: 18px; }"
+const char *StripStyle = "QFrame#strip { background: #16181D; border: 1px solid #23262E; }"
+			 "QPushButton { background: #343945; padding: 0; font-size: 8pt; min-height: 18px; }"
 			 "QPushButton:checked { background: #006400; }"
 			 "QPushButton#solo:checked { background: #C8A000; color: black; }"
 			 "QPushButton#follow { color: #FF8C00; font-weight: 700; }"
@@ -42,7 +42,7 @@ const char *StripStyle = "QFrame#strip { background: #0A0F14; border: 1px solid 
 			 "QPushButton#mute { background: #8B0000; }"
 			 "QPushButton#mute:checked { background: #006400; }"
 			 "QLabel { background: transparent; font-size: 8pt; }"
-			 "QSlider::groove:horizontal { height: 3px; background: #404B56; }"
+			 "QSlider::groove:horizontal { height: 3px; background: #565D6E; }"
 			 "QSlider::handle:horizontal { background: #C8C8C8; width: 6px; margin: -5px 0; }";
 
 QPushButton *smallButton(const QString &text, QWidget *parent, const char *name = nullptr)
@@ -177,7 +177,7 @@ void FaderMeter::tick()
 void FaderMeter::paintEvent(QPaintEvent *)
 {
 	QPainter p(this);
-	p.fillRect(rect(), QColor(0x0A, 0x0F, 0x14));
+	p.fillRect(rect(), QColor(0x16, 0x18, 0x1D));
 	const QRect t = track();
 
 	// Meter: two bars, on the same scale as the fader so the marks line up.
@@ -218,7 +218,7 @@ void FaderMeter::paintEvent(QPaintEvent *)
 		p.drawText(QRect(trackX + 8, y - 5, 18, 10), Qt::AlignLeft | Qt::AlignVCenter,
 			   QString::number(int(-db)));
 	}
-	p.fillRect(trackX, t.top(), 3, t.height(), QColor(0x40, 0x4B, 0x56));
+	p.fillRect(trackX, t.top(), 3, t.height(), QColor(0x56, 0x5D, 0x6E));
 
 	// Fader cap
 	const int y = yFor(val);
@@ -539,7 +539,7 @@ AudioMixer::AudioMixer(Engine *engine_, QWidget *parent) : QWidget(parent), engi
 	scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
 	scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
 	content = new QWidget(scroll);
-	content->setStyleSheet("background: #0A0F14;");
+	content->setStyleSheet("background: #16181D;");
 	flow = new FlowLayout(content, 3);
 	scroll->setWidget(content);
 	outer->addWidget(scroll);

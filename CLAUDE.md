@@ -73,7 +73,7 @@ obsMix é uma **mesa de corte de vídeo ao vivo** própria — open source (GPL-
 | `app/src/SystemStats.*` | CPU/GPU/memória do obsMix e do sistema na barra de status, lidos como o Gerenciador de Tarefas, em thread própria (docs/09) |
 | `app/src/MainWindow*.cpp` | janela principal: montagem/atualização · entradas · saídas/transições/fullscreen/mixer solto · `MainWindowMonitorBar.cpp`: embaixo do Preview/PGM transporte só para mídia, ações PTZ (zoom analógico, Save/Update Position) para PTZ; menu do botão direito da List com filtro digitável |
 | `app/src/AudioEngine.*` | mixer de áudio (fonte composta `obsmix_audio_mixer` no canal 10; saídas por dispositivo) |
-| `app/src/ListPanel.*`, `AudioMixer.*`, `InputTile.*`, `BigPreview.*` (prévia grande do input), `Widgets.*` (SeekBar…), `MediaProbe.*` (duração via FFmpeg), `LevelMeter.*` (VU fino ao lado de cada input com som e do Master, docs/02) | painéis e widgets |
+| `app/src/ListPanel.*`, `AudioMixer.*`, `InputTile.*`, `BigPreview.*` (prévia grande do input), `Widgets.*` (SeekBar…), `MediaProbe.*` (duração via FFmpeg), `LevelMeter.*` (VU fino embaixo da imagem de cada input com som e ao lado das transições para o Master, docs/02) | painéis e widgets |
 | `patches/obs/` | série de patches do OBS + `BASE` (versão) |
 | `scripts/` | `obs-update.ps1`, `obs-setup.ps1`, `obs-export-patches.ps1` |
 | `app/src/EngineAssets.cpp`, `AssetsWindow.*` | Assets: vídeos/imagens só para layers, sem som, em loop no ar (docs/17) |

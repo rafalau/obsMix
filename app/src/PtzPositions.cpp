@@ -45,7 +45,7 @@ QPixmap framed(const QPixmap &picture, bool current)
 		return picture;
 	QPixmap p = picture;
 	QPainter painter(&p);
-	painter.setPen(QPen(QColor("#3B8EF0"), 6));
+	painter.setPen(QPen(QColor("#8B6CFF"), 6));
 	painter.drawRect(QRect(3, 3, p.width() - 6, p.height() - 6));
 	return p;
 }
@@ -69,7 +69,7 @@ PtzPositionsView::PtzPositionsView(Engine *engine_, int cameraInputId, bool row,
 	list->setUniformItemSizes(true);
 	list->setWordWrap(true);
 	list->setSelectionMode(QAbstractItemView::SingleSelection);
-	list->setStyleSheet(QStringLiteral("QListWidget { background: #171C21; border: 1px solid #2C343C; border-radius: 8px; padding: 6px; }"
+	list->setStyleSheet(QStringLiteral("QListWidget { background: #171C21; border: 1px solid #343945; border-radius: 8px; padding: 6px; }"
 					   "QListWidget::item { color: #E6EBF0; border-radius: 6px; padding: 4px; }"
 					   "QListWidget::item:selected { background: #2A3A4D; }"
 					   "QListWidget::item:hover { background: #222A33; }"));
@@ -227,7 +227,7 @@ PtzPositionsPanel::PtzPositionsPanel(Engine *engine_, QWidget *parent) : QWidget
 
 	note = new QLabel(tr("Click a position to send the camera there."), this);
 	note->setWordWrap(true);
-	note->setStyleSheet(QStringLiteral("color: #AEB7C2;"));
+	note->setStyleSheet(QStringLiteral("color: #A3ABBA;"));
 	l->addWidget(note);
 	auto *bottom = new QHBoxLayout;
 	update = new QPushButton(tr("Update"), this);

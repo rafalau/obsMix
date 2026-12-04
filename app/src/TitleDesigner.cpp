@@ -283,21 +283,21 @@ bool TitleDesigner::closeWindow()
 TitleDesigner::TitleDesigner(QWidget *parent) : QWidget(parent, Qt::Window)
 {
 	setStyleSheet(Theme::styleSheet() + QStringLiteral(
-		"QWidget#top, QWidget#options, QWidget#status { background: #0A0F14; }"
-		"QWidget#options { border-bottom: 1px solid #2A323B; }"
-		"QWidget#tools { background: #14181C; }"
+		"QWidget#top, QWidget#options, QWidget#status { background: #16181D; }"
+		"QWidget#options { border-bottom: 1px solid #3A4050; }"
+		"QWidget#tools { background: #1B1D23; }"
 		"QToolButton { background: transparent; border: none; color: #C8D0D8; padding: 4px 2px; font-size: 7.5pt; }"
-		"QToolButton:hover { background: #293038; }"
-		"QToolButton:checked { background: #1A3C75; color: #FFFFFF; }"
+		"QToolButton:hover { background: #343945; }"
+		"QToolButton:checked { background: #4B3A99; color: #FFFFFF; }"
 		"QWidget#top QPushButton { background: transparent; padding: 4px 9px; }"
-		"QWidget#top QPushButton:hover { background: #293038; }"
+		"QWidget#top QPushButton:hover { background: #343945; }"
 		"QWidget#top QPushButton:disabled { color: #5F6873; }"
-		"QWidget#options QPushButton:checked { background: #1A3C75; }"
-		"QLabel#panelHeader { background: #0A0F14; color: #9AA5B1; font-size: 8pt; font-weight: 700; padding: 5px 8px; }"
-		"QTreeWidget, QListWidget, QPlainTextEdit, QDoubleSpinBox, QSpinBox, QFontComboBox { background: #0A0F14; border: 1px solid #404B56; }"
-		"QTreeWidget#layers { border: none; background: #1E2328; }"
+		"QWidget#options QPushButton:checked { background: #4B3A99; }"
+		"QLabel#panelHeader { background: #16181D; color: #9AA5B1; font-size: 8pt; font-weight: 700; padding: 5px 8px; }"
+		"QTreeWidget, QListWidget, QPlainTextEdit, QDoubleSpinBox, QSpinBox, QFontComboBox { background: #16181D; border: 1px solid #565D6E; }"
+		"QTreeWidget#layers { border: none; background: #23262E; }"
 		"QTreeWidget#layers::item { height: 28px; }"
-		"QTreeWidget#layers::item:selected { background: #1A3C75; }"
+		"QTreeWidget#layers::item:selected { background: #4B3A99; }"
 		"QLabel#section { color: #9AA5B1; font-weight: 600; padding-top: 6px; }"));
 	setWindowIcon(parent ? parent->windowIcon() : QIcon());
 
@@ -578,7 +578,7 @@ QWidget *TitleDesigner::buildTools()
 		[this] { addElement(Title::Element::Group, QRectF()); });
 	auto *line = new QFrame(box);
 	line->setFrameShape(QFrame::HLine);
-	line->setStyleSheet(QStringLiteral("color: #2A323B;"));
+	line->setStyleSheet(QStringLiteral("color: #3A4050;"));
 	l->addWidget(line);
 	connect(tool(Icons::Glyph::Copy, tr("Duplicate")), &QToolButton::clicked, this, [this] { duplicateSelected(); });
 	connect(tool(Icons::Glyph::Trash, tr("Delete")), &QToolButton::clicked, this, [this] { deleteSelected(); });
@@ -774,7 +774,7 @@ void TitleDesigner::addElement(Title::Element::Kind kind, const QRectF &drawn)
 	default:
 		e.rect = QRectF(size.width() * 0.3, size.height() * 0.35, size.width() * 0.4, size.height() * 0.3);
 		e.fill.kind = Title::Brush::Solid;
-		e.fill.color = QColor(0x1A, 0x3C, 0x75);
+		e.fill.color = QColor(0x4B, 0x3A, 0x99);
 		break;
 	}
 	// Drawn with a tool: the box dragged out, or the usual size centred on the click.

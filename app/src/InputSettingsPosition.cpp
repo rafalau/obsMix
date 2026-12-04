@@ -90,7 +90,7 @@ QIcon layoutIcon(const Layout &layout)
 	pm.fill(QColor(0x3A, 0x44, 0x50)); // the output (the main picture)
 	QPainter p(&pm);
 	p.setRenderHint(QPainter::Antialiasing);
-	static const QColor colours[] = {QColor(0x3B, 0x8E, 0xF0), QColor(0xE0, 0x4F, 0x4F), QColor(0x3F, 0xB9, 0x6B),
+	static const QColor colours[] = {QColor(0x8B, 0x6C, 0xFF), QColor(0xE0, 0x4F, 0x4F), QColor(0x3F, 0xB9, 0x6B),
 					 QColor(0xE0, 0xA8, 0x30)};
 	QFont f = p.font();
 	f.setPixelSize(13);

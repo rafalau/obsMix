@@ -229,7 +229,7 @@ QWidget *InputSettingsDialog::generalPage(const QStringList &categoryNames)
 		auto *swatch = new QPushButton(page);
 		swatch->setObjectName("swatch");
 		auto paint = [swatch](const QColor &c) {
-			swatch->setStyleSheet(QStringLiteral("QPushButton#swatch { background: %1; border: 1px solid #4A5664; }")
+			swatch->setStyleSheet(QStringLiteral("QPushButton#swatch { background: %1; border: 1px solid #565D6E; }")
 						      .arg(c.name()));
 		};
 		paint(colourOf(input));
@@ -288,8 +288,8 @@ QWidget *InputSettingsDialog::generalPage(const QStringList &categoryNames)
 	// Clone: an independent copy (own source, position and layers), right after this input.
 	auto *clone = new QPushButton(tr("Clone Input"), page);
 	clone->setStyleSheet(QStringLiteral(
-		"QPushButton { background: #3B8EF0; color: #FFFFFF; border: none; border-radius: 6px; padding: 7px 22px;"
-		" font-weight: 600; } QPushButton:hover { background: #5AA2F5; } QPushButton:pressed { background: #2F74C8; }"));
+		"QPushButton { background: #8B6CFF; color: #FFFFFF; border: none; border-radius: 6px; padding: 7px 22px;"
+		" font-weight: 600; } QPushButton:hover { background: #A994FF; } QPushButton:pressed { background: #7458F0; }"));
 	connect(clone, &QPushButton::clicked, this, [this] { emit cloneRequested(input); });
 	auto *cloneRow = new QHBoxLayout;
 	cloneRow->setContentsMargins(0, 0, 0, 0);

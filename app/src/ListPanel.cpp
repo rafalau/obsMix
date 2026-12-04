@@ -65,12 +65,12 @@ const char *FileFilter = QT_TRANSLATE_NOOP(
 ListPanel::ListPanel(Engine *engine_, QWidget *parent) : QWidget(parent), engine(engine_)
 {
 	setAcceptDrops(true);
-	setStyleSheet("QPushButton { background: #293038; border: 1px solid #3A434C; padding: 3px 8px; }"
+	setStyleSheet("QPushButton { background: #343945; border: 1px solid #4A5163; padding: 3px 8px; }"
 		      "QPushButton:checked { background: #006400; border-color: #00A000; }"
-		      "QTreeWidget { background: #0A0F14; border: 1px solid #2A3138; }"
+		      "QTreeWidget { background: #16181D; border: 1px solid #2A3138; }"
 		      "QTreeWidget::item { padding: 3px 0; }"
-		      "QTreeWidget::item:selected { background: #1A3C75; }"
-		      "QHeaderView::section { background: #1E2328; border: none; padding: 3px 6px; }");
+		      "QTreeWidget::item:selected { background: #4B3A99; }"
+		      "QHeaderView::section { background: #23262E; border: none; padding: 3px 6px; }");
 
 	pages = new QStackedLayout(this);
 
