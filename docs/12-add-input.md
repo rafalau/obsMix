@@ -173,3 +173,23 @@ opção de escolher a fonte de áudio... e inserir apenas a imagem, áudio None,
 - Windows: a página tem o botão **Camera Settings...**, que abre a janela de configuração do driver ("Configurar
   vídeo" do DirectShow, `video_config`). Não testado no Windows.
 - Testado pelo usuário com a C920 (exposição, branco, foco, com a imagem mudando na hora).
+
+## Áudio de input novo: tudo desligado; "Audio Visible in Mixer" (2026-12-04)
+
+Pedido: um vídeo adicionado durante a transmissão saiu tocando som alto. "Na dúvida vem tudo desligado e o usuário
+ativa se quiser."
+
+- **Todo input novo com som** (vídeo, música, List, câmera, NDI, Audio Input...) entra **mudo**: **Audio desligado**,
+  **Auto desligado** e **sem M** (sem nenhum bus). O operador liga o que quiser no bloco ou no mixer.
+  - `AudioEngine::addInput`: `on = false`, `follow` = Settings → Audio → Automatically Mix Audio (desligado por
+    padrão), buses = Settings → Audio Outputs → **Default Bus for New Inputs**, agora **None** por padrão (chave nova
+    `audio/newInputRouting`, para o "Master" gravado antes não voltar).
+  - Audio Input também entra desligado (antes entrava ligado, docs/23).
+  - Projeto aberto, clonar input: continuam como foram salvos.
+- **Add Input → Video** e **List**: caixa **Audio Visible in Mixer**, já marcada. Desmarcada, o input entra só com
+  imagem: sem canal no mixer e sem VU (`obsmix_no_audio`, como a câmera com Audio "None"); a List guarda isso no
+  projeto (`noAudio`).
+- O `--selftest` faz os inputs dele já ligados no Master (`setTestNewInputs`, não salvo), para os testes de som
+  continuarem ouvindo; duas verificações novas conferem o padrão mudo e a caixa desmarcada.
+- Testado: `--selftest` no Linux, 150 PASS, 1 FAIL já conhecido ("sem perder quadros enquanto envia", docs/09),
+  captura de tela pulada (Wayland). Não testado: a caixa clicada na janela de verdade.

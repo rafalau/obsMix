@@ -198,6 +198,8 @@ QJsonObject Engine::inputJson(const Input *in) const
 		o["autoFirst"] = in->listAutoFirst;
 		o["interlaced"] = in->listInterlaced;
 		o["imageSeconds"] = in->imageSeconds;
+		if (in->noAudio)
+			o["noAudio"] = true; // added without a mixer channel
 	} else if (in->photos) {
 		o["folder"] = in->photos->folder;
 		o["photos"] = in->photos->settings.toJson();
@@ -307,7 +309,7 @@ Input *Engine::inputFromJson(const QJsonObject &o, QStringList *missingFiles)
 				position = int(items.size());
 			items.push_back(item);
 		}
-		in = addListInput(name, {}); // empty, then the items that are still there
+		in = addListInput(name, {}, !o["noAudio"].toBool()); // empty, then the items that are still there
 		if (in) {
 			in->listAutoNext = o["autoNext"].toBool(true);
 			in->listAutoFirst = o["autoFirst"].toBool();

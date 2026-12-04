@@ -221,10 +221,12 @@ void AudioEngine::addInput(obs_source_t *source, bool withAudio)
 	auto c = std::make_unique<Channel>();
 	c->source = source;
 	c->audio = withAudio && (obs_source_get_output_flags(source) & OBS_SOURCE_AUDIO) != 0;
-	c->routing = defaultRoute;
-	c->follow = autoMixNew;
-	// A new input is not on air yet, so with Auto its audio starts off.
-	c->on = !c->follow;
+	// New inputs start silent (Audio off, on the default buses - none unless set in Settings > Audio): a
+	// video added during a show must never be heard before the operator turns it on. With Auto, it comes
+	// on when the input goes on air.
+	c->routing = testNew ? testNewRoute : defaultRoute;
+	c->follow = testNew ? false : autoMixNew;
+	c->on = testNew && testNewOn;
 
 	// Only mix 0 of each input is read by the mixer; skip copying the other seven.
 	obs_source_set_audio_mixers(source, 1);
@@ -923,7 +925,7 @@ void AudioEngine::loadSettings()
 	}
 	showAllBuses = s.value("showAllBusButtons", false).toBool();
 	autoMixNew = s.value("autoMix", false).toBool();
-	defaultRoute = s.value("defaultRouting", MasterBit).toUInt();
+	defaultRoute = s.value("newInputRouting", 0u).toUInt(); // ("defaultRouting" was Master by default)
 	ftbAudio = s.value("ftbIncludesAudio", false).toBool();
 	headphones = s.value("headphones", 1.0).toFloat();
 	// Headphones play on the system default device unless set otherwise; the other outputs start off.
@@ -945,7 +947,7 @@ void AudioEngine::saveSettings() const
 	}
 	s.setValue("showAllBusButtons", showAllBuses);
 	s.setValue("autoMix", autoMixNew);
-	s.setValue("defaultRouting", defaultRoute);
+	s.setValue("newInputRouting", defaultRoute);
 	s.setValue("ftbIncludesAudio", ftbAudio);
 	s.setValue("headphones", headphones);
 	for (int i = 0; i < OutputCount; i++)

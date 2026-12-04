@@ -180,6 +180,8 @@ void SelfTest::start()
 		return;
 	}
 	const QString video1 = files[0], video2 = files[1];
+	// The tests listen to what they add: their new inputs are heard at once on Master (not saved).
+	engine->audio()->setTestNewInputs(true, AudioEngine::MasterBit);
 	// No photo given: a large wallpaper that comes with the system (Windows, or GNOME on Linux).
 	QString photo = files.size() > 2 ? files[2] : QString();
 	for (const QString &file : {QStringLiteral("C:/Windows/Web/Wallpaper/Windows/img0.jpg"),
@@ -743,6 +745,34 @@ void SelfTest::start()
 	addListEmptyChecks();
 	addAssetReloadChecks();
 	addCaptionChecks();
+	// 9k. A new input starts silent (Audio off, no Auto, the default buses - none unless set), and Add
+	// Input's "Audio Visible in Mixer" unticked adds a video / List without a mixer channel.
+	add(0, [this] {
+		AudioEngine *audio = engine->audio();
+		audio->clearTestNewInputs(); // the real defaults
+		Input *video = engine->addFileInput(files[0]);
+		Input *quiet = engine->addFileInput(files[0], false);
+		Input *list = engine->addListInput(QStringLiteral("selftest quiet list"), {files[0]}, false);
+		Input *copy = list ? engine->inputFromJson(engine->inputJson(list), nullptr) : nullptr;
+		const bool silent = video && audio->hasAudio(video->source) && !audio->isOn(video->source) &&
+				    !audio->follow(video->source) && audio->routing(video->source) == audio->defaultRouting();
+		const bool noChannel = quiet && quiet->noAudio && !audio->hasAudio(quiet->source) && list && list->noAudio &&
+				       !audio->hasAudio(list->source) && copy && copy->noAudio;
+		check(QStringLiteral("input novo: audio desligado, sem Auto, buses padrao"), silent,
+		      QStringLiteral("on %1, auto %2, routing %3 (default %4)")
+			      .arg(video && audio->isOn(video->source))
+			      .arg(video && audio->follow(video->source))
+			      .arg(video ? audio->routing(video->source) : 0)
+			      .arg(audio->defaultRouting()));
+		check(QStringLiteral("add input: Audio Visible in Mixer desmarcado, sem canal (video e List, salvo)"), noChannel,
+		      QStringLiteral("video %1, list %2, reopened %3")
+			      .arg(quiet && !audio->hasAudio(quiet->source))
+			      .arg(list && !audio->hasAudio(list->source))
+			      .arg(copy && copy->noAudio));
+		for (Input *in : {copy, list, quiet, video})
+			engine->removeInput(in);
+		audio->setTestNewInputs(true, AudioEngine::MasterBit);
+	});
 	// 9j. Audio Input (docs/23): the computer's sound as an input, heard at once (no Auto), Mono L
 	// and Mute in Headphones kept when the project is saved and opened again.
 	add(0, [this] {

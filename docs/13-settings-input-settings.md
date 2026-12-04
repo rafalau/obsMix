@@ -41,7 +41,7 @@ Referência: no programa de referência do usuário foram vistas as páginas do 
 - **Audio Outputs**:
   - Master Output e Headphones;
   - barramentos A–G: dispositivo, ligado, nome e "To Master";
-  - Default Bus for New Inputs;
+  - Default Bus for New Inputs (padrão **None**: input novo entra sem bus e com o Audio desligado, docs/12);
   - Always show all Bus buttons in Audio Mixer.
 - **About**: versões (libobs, Qt, NDI, placa de vídeo).
 - **OK aplica e Cancel descarta**.

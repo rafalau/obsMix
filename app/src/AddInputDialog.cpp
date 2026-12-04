@@ -245,6 +245,15 @@ void AddInputDialog::accept()
 }
 
 // Video and Image: a path, Browse, and the files opened before (click picks, double-click opens).
+// "Audio Visible in Mixer" (Video and List), ticked: unticked, the input has no channel in the Audio Mixer.
+// Either way a new input's audio starts off (AudioEngine::addInput).
+QCheckBox *AddInputDialog::audioInMixerBox(QWidget *parent)
+{
+	auto *box = new QCheckBox(tr("Audio Visible in Mixer"), parent);
+	box->setChecked(true);
+	return box;
+}
+
 QWidget *AddInputDialog::filePage(int page, const QString &info, const QString &historyKey, const QString &filter)
 {
 	auto *w = new QWidget;
@@ -264,6 +273,10 @@ QWidget *AddInputDialog::filePage(int page, const QString &info, const QString &
 		new QListWidgetItem(fileIcon, QDir::toNativeSeparators(file), recent);
 	l->addWidget(recent, 1);
 	auto *bottom = new QHBoxLayout;
+	// Video: unticked, the input is added with no channel in the Audio Mixer (picture only).
+	QCheckBox *inMixer = page == Video ? audioInMixerBox(w) : nullptr;
+	if (inMixer)
+		bottom->addWidget(inMixer);
 	bottom->addStretch(1);
 	auto *clear = new QPushButton(tr("Clear"), w);
 	bottom->addWidget(clear);
@@ -285,7 +298,7 @@ QWidget *AddInputDialog::filePage(int page, const QString &info, const QString &
 		QSettings().remove("addInput/history/" + historyKey);
 	});
 
-	makers[page] = [this, path, historyKey](QString *problem) -> Input * {
+	makers[page] = [this, path, historyKey, inMixer](QString *problem) -> Input * {
 		const QString file = QDir::fromNativeSeparators(path->text().trimmed());
 		if (file.isEmpty()) {
 			*problem = tr("Escolha um arquivo (Browse).");
@@ -295,7 +308,7 @@ QWidget *AddInputDialog::filePage(int page, const QString &info, const QString &
 			*problem = tr("Arquivo não encontrado: %1").arg(QDir::toNativeSeparators(file));
 			return nullptr;
 		}
-		Input *in = engine->addFileInput(file);
+		Input *in = engine->addFileInput(file, !inMixer || inMixer->isChecked());
 		if (!in)
 			*problem = tr("Formato não suportado: %1").arg(QFileInfo(file).fileName());
 		else
@@ -392,6 +405,8 @@ QWidget *AddInputDialog::listPage()
 	row->addStretch(1);
 	row->addWidget(shuffle);
 	l->addLayout(row);
+	auto *inMixer = audioInMixerBox(w);
+	l->addWidget(inMixer);
 
 	connect(add, &QPushButton::clicked, w, [this, files] {
 		const QStringList chosen = QFileDialog::getOpenFileNames(
@@ -414,12 +429,12 @@ QWidget *AddInputDialog::listPage()
 		files->addItems(all);
 	});
 
-	makers[List] = [this, files](QString *problem) -> Input * {
+	makers[List] = [this, files, inMixer](QString *problem) -> Input * {
 		QStringList all;
 		for (int i = 0; i < files->count(); i++)
 			all << QDir::fromNativeSeparators(files->item(i)->text());
 		// No files is fine: an empty List (black) whose items are added later in the List panel.
-		Input *in = engine->addListInput(tr("List"), all);
+		Input *in = engine->addListInput(tr("List"), all, inMixer->isChecked());
 		if (!in)
 			*problem = tr("Não foi possível criar a List.");
 		return in;

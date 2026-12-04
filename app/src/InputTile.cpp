@@ -110,7 +110,7 @@ InputTile::InputTile(Engine *engine_, Input *input, QWidget *parent) : QFrame(pa
 	meter = new LevelMeter(this);
 	meter->setFixedWidth(MeterWidth);
 	outer->addWidget(meter);
-	if (in->source && (obs_source_get_output_flags(in->source) & OBS_SOURCE_AUDIO)) {
+	if (in->source && !in->noAudio && (obs_source_get_output_flags(in->source) & OBS_SOURCE_AUDIO)) {
 		tap = std::make_unique<VolMeterTap>(in->source);
 		meter->setSource([t = tap.get()] { return t->levels(); });
 	}
