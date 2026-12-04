@@ -38,7 +38,7 @@ bool Engine::isListFile(const QString &path)
 	return VideoTypes.contains(ext) || AudioTypes.contains(ext) || ImageTypes.contains(ext);
 }
 
-Input *Engine::addFileInput(const QString &path)
+Input *Engine::addFileInput(const QString &path, bool withAudio)
 {
 	const QFileInfo info(path);
 	const QString ext = info.suffix().toLower();
@@ -68,6 +68,8 @@ Input *Engine::addFileInput(const QString &path)
 	obs_data_set_bool(settings, "restart_on_activate", false);
 	obs_data_set_bool(settings, "close_when_inactive", false);
 	obs_data_set_bool(settings, "hw_decode", true);
+	if (!withAudio)
+		obs_data_set_bool(settings, "obsmix_no_audio", true); // Add Input: Audio Visible in Mixer off
 	return addInput(InputType::Video, info.fileName(), settings);
 }
 

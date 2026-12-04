@@ -94,7 +94,7 @@ bool Engine::writeM3u(const QString &path, const std::vector<ListItem> &items)
 	return file.write(out) == out.size();
 }
 
-Input *Engine::addListInput(const QString &name, const QStringList &files)
+Input *Engine::addListInput(const QString &name, const QStringList &files, bool withAudio)
 {
 	// An empty List is allowed (Add Input with no files, or a project whose files are gone): it shows
 	// nothing until items are added in the List panel.
@@ -105,6 +105,8 @@ Input *Engine::addListInput(const QString &name, const QStringList &files)
 	obs_data_set_bool(settings, "restart_on_activate", false);
 	obs_data_set_bool(settings, "close_when_inactive", false);
 	obs_data_set_bool(settings, "hw_decode", true);
+	if (!withAudio)
+		obs_data_set_bool(settings, "obsmix_no_audio", true); // Add Input: Audio Visible in Mixer off
 
 	Input *input = addInput(InputType::List, name, settings);
 	if (!input)

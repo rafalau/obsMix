@@ -179,6 +179,9 @@ public:
 	void setAutoMixDefault(bool on);
 	uint32_t defaultRouting() const { return defaultRoute; }
 	void setDefaultRouting(uint32_t mask);
+	// --selftest only (not saved): new inputs heard at once on these buses, so the tests have sound.
+	void setTestNewInputs(bool on, uint32_t routing) { testNewOn = on; testNewRoute = routing; testNew = true; }
+	void clearTestNewInputs() { testNew = false; }
 	bool ftbIncludesAudio() const { return ftbAudio; }
 	void setFtbIncludesAudio(bool on);
 	// Device id per output: "" = none, "default" = system default, otherwise a device id.
@@ -275,8 +278,12 @@ private:
 	Peak masterLevels;
 
 	bool showAllBuses = false;
-	bool autoMixNew = false; // new inputs start without Auto (the operator turns their audio on)
-	uint32_t defaultRoute = MasterBit;
+	// A new input starts silent: Audio off, no Auto and (by default) on no bus - nothing new is ever
+	// heard on air until the operator turns it on.
+	bool autoMixNew = false;
+	uint32_t defaultRoute = 0;
+	bool testNew = false, testNewOn = false;
+	uint32_t testNewRoute = 0;
 	bool ftbAudio = false;
 	std::array<QString, OutputCount> deviceIds;
 	std::array<bool, OutputCount> outputLive{}; // has a device (audio thread reads under mutex)

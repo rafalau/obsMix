@@ -15,6 +15,7 @@ class Previews;
 
 class Engine;
 struct Input;
+class QCheckBox;
 class QComboBox;
 class QListWidget;
 class QStackedWidget;
@@ -43,6 +44,7 @@ public:
 	void accept() override;
 
 private:
+	QCheckBox *audioInMixerBox(QWidget *parent);
 	QWidget *filePage(int page, const QString &info, const QString &historyKey, const QString &filter);
 	QWidget *listPage();
 	QWidget *cameraPage();

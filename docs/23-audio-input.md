@@ -7,7 +7,8 @@
   - **Audio Channels**, quando o dispositivo é escolhido: "1 + 2", "3 + 4"... O guia diz: "any stereo pair or a single
     mono channel".
   - **Mute in Headphones**.
-- O input entra com o **Audio ligado** e aparece no mixer como qualquer outro.
+- O input entra com o **Audio ligado** e aparece no mixer como qualquer outro. No obsMix ele entra **desligado**,
+  como todo input novo (pedido do usuário, docs/12).
 
 ## Como ficou no obsMix
 

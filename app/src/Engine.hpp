@@ -530,7 +530,7 @@ public:
 	static bool isMediaFile(const QString &path); // a file addFileInput takes (by extension)
 	static bool isAudioFile(const QString &path); // a sound file (an Audio input)
 	static bool isListFile(const QString &path);  // what a List takes: video, sound, picture
-	Input *addFileInput(const QString &path);     // video/audio, image or local web page
+	Input *addFileInput(const QString &path, bool withAudio = true); // video/audio, image or local web page; false: no mixer channel
 	// Empty resolution = the device's own default; frameInterval in 100 ns units, 0 = best.
 	// Audio: CameraOwnAudio (the device's own), CameraNoAudio (picture only: no mixer channel), or
 	// a sound device id from cameraAudioDevices().
@@ -723,7 +723,7 @@ public:
 	bool isMuted(Input *input) const;
 
 	// List inputs
-	Input *addListInput(const QString &name, const QStringList &files);
+	Input *addListInput(const QString &name, const QStringList &files, bool withAudio = true); // false: no mixer channel
 	// Replaces the items (Add, Remove, Edit, Shuffle, checkboxes, ▲▼); keeps the current item if
 	// it is still there and enabled.
 	void setListItems(Input *input, std::vector<ListItem> items);

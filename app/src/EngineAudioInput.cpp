@@ -109,9 +109,8 @@ Input *Engine::addAudioInput(AudioInputKind kind, const QString &id, const QStri
 	obs_data_set_bool(settings, "use_device_timing", false);
 	Input *in = addInput(InputType::AudioInput, name, settings);
 	if (in) {
-		// An audio input is heard at once (no Auto: it has no picture to go on air with).
+		// Like every new input it starts silent (Audio off); no Auto: it has no picture to go on air with.
 		audioEngine->setFollow(in->source, false);
-		audioEngine->setOn(in->source, true);
 		audioEngine->setChannelMode(in->source, channels);
 		audioEngine->setMuteInHeadphones(in->source, muteInHeadphones);
 	}
