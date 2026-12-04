@@ -2,7 +2,7 @@
   "Name": "obsMix",
   "Version": "1.0.0.0",
   "Author": "obsMix",
-  "Description": "Control obsMix from the Stream Deck: any function (Cut, Fade, Overlay, Play, volume, recording...) with its input and value, and a tally on the key (red on air, green in Preview).",
+  "Description": "Control obsMix from the Stream Deck. obsMix Shortcut: put it on a key and choose what it does in obsMix (Shortcuts > Add > Find), with the key's title and tally from obsMix. obsMix Function: the function, input and value set here.",
   "Category": "obsMix",
   "CategoryIcon": "imgs/category",
   "Icon": "imgs/plugin",
@@ -10,20 +10,51 @@
   "UUID": "com.obsmix.control",
   "CodePath": "bin/plugin.js",
   "SDKVersion": 2,
-  "Software": { "MinimumVersion": "6.5" },
+  "Software": {
+    "MinimumVersion": "6.5"
+  },
   "OS": [
-    { "Platform": "windows", "MinimumVersion": "10" },
-    { "Platform": "mac", "MinimumVersion": "12" }
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "12"
+    }
   ],
-  "Nodejs": { "Version": "20", "Debug": "enabled" },
+  "Nodejs": {
+    "Version": "20",
+    "Debug": "enabled"
+  },
   "Actions": [
+    {
+      "UUID": "com.obsmix.control.shortcut",
+      "Name": "obsMix Shortcut",
+      "Icon": "imgs/action",
+      "PropertyInspectorPath": "ui/shortcut.html",
+      "SupportedInMultiActions": false,
+      "States": [
+        {
+          "Image": "imgs/key",
+          "TitleAlignment": "middle",
+          "FontSize": 11
+        }
+      ]
+    },
     {
       "UUID": "com.obsmix.control.function",
       "Name": "obsMix Function",
       "Icon": "imgs/action",
       "PropertyInspectorPath": "ui/function.html",
       "SupportedInMultiActions": true,
-      "States": [ { "Image": "imgs/key", "TitleAlignment": "bottom", "FontSize": 12 } ]
+      "States": [
+        {
+          "Image": "imgs/key",
+          "TitleAlignment": "bottom",
+          "FontSize": 12
+        }
+      ]
     }
   ]
 }

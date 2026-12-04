@@ -16,6 +16,7 @@
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeyEvent>
 #include <QKeySequenceEdit>
@@ -106,6 +107,38 @@ public:
 			midi.midiNumber = m.number;
 			learn->setChecked(false); // shows it
 		});
+		// Stream Deck: Find waits for a key with the obsMix "Shortcut" action to be pressed.
+		deck = start;
+		auto *deckRow = new QHBoxLayout;
+		deckLabel = new QLabel(this);
+		find = new QPushButton(tr("Find"), this);
+		find->setCheckable(true);
+		auto *deckClear = new QPushButton(tr("Clear"), this);
+		deckRow->addWidget(deckLabel, 1);
+		deckRow->addWidget(find);
+		deckRow->addWidget(deckClear);
+		form->addRow(tr("Stream Deck"), deckRow);
+		showDeck();
+		connect(find, &QPushButton::toggled, this, [this](bool on) {
+			this->shortcuts->setDeckFinding(on);
+			if (on)
+				deckLabel->setText(tr("Press a Stream Deck key that has the obsMix Shortcut action..."));
+			else
+				showDeck();
+		});
+		connect(deckClear, &QPushButton::clicked, this, [this] {
+			find->setChecked(false);
+			deck.deckKey.clear();
+			deck.deckLabel.clear();
+			showDeck();
+		});
+		connect(shortcuts, &Shortcuts::deckFound, this, [this](const QString &key, const QString &label) {
+			if (!find->isChecked())
+				return;
+			deck.deckKey = key;
+			deck.deckLabel = label;
+			find->setChecked(false); // shows it
+		});
 		function = new FunctionPicker(start.function, this);
 		form->addRow(tr("Function"), function);
 		auto *does = new QLabel(this);
@@ -156,8 +189,9 @@ public:
 				showMessage(this, tr("Shortcut"), tr("Choose a function in the list."));
 				return;
 			}
-			if (key->keySequence().isEmpty() && !midi.midiKind) {
-				showMessage(this, tr("Shortcut"), tr("Press a key for this shortcut, or Learn a MIDI button / fader."));
+			if (key->keySequence().isEmpty() && !midi.midiKind && deck.deckKey.isEmpty()) {
+				showMessage(this, tr("Shortcut"),
+					    tr("Press a key for this shortcut, Learn a MIDI button / fader or Find a Stream Deck key."));
 				return;
 			}
 			accept();
@@ -166,7 +200,11 @@ public:
 		resize(760, 680);
 	}
 
-	~ShortcutEditor() override { shortcuts->setLearning(false); }
+	~ShortcutEditor() override
+	{
+		shortcuts->setLearning(false);
+		shortcuts->setDeckFinding(false);
+	}
 
 	Shortcut result() const
 	{
@@ -176,6 +214,8 @@ public:
 		s.midiKind = midi.midiKind;
 		s.midiChannel = midi.midiChannel;
 		s.midiNumber = midi.midiNumber;
+		s.deckKey = deck.deckKey;
+		s.deckLabel = deck.deckLabel;
 		s.function = function->function();
 		const ApiFunctions::Usage u = ApiFunctions::usage(s.function);
 		s.input = u.input == ApiFunctions::Usage::InputUse::None ? QString() : input->currentData().toString();
@@ -191,7 +231,12 @@ private:
 		midiLabel->setText(text.isEmpty() ? tr("(none)") : text);
 	}
 
+	void showDeck() { deckLabel->setText(deck.deckKey.isEmpty() ? tr("(none)") : deck.deckLabel); }
+
 	Shortcut midi; // only its MIDI fields are used
+	Shortcut deck; // only its Stream Deck fields are used
+	QLabel *deckLabel = nullptr;
+	QPushButton *find = nullptr;
 	QLabel *midiLabel = nullptr;
 	QPushButton *learn = nullptr;
 	Engine *engine;
@@ -212,8 +257,8 @@ public:
 		setStyleSheet(Theme::styleSheet() + QStringLiteral("QTreeWidget { background: #0A0F14; border: 1px solid #404B56; }"));
 		auto *l = new QVBoxLayout(this);
 		tree = new QTreeWidget(this);
-		tree->setColumnCount(6);
-		tree->setHeaderLabels({tr("Key"), tr("MIDI"), tr("Function"), tr("Input"), tr("Value"), tr("Description")});
+		tree->setColumnCount(7);
+		tree->setHeaderLabels({tr("Key"), tr("MIDI"), tr("Stream Deck"), tr("Function"), tr("Input"), tr("Value"), tr("Description")});
 		tree->setRootIsDecorated(false);
 		tree->header()->setSectionResizeMode(QHeaderView::Stretch);
 		l->addWidget(tree, 1);
@@ -252,8 +297,8 @@ private:
 		tree->clear();
 		for (const Shortcut &s : shortcuts->list())
 			tree->addTopLevelItem(new QTreeWidgetItem(
-				{s.key.toString(QKeySequence::NativeText), Shortcuts::midiText(s), s.function, inputLabel(engine, s.input), s.value,
-				 s.description}));
+				{s.key.toString(QKeySequence::NativeText), Shortcuts::midiText(s), s.deckKey.isEmpty() ? QString() : s.deckLabel,
+				 s.function, inputLabel(engine, s.input), s.value, s.description}));
 		if (row >= 0 && row < tree->topLevelItemCount())
 			tree->setCurrentItem(tree->topLevelItem(row));
 		else if (tree->topLevelItemCount())
@@ -274,9 +319,10 @@ private:
 			const bool sameKey = !s.key.isEmpty() && list[i].key == s.key;
 			const bool sameMidi = s.midiKind && list[i].midiKind == s.midiKind && list[i].midiPort == s.midiPort &&
 					      list[i].midiChannel == s.midiChannel && list[i].midiNumber == s.midiNumber;
-			if (i == row || (!sameKey && !sameMidi))
+			const bool sameDeck = !s.deckKey.isEmpty() && list[i].deckKey == s.deckKey;
+			if (i == row || (!sameKey && !sameMidi && !sameDeck))
 				continue;
-			const QString what = sameKey ? s.key.toString(QKeySequence::NativeText) : Shortcuts::midiText(s);
+			const QString what = sameKey ? s.key.toString(QKeySequence::NativeText) : sameMidi ? Shortcuts::midiText(s) : s.deckLabel;
 			if (!confirmDestructive(this, tr("Shortcuts"), tr("%1 is already %2. Replace it?").arg(what, list[i].function),
 						tr("Replace")))
 				return;
@@ -386,6 +432,8 @@ QJsonArray Shortcuts::toJson() const
 			      {"description", s.description}};
 		if (s.midiKind)
 			o["midi"] = QJsonObject{{"port", s.midiPort}, {"kind", s.midiKind}, {"channel", s.midiChannel}, {"number", s.midiNumber}};
+		if (!s.deckKey.isEmpty())
+			o["streamDeck"] = QJsonObject{{"key", s.deckKey}, {"label", s.deckLabel}};
 		array.append(o);
 	}
 	return array;
@@ -407,7 +455,10 @@ void Shortcuts::fromJson(const QJsonArray &array)
 		s.midiKind = midi["kind"].toInt();
 		s.midiChannel = midi["channel"].toInt();
 		s.midiNumber = midi["number"].toInt();
-		if ((!s.key.isEmpty() || s.midiKind) && !s.function.isEmpty())
+		const QJsonObject deck = o["streamDeck"].toObject();
+		s.deckKey = deck["key"].toString();
+		s.deckLabel = deck["label"].toString();
+		if ((!s.key.isEmpty() || s.midiKind || !s.deckKey.isEmpty()) && !s.function.isEmpty())
 			list.push_back(s);
 	}
 	setList(list);
@@ -424,8 +475,8 @@ bool Shortcuts::run(const Shortcut &shortcut, QString *error, bool log)
 	if (!result.ok && error)
 		*error = result.text;
 	if (log || !result.ok) // a fader moving runs it many times a second
-		blog(result.ok ? LOG_INFO : LOG_WARNING, "[obsMix shortcut] %s%s %s: %s", shortcut.key.toString().toUtf8().constData(),
-		     midiText(shortcut).toUtf8().constData(), shortcut.function.toUtf8().constData(), result.text.toUtf8().constData());
+		blog(result.ok ? LOG_INFO : LOG_WARNING, "[obsMix shortcut] %s%s%s %s: %s", shortcut.key.toString().toUtf8().constData(),
+		     midiText(shortcut).toUtf8().constData(), shortcut.deckKey.isEmpty() ? "" : shortcut.deckLabel.toUtf8().constData(), shortcut.function.toUtf8().constData(), result.text.toUtf8().constData());
 	return result.ok;
 }
 
@@ -451,6 +502,42 @@ bool Shortcuts::eventFilter(QObject *watched, QEvent *event)
 			return true; // the key is the shortcut's, not the widget's
 		}
 	return QObject::eventFilter(watched, event);
+}
+
+void Shortcuts::deckPressed(const QString &key, const QString &label)
+{
+	if (deckFinding) {
+		emit deckFound(key, label);
+		return;
+	}
+	for (const Shortcut &s : items)
+		if (!s.deckKey.isEmpty() && s.deckKey == key)
+			run(s);
+}
+
+QByteArray Shortcuts::deckState() const
+{
+	// Each Stream Deck key with a shortcut: its title (the Description, else the function and the
+	// input) and its tally (an input of its own: red on air, green in Preview).
+	QJsonObject keys;
+	for (const Shortcut &s : items) {
+		if (s.deckKey.isEmpty())
+			continue;
+		Input *in = nullptr;
+		if (!s.input.isEmpty() && s.input != QLatin1String("0") && s.input != QLatin1String("-1"))
+			for (const auto &candidate : engine->inputs())
+				if (candidate->key == s.input)
+					in = candidate.get();
+		bool live = in && engine->program() == in;
+		for (int i = 0; in && i < Engine::OverlayCount && !live; i++)
+			live = engine->overlay(i) == in;
+		const QString tally = live ? QStringLiteral("program") : in && engine->preview() == in ? QStringLiteral("preview") : QString();
+		QString title = s.description;
+		if (title.isEmpty())
+			title = in ? QStringLiteral("%1\n%2").arg(s.function, in->name) : s.function;
+		keys.insert(s.deckKey, QJsonObject{{"title", title}, {"tally", tally}});
+	}
+	return QJsonDocument(QJsonObject{{"keys", keys}, {"finding", deckFinding}}).toJson(QJsonDocument::Compact);
 }
 
 void Shortcuts::showWindow(QWidget *parent)

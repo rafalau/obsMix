@@ -25,6 +25,10 @@ struct Shortcut {
 	int midiKind = 0; // MidiInput::Message::Kind
 	int midiChannel = 0;
 	int midiNumber = 0;
+	// Stream Deck: a key with the obsMix plugin's "Shortcut" action (found with Find, as the
+	// program of reference does: what it runs is set here, not in the Stream Deck app).
+	QString deckKey;   // "<device id>:<column>,<row>" (from the plugin); empty = none
+	QString deckLabel; // "Key 5 (Stream Deck)"
 	QString function;
 	QString input; // the input's key (UUID), "0" = Preview, "-1" = Program, empty = none
 	QString value;
@@ -51,10 +55,16 @@ public:
 	// Learn: the next MIDI button / fader moved is handed to `learned` instead of running anything.
 	void setLearning(bool on);
 	static QString midiText(const Shortcut &s); // "Note 60 ch 1 (X-Touch)"; empty without MIDI
+	// Stream Deck (the plugin, through the API: /api/streamdeck). A key pressed runs its shortcuts,
+	// or is handed to `deckFound` while Find waits. deckState: what each key shows (JSON).
+	void deckPressed(const QString &key, const QString &label);
+	void setDeckFinding(bool on) { deckFinding = on; }
+	QByteArray deckState() const;
 
 signals:
 	void changed();
 	void learned(const MidiInput::Message &message);
+	void deckFound(const QString &key, const QString &label);
 
 protected:
 	bool eventFilter(QObject *watched, QEvent *event) override;
@@ -66,6 +76,7 @@ private:
 	QVector<Shortcut> items;
 	MidiInput midiInput;
 	bool learning = false;
+	bool deckFinding = false;
 	QHash<QString, int> lastCc; // "port/channel/number" -> last value (a CC used as a button fires on the way up)
 	QPointer<QDialog> window;
 	static Shortcuts *current;

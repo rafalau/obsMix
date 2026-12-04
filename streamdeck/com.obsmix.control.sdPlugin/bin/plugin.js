@@ -1,10 +1,15 @@
 // obsMix plugin for the Elgato Stream Deck (docs/27). No dependencies: Node's own http/crypto.
 //
-// Each key runs an obsMix function through its control API (the same Function=, Input=, Value= as
-// http://<host>:<port>/api/?Function=...). A key with an input shows a tally: red while the
-// input is on air (Output or an Overlay), green while it is in Preview.
+// Two actions:
+// - obsMix Shortcut (as the program of reference does): the key only tells obsMix it was pressed
+//   (/api/streamdeck?press=<device>:<column>,<row>); what it does is set in obsMix (Shortcuts > Add >
+//   Stream Deck > Find). obsMix also says what each key shows: title and tally.
+// - obsMix Function: the key runs an obsMix function through its control API (the same Function=,
+//   Input=, Value= as http://<host>:<port>/api/?Function=...). A key with an input shows a tally: red
+//   while the input is on air (Output or an Overlay), green while it is in Preview.
 //
-// Settings of a key: { function, input, value, host, port, tally }.
+// Settings of a Function key: { function, input, value, host, port, tally }; of a Shortcut key:
+// { host, port }.
 
 'use strict';
 
@@ -177,8 +182,53 @@ async function readState(base) {
 
 // --- keys ---------------------------------------------------------------------------------------
 
-const keys = new Map(); // context -> { settings, shown }
+const ShortcutAction = 'com.obsmix.control.shortcut';
+const keys = new Map(); // context -> { settings, shown, shortcut, id, label, title }
+const devices = new Map(); // device id -> { name, columns }
 let send = null;
+
+// A Shortcut key's name in obsMix: its device and place, and what the operator reads ("Key 5 (Stream Deck)").
+function deckKey(device, coordinates) {
+	const c = coordinates || { column: 0, row: 0 };
+	const d = devices.get(device) || { name: 'Stream Deck', columns: 5 };
+	return {
+		id: `${device}:${c.column},${c.row}`,
+		label: `Key ${c.row * d.columns + c.column + 1} (${d.name})`,
+	};
+}
+
+function setTitle(context, title) {
+	const key = keys.get(context);
+	if (!key || key.title === title)
+		return;
+	key.title = title;
+	sendJson({ event: 'setTitle', context, payload: { title, target: 0 } });
+}
+
+// What obsMix says each Shortcut key shows.
+function showDeck(base, state) {
+	for (const [context, key] of keys) {
+		if (!key.shortcut || apiBase(key.settings) !== base)
+			continue;
+		const k = state && state.keys ? state.keys[key.id] : null;
+		setTitle(context, k ? k.title : '');
+		setTally(context, k && k.tally ? k.tally : 'idle');
+	}
+}
+
+async function readDeck(base, press, label) {
+	const params = new URLSearchParams();
+	if (press) {
+		params.set('press', press);
+		params.set('label', label);
+	}
+	try {
+		const res = await fetch(`${base}streamdeck?${params}`, { signal: AbortSignal.timeout(1500) });
+		return res.ok ? await res.json() : null;
+	} catch (e) {
+		return null;
+	}
+}
 
 function sendJson(obj) {
 	if (send)
@@ -219,9 +269,15 @@ async function pollTally() {
 }
 
 async function pollOnce() {
+	const deckBases = new Set();
+	for (const key of keys.values())
+		if (key.shortcut)
+			deckBases.add(apiBase(key.settings));
+	for (const base of deckBases)
+		showDeck(base, await readDeck(base));
 	const byBase = new Map();
 	for (const [context, key] of keys) {
-		if (!key.settings.input || key.settings.tally === false)
+		if (key.shortcut || !key.settings.input || key.settings.tally === false)
 			continue;
 		const base = apiBase(key.settings);
 		if (!byBase.has(base))
@@ -270,10 +326,17 @@ function onMessage(text) {
 	}
 	const { event, context, payload } = msg;
 	switch (event) {
-	case 'willAppear':
-		keys.set(context, { settings: (payload && payload.settings) || {}, shown: null });
+	case 'deviceDidConnect':
+		if (msg.deviceInfo)
+			devices.set(msg.device, { name: msg.deviceInfo.name || 'Stream Deck', columns: (msg.deviceInfo.size && msg.deviceInfo.size.columns) || 5 });
+		break;
+	case 'willAppear': {
+		const shortcut = msg.action === ShortcutAction;
+		const where = shortcut ? deckKey(msg.device, payload && payload.coordinates) : {};
+		keys.set(context, { settings: (payload && payload.settings) || {}, shown: null, shortcut, id: where.id, label: where.label, title: null });
 		setTally(context, 'idle');
 		break;
+	}
 	case 'willDisappear':
 		keys.delete(context);
 		break;
@@ -284,6 +347,17 @@ function onMessage(text) {
 		}
 		break;
 	case 'keyDown': {
+		const key = keys.get(context);
+		if (key && key.shortcut) {
+			const base = apiBase(key.settings);
+			readDeck(base, key.id, key.label).then((state) => {
+				if (!state)
+					sendJson({ event: 'showAlert', context });
+				else
+					showDeck(base, state);
+			});
+			break;
+		}
 		const settings = (payload && payload.settings) || {};
 		if (!settings.function) {
 			sendJson({ event: 'showAlert', context });
@@ -299,6 +373,8 @@ function onMessage(text) {
 		if (keys.has(context))
 			sendInputs(context, keys.get(context).settings);
 		break;
+	case 'didReceiveGlobalSettings':
+		break;
 	case 'sendToPlugin':
 		// The settings page asks for the inputs again (host / port changed, or Refresh).
 		if (payload && payload.refresh)
@@ -308,6 +384,12 @@ function onMessage(text) {
 		break;
 	}
 }
+
+// The devices connected when the plugin starts (more come with deviceDidConnect).
+try {
+	for (const d of JSON.parse(args.info || '{}').devices || [])
+		devices.set(d.id, { name: d.name || 'Stream Deck', columns: (d.size && d.size.columns) || 5 });
+} catch (e) {}
 
 log('starting', JSON.stringify({ port: args.port, uuid: args.pluginUUID }));
 connect(parseInt(args.port, 10), (sender) => {

@@ -1,6 +1,7 @@
 #include "ApiServer.hpp"
 
 #include "ApiFunctions.hpp"
+#include "Shortcuts.hpp"
 #include "Engine.hpp"
 
 #include <QHash>
@@ -93,6 +94,16 @@ private:
 				function = v;
 			else
 				params.insert(canonical(k), v);
+		}
+		// The Stream Deck plugin's "Shortcut" keys: a press (press=<key>&label=...) and, every time, what
+		// each key shows (JSON).
+		if (url.path().compare(QLatin1String("/api/streamdeck"), Qt::CaseInsensitive) == 0) {
+			const QUrlQuery q(url);
+			const QByteArray press = q.queryItemValue(QStringLiteral("press"), QUrl::FullyDecoded).toUtf8();
+			const QByteArray label = q.queryItemValue(QStringLiteral("label"), QUrl::FullyDecoded).toUtf8();
+			ask([press, label] { return QByteArray("DECK") + press + '\n' + label; },
+			    [respond](const QByteArray &json) { respond(200, "application/json", json); });
+			return;
 		}
 		if (function.isEmpty()) {
 			ask([] { return QByteArray("XML"); }, [respond](const QByteArray &xml) { respond(200, "text/xml", xml); });
@@ -222,6 +233,16 @@ QByteArray answer(Engine *engine, const QByteArray &request)
 		return ApiFunctions::stateXml(engine).toUtf8();
 	if (request == "TALLY")
 		return ApiFunctions::tally(engine).toUtf8();
+	if (request.startsWith("DECK")) {
+		Shortcuts *shortcuts = Shortcuts::instance();
+		if (!shortcuts)
+			return QByteArray("{\"keys\":{}}");
+		const int nl = request.indexOf('\n');
+		const QString press = QString::fromUtf8(request.mid(4, nl - 4));
+		if (!press.isEmpty())
+			shortcuts->deckPressed(press, QString::fromUtf8(request.mid(nl + 1)));
+		return shortcuts->deckState();
+	}
 	if (request.startsWith("ACTS")) {
 		const int nl = request.indexOf('\n');
 		QString value;
