@@ -779,11 +779,30 @@ QWidget *MainWindow::buildCategoryBar()
 		categoryButtons.push_back(b);
 	}
 
+	// Novo visual: a rounded search field with a hint, apart from the tabs, lit while it filters.
+	l->addSpacing(14);
 	search = new QLineEdit(bar);
+	search->setObjectName("inputSearch");
 	search->addAction(Icons::icon(Icons::Glyph::Search), QLineEdit::LeadingPosition);
-	search->setFixedWidth(140);
-	connect(search, &QLineEdit::textChanged, this, &MainWindow::applyFilter);
-	l->addWidget(search);
+	search->setPlaceholderText(tr("Search inputs..."));
+	search->setClearButtonEnabled(true);
+	search->setFixedSize(230, 26);
+	search->setStyleSheet(QStringLiteral(
+		"QLineEdit#inputSearch { background: #2C3039; border: 1px solid #4A5163; border-radius: 13px; padding: 0 8px 0 2px;"
+		" color: #FFFFFF; }"
+		"QLineEdit#inputSearch:hover { border-color: #6A7285; }"
+		"QLineEdit#inputSearch:focus { background: #1B1D23; border-color: #8B6CFF; }"
+		"QLineEdit#inputSearch[filtering=\"true\"] { border: 2px solid #8B6CFF; background: #2E2A45; }"));
+	connect(search, &QLineEdit::textChanged, this, [this](const QString &text) {
+		const bool filtering = !text.trimmed().isEmpty();
+		if (search->property("filtering").toBool() != filtering) {
+			search->setProperty("filtering", filtering);
+			search->style()->unpolish(search);
+			search->style()->polish(search);
+		}
+		applyFilter();
+	});
+	l->addWidget(search, 0, Qt::AlignVCenter);
 	l->addStretch();
 
 	// "List" and "Audio Mixer" are the tabs of the panel right of the inputs. Clicking
