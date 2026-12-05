@@ -297,12 +297,18 @@ void renderFramed(Proxy *p, obs_source_t *t, const VideoProxy::Frame &f, uint32_
 	gs_effect_set_float(gs_effect_get_param_by_name(e, "thickness"), f.thickness / fit);
 	gs_effect_set_vec4(gs_effect_get_param_by_name(e, "border"), &border);
 
+	// The picture is sampled as stored (already sRGB-encoded bytes): written as is, with sRGB writes off.
+	// With them on (the scene draws this source sRGB-aware) it was encoded a second time - washed out,
+	// whiter, banded in the dark parts (seen on Linux/GL, 2026-12-05).
+	const bool previousSrgb = gs_framebuffer_srgb_enabled();
+	gs_enable_framebuffer_srgb(false);
 	gs_blend_state_push();
 	gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
 	while (gs_effect_loop(e, "Draw"))
 		gs_draw_sprite(gs_texrender_get_texture(p->texrender), 0, uint32_t(std::lround(g.width())),
 			       uint32_t(std::lround(g.height())));
 	gs_blend_state_pop();
+	gs_enable_framebuffer_srgb(previousSrgb);
 }
 
 void proxyRender(void *data, gs_effect_t *)

@@ -1156,6 +1156,13 @@ void SelfTest::start()
 				    colourAt(img, 1440, 700);
 		check(QStringLiteral("camadas: layer com zoom, pan e borda"), w == 1920 && got == QLatin1String("RBGGGR"),
 		      QStringLiteral("%1x%2, pixels %3 (want RBGGGR)").arg(w).arg(h).arg(got));
+		// With a border the layer is drawn through VideoProxy's frame: its colours come out exactly as they
+		// are (an sRGB encode twice showed dark parts lighter, washed out: 20 came out as ~80).
+		const QColor layerColour = img.isNull() ? QColor() : img.pixelColor(1440, 270);
+		const bool exact = layerColour.isValid() && std::abs(layerColour.red() - 20) <= 6 &&
+				   std::abs(layerColour.green() - 20) <= 6 && std::abs(layerColour.blue() - 220) <= 6;
+		check(QStringLiteral("camadas: layer com borda mantem a cor (20,20,220)"), exact,
+		      QStringLiteral("got %1,%2,%3").arg(layerColour.red()).arg(layerColour.green()).arg(layerColour.blue()));
 		Placement p = engine->placement(layerBase, 1);
 		p.border = false;
 		p.crop = true;

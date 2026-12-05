@@ -160,3 +160,10 @@ Referência: no programa de referência Trial da máquina foram vistas as págin
 - Medido depois: o vídeo 10 bits 95,1/91,5/88,1 (referência 95,2/91,4/88,0). Um vídeo 8 bits
   ficou igual antes e depois (157,3 → 157,4). Selftest 93/93.
 - Não testado: o vídeo 10 bits com crop/borda ou layers; vídeo HDR (PQ/HLG).
+
+**Layer com borda/crop com cor errada no Linux (2026-12-05):** no WIPE ESTUDIO do usuário a imagem da direita
+(layer com borda em cima e embaixo) saía esbranquiçada, com manchas e faixas no escuro. O desenho com moldura
+(`VideoProxy`, textura de 8 bits) era gravado de volta com escrita sRGB ligada — codificado duas vezes. Agora a
+escrita sRGB fica desligada nesse desenho final. Conferido na tela (CENARIO 2 no Preview e dentro do WIPE ESTUDIO:
+mesma cor) e no `--selftest` ("camadas: layer com borda mantem a cor": azul 20,20,220 sai 20,20,220). Não testado
+no Windows (lá o D3D grava pelo mesmo caminho; conferir se a cor continua certa).
