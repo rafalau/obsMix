@@ -18,6 +18,8 @@
 #include <util/base.h>
 
 #include <QApplication>
+
+#include <util/platform.h>
 #include <QEvent>
 #include <QDateTime>
 #include <QDir>
@@ -320,7 +322,18 @@ int main(int argc, char *argv[])
 			std::unique_ptr<ApiServer> api;
 			if (!selfTest)
 				api = std::make_unique<ApiServer>(&engine);
+			// The screen never blanks or sleeps while obsMix is open: an operator who leaves the mouse alone for
+			// 10 minutes (the system's blanking time here) must not lose the multiview on air. libobs asks the
+			// system (Linux: the screensaver over D-Bus and "xdg-screensaver reset" every 30 s; Windows: the
+			// display stays on).
+			os_inhibit_t *awake = os_inhibit_sleep_create("obsMix: live production");
+			if (awake)
+				os_inhibit_sleep_set_active(awake, true);
 			result = app.exec();
+			if (awake) {
+				os_inhibit_sleep_set_active(awake, false);
+				os_inhibit_sleep_destroy(awake);
+			}
 			// From here on, closing must finish: if a device driver never lets go, the process
 			// ends anyway and Windows frees the cameras and microphones (ShutdownWatchdog).
 			if (!testMode)

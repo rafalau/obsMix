@@ -351,3 +351,13 @@ os monitores fora da tela não diminuiu as perdas com o app parado (descartado).
   60 fps copiadas entre as placas do notebook híbrido (sessão Wayland, obsMix no XWayland), que só eram reduzidas a
   30 fps no X11. Agora a 30 fps também no Wayland (docs/31): parado, 0 e 0 em 120 s (antes 19 e 2).
   Adicionar input no ar ainda cria o monitor na hora (1–9 quadros, como antes).
+
+## A tela não apaga com o obsMix aberto (2026-12-05)
+
+- No TriCaster a tela apagou no meio do selftest: a proteção de tela do X (10 min sem mouse/teclado). Ao vivo o
+  operador pode ficar 10 min sem mexer e perderia o multiview. O obsMix agora pede ao sistema para a tela não apagar
+  nem dormir enquanto está aberto (`os_inhibit_sleep_*` da libobs no `main.cpp`: Linux = ScreenSaver por D-Bus e
+  `xdg-screensaver reset` a cada 30 s; Windows = tela sempre ligada).
+- Conferido com a proteção de tela em 40 s: aberto mais de 1 min sem mexer, o tempo parado do X nunca passou de ~30 s.
+  (Com 40 s ela ainda pode apagar uma vez antes do primeiro reset; com os 10 min normais, não.)
+- Na máquina do TriCaster o apagamento também foi desligado no sistema (XFCE: Gerenciador de energia, "blank-on-ac" = 0).
