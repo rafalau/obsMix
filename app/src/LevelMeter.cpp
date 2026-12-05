@@ -96,9 +96,18 @@ void LevelMeter::tick()
 		update();
 }
 
+void LevelMeter::setBackground(const QColor &colour)
+{
+	background = colour;
+	setAttribute(Qt::WA_OpaquePaintEvent, colour.isValid());
+	update();
+}
+
 void LevelMeter::paintEvent(QPaintEvent *)
 {
 	QPainter p(this);
+	if (background.isValid())
+		p.fillRect(rect(), background); // every pixel each time: nothing of an older picture stays
 	// Standing (taller than wide): bars fill upwards, left and right side by side. Lying (wider than tall,
 	// under an input's picture): bars fill rightwards, left above right.
 	const bool lying = width() > height();

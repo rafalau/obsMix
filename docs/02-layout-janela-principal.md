@@ -223,3 +223,10 @@ cópia (`novo-visual`) e, aprovado pelo usuário, trazido para o `main`. O funci
   mudou de cor.
 - Testado pelas fotos de cada janela (ver os commits do `novo-visual`). Não visto na tela: Title Editor/Designer,
   Audio Settings do canal, Call Manager, Raffle, SlideShow, páginas PTZ/Colour/Triggers.
+
+**VU embaixo da imagem do input com restos de imagem ao rolar (2026-12-05, Linux):** a barra era desenhada
+semitransparente sobre o card, logo abaixo da janela de vídeo (nativa); ao rolar a lista, a faixa não era
+redesenhada por baixo e a barra escurecia em cima de pedaços da imagem ("craquelado", bem visível nos inputs sem
+som, ex. LOWERTHIRD). Agora o VU do input é opaco, pintado sobre a cor do card (`LevelMeter::setBackground`).
+Conferido numa foto depois de rolar várias vezes: cada linha das barras tem uma cor só. Os VUs do mixer e do Master
+continuam como eram.

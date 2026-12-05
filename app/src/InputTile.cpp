@@ -138,6 +138,7 @@ InputTile::InputTile(Engine *engine_, Input *input, QWidget *parent) : QFrame(pa
 	// every input, so all the blocks are alike; it lights only for those with sound).
 	meter = new LevelMeter(this);
 	meter->setFixedHeight(MeterHeight);
+	meter->setBackground(QColor(0x34, 0x39, 0x45)); // the card's (applyLook)
 	layout->addWidget(meter);
 	if (in->source && !in->noAudio && (obs_source_get_output_flags(in->source) & OBS_SOURCE_AUDIO)) {
 		tap = std::make_unique<VolMeterTap>(in->source);
