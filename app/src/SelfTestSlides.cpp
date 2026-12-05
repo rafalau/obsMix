@@ -10,8 +10,7 @@
 #include "SlidesWeb.hpp"
 
 #include <QDir>
-#include <QPainter>
-#include <QPdfWriter>
+#include <QFile>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QUrl>
@@ -42,6 +41,36 @@ int colourShown(const QImage &image)
 	return -1;
 }
 
+// A 16:9 PDF with one page per slide colour, written by hand: Qt's PDF writer is not built in every Qt
+// (the Windows one used by OBS has it off).
+void writeDeck(const QString &path)
+{
+	QByteArray pdf = "%PDF-1.4\n";
+	QList<qsizetype> offsets;
+	auto object = [&](const QByteArray &body) {
+		offsets.append(pdf.size());
+		pdf += QByteArray::number(offsets.size()) + " 0 obj\n" + body + "\nendobj\n";
+	};
+	object("<< /Type /Catalog /Pages 2 0 R >>");
+	object("<< /Type /Pages /Kids [3 0 R 5 0 R 7 0 R] /Count 3 >>");
+	for (int i = 0; i < 3; i++) {
+		const QColor &c = SlideColours[i];
+		const QByteArray draw = QByteArray::number(c.redF(), 'f', 4) + ' ' + QByteArray::number(c.greenF(), 'f', 4) + ' ' +
+					QByteArray::number(c.blueF(), 'f', 4) + " rg 0 0 720 405 re f";
+		object("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 720 405] /Contents " + QByteArray::number(4 + 2 * i) + " 0 R >>");
+		object("<< /Length " + QByteArray::number(draw.size()) + " >>\nstream\n" + draw + "\nendstream");
+	}
+	const qsizetype xref = pdf.size();
+	pdf += "xref\n0 " + QByteArray::number(offsets.size() + 1) + "\n0000000000 65535 f \n";
+	for (qsizetype at : offsets)
+		pdf += QByteArray::number(at).rightJustified(10, '0') + " 00000 n \n";
+	pdf += "trailer\n<< /Size " + QByteArray::number(offsets.size() + 1) + " /Root 1 0 R >>\nstartxref\n" +
+	       QByteArray::number(xref) + "\n%%EOF\n";
+	QFile file(path);
+	if (file.open(QIODevice::WriteOnly))
+		file.write(pdf);
+}
+
 struct Pptx {
 	std::atomic<bool> done{false};
 	QString file; // empty if LibreOffice could not make it
@@ -57,24 +86,19 @@ void SelfTest::addSlidesChecks()
 		QDir(slidesDir()).removeRecursively();
 		QDir().mkpath(slidesDir());
 		const QString pdf = slidesDir() + QStringLiteral("/deck.pdf");
-		{
-			QPdfWriter writer(pdf);
-			writer.setPageSize(QPageSize(QSizeF(254, 142.875), QPageSize::Millimeter)); // 16:9
-			writer.setPageMargins(QMarginsF(0, 0, 0, 0));
-			QPainter p(&writer);
-			for (int i = 0; i < 3; i++) {
-				if (i)
-					writer.newPage();
-				p.fillRect(QRect(0, 0, writer.width(), writer.height()), SlideColours[i]);
-			}
-		}
+		writeDeck(pdf);
 		const uint32_t before = obs_get_lagged_frames();
 		slidesIn = engine->addFileInput(pdf);
 		slidesAddLag = obs_get_lagged_frames() - before;
 		lagBefore = obs_get_lagged_frames();
 		// A .pptx of the same deck, if LibreOffice can make one (it needs its presentation part).
 		std::thread([pptx, pdf] {
-			const QString soffice = QStandardPaths::findExecutable(QStringLiteral("soffice"));
+			QString soffice = QStandardPaths::findExecutable(QStringLiteral("soffice"));
+#ifdef _WIN32
+			const QString installed = qEnvironmentVariable("ProgramFiles") + QStringLiteral("/LibreOffice/program/soffice.exe");
+			if (soffice.isEmpty() && QFileInfo::exists(installed))
+				soffice = installed;
+#endif
 			if (!soffice.isEmpty()) {
 				QProcess p;
 				p.start(soffice, {QStringLiteral("-env:UserInstallation=") +
