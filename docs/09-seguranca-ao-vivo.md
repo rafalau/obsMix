@@ -346,6 +346,8 @@ quadro. Agora o monitor é criado assim que o input existe e está visível, mes
 (as perdas da abertura não contam). Medido com o projeto do usuário, app recém-aberto, 3 roladas para baixo e para
 cima: 20 antes, 0–1 depois; as perdas da abertura subiram de ~95 para ~130 (não contadas). Testado: parar de desenhar
 os monitores fora da tela não diminuiu as perdas com o app parado (descartado).
-- **Ainda em aberto:** com tudo parado ainda se perdem quadros de render em rajadas (0–7 a cada 20 s, ~36 em 8 min);
-  o profiler da libobs mostra 99,78 % dos quadros abaixo de 16,7 ms e mediana 2 ms — picos raros, causa não achada.
+- **Perdas com tudo parado (0–7 a cada 20 s, ~36 em 8 min), achado o motivo:** medindo cada quadro atrasado, o
+  tempo ia no desenho das saídas (11–25 ms antes do Output), não nos monitores; eram as janelinhas dos inputs a
+  60 fps copiadas entre as placas do notebook híbrido (sessão Wayland, obsMix no XWayland), que só eram reduzidas a
+  30 fps no X11. Agora a 30 fps também no Wayland (docs/31): parado, 0 e 0 em 120 s (antes 19 e 2).
   Adicionar input no ar ainda cria o monitor na hora (1–9 quadros, como antes).

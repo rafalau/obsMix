@@ -26,9 +26,11 @@ public:
 	// Off: the display stays (its window is kept, hidden) but draws nothing. Creating a window's display
 	// costs 30-85 ms in the driver on Linux/NVIDIA (frames lost), so the Fullscreen is hidden, not closed.
 	void setDrawing(bool on);
-	// An input's thumbnail. On an X11 session of a hybrid laptop (screens on the integrated GPU, obsMix on
-	// NVIDIA) every swap of a GL window is copied between the GPUs while the video thread waits, and the
-	// thumbnails at 60 fps were what still lost frames (measured 2026-12-03: 0 lost with them off, 0 at 30 fps).
+	// An input's thumbnail. On a hybrid laptop (screens on the integrated GPU, obsMix on NVIDIA; X11 or a
+	// Wayland session, where obsMix runs on XWayland) every swap of a GL window is copied between the GPUs
+	// while the video thread waits, and the thumbnails at 60 fps were what still lost frames (measured
+	// 2026-12-03 on X11: 0 lost with them off, 0 at 30 fps; 2026-12-05 on Wayland, idle: 19 and 2 in 120 s
+	// at 60 fps, 0 and 0 at 30 fps).
 	// There a thumbnail is drawn at ~30 fps (never less than 29.97), half of them on each frame of a 60p
 	// project; elsewhere this changes nothing.
 	// OBSMIX_THUMBNAIL_FPS sets the rate (0 = every frame).

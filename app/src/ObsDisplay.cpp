@@ -66,8 +66,8 @@ uint32_t workOutDivisor()
 	double wanted = 30; // at least 29.97: a 60p project draws them on every other frame, a 30p one on each
 	if (!fps.isEmpty())
 		wanted = fps.toDouble();
-	else if (!(qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") && qgetenv("__NV_PRIME_RENDER_OFFLOAD") == "1"))
-		return 1; // Wayland, or one GPU: every frame
+	else if (qgetenv("__NV_PRIME_RENDER_OFFLOAD") != "1")
+		return 1; // one GPU: every frame (a Wayland session runs obsMix on XWayland: the same copy, 2026-12-05)
 	obs_video_info ovi = {};
 	if (wanted <= 0 || !obs_get_video_info(&ovi) || !ovi.fps_den)
 		return 1;
@@ -97,7 +97,7 @@ void ObsDisplay::setThumbnail(bool on)
 		thumbnailDivisor = workOutDivisor();
 		if (thumbnailDivisor > 1) {
 			obs_add_tick_callback(paceThumbnails, nullptr);
-			blog(LOG_INFO, "[obsMix] thumbnails drawn on 1 frame in %u (X11 with PRIME offload)", thumbnailDivisor);
+			blog(LOG_INFO, "[obsMix] thumbnails drawn on 1 frame in %u (PRIME offload)", thumbnailDivisor);
 		}
 	}
 	if (thumbnailDivisor <= 1 || on == thumbnail)

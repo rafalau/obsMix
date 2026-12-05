@@ -228,7 +228,9 @@ para a Intel. Medido com o projeto do usuário (1080p60), quadros perdidos em 10
   Fullscreen perdeu o mesmo (não é a quantidade de dados).
 - Para usar esse notebook ao vivo: sessão Wayland (0,0 % no show de 2026-12-01) ou X11 no modo placa dedicada
   (MUX na BIOS, se houver; não testado). Computador com uma placa só: não há cópia entre placas (não testado).
-- **Janelinhas dos inputs a ~30 fps** (`ObsDisplay::setThumbnail`, só no X11 com PRIME; `OBSMIX_THUMBNAIL_FPS`
+- **Janelinhas dos inputs a ~30 fps** (`ObsDisplay::setThumbnail`, com PRIME, no X11 e desde 2026-12-05 também na
+  sessão Wayland — o obsMix roda no XWayland, a cópia entre placas é a mesma: parado, 19 e 2 perdidos em 120 s a
+  60 fps, 0 e 0 a 30 fps; `OBSMIX_THUMBNAIL_FPS`
   muda a taxa, 0 = todo quadro): com elas desligadas o resto (Preview, Program, Fullscreen) perdia 0; eram ~16
   janelas de 208×118 trocando 60 vezes por segundo, cada troca copiada entre as placas. Agora cada uma desenha 1
   quadro em 2 num projeto 60p (todos num 30p; nunca menos de 29,97 fps, pedido do usuário), metade em cada quadro
