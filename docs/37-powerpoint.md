@@ -14,7 +14,9 @@ entrada, a API (atalhos, Stream Deck, controladores) e uma **página para celula
   2. `pdftoppm` (poppler) desenha cada página como PNG na largura do formato de saída (no mínimo 1280).
   - Ficam no cache (`~/.cache/obsMix/obsMix/slides/<hash>`, `.done` quando completo). O hash é do caminho, do tamanho e
     da data do arquivo: reabrir o projeto mostra na hora; salvar a apresentação de novo prepara de novo.
-  - Enquanto prepara, a barra de status avisa e o monitor mostra "Preparing..."; erro (LibreOffice ou poppler
+  - Enquanto prepara: aviso roxo "Loading deck.pptx..." no canto (verde "32 slides ready" no fim), e no quadro do
+    input e no Preview um anel girando com "LOADING SLIDES" (`Placeholder::Kind::Loading`, desenhado pelo
+    `ObsDisplay`, nunca no ar). Medido: um .pptx de 32 slides levou ~14 s na primeira vez. Erro (LibreOffice ou poppler
     faltando, arquivo que não abre) vai para a barra de status e o log, e a entrada fica preta, sem derrubar nada.
 - Depois é o slideshow das Photos (`InputType::Slides` usa o mesmo `PhotosState`), com outros padrões: sem tempo
   (só à mão), corte seco (efeito trocável em SlideShow Settings), sem loop (para no último).
@@ -71,5 +73,4 @@ render callback. Resultado: 0 perdidos em 24 trocas, e a imagem troca em ~0,1–
 - um .pptx feito pelo LibreOffice desse PDF vira 3 slides (SKIP sem o Impress).
 
 Testado no app: Add Input > PowerPoint com um PDF de 4 slides; API; página em tamanho de celular (Chrome sem
-janela, em pé e deitado); reabrir o projeto no mesmo slide. **.pptx de verdade ainda não testado**: falta o
-`libreoffice-impress` nesta máquina (rodar `scripts/linux-setup.sh packages`).
+janela, em pé e deitado); reabrir o projeto no mesmo slide. Um .pptx real (32 slides) abriu certo depois de instalar o `libreoffice-impress`.

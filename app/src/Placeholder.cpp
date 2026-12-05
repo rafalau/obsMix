@@ -3,6 +3,7 @@
 #include "Engine.hpp"
 #include "Icons.hpp"
 
+#include <QConicalGradient>
 #include <QLinearGradient>
 #include <QPainter>
 #include <QRadialGradient>
@@ -15,6 +16,10 @@ Kind kindOf(const Input *in)
 {
 	if (!in)
 		return Kind::None;
+	// Slides being made, then read (until the first one is on screen).
+	if (in->photos && (in->photos->converting ||
+			   (in->type == InputType::Slides && in->photos->scanning && in->photos->files.isEmpty())))
+		return Kind::Loading;
 	if (in->deviceMissing || in->released)
 		return in->type == InputType::AudioInput ? Kind::OfflineAudio : Kind::OfflineVideo;
 	if (in->type == InputType::AudioInput)
@@ -43,7 +48,8 @@ QImage draw(Kind kind)
 
 	const bool offline = kind == Kind::OfflineVideo || kind == Kind::OfflineAudio;
 	// Deep blue-violet, lighter in the middle (red when the device is not connected).
-	const QColor accent = offline ? QColor(0xE0, 0x30, 0x30)
+	const QColor accent = kind == Kind::Loading ? QColor(0x8B, 0x6C, 0xFF)
+			      : offline ? QColor(0xE0, 0x30, 0x30)
 				      : kind == Kind::Microphone ? QColor(0x2E, 0x6B, 0xFF) : QColor(0x9B, 0x4D, 0xFF);
 	QLinearGradient base(0, 0, w, h);
 	base.setColorAt(0.0, QColor(0x0B, 0x10, 0x1C));
@@ -57,6 +63,18 @@ QImage draw(Kind kind)
 	glow.setColorAt(0.0, inner);
 	glow.setColorAt(1.0, outer);
 	p.fillRect(image.rect(), glow);
+
+	QFont font(QStringLiteral("Segoe UI"));
+	font.setPixelSize(26);
+	font.setWeight(QFont::DemiBold);
+	font.setLetterSpacing(QFont::AbsoluteSpacing, 6);
+	if (kind == Kind::Loading) {
+		// Only the label: the spinner turns above it (spinner()).
+		p.setFont(font);
+		p.setPen(QColor(255, 255, 255, 210));
+		p.drawText(QRectF(0, h - 112, w, 40), Qt::AlignCenter, QStringLiteral("LOADING SLIDES"));
+		return image;
+	}
 
 	// Sound waves: rings around the icon, fading outwards.
 	const QPointF centre(w / 2.0, h / 2.0 - 10);
@@ -87,10 +105,6 @@ QImage draw(Kind kind)
 	}
 
 	// Label under it, spaced out.
-	QFont font(QStringLiteral("Segoe UI"));
-	font.setPixelSize(26);
-	font.setWeight(QFont::DemiBold);
-	font.setLetterSpacing(QFont::AbsoluteSpacing, 6);
 	p.setFont(font);
 	p.setPen(QColor(255, 255, 255, 200));
 	if (offline) {
@@ -120,6 +134,7 @@ const QImage &image(Kind kind)
 	static const QImage music = draw(Kind::Music);
 	static const QImage offlineVideo = draw(Kind::OfflineVideo);
 	static const QImage offlineAudio = draw(Kind::OfflineAudio);
+	static const QImage loading = draw(Kind::Loading);
 	static const QImage none;
 	switch (kind) {
 	case Kind::Microphone:
@@ -130,9 +145,34 @@ const QImage &image(Kind kind)
 		return offlineVideo;
 	case Kind::OfflineAudio:
 		return offlineAudio;
+	case Kind::Loading:
+		return loading;
 	default:
 		return none;
 	}
+}
+
+const QImage &spinner()
+{
+	static const QImage ring = [] {
+		const int size = 200;
+		QImage image(size, size, QImage::Format_RGBA8888_Premultiplied);
+		image.fill(Qt::transparent);
+		QPainter p(&image);
+		p.setRenderHint(QPainter::Antialiasing);
+		const QRectF circle(20, 20, size - 40, size - 40);
+		p.setPen(QPen(QColor(255, 255, 255, 40), 12));
+		p.drawEllipse(circle);
+		// A bright arc fading into its tail (the image turns clockwise).
+		QConicalGradient arc(circle.center(), 90);
+		arc.setColorAt(0.0, QColor(0xB9, 0xA8, 0xFF, 255));
+		arc.setColorAt(0.3, QColor(0x8B, 0x6C, 0xFF, 0));
+		arc.setColorAt(1.0, QColor(0x8B, 0x6C, 0xFF, 0));
+		p.setPen(QPen(QBrush(arc), 12, Qt::SolidLine, Qt::RoundCap));
+		p.drawArc(circle, 90 * 16, 110 * 16);
+		return image;
+	}();
+	return ring;
 }
 
 } // namespace Placeholder

@@ -1054,6 +1054,9 @@ QWidget *MainWindow::buildBottomBar()
 	});
 	connect(engine, &Engine::deviceNotice, this,
 		[this](const QString &text) { Toast::show(this, text, Toast::Kind::Error, 5000); });
+	connect(engine, &Engine::progressNotice, this, [this](const QString &text, bool done) {
+		Toast::show(this, text, done ? Toast::Kind::Done : Toast::Kind::Busy, 3000);
+	});
 	connect(streamArrow, &QPushButton::clicked, this, [this, popupAbove] {
 		// Each channel on its own (the Stream button starts / stops the enabled ones).
 		QMenu menu(this);
@@ -1251,7 +1254,7 @@ void MainWindow::refreshTick()
 			// Photos: which photo of how many ("3 / 12").
 			const qsizetype count = in->photos->files.size();
 			const QString text = count			  ? QStringLiteral("%1 / %2").arg(in->photos->index + 1).arg(count)
-					     : in->photos->converting		  ? tr("Preparing...")
+					     : in->photos->converting		  ? tr("Loading...")
 					     : in->type == InputType::Slides ? tr("No slides")
 										  : tr("No photos");
 			if (m.timecode->text() != text)

@@ -9,10 +9,16 @@ struct Input;
 // sound input, EngineDevices.cpp), in the tiles and the Preview only - never on air. docs/23.
 namespace Placeholder {
 
-enum class Kind { None, Microphone, Music, OfflineVideo, OfflineAudio };
+// Loading: a presentation being turned into slides (a spinner turns over it, ObsDisplay).
+enum class Kind { None, Microphone, Music, OfflineVideo, OfflineAudio, Loading };
+constexpr int KindCount = 6;
 
 Kind kindOf(const Input *input);
 // The picture for that kind (drawn once, 960x540; flat white icon on a dark gradient).
 const QImage &image(Kind kind);
+// The turning part of Loading: a ring with a bright arc, 200x200 (premultiplied RGBA), and where its centre
+// sits on image() (fractions of the width / height).
+const QImage &spinner();
+constexpr double SpinnerX = 0.5, SpinnerY = 0.46, SpinnerSize = 200.0 / 960.0;
 
 } // namespace Placeholder

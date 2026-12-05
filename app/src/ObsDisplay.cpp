@@ -4,6 +4,8 @@
 #include "SafeAreas.hpp"
 #include "Scopes.hpp"
 
+#include <util/platform.h>
+
 #include <QMetaMethod>
 #include <QMouseEvent>
 #include <QWheelEvent>
@@ -269,15 +271,17 @@ void ObsDisplay::mouseDoubleClickEvent(QMouseEvent *event)
 namespace {
 // Made on the graphics thread the first time a display needs one; shared by all displays.
 std::mutex placeholderMutex;
-gs_texture_t *placeholderTextures[5] = {}; // by Placeholder::Kind
+// By Placeholder::Kind; the last one is the Loading spinner.
+gs_texture_t *placeholderTextures[Placeholder::KindCount + 1] = {};
+constexpr int SpinnerTexture = Placeholder::KindCount;
 
 gs_texture_t *placeholderTexture(int kind)
 {
-	if (kind <= 0 || kind > 4)
+	if (kind <= 0 || kind > SpinnerTexture)
 		return nullptr;
 	std::lock_guard<std::mutex> lock(placeholderMutex);
 	if (!placeholderTextures[kind]) {
-		const QImage &image = Placeholder::image(Placeholder::Kind(kind));
+		const QImage &image = kind == SpinnerTexture ? Placeholder::spinner() : Placeholder::image(Placeholder::Kind(kind));
 		const uint8_t *bits = image.constBits();
 		placeholderTextures[kind] = gs_texture_create(uint32_t(image.width()), uint32_t(image.height()), GS_RGBA, 1, &bits, 0);
 	}
@@ -295,6 +299,27 @@ void ObsDisplay::releaseShared()
 	}
 	obs_leave_graphics();
 }
+
+namespace {
+// The Loading ring turning (one turn a second) over its place on the placeholder picture.
+void drawSpinner(gs_texture_t *ring, gs_effect_t *effect, uint32_t bw, uint32_t bh)
+{
+	const float size = float(bw * Placeholder::SpinnerSize);
+	const float turn = float(os_gettime_ns() % 1000000000ULL) / 1e9f;
+	gs_blend_state_push();
+	gs_enable_blending(true);
+	gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA); // the picture is premultiplied
+	gs_matrix_push();
+	gs_matrix_translate3f(float(bw * Placeholder::SpinnerX), float(bh * Placeholder::SpinnerY), 0.0f);
+	gs_matrix_rotaa4f(0.0f, 0.0f, 1.0f, turn * 6.2831853f);
+	gs_matrix_translate3f(-size / 2.0f, -size / 2.0f, 0.0f);
+	gs_effect_set_texture(gs_effect_get_param_by_name(effect, "image"), ring);
+	while (gs_effect_loop(effect, "Draw"))
+		gs_draw_sprite(ring, 0, uint32_t(size), uint32_t(size));
+	gs_matrix_pop();
+	gs_blend_state_pop();
+}
+} // namespace
 
 void ObsDisplay::draw(void *param, uint32_t cx, uint32_t cy)
 {
@@ -330,8 +355,9 @@ void ObsDisplay::draw(void *param, uint32_t cx, uint32_t cy)
 		current = self->source;
 	}
 	// Program: the Output, unless a source was given (the Fullscreen showing Preview, MultiView...).
-	// A device that is not connected shows OFFLINE, not its last frame frozen.
+	// A device that is not connected shows OFFLINE, not its last frame frozen; slides still loading, the spinner.
 	const bool offline = self->placeholder >= int(Placeholder::Kind::OfflineVideo);
+	const bool loading = self->placeholder == int(Placeholder::Kind::Loading);
 	const bool mainTexture = self->mode == Mode::Program && !current;
 
 	// Waveform / vectorscope: the scope alone, or the picture on the left and the scope on the right.
@@ -361,6 +387,8 @@ void ObsDisplay::draw(void *param, uint32_t cx, uint32_t cy)
 				gs_effect_set_texture(gs_effect_get_param_by_name(effect, "image"), tex);
 				while (gs_effect_loop(effect, "Draw"))
 					gs_draw_sprite(tex, 0, bw, bh);
+				if (gs_texture_t *ring = loading ? placeholderTexture(SpinnerTexture) : nullptr)
+					drawSpinner(ring, effect, bw, bh);
 			}
 		}
 		if (mainTexture)

@@ -919,6 +919,7 @@ signals:
 	void raffleChanged(Input *input); // its set-up or result changed (a draw from the API, Reset...)
 	void stateChanged();
 	void deviceNotice(const QString &text); // something about a device the operator should know (said on the screen)
+	void progressNotice(const QString &text, bool done); // work going on ("Loading...") or finished, not a problem
 	void streamEvent(int channel, const QString &text, bool problem); // connected, lost, back, stopped...
 	void videoFormatChanged(); // Output Size or Master Frame Rate changed
 

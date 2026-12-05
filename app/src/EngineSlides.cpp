@@ -7,6 +7,7 @@
 
 #include "SlidesConverter.hpp"
 
+#include <QDir>
 #include <QFileInfo>
 
 #include <thread>
@@ -42,16 +43,17 @@ void Engine::slidesConvert(Input *input)
 	ps->converting = true;
 	const QString deck = ps->deck;
 	const QString folder = SlidesConverter::cacheFolder(deck);
-	emit deviceNotice(tr("'%1': preparing the slides...").arg(QFileInfo(deck).fileName()));
+	emit progressNotice(tr("Loading %1...").arg(QFileInfo(deck).fileName()), false);
 	emit stateChanged();
 	std::thread([alive = engineAlive, engine = this, id = input->id, deck, folder, w = int(width)] {
 		QString error;
 		const bool ok = SlidesConverter::convert(deck, folder, std::max(w, 1280), &error);
+		const int count = ok ? int(QDir(folder).entryList({QStringLiteral("slide-*.png")}, QDir::Files).size()) : 0;
 		if (!alive->load())
 			return;
 		QMetaObject::invokeMethod(
 			engine,
-			[engine, id, deck, folder, ok, error] {
+			[engine, id, deck, folder, ok, error, count] {
 				Input *in = engine->findInput(id);
 				if (!in || !in->photos)
 					return;
@@ -69,6 +71,9 @@ void Engine::slidesConvert(Input *input)
 					ps->startFile = QFileInfo(ps->files[ps->index]).fileName();
 				ps->folder = folder;
 				engine->photosScan(in, false);
+				emit engine->progressNotice(engine->tr("%1: %n slide(s) ready", nullptr, count)
+								    .arg(QFileInfo(deck).fileName()),
+							    true);
 				blog(LOG_INFO, "[obsMix] slides of '%s' ready in %s", deck.toUtf8().constData(), folder.toUtf8().constData());
 			},
 			Qt::QueuedConnection);

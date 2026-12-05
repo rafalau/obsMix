@@ -56,7 +56,7 @@ function draw(){
  sel.value=d.key;
  $('tally').textContent=d.onAir?'ON AIR':d.preview?'PREVIEW':'';
  $('tally').className='tally'+(d.onAir?' air':d.preview?' prv':'');
- if(d.converting||!d.count){$('count').textContent=d.converting?'Preparing...':'No slides';return;}
+ if(d.converting||!d.count){$('count').textContent=d.converting?'Loading...':'No slides';return;}
  $('count').textContent=d.index+' / '+d.count;
  const id=d.key+'|'+d.index+'|'+d.version;
  if(id!==shown){shown=id;$('now').src=pic(d,d.index);
