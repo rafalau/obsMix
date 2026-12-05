@@ -263,3 +263,9 @@ dois 1080p60 na Intel ela atrasa e o encoder pula quadros. As perdas de render q
 integrada desenhando esse projeto inteiro (21 janelinhas a 60 fps, duas saídas NDI). Ou seja: roda numa máquina
 sem NVIDIA, mas um projeto grande com várias saídas pede placa dedicada. Não testado: computador só com placa
 integrada (sem NVIDIA nenhuma), AMD, Windows.
+
+## Janelas de abrir/salvar (2026-12-05)
+
+No Linux o obsMix usa as janelas de arquivo e de cor do próprio Qt (`Qt::AA_DontUseNativeDialogs` no `main.cpp`). As do
+GTK, pelo XWayland numa tela com escala 2×, abriam enormes (passavam para o outro monitor) e não diminuíam: tamanho
+mínimo de 1644×844 (medido). As do Qt diminuem até ~250×320.

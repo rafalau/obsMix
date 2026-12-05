@@ -55,6 +55,8 @@ render callback. Resultado: 0 perdidos em 24 trocas, e a imagem troca em ~0,1–
 ## Instalação
 
 - Linux: `scripts/linux-setup.sh` instala `libreoffice-impress` e `poppler-utils`. Só PDF não precisa do LibreOffice.
+  O Debian divide o LibreOffice em pacotes: sem o Impress o `soffice` roda, mas só diz "source file could not be
+  loaded". O obsMix percebe (falta o `libsdlo.so` ao lado do programa) e avisa "LibreOffice Impress is not installed".
 - Windows: **ainda não feito / não testado**. Acha o `soffice.exe` em Program Files, mas falta o `pdftoppm` (levar
   o poppler junto ou desenhar o PDF de outro jeito).
 

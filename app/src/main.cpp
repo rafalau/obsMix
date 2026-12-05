@@ -183,6 +183,9 @@ int main(int argc, char *argv[])
 	// without it (measured 2026-12-03). So only under Wayland; OBS_X11_PRESENT_THREAD set by hand wins.
 	if (!qEnvironmentVariableIsSet("OBS_X11_PRESENT_THREAD"))
 		qputenv("OBS_X11_PRESENT_THREAD", qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") ? "0" : "1");
+	// Qt's own file / colour dialogs: the GTK ones, on a scaled screen through XWayland, opened huge and
+	// could not be made smaller (minimum 1644x844 on a 2x laptop screen, measured 2026-12-05).
+	QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
 #endif
 	QApplication app(argc, argv);
 	app.installEventFilter(new NoToolTips(&app));

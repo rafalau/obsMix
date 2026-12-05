@@ -32,6 +32,19 @@ QString officeProgram()
 	return {};
 }
 
+// Linux packages LibreOffice in parts: without Impress soffice still runs, but only says "source file
+// could not be loaded" for a presentation. Its module sits next to the program.
+bool impressMissing(const QString &office)
+{
+#if defined(_WIN32) || defined(__APPLE__)
+	Q_UNUSED(office);
+	return false;
+#else
+	const QDir program = QFileInfo(QFileInfo(office).canonicalFilePath()).dir();
+	return !program.exists(QStringLiteral("libsdlo.so"));
+#endif
+}
+
 QString run(const QString &program, const QStringList &args, int timeoutMs, bool *ok)
 {
 	QProcess p;
@@ -109,6 +122,10 @@ bool SlidesConverter::convert(const QString &file, const QString &folder, int wi
 					180000, &ok);
 		pdf = work.path() + QLatin1Char('/') + QFileInfo(file).completeBaseName() + QStringLiteral(".pdf");
 		if (!ok || !QFileInfo::exists(pdf)) {
+			if (impressMissing(office)) {
+				*error = QStringLiteral("LibreOffice Impress is not installed (run scripts/linux-setup.sh packages)");
+				return false;
+			}
 			*error = QStringLiteral("LibreOffice could not open it") + (out.isEmpty() ? QString() : QStringLiteral(": ") + out.left(200));
 			return false;
 		}
