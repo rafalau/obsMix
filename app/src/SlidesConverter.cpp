@@ -1,5 +1,6 @@
 #include "SlidesConverter.hpp"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
@@ -131,7 +132,11 @@ bool SlidesConverter::convert(const QString &file, const QString &folder, int wi
 		}
 	}
 
-	const QString pdftoppm = QStandardPaths::findExecutable(QStringLiteral("pdftoppm"));
+	// pdftoppm: the copy the Windows installer puts next to obsmix.exe (poppler/), else the PATH.
+	QString pdftoppm = QStandardPaths::findExecutable(QStringLiteral("pdftoppm"),
+							  {QCoreApplication::applicationDirPath() + QStringLiteral("/poppler")});
+	if (pdftoppm.isEmpty())
+		pdftoppm = QStandardPaths::findExecutable(QStringLiteral("pdftoppm"));
 	if (pdftoppm.isEmpty()) {
 		*error = QStringLiteral("pdftoppm (poppler) is not installed");
 		return false;

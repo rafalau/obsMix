@@ -75,7 +75,7 @@ obsMix é uma **mesa de corte de vídeo ao vivo** própria — open source (GPL-
 | `app/src/AudioEngine.*` | mixer de áudio (fonte composta `obsmix_audio_mixer` no canal 10; saídas por dispositivo) |
 | `app/src/ListPanel.*`, `AudioMixer.*`, `InputTile.*`, `BigPreview.*` (prévia grande do input), `Widgets.*` (SeekBar…), `MediaProbe.*` (duração via FFmpeg), `LevelMeter.*` (VU fino embaixo da imagem de cada input com som e ao lado das transições para o Master, docs/02) | painéis e widgets |
 | `patches/obs/` | série de patches do OBS + `BASE` (versão) |
-| `scripts/` | `obs-update.ps1`, `obs-setup.ps1`, `obs-export-patches.ps1` |
+| `scripts/` | `obs-update.ps1`, `obs-setup.ps1`, `obs-export-patches.ps1`, `windows-installer.ps1/.iss` (instalador do Windows) |
 | `app/src/EngineAssets.cpp`, `AssetsWindow.*` | Assets: vídeos/imagens só para layers, sem som, em loop no ar (docs/17) |
 | `app/src/EngineColour.cpp`, `ChromaKey.*`, `InputSettingsColour.cpp`, `InputSettingsWidgets.hpp` | Colour Adjust (filtro do OBS) e Colour Key: chroma próprio por diferença de cor (`obsmix_chroma_key`, aguenta verde irregular), luma do OBS (docs/18) |
 | `app/src/EnginePhotos.cpp`, `PhotosWindow.*` | entrada Photos: pasta de imagens em slideshow com efeitos (transições do OBS), janela SlideShow (docs/19) |
@@ -109,6 +109,13 @@ obs-studio\build_x64\rundir\RelWithDebInfo\bin\64bit\obsmix.exe --demo
 ```
 Rodar a partir da pasta `bin\64bit` (diretório de trabalho), senão a libobs não acha os `.effect` e fecha. Sem `--demo`/`--selftest` ele reabre o projeto do usuário (`%APPDATA%\obsMix\obsMix\last.obsmix`); em testes com projeto próprio, guardar e devolver esse arquivo.
 Log: `%APPDATA%\obsMix\obsMix\logs\` (o mais recente).
+
+## Instalador do Windows
+`.\scripts\windows-installer.ps1` (depois de compilar) gera `obs-studio\build_x64\installer\obsMix-<versão>-setup.exe`
+(Inno Setup 6). Ele leva o app, a libobs e os plugins (sem `.pdb`), o runtime do Visual C++ e o poppler
+(`bin\64bit\poppler`, onde a entrada PowerPoint procura primeiro). Também leva o LibreOffice e o plugin do Stream
+Deck, que o instalador oferece como opções. O NDI não vai junto: quem usa instala o NDI Runtime.
+Precisa de `winget install JRSoftware.InnoSetup oschwartz10612.Poppler`.
 
 ## Compilar e rodar (Linux, Debian 13)
 ```bash

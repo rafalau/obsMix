@@ -1,0 +1,53 @@
+# Builds the obsMix Windows installer (one setup .exe with everything it needs):
+#   obsMix + libobs + OBS plugins (no debug symbols), Visual C++ runtime, poppler (PowerPoint input),
+#   LibreOffice (optional task), Stream Deck plugin (optional task).
+# Needs: a RelWithDebInfo build (see CLAUDE.md), Inno Setup 6 (winget install JRSoftware.InnoSetup),
+#   Poppler (winget install oschwartz10612.Poppler). LibreOffice's MSI is downloaded once by winget.
+# Output: obs-studio\build_x64\installer\obsMix-<version>-setup.exe
+param([string]$Config = 'RelWithDebInfo')
+$ErrorActionPreference = 'Stop'
+
+$repo = Split-Path -Parent $PSScriptRoot
+$rundir = Join-Path $repo "obs-studio\build_x64\rundir\$Config"
+$work = Join-Path $repo 'obs-studio\build_x64\installer'
+$stage = Join-Path $work 'stage'
+$deps = Join-Path $work 'deps'
+if (-not (Test-Path "$rundir\bin\64bit\obsmix.exe")) { throw "No build in $rundir (build obsmix first)" }
+if (Get-Process obsmix -ErrorAction SilentlyContinue) { Write-Warning 'obsMix is open: the files copied are the ones on disk' }
+
+$version = ([regex]'OBSMIX_VERSION "([^"]+)"').Match((Get-Content "$repo\app\src\Version.hpp" -Raw)).Groups[1].Value
+$fileVersion = $version -replace '\s+', '-'
+
+# 1. The app as it runs from rundir, without debug symbols, OBS Studio's own UI or old copies.
+if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+robocopy $rundir $stage /E /NFL /NDL /NJH /NJS /NP /XF *.pdb obs64.exe obsmix-*.exe | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
+
+# 2. poppler (pdftoppm) next to obsmix.exe: the PowerPoint input looks there first.
+$poppler = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\oschwartz10612.Poppler*\poppler-*\Library\bin\pdftoppm.exe" -ErrorAction SilentlyContinue |
+	Sort-Object FullName | Select-Object -Last 1
+if (-not $poppler) { throw 'Poppler not found: winget install oschwartz10612.Poppler' }
+robocopy $poppler.DirectoryName "$stage\bin\64bit\poppler" /E /NFL /NDL /NJH /NJS /NP | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "robocopy poppler failed ($LASTEXITCODE)" }
+
+# 3. Visual C++ runtime and LibreOffice MSI.
+New-Item -ItemType Directory -Force $deps | Out-Null
+$redist = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio\2022\*\VC\Redist\MSVC\v143\vc_redist.x64.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $redist) { throw 'vc_redist.x64.exe not found (Visual Studio 2022)' }
+Copy-Item $redist.FullName "$deps\vc_redist.x64.exe" -Force
+if (-not (Test-Path "$deps\libreoffice.msi")) {
+	$dl = Join-Path $deps 'lo'
+	winget download --id TheDocumentFoundation.LibreOffice -e --accept-package-agreements --accept-source-agreements -d $dl | Out-Null
+	$msi = Get-ChildItem "$dl\*.msi" | Select-Object -First 1
+	if (-not $msi) { throw 'LibreOffice MSI download failed' }
+	Move-Item $msi.FullName "$deps\libreoffice.msi" -Force
+	Remove-Item -Recurse -Force $dl
+}
+
+# 4. The setup .exe.
+$iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $iscc) { throw 'Inno Setup 6 not found: winget install JRSoftware.InnoSetup' }
+& $iscc /Q "/DStage=$stage" "/DDeps=$deps" "/DOut=$work" "/DRepo=$repo" "/DVersion=$version" "/DFileVersion=$fileVersion" "$PSScriptRoot\windows-installer.iss"
+if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+$setup = Get-Item "$work\obsMix-$fileVersion-setup.exe"
+"{0}  {1:N0} MB" -f $setup.FullName, ($setup.Length / 1MB)
