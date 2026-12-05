@@ -339,3 +339,13 @@ quando o monitor é o mesmo (passar por janela normal antes redimensionava a ima
 fechar o obsMix. Medido com o projeto do usuário, ligando/desligando pela API 5 vezes: a 1ª vez depois de abrir
 perde 11 (a janela nasce), as outras 1–2; desligar 0–2. Não testado: sair com triplo clique e trocar o monitor
 do Fullscreen em Settings com essa mudança.
+
+**A primeira rolada dos inputs perdia ~20 quadros (2026-12-05, Linux):** o monitor de cada input fora da tela só
+era criado quando aparecia (`isExposed`), e criar a janela de vídeo segura a thread de vídeo — o Output perdia o
+quadro. Agora o monitor é criado assim que o input existe e está visível, mesmo fora da tela, ou seja, na abertura
+(as perdas da abertura não contam). Medido com o projeto do usuário, app recém-aberto, 3 roladas para baixo e para
+cima: 20 antes, 0–1 depois; as perdas da abertura subiram de ~95 para ~130 (não contadas). Testado: parar de desenhar
+os monitores fora da tela não diminuiu as perdas com o app parado (descartado).
+- **Ainda em aberto:** com tudo parado ainda se perdem quadros de render em rajadas (0–7 a cada 20 s, ~36 em 8 min);
+  o profiler da libobs mostra 99,78 % dos quadros abaixo de 16,7 ms e mediana 2 ms — picos raros, causa não achada.
+  Adicionar input no ar ainda cria o monitor na hora (1–9 quadros, como antes).

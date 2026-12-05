@@ -180,7 +180,10 @@ void ObsDisplay::resizeDisplay()
 
 void ObsDisplay::createDisplay()
 {
-	if (display || !windowHandle() || !windowHandle()->isExposed())
+	// Made as soon as the widget is shown, also when it is scrolled out of sight (not exposed): making
+	// a display holds the graphics thread for a moment, so the input tiles further down make theirs
+	// while the app opens (frames lost then are not counted), not at the first scroll on air.
+	if (display || !windowHandle() || !isVisible())
 		return;
 
 	QSize size = renderSize();
