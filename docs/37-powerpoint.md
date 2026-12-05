@@ -34,7 +34,9 @@ XML, o input tem `type="PowerPoint"`, `selectedIndex` e `count`.
 
 ## Página do celular
 
-`http://<IP deste computador>:8088/slides` (aparece em Settings > Web Controller / API, "Slides (phone)"). Servida pelo
+`http://<IP deste computador>:8088/slides` (aparece em Settings > Web Controller / API, "Slides (phone)"). No próprio input: botão direito >
+**Copy Phone Control Link**, ou ⚙ > linha **Phone control** com **Copy**. Esse link termina em `?input=<key>` e abre
+a página já nessa apresentação (o IP é o da rede de verdade, sem as redes virtuais como a do Docker). Servida pelo
 servidor HTTP da API (thread de rede própria):
 
 - `/slides`: a página (HTML embutido em `SlidesWeb.cpp`, sem arquivos externos). Escolher a apresentação (lembrada no

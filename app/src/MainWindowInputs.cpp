@@ -25,6 +25,7 @@
 #include "TitleEditor.hpp"
 #include "PhotosWindow.hpp"
 #include "RaffleWindow.hpp"
+#include "SlidesWeb.hpp"
 #include "BrowserInteract.hpp"
 #include "Widgets.hpp"
 
@@ -619,7 +620,7 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 		menu.addSeparator();
 	}
 	// A Photos input lists its photos, then its own actions.
-	QAction *slideShow = nullptr, *refreshPhotos = nullptr, *openFolder = nullptr;
+	QAction *slideShow = nullptr, *refreshPhotos = nullptr, *openFolder = nullptr, *phoneLink = nullptr;
 	if (input->photos) {
 		const bool slides = input->type == InputType::Slides;
 		QStringList names;
@@ -629,6 +630,8 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 		slideShow = menu.addAction(tr("SlideShow Settings"));
 		refreshPhotos = menu.addAction(slides ? tr("Reload Presentation") : tr("Refresh Photos"));
 		openFolder = menu.addAction(slides ? tr("Open Presentation") : tr("Open Source Folder"));
+		if (slides)
+			phoneLink = menu.addAction(tr("Copy Phone Control Link"));
 		menu.addSeparator();
 	}
 	// A Raffle: its window, and Draw / Reset right here.
@@ -745,6 +748,10 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 		engine->refreshPhotos(input);
 	} else if (openFolder && chosen == openFolder) {
 		QDesktopServices::openUrl(QUrl::fromLocalFile(input->type == InputType::Slides ? input->photos->deck : input->photos->folder));
+	} else if (phoneLink && chosen == phoneLink) {
+		const QString link = SlidesWeb::phoneLink(input->key);
+		QGuiApplication::clipboard()->setText(link);
+		showNotice(tr("Phone control link copied: %1").arg(link));
 	} else if (reset && chosen == reset) {
 		engine->resetInput(input);
 		showNotice(tr("Reset: %1").arg(input->name));

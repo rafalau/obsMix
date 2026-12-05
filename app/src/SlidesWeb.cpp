@@ -7,6 +7,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QNetworkInterface>
+#include <QSettings>
+#include <QUrl>
 
 namespace {
 
@@ -42,7 +45,7 @@ button:active{filter:brightness(1.3)}
 </main>
 <div class="buttons"><button id="prev">&#9664;</button><button id="nxt" class="go">Next &#9654;</button></div>
 <script>
-let decks=[],key=localStorage.getItem('obsmixDeck')||'',shown='';
+let decks=[],key=new URLSearchParams(location.search).get('input')||localStorage.getItem('obsmixDeck')||'',shown='';
 const $=id=>document.getElementById(id);
 function deck(){return decks.find(d=>d.key===key)||decks[0];}
 function pic(d,n){return '/api/slides/picture?input='+encodeURIComponent(d.key)+'&n='+n+'&v='+encodeURIComponent(d.version);}
@@ -128,4 +131,34 @@ QByteArray SlidesWeb::phonePicture(const QString &file)
 	buffer.open(QIODevice::WriteOnly);
 	image.save(&buffer, "JPG", 80);
 	return jpeg;
+}
+
+QString SlidesWeb::phoneLink(const QString &key)
+{
+	// The network a phone is on: an interface that is up, not a container / virtual bridge.
+	QString address;
+	for (const QNetworkInterface &nif : QNetworkInterface::allInterfaces()) {
+		const QString name = nif.name();
+		if (!(nif.flags() & QNetworkInterface::IsUp) || !(nif.flags() & QNetworkInterface::IsRunning) ||
+		    (nif.flags() & QNetworkInterface::IsLoopBack) || name.startsWith(QLatin1String("docker")) ||
+		    name.startsWith(QLatin1String("br-")) || name.startsWith(QLatin1String("veth")) ||
+		    name.startsWith(QLatin1String("virbr")) || nif.humanReadableName().contains(QLatin1String("vEthernet")))
+			continue;
+		for (const QNetworkAddressEntry &entry : nif.addressEntries()) {
+			const QHostAddress a = entry.ip();
+			if (a.protocol() == QAbstractSocket::IPv4Protocol && !a.isLinkLocal()) {
+				address = a.toString();
+				break;
+			}
+		}
+		if (!address.isEmpty())
+			break;
+	}
+	if (address.isEmpty())
+		address = QStringLiteral("127.0.0.1");
+	const int port = QSettings().value(QStringLiteral("api/httpPort"), 8088).toInt();
+	QString link = QStringLiteral("http://%1:%2/slides").arg(address).arg(port);
+	if (!key.isEmpty())
+		link += QStringLiteral("?input=") + QString::fromLatin1(QUrl::toPercentEncoding(key));
+	return link;
 }

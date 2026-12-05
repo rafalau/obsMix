@@ -13,6 +13,8 @@ class Engine;
 namespace SlidesWeb {
 
 QByteArray page(); // the HTML (any thread)
+// The page's address on this computer's network, opening on the input `key` (empty: the page's own choice).
+QString phoneLink(const QString &key);
 // UI thread: {"decks":[{"key","number","name","index","count","onAir","preview","converting","version"}]}
 QByteArray stateJson(Engine *engine);
 // UI thread: the picture file of slide `index` (1-based) of the input `key` (empty if none).

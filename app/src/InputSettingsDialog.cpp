@@ -6,9 +6,11 @@
 #include "AudioEngine.hpp"
 #include "Engine.hpp"
 #include "VideoCall.hpp"
+#include "SlidesWeb.hpp"
 #include "Theme.hpp"
 
 #include <QCheckBox>
+#include <QClipboard>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QDir>
@@ -248,6 +250,20 @@ QWidget *InputSettingsDialog::generalPage(const QStringList &categoryNames)
 		sourceRow->addWidget(swatch);
 	}
 	page->addRow(input->audioFile ? QStringLiteral("Audio") : typeText(input->type), sourceRow, true);
+	if (input->type == InputType::Slides) {
+		// The phone page (docs/37), already on this presentation: read it out or copy it to send.
+		auto *phoneRow = new QHBoxLayout;
+		auto *link = new QLineEdit(SlidesWeb::phoneLink(input->key), page);
+		link->setReadOnly(true);
+		phoneRow->addWidget(link, 1);
+		auto *copy = new QPushButton(tr("Copy"), page);
+		connect(copy, &QPushButton::clicked, this, [link, copy] {
+			QGuiApplication::clipboard()->setText(link->text());
+			copy->setText(tr("Copied"));
+		});
+		phoneRow->addWidget(copy);
+		page->addRow(tr("Phone control"), phoneRow, true);
+	}
 
 	auto *resolution = new QLabel(page);
 	auto showResolution = [this, resolution] {
