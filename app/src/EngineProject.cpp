@@ -51,6 +51,8 @@ const char *typeName(InputType type)
 		return "window";
 	case InputType::Raffle:
 		return "raffle";
+	case InputType::Slides:
+		return "slides";
 	}
 	return "colour";
 }
@@ -61,7 +63,7 @@ bool typeFromName(const QString &name, InputType *type)
 					InputType::Browser, InputType::List,  InputType::NDI,    InputType::Title,
 					InputType::Photos, InputType::Stream, InputType::OMT, InputType::AudioInput,
 					InputType::Call, InputType::Ptz, InputType::Rtsp, InputType::Screen, InputType::Window,
-					InputType::Raffle};
+					InputType::Raffle, InputType::Slides};
 	for (InputType t : all)
 		if (name == QLatin1String(typeName(t))) {
 			*type = t;
@@ -201,7 +203,10 @@ QJsonObject Engine::inputJson(const Input *in) const
 		if (in->noAudio)
 			o["noAudio"] = true; // added without a mixer channel
 	} else if (in->photos) {
-		o["folder"] = in->photos->folder;
+		if (in->type == InputType::Slides)
+			o["deck"] = in->photos->deck; // its pages come back from the cache (or are drawn again)
+		else
+			o["folder"] = in->photos->folder;
 		o["photos"] = in->photos->settings.toJson();
 		if (in->photos->index < in->photos->files.size())
 			o["photo"] = QFileInfo(in->photos->files[in->photos->index]).fileName(); // the one on screen
@@ -277,7 +282,18 @@ Input *Engine::inputFromJson(const QJsonObject &o, QStringList *missingFiles)
 		return nullptr;
 
 	Input *in = nullptr;
-	if (type == InputType::Photos) {
+	if (type == InputType::Slides) {
+		// Like Photos: it always comes back; a deck that is gone leaves it empty (black).
+		const QString deck = o["deck"].toString();
+		if (!QFileInfo(deck).isFile() && missingFiles)
+			*missingFiles << deck;
+		in = addSlidesInput(deck, o.contains("photos") ? PhotoSettings::fromJson(o["photos"].toObject()) : slideDefaults());
+		if (in) {
+			in->name = name;
+			in->looping = o["loop"].toBool(false);
+			in->photos->startFile = o["photo"].toString();
+		}
+	} else if (type == InputType::Photos) {
 		// Like a List: it always comes back; a folder that is gone leaves it empty (black).
 		const QString folder = o["folder"].toString();
 		if (!QFileInfo(folder).isDir() && missingFiles)

@@ -55,7 +55,7 @@ obsMix é uma **mesa de corte de vídeo ao vivo** própria — open source (GPL-
 | `app/src/EngineSpeed.cpp` | velocidade de Video/List (Show/Hide PlayBack Speed): muda ao vivo, sem reabrir nem piscar (docs/24) |
 | `app/src/EngineList.cpp` | entrada List; o próximo vídeo fica aberto antes no player (patch 0008) e entra sem tela preta, som em ~120 ms (docs/07) |
 | `app/src/EngineOutputs.cpp` | gravação, transmissão (3 canais, cada um com saída 1–4, resolução e bitrate próprios; NVENC), estatísticas de quadros perdidos; `PortraitSource.*`: streaming em pé (corta as laterais) |
-| `app/src/StillImage.*` | fonte de imagem `obsmix_still` (decodifica fora da thread de vídeo) |
+| `app/src/StillImage.*` | fonte de imagem `obsmix_still` (decodifica fora da thread de vídeo; envia à GPU na thread de vídeo, uma por quadro, docs/37) |
 | `app/src/Ndi.*`, `NetClock.hpp`, `app/third_party/ndi/` | entrada NDI (`obsmix_ndi`): runtime NDI carregado em tempo de execução, descoberta, recepção em thread própria, tally; `NetClock`: tempo do remetente → relógio local para áudio e vídeo (NDI e OMT), sem encher o buffer de áudio da libobs (docs/10) |
 | `app/src/EngineProject.cpp`, `ProjectStore.*`, `MainWindowPreset.cpp`, `OpenPresetDialog.*`, `SingleInstance.*`, `Toast.*` | projeto (Preset): JSON das entradas/mixer/transições, reabre ao iniciar, autosave em thread própria, botões New/Open/Save/Save As/Last, aviso "Saved" ao salvar, uma só cópia do app aberta (docs/11) |
 | `app/src/AddInputDialog.*`, `EngineAdd.cpp` | Add Input ("Input Select"): página por tipo, Number; criação de cada tipo de entrada no motor (docs/12) |
@@ -95,9 +95,10 @@ obsMix é uma **mesa de corte de vídeo ao vivo** própria — open source (GPL-
 | `app/src/CaptionSource.*`, `SelfTestCaption.cpp` | Show Caption: o nome da entrada (List: o vídeo atual, sem extensão) numa caixa arredondada embaixo da imagem dela, fonte `obsmix_caption` no topo da cena da entrada (docs/33) |
 | `app/src/RtspServer.*`, `RtspOutput.*` | saída RTSP: servidor RTSP próprio (thread própria, UDP e TCP, vários receptores, RTCP SR) e um encoder NVENC de baixa latência por Output; `rtsp://IP:8554/outputN` (docs/34) |
 | `app/src/InputTriggers.*`, `InputSettingsTriggers.cpp` | Triggers do input (⚙ > Triggers): OnTransitionIn/Out, OnCompletion, OnOverlayNIn/Out → função da API com Input/Value/Delay; `Engine::inputEvent`; funções de bus na API (BusXSendToMaster...) (docs/35) |
+| `app/src/EngineSlides.cpp`, `SlidesConverter.*`, `SlidesWeb.*`, `SelfTestSlides.cpp` | PowerPoint: `InputType::Slides` (.pptx/.odp/PDF → PNG por slide com LibreOffice + pdftoppm numa thread, cache; slideshow das Photos à mão), API NextSlide/PreviousSlide/SelectSlide..., página do celular `http://IP:8088/slides` (docs/37) |
 | `app/src/VideoEncoders.*` | encoder H.264 de todas as saídas: NVENC → Intel/AMD (Linux VA-API; Windows Quick Sync, AMF) → x264; `OBSMIX_ENCODER` força o começo da lista (docs/31) |
 | `app/src/TransitionEffects.*`, `ShaderTransitions.*`, `EngineTransitions.cpp`, `SelfTestTransitions.cpp` | efeitos de transição: catálogo (OBS: Fade, Cut, Wipe com 29 desenhos, Slide/Swipe 4 direções, Fade to Black, Stinger com vídeo e ponto de corte; próprios por shader: Zoom, Cross Zoom, Fly, Fly Rotate, Merge, Cube, Cube Zoom), menu de cada botão, API `Function=<efeito>&Duration=` e `Stinger1..4` (docs/36) |
-| `docs/` | uma doc por etapa (02–36; **31 = levantamento para Linux/Debian**, ainda não testado) |
+| `docs/` | uma doc por etapa (02–37; **31 = levantamento para Linux/Debian**, ainda não testado) |
 | `INSTALL-LINUX.md`, `scripts/linux-setup.sh` | instalar e terminar o porte no Linux (instruções para o agente de IA; script de montagem) |
 
 ## Compilar e rodar (Windows)

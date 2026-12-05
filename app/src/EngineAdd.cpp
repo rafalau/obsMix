@@ -1,7 +1,9 @@
 // Creating inputs from what the operator picked in Add Input ("Input Select"), or from files
 // dropped on the window; moving an input to another number. docs/12.
 #include "Engine.hpp"
+
 #include "CameraModes.hpp"
+#include "SlidesConverter.hpp"
 #include "TitleSource.hpp"
 
 #include <QFileInfo>
@@ -23,7 +25,7 @@ bool Engine::isMediaFile(const QString &path)
 {
 	const QString ext = QFileInfo(path).suffix().toLower();
 	return ImageTypes.contains(ext) || WebTypes.contains(ext) || VideoTypes.contains(ext) || AudioTypes.contains(ext) ||
-	       TitleTypes.contains(ext);
+	       TitleTypes.contains(ext) || SlidesConverter::isPresentation(path);
 }
 
 bool Engine::isAudioFile(const QString &path)
@@ -48,6 +50,8 @@ Input *Engine::addFileInput(const QString &path, bool withAudio)
 
 	if (TitleTypes.contains(ext))
 		return addTitleInput(path);
+	if (SlidesConverter::isPresentation(path))
+		return addSlidesInput(path); // PowerPoint (EngineSlides.cpp)
 	OBSDataAutoRelease settings = obs_data_create();
 	if (ImageTypes.contains(ext)) {
 		obs_data_set_string(settings, "file", path.toUtf8().constData());

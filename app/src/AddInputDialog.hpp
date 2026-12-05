@@ -26,7 +26,7 @@ class AddInputDialog : public PageDialog {
 	Q_OBJECT
 
 public:
-	enum Page { Video, List, Camera, Ndi, Stream, Rtsp, Desktop, Image, Photos, Colour, AudioInput, AudioFile, Title, Browser, Call, Raffle, PageCount };
+	enum Page { Video, List, Camera, Ndi, Stream, Rtsp, Desktop, Image, Photos, Slides, Colour, AudioInput, AudioFile, Title, Browser, Call, Raffle, PageCount };
 
 	// page < 0 opens on the type used last time.
 	AddInputDialog(Engine *engine, int page, QWidget *parent = nullptr);

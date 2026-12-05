@@ -187,7 +187,16 @@ QString Engine::photoEffectLabel(const QString &effect)
 Input *Engine::addPhotosInput(const QString &folder, const PhotoSettings &settings)
 {
 	const QString name = QDir(folder).dirName().isEmpty() ? QStringLiteral("Photos") : QDir(folder).dirName();
-	Input *input = addInput(InputType::Photos, name, nullptr);
+	Input *input = createPhotosInput(InputType::Photos, name, folder, settings);
+	if (input)
+		photosScan(input, false);
+	return input;
+}
+
+// A slideshow input (Photos, or a PowerPoint's pages), its folder not read yet.
+Input *Engine::createPhotosInput(InputType type, const QString &name, const QString &folder, const PhotoSettings &settings)
+{
+	Input *input = addInput(type, name, nullptr);
 	if (!input)
 		return nullptr;
 	input->looping = true; // back to the first photo after the last
@@ -210,7 +219,6 @@ Input *Engine::addPhotosInput(const QString &folder, const PhotoSettings &settin
 	obs_transition_set_size(input->source, width, height);
 	obs_transition_set_scale_type(input->source, OBS_TRANSITION_SCALE_ASPECT);
 	setPhotoSettings(input, settings); // the effect's transition
-	photosScan(input, false);
 	return input;
 }
 
@@ -263,7 +271,9 @@ void Engine::setPhotoSettings(Input *input, const PhotoSettings &settings)
 
 void Engine::refreshPhotos(Input *input)
 {
-	if (input && input->photos)
+	if (input && input->type == InputType::Slides)
+		slidesConvert(input); // the deck again: drawn anew if it was saved since
+	else if (input && input->photos)
 		photosScan(input, true);
 }
 

@@ -61,6 +61,8 @@ QString sourceText(const Input *in)
 		return QObject::tr("%n item(s)", nullptr, int(in->list.size()));
 	case InputType::Photos:
 		return in->photos ? QDir::toNativeSeparators(in->photos->folder) : QString();
+	case InputType::Slides:
+		return in->photos ? QDir::toNativeSeparators(in->photos->deck) : QString();
 	case InputType::Stream: {
 		OBSDataAutoRelease srt = obs_data_get_obj(s, "obsmix_srt");
 		const char *json = srt ? obs_data_get_json(srt) : nullptr;
@@ -114,6 +116,8 @@ QString typeText(InputType type)
 		return QStringLiteral("Window Capture");
 	case InputType::Raffle:
 		return QStringLiteral("Raffle");
+	case InputType::Slides:
+		return QStringLiteral("PowerPoint");
 	}
 	return {};
 }
@@ -209,7 +213,7 @@ QWidget *InputSettingsDialog::generalPage(const QStringList &categoryNames)
 		auto *edit = new QPushButton(tr("Edit Items"), page);
 		connect(edit, &QPushButton::clicked, this, [this] { emit editListRequested(input); });
 		sourceRow->addWidget(edit);
-	} else if (input->type == InputType::Photos) {
+	} else if (input->type == InputType::Photos || input->type == InputType::Slides) {
 		auto *slides = new QPushButton(tr("SlideShow Settings"), page);
 		connect(slides, &QPushButton::clicked, this, [this] { emit slideShowRequested(input); });
 		sourceRow->addWidget(slides);

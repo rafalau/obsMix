@@ -105,7 +105,13 @@
    "PreviousPicture",
    "AutoPlayNext",
    "AutoPlayNextOn",
-   "AutoPlayNextOff"
+   "AutoPlayNextOff",
+   "NextSlide",
+   "PreviousSlide",
+   "FirstSlide",
+   "LastSlide",
+   "SelectSlide",
+   "ReloadSlides"
   ]
  },
  {

@@ -52,6 +52,13 @@ QWidget *SettingsDialog::apiPage()
 			list << QStringLiteral("http://%1:%2/api").arg(a).arg(value);
 		where->setText(list.join(QLatin1Char('\n')));
 	});
+	// PowerPoint (docs/37): the page a phone on this network opens to change the slides.
+	QStringList slideUrls;
+	for (const QString &a : addresses.mid(1))
+		slideUrls << QStringLiteral("http://%1:%2/slides").arg(a).arg(http->value());
+	auto *slides = new QLabel(slideUrls.isEmpty() ? tr("(no network)") : slideUrls.join(QLatin1Char('\n')), page);
+	slides->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	page->addRow(tr("Slides (phone):"), slides);
 	page->addNote(tr("Other switchers use 8088 and 8099 too: with one open on this computer, pick other ports here "
 			 "(and the same in the app that controls obsMix)."));
 

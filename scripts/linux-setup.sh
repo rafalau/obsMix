@@ -44,6 +44,8 @@ PACKAGES=(
 	ffmpeg
 	# Video Call: the signalling server / guest page (server/, Node.js) and a browser for the selftest's guest
 	nodejs npm chromium
+	# PowerPoint input (docs/37): LibreOffice turns a .pptx into a PDF, poppler draws each page as a picture
+	libreoffice-impress poppler-utils
 )
 if [[ "$STEP" == all || "$STEP" == packages ]]; then
 	say "Debian packages (sudo)"

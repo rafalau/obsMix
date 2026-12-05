@@ -58,9 +58,10 @@ maiúscula ou minúscula.
 | Títulos | SetText, SetImage (SelectedName `Campo.Text` ou `Campo`, ou SelectedIndex), TitleBeginAnimation (TransitionIn/Out), StartCountdown / PauseCountdown / StopCountdown |
 | Mídia | Play, Pause, PlayPause, Restart, Loop / LoopOn / LoopOff |
 | List / Photos | SelectIndex (Value a partir de 1), NextItem, PreviousItem, NextPicture, PreviousPicture, AutoPlayNextOn / Off / AutoPlayNext |
+| PowerPoint | NextSlide, PreviousSlide, FirstSlide, LastSlide, SelectSlide (Value a partir de 1), ReloadSlides; sem Input: a do ar, senão a do Preview, senão a primeira (docs/37) |
 | Áudio | AudioOn / AudioOff / Audio, SetVolume (0–100), SetMasterVolume, MasterAudioOn / Off / MasterAudio |
 | Saídas | StartRecording, StopRecording, StartStopRecording, StartStreaming / StopStreaming / StartStopStreaming (Value 0–2 = canal; sem Value = os ativados) |
-| Inputs | AddInput (`Video\|caminho`, `Title\|caminho`...), RemoveInput, SetInputName |
+| Inputs | AddInput (`Video\|caminho`, `Title\|caminho`, `PowerPoint\|caminho`...), RemoveInput, SetInputName |
 | Data Sources | DataSourceNextRow, DataSourcePreviousRow, DataSourceSelectRow (Value `Nome,Tabela[,linha]`) |
 
 **Ativadores (ACTS):** Input, InputPreview, InputPlaying, InputAudio, InputVolume, Overlay1–8,
@@ -75,7 +76,7 @@ Recording, Streaming, FadeToBlack, AutoPlayNext (também AutoNext / ListAutoNext
 - A mais que o programa de referência: `autoPlayNext="True|False"` nas Lists. O APP GC lê isso primeiro quando não
   alcança a TCP 8099.
 - Tipos: Capture, Video, AudioFile, Image, Colour, Browser, VideoList, NDI, GT, Photos, SRT, OMT,
-  Audio, VideoCall.
+  Audio, VideoCall, PowerPoint (com `count`, o total de slides).
 
 ## O que o APP GC usa (conferido no código dele, `apps/electron/src/main/ipc/config.ts`)
 

@@ -105,6 +105,7 @@ const char *sourceIdFor(InputType type)
 	case InputType::Title:
 		return TitleSource::SourceId;
 	case InputType::Photos:
+	case InputType::Slides:
 		return "fade_transition"; // EnginePhotos.cpp swaps it for the chosen effect
 	case InputType::Stream:
 #ifdef OBSMIX_OWN_SRT
@@ -766,7 +767,9 @@ QString Engine::inputLabel(const Input *input) const
 	// A Video Call whose guest picture stopped (sound still coming): Reset connects again.
 	if (input->type == InputType::Call && VideoCall::pictureStopped(input->source))
 		return QStringLiteral("%1 - %2").arg(input->name, tr("PICTURE STOPPED: Reset"));
-	// Photos: "folder - photo".
+	// PowerPoint: "deck - Slide 3"; Photos: "folder - photo".
+	if (input->type == InputType::Slides && input->photos && input->photos->index < input->photos->files.size())
+		return QStringLiteral("%1 - %2").arg(input->name, tr("Slide %1").arg(input->photos->index + 1));
 	if (input->photos && input->photos->index < input->photos->files.size())
 		return QStringLiteral("%1 - %2").arg(input->name, QFileInfo(input->photos->files[input->photos->index]).fileName());
 	return input->name;

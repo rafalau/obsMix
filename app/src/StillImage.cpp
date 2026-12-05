@@ -12,6 +12,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 namespace {
 
@@ -20,7 +21,10 @@ std::atomic<int> activeLoaders{0};
 // Shared with the loader threads, which may outlive the source.
 struct State {
 	std::mutex mutex;
-	gs_texture_t *texture = nullptr; // guarded by mutex; created/destroyed inside obs graphics
+	gs_texture_t *texture = nullptr; // guarded by mutex; created/destroyed on the video thread
+	QImage pending;			 // decoded, waiting for the video thread to upload it
+	QString pendingPath;
+	uint64_t pendingGeneration = 0;
 	uint32_t cx = 0, cy = 0;
 	QString shown;
 	QString requested;
@@ -34,13 +38,79 @@ struct Still {
 	std::shared_ptr<State> state = std::make_shared<State>();
 };
 
+// The GPU work is done on the video thread itself, in a render callback: entering obs graphics
+// from another thread makes the OpenGL context current there and back, and the video thread paid
+// for that switch (Linux: ~1.5 lost frames per picture at 60 fps, even with the picture off
+// screen). One upload per frame (1-8 ms for a 1080p picture).
+std::mutex queueMutex;
+std::vector<std::weak_ptr<State>> uploads; // guarded by queueMutex
+std::vector<gs_texture_t *> graveyard;	   // likewise: textures to destroy
+std::atomic<bool> renderCallback{false};   // the callback is running (not at start-up / shutdown)
+
 void destroyTexture(gs_texture_t *texture)
 {
 	if (!texture)
 		return;
+	if (renderCallback) {
+		std::lock_guard<std::mutex> lock(queueMutex);
+		graveyard.push_back(texture);
+		return;
+	}
 	obs_enter_graphics();
 	gs_texture_destroy(texture);
 	obs_leave_graphics();
+}
+
+// Puts a new texture in place (or drops it when another file was asked for meanwhile); returns
+// the texture to destroy.
+gs_texture_t *swapIn(State *state, gs_texture_t *texture, const QImage &image, const QString &path, uint64_t generation)
+{
+	std::lock_guard<std::mutex> lock(state->mutex);
+	if (state->generation != generation || !state->alive)
+		return texture;
+	gs_texture_t *old = state->texture;
+	state->texture = texture;
+	state->cx = texture ? uint32_t(image.width()) : 0;
+	state->cy = texture ? uint32_t(image.height()) : 0;
+	state->shown = texture ? path : QString();
+	return old;
+}
+
+void uploadOnVideoThread(void *, uint32_t, uint32_t)
+{
+	std::shared_ptr<State> state;
+	std::vector<gs_texture_t *> dead;
+	{
+		std::lock_guard<std::mutex> lock(queueMutex);
+		dead.swap(graveyard);
+		while (!state && !uploads.empty()) {
+			state = uploads.front().lock();
+			uploads.erase(uploads.begin());
+		}
+	}
+	for (gs_texture_t *texture : dead)
+		gs_texture_destroy(texture);
+	if (!state)
+		return;
+	QImage image;
+	QString path;
+	uint64_t generation;
+	{
+		std::lock_guard<std::mutex> lock(state->mutex);
+		image = std::move(state->pending);
+		state->pending = QImage();
+		path = state->pendingPath;
+		generation = state->pendingGeneration;
+	}
+	if (state->generation != generation || !state->alive)
+		return; // another file was asked for meanwhile
+	gs_texture_t *texture = nullptr;
+	if (!image.isNull()) {
+		const uint8_t *data = image.constBits();
+		texture = gs_texture_create(uint32_t(image.width()), uint32_t(image.height()), GS_RGBA, 1, &data, 0);
+	}
+	if (gs_texture_t *old = swapIn(state.get(), texture, image, path, generation))
+		gs_texture_destroy(old);
 }
 
 QImage decode(const QString &path, uint32_t maxCx, uint32_t maxCy, bool expand)
@@ -102,6 +172,20 @@ void loadImage(std::shared_ptr<State> state, QString path, int fit, uint64_t gen
 	if (state->generation != generation || !state->alive)
 		return; // another file was asked for meanwhile
 
+	if (renderCallback) {
+		{
+			std::lock_guard<std::mutex> lock(state->mutex);
+			if (state->generation != generation || !state->alive)
+				return;
+			state->pending = std::move(image);
+			state->pendingPath = path;
+			state->pendingGeneration = generation;
+		}
+		std::lock_guard<std::mutex> lock(queueMutex);
+		uploads.push_back(state);
+		return;
+	}
+	// No render callback (start-up / shutdown): upload here.
 	gs_texture_t *texture = nullptr;
 	if (!image.isNull()) {
 		const uint8_t *data = image.constBits();
@@ -109,21 +193,7 @@ void loadImage(std::shared_ptr<State> state, QString path, int fit, uint64_t gen
 		texture = gs_texture_create(uint32_t(image.width()), uint32_t(image.height()), GS_RGBA, 1, &data, 0);
 		obs_leave_graphics();
 	}
-
-	gs_texture_t *old = nullptr;
-	{
-		std::lock_guard<std::mutex> lock(state->mutex);
-		if (state->generation != generation || !state->alive) {
-			old = texture; // too late: drop ours
-		} else {
-			old = state->texture;
-			state->texture = texture;
-			state->cx = texture ? uint32_t(image.width()) : 0;
-			state->cy = texture ? uint32_t(image.height()) : 0;
-			state->shown = texture ? path : QString();
-		}
-	}
-	destroyTexture(old);
+	destroyTexture(swapIn(state.get(), texture, image, path, generation));
 }
 
 const char *stillName(void *)
@@ -237,12 +307,27 @@ void StillImage::registerSource()
 	info.get_height = stillHeight;
 	info.video_render = stillRender;
 	obs_register_source(&info);
+	obs_add_main_render_callback(uploadOnVideoThread, nullptr);
+	renderCallback = true;
 }
 
 void StillImage::waitForLoaders()
 {
 	for (int i = 0; i < 300 && activeLoaders > 0; i++)
 		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	// From here the sources go with libobs: their textures are destroyed at once.
+	obs_remove_main_render_callback(uploadOnVideoThread, nullptr);
+	renderCallback = false;
+	std::vector<gs_texture_t *> dead;
+	{
+		std::lock_guard<std::mutex> lock(queueMutex);
+		dead.swap(graveyard);
+		uploads.clear();
+	}
+	obs_enter_graphics();
+	for (gs_texture_t *texture : dead)
+		gs_texture_destroy(texture);
+	obs_leave_graphics();
 }
 
 QString StillImage::requestedFile(obs_source_t *source)

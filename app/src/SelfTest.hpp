@@ -11,6 +11,7 @@
 #include <QStringList>
 
 #include <array>
+#include <memory>
 #include <functional>
 #include <vector>
 
@@ -102,6 +103,12 @@ private:
 	void addPtzChecks();              // SelfTestPtz.cpp
 	void addCameraModeChecks();       // SelfTestCamera.cpp
 	void addRtspChecks();             // SelfTestRtsp.cpp
+	void addSlidesChecks();           // SelfTestSlides.cpp (docs/37)
+	void pptxStep(std::shared_ptr<void> state);
+	Input *slidesIn = nullptr, *slidesCopy = nullptr;
+	int slidesSeen[6] = {};
+	uint32_t slidesAddLag = 0;
+	QElapsedTimer slidesWait;
 	void addRaffleChecks();           // SelfTestRaffle.cpp
 	void addRaffleWheelChecks();      // SelfTestRaffle.cpp
 	void addDropsAfterFormatChecks(); // SelfTestAssets.cpp

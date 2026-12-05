@@ -189,8 +189,13 @@ target_sources(
     src/SelfTest.cpp
     src/SelfTest.hpp
     src/StillImage.cpp
+    src/SlidesWeb.cpp
+    src/SlidesConverter.cpp
+    src/EngineSlides.cpp
     src/VideoEncoders.cpp
     src/StillImage.hpp
+    src/SlidesWeb.hpp
+    src/SlidesConverter.hpp
     src/VideoEncoders.hpp
     src/Title.cpp
     src/Title.hpp
@@ -233,6 +238,7 @@ target_sources(
     src/SelfTestCamera.cpp
     src/SelfTestRtsp.cpp
     src/SelfTestRaffle.cpp
+    src/SelfTestSlides.cpp
     src/SelfTestCaption.cpp
     src/SelfTestTransitions.cpp
     src/SelfTestAssets.cpp

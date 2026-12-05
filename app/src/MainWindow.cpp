@@ -1250,8 +1250,10 @@ void MainWindow::refreshTick()
 		if (in && in->photos) {
 			// Photos: which photo of how many ("3 / 12").
 			const qsizetype count = in->photos->files.size();
-			const QString text = count ? QStringLiteral("%1 / %2").arg(in->photos->index + 1).arg(count)
-						   : tr("No photos");
+			const QString text = count			  ? QStringLiteral("%1 / %2").arg(in->photos->index + 1).arg(count)
+					     : in->photos->converting		  ? tr("Preparing...")
+					     : in->type == InputType::Slides ? tr("No slides")
+										  : tr("No photos");
 			if (m.timecode->text() != text)
 				m.timecode->setText(text);
 			m.position->setPosition(count > 1 ? double(in->photos->index) / double(count - 1) : 0.0);

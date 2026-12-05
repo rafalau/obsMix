@@ -34,7 +34,7 @@ class QPointF;
 // Ptz: a PTZ virtual input, one saved position of a camera input (docs/26).
 // Rtsp: an IP camera over RTSP (obsMix's own source, docs/28). Screen / Window: desktop capture (docs/29).
 // Raffle: a number / name draw with its own screen (docs/32).
-enum class InputType { Camera, Video, Image, Colour, Browser, List, NDI, Title, Photos, Stream, OMT, AudioInput, Call, Ptz, Rtsp, Screen, Window, Raffle };
+enum class InputType { Camera, Video, Image, Colour, Browser, List, NDI, Title, Photos, Stream, OMT, AudioInput, Call, Ptz, Rtsp, Screen, Window, Raffle, Slides };
 // Inputs that can't be cloned: a Video Call is one guest, and a capture device opened twice freezes.
 inline bool canClone(InputType type)
 {
@@ -217,6 +217,10 @@ struct PhotosState {
 	QTimer *timer = nullptr;            // the next photo while playing
 	QTimer *waitTimer = nullptr;        // checks whether `coming` is ready
 	int waitedMs = 0;
+	// The PowerPoint input (InputType::Slides, docs/37) is a slideshow of its deck's pages: `folder` is
+	// where they were drawn (the cache), `deck` the presentation itself.
+	QString deck;
+	bool converting = false;
 };
 
 // One input: the real source, shown through a video-only proxy inside a private scene
@@ -318,7 +322,7 @@ struct Input {
 	obs_source_t *sceneSource() const { return obs_scene_get_source(scene); }
 	bool isMedia() const { return type == InputType::Video || type == InputType::List; }
 	// Has a transport (play / pause, previous / next, loop) like a media input.
-	bool hasTransport() const { return isMedia() || type == InputType::Photos; }
+	bool hasTransport() const { return isMedia() || type == InputType::Photos || type == InputType::Slides; }
 };
 
 // An SRT connection (docs/20), the same fields: an input receiving one (Add Input > Stream /
@@ -757,6 +761,10 @@ public:
 	// Photos inputs (EnginePhotos.cpp, docs/19). The folder is read on a worker thread; until then
 	// (or if it is missing / empty) the input shows nothing.
 	Input *addPhotosInput(const QString &folder, const PhotoSettings &settings = {});
+	// PowerPoint (docs/37): a presentation (.pptx, .odp, PDF...) shown slide by slide, by hand (no
+	// timer), starting on the first; its pages are drawn on a worker thread (EngineSlides.cpp).
+	Input *addSlidesInput(const QString &deck, const PhotoSettings &settings = slideDefaults());
+	static PhotoSettings slideDefaults();
 	void setPhotoSettings(Input *input, const PhotoSettings &settings);
 	void photosGoTo(Input *input, int index); // with the effect
 	void photosNext(Input *input);            // wraps to the first only with Loop
@@ -1010,6 +1018,8 @@ private:
 	void photosSyncTimer(Input *input);
 	void photosScan(Input *input, bool keepCurrent);
 	void photosRemoved(Input *input); // before the input goes away
+	Input *createPhotosInput(InputType type, const QString &name, const QString &folder, const PhotoSettings &settings);
+	void slidesConvert(Input *input); // EngineSlides.cpp
 	void photosFormatChanged();       // after the output size changed
 	OBSSourceAutoRelease photosStill(Input *input, const QString &file);
 	QTimer *markTimer = nullptr;

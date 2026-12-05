@@ -1,8 +1,9 @@
 #include "ApiServer.hpp"
 
 #include "ApiFunctions.hpp"
-#include "Shortcuts.hpp"
 #include "Engine.hpp"
+#include "Shortcuts.hpp"
+#include "SlidesWeb.hpp"
 
 #include <QHash>
 #include <QPointer>
@@ -14,6 +15,7 @@
 #include <QUrlQuery>
 
 #include <functional>
+#include <thread>
 
 // Lives on the API thread: owns the servers and the sockets.
 class ApiServer::Worker : public QObject {
@@ -82,6 +84,41 @@ private:
 			socket->write(head + body);
 			socket->disconnectFromHost();
 		};
+		// The PowerPoint phone page and what it asks for (docs/37).
+		const QString path = url.path();
+		if (path.compare(QLatin1String("/slides"), Qt::CaseInsensitive) == 0 ||
+		    path.compare(QLatin1String("/slides/"), Qt::CaseInsensitive) == 0) {
+			respond(200, "text/html; charset=utf-8", SlidesWeb::page());
+			return;
+		}
+		if (path.compare(QLatin1String("/api/slides"), Qt::CaseInsensitive) == 0) {
+			ask([] { return QByteArray("SLIDES"); }, [respond](const QByteArray &json) { respond(200, "application/json", json); });
+			return;
+		}
+		if (path.compare(QLatin1String("/api/slides/picture"), Qt::CaseInsensitive) == 0) {
+			const QUrlQuery q(url);
+			const QByteArray key = q.queryItemValue(QStringLiteral("input"), QUrl::FullyDecoded).toUtf8();
+			const QByteArray n = q.queryItemValue(QStringLiteral("n")).toUtf8();
+			QPointer<Worker> self(this);
+			ask([key, n] { return QByteArray("SLIDEFILE") + n + '\n' + key; },
+			    [self, respond](const QByteArray &file) {
+				    // Decoding and shrinking the picture takes a moment: not on this thread (the API's).
+				    std::thread([self, respond, file] {
+					    const QByteArray jpeg = file.isEmpty() ? QByteArray() : SlidesWeb::phonePicture(QString::fromUtf8(file));
+					    if (self)
+						    QMetaObject::invokeMethod(
+							    self.data(),
+							    [respond, jpeg] {
+								    if (jpeg.isEmpty())
+									    respond(404, "text/plain", "No such slide");
+								    else
+									    respond(200, "image/jpeg", jpeg);
+							    },
+							    Qt::QueuedConnection);
+				    }).detach();
+			    });
+			return;
+		}
 		if (!url.path().startsWith(QLatin1String("/api"), Qt::CaseInsensitive)) {
 			respond(404, "text/plain", "Not found");
 			return;
@@ -238,6 +275,12 @@ QByteArray answer(Engine *engine, const QByteArray &request)
 		return ApiFunctions::stateXml(engine).toUtf8();
 	if (request == "TALLY")
 		return ApiFunctions::tally(engine).toUtf8();
+	if (request == "SLIDES")
+		return SlidesWeb::stateJson(engine);
+	if (request.startsWith("SLIDEFILE")) {
+		const int nl = request.indexOf('\n');
+		return SlidesWeb::pictureFile(engine, QString::fromUtf8(request.mid(nl + 1)), request.mid(9, nl - 9).toInt()).toUtf8();
+	}
 	if (request.startsWith("DECK")) {
 		Shortcuts *shortcuts = Shortcuts::instance();
 		if (!shortcuts)

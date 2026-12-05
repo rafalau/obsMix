@@ -66,6 +66,18 @@ Input *findInput(Engine *engine, const QString &value)
 	return nullptr;
 }
 
+// The PowerPoint input a slide function without Input means: on air, else in Preview, else the first.
+Input *slidesInput(Engine *engine)
+{
+	for (Input *in : {engine->program(), engine->preview()})
+		if (in && in->type == InputType::Slides)
+			return in;
+	for (const auto &in : engine->inputs())
+		if (in->type == InputType::Slides)
+			return in.get();
+	return nullptr;
+}
+
 QString typeName(const Input *in)
 {
 	switch (in->type) {
@@ -105,6 +117,8 @@ QString typeName(const Input *in)
 		return QStringLiteral("WindowCapture");
 	case InputType::Raffle:
 		return QStringLiteral("Raffle");
+	case InputType::Slides:
+		return QStringLiteral("PowerPoint");
 	}
 	return QStringLiteral("Unknown");
 }
@@ -315,6 +329,30 @@ Result run(Engine *engine, const QString &functionName, const Params &p)
 		});
 		t["nextpicture"] = t["nextitem"];
 		t["previouspicture"] = t["previousitem"];
+		// PowerPoint (docs/37). Without Input: the presentation on air, else the one in Preview, else the
+		// first one - so a shortcut / Stream Deck key / phone button needs nothing set.
+		auto withDeck = [](std::function<void(Engine *, Input *, const Params &)> body) {
+			return [body](Engine *e, Input *in, const Params &p) -> Result {
+				if (!in && !p.contains(QStringLiteral("Input")))
+					in = slidesInput(e);
+				if (!in || !in->photos)
+					return fail(QStringLiteral("PowerPoint input not found"));
+				body(e, in, p);
+				return {};
+			};
+		};
+		t["nextslide"] = withDeck([](Engine *e, Input *in, const Params &) { e->photosNext(in); });
+		t["previousslide"] = withDeck([](Engine *e, Input *in, const Params &) { e->photosPrevious(in); });
+		t["firstslide"] = withDeck([](Engine *e, Input *in, const Params &) { e->photosGoTo(in, 0); });
+		t["lastslide"] = withDeck([](Engine *e, Input *in, const Params &) {
+			e->photosGoTo(in, std::max(0, int(in->photos->files.size()) - 1));
+		});
+		t["selectslide"] = withDeck([](Engine *e, Input *in, const Params &p) {
+			const int n = p.value(QStringLiteral("Value")).toInt(); // 1-based
+			if (n >= 1 && n <= in->photos->files.size())
+				e->photosGoTo(in, n - 1);
+		});
+		t["reloadslides"] = withDeck([](Engine *e, Input *in, const Params &) { e->refreshPhotos(in); });
 		t["autoplaynexton"] = withInput([](Engine *e, Input *in, const Params &) { e->setListAutoNext(in, true); });
 		t["autoplaynextoff"] = withInput([](Engine *e, Input *in, const Params &) { e->setListAutoNext(in, false); });
 		t["autoplaynext"] = withInput([](Engine *e, Input *in, const Params &) { e->setListAutoNext(in, !in->listAutoNext); });
@@ -546,7 +584,7 @@ Result run(Engine *engine, const QString &functionName, const Params &p)
 		t["removeinput"] = withInput([](Engine *e, Input *in, const Params &) { e->removeInput(in); });
 		t["setinputname"] = withInput([](Engine *e, Input *in, const Params &p) { e->renameInput(in, p.value(QStringLiteral("Value"))); });
 		t["addinput"] = [](Engine *e, Input *, const Params &p) -> Result {
-			// Value = Type|path (Video, Image, AudioFile, Title / GT, VideoList with a folder)
+			// Value = Type|path (Video, Image, AudioFile, Title / GT, PowerPoint, VideoList with a folder)
 			const QString v = p.value(QStringLiteral("Value"));
 			const int bar = v.indexOf(QLatin1Char('|'));
 			const QString type = bar > 0 ? v.left(bar) : QString();
@@ -726,8 +764,10 @@ QString stateXml(Engine *engine)
 			// reach the TCP API (the user's GC app looks here first).
 			x.writeAttribute(QStringLiteral("autoPlayNext"), boolText(in->listAutoNext));
 		}
-		else if (in->photos)
+		else if (in->photos) {
 			x.writeAttribute(QStringLiteral("selectedIndex"), QString::number(in->photos->index + 1));
+			x.writeAttribute(QStringLiteral("count"), QString::number(in->photos->files.size()));
+		}
 		else
 			x.writeAttribute(QStringLiteral("selectedIndex"), QStringLiteral("0"));
 		if (in->type == InputType::Title) {
@@ -900,6 +940,9 @@ QList<QPair<QString, QStringList>> functionGroups()
 		{QStringLiteral("Title"),
 		 {QStringLiteral("SetText"), QStringLiteral("SetImage"), QStringLiteral("TitleBeginAnimation"), QStringLiteral("StartCountdown"),
 		  QStringLiteral("PauseCountdown"), QStringLiteral("StopCountdown")}},
+		{QStringLiteral("PowerPoint"),
+		 {QStringLiteral("NextSlide"), QStringLiteral("PreviousSlide"), QStringLiteral("SelectSlide"), QStringLiteral("FirstSlide"),
+		  QStringLiteral("LastSlide"), QStringLiteral("ReloadSlides")}},
 		{QStringLiteral("Raffle"), {QStringLiteral("RaffleDraw"), QStringLiteral("RaffleReset")}},
 		{QStringLiteral("Data Sources"),
 		 {QStringLiteral("DataSourceNextRow"), QStringLiteral("DataSourcePreviousRow"), QStringLiteral("DataSourceSelectRow")}},
@@ -991,6 +1034,14 @@ Usage usage(const QString &function)
 		return {U::None, QString(), QObject::tr("Fullscreen output: %1").arg(how)};
 	if (is({"resetdrops", "resetstatistics"}))
 		return {U::None, QString(), QObject::tr("Frames lost (Drops) count again from zero")};
+
+	// PowerPoint
+	if (is({"nextslide", "previousslide", "firstslide", "lastslide"}))
+		return {U::Optional, QString(), QObject::tr("PowerPoint: that slide (no Input: the one on air, else in Preview)")};
+	if (f == QLatin1String("selectslide"))
+		return {U::Optional, QObject::tr("Slide number (1 = the first)"), QObject::tr("PowerPoint: go to that slide")};
+	if (f == QLatin1String("reloadslides"))
+		return {U::Optional, QString(), QObject::tr("PowerPoint: read the file again (after saving it)")};
 
 	// Media
 	if (is({"play", "pause", "playpause", "restart"}))

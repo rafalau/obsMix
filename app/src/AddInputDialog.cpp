@@ -116,6 +116,15 @@ AddInputDialog::AddInputDialog(Engine *engine_, int page, QWidget *parent) : Pag
 			 tr("Imagens (*.png *.jpg *.jpeg *.bmp *.gif *.tga *.webp *.tif *.tiff);;Todos (*)")),
 		Icons::icon(Icons::Glyph::Image));
 	addPage(tr("Photos"), photosPage(), Icons::icon(Icons::Glyph::Photos));
+	addPage(tr("PowerPoint"),
+		filePage(Slides,
+			 tr("A presentation shown slide by slide, from the first one: Next / Previous on the input, "
+			    "the NextSlide / PreviousSlide functions (shortcuts, Stream Deck) or a phone on the same "
+			    "network at http://<this computer>:8088/slides. Its slides are prepared once (LibreOffice), "
+			    "so animations inside a slide are not played."),
+			 QStringLiteral("slides"),
+			 tr("Presentations (*.pptx *.ppt *.pps *.ppsx *.odp *.key *.pdf);;All (*)")),
+		Icons::icon(Icons::Glyph::Photos));
 	addPage(tr("Colour"), colourPage(), Icons::icon(Icons::Glyph::Colour));
 	addPage(tr("Audio Input"), audioInputPage(), Icons::icon(Icons::Glyph::Microphone)); // AddInputAudio.cpp
 	addPage(tr("Audio"),
@@ -187,6 +196,8 @@ int AddInputDialog::pageFor(int inputType)
 		return Image;
 	case InputType::Photos:
 		return Photos;
+	case InputType::Slides:
+		return Slides;
 	case InputType::Colour:
 		return Colour;
 	case InputType::AudioInput:

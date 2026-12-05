@@ -262,6 +262,12 @@ void SelfTest::start()
 		next();
 		return;
 	}
+	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("slides")) {
+		addSlidesChecks();
+		add(0, [this] { finish(); });
+		next();
+		return;
+	}
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("raffle")) {
 		addRaffleChecks();
 		addRaffleWheelChecks();
@@ -743,6 +749,7 @@ void SelfTest::start()
 	addRtspChecks();
 	// 9t. Raffle (SelfTestRaffle.cpp): Shuffle and Wheel.
 	addRaffleChecks();
+	addSlidesChecks(); // PowerPoint (SelfTestSlides.cpp)
 	addRaffleWheelChecks();
 	// 9u. Show Caption (SelfTestCaption.cpp).
 	addDropsAfterFormatChecks();

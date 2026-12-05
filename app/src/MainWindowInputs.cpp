@@ -621,13 +621,14 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 	// A Photos input lists its photos, then its own actions.
 	QAction *slideShow = nullptr, *refreshPhotos = nullptr, *openFolder = nullptr;
 	if (input->photos) {
+		const bool slides = input->type == InputType::Slides;
 		QStringList names;
-		for (const QString &file : input->photos->files)
-			names << QFileInfo(file).fileName();
+		for (int i = 0; i < input->photos->files.size(); i++)
+			names << (slides ? tr("Slide %1").arg(i + 1) : QFileInfo(input->photos->files[i]).fileName());
 		addItems(names, input->photos->index, {});
 		slideShow = menu.addAction(tr("SlideShow Settings"));
-		refreshPhotos = menu.addAction(tr("Refresh Photos"));
-		openFolder = menu.addAction(tr("Open Source Folder"));
+		refreshPhotos = menu.addAction(slides ? tr("Reload Presentation") : tr("Refresh Photos"));
+		openFolder = menu.addAction(slides ? tr("Open Presentation") : tr("Open Source Folder"));
 		menu.addSeparator();
 	}
 	// A Raffle: its window, and Draw / Reset right here.
@@ -743,7 +744,7 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 	} else if (refreshPhotos && chosen == refreshPhotos) {
 		engine->refreshPhotos(input);
 	} else if (openFolder && chosen == openFolder) {
-		QDesktopServices::openUrl(QUrl::fromLocalFile(input->photos->folder));
+		QDesktopServices::openUrl(QUrl::fromLocalFile(input->type == InputType::Slides ? input->photos->deck : input->photos->folder));
 	} else if (reset && chosen == reset) {
 		engine->resetInput(input);
 		showNotice(tr("Reset: %1").arg(input->name));
