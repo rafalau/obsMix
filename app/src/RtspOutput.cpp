@@ -1,4 +1,5 @@
 #include "RtspOutput.hpp"
+#include "VideoEncoders.hpp"
 
 #include "RtspServer.hpp"
 
@@ -9,14 +10,6 @@
 
 namespace {
 
-bool encoderAvailable(const char *id)
-{
-	const char *type = nullptr;
-	for (size_t i = 0; obs_enum_encoder_types(i, &type); i++)
-		if (std::strcmp(type, id) == 0)
-			return true;
-	return false;
-}
 
 // --- the libobs output: encoded packets go to the server as they are --------------------------
 
@@ -212,24 +205,13 @@ void RtspOutput::run()
 	bool warned = false;
 	for (;;) {
 		if (!output) {
-			OBSDataAutoRelease vs = obs_data_create();
-			obs_data_set_string(vs, "rate_control", "CBR");
-			obs_data_set_int(vs, "bitrate", videoKbps);
-			obs_data_set_int(vs, "keyint_sec", 1); // a receiver joining sees a picture within a second
-			obs_data_set_bool(vs, "repeat_headers", true);
-			obs_data_set_int(vs, "bf", 0); // B-frames: a delay for nothing here
-			if (hardware && encoderAvailable("obs_nvenc_h264_tex")) {
-				obs_data_set_string(vs, "preset", "p4");
-				obs_data_set_string(vs, "tune", "ll");
-				obs_data_set_string(vs, "multipass", "disabled");
-				obs_data_set_bool(vs, "lookahead", false); // on by default: 8 frames held, ~235 ms late
-				venc = obs_video_encoder_create("obs_nvenc_h264_tex", "RTSP Video", vs, nullptr);
-			}
-			if (!venc) {
-				obs_data_set_string(vs, "preset", "veryfast");
-				obs_data_set_string(vs, "tune", "zerolatency");
-				venc = obs_video_encoder_create("obs_x264", "RTSP Video", vs, nullptr);
-			}
+			VideoEncoders::Options vo;
+			vo.kbps = videoKbps;
+			vo.keyintSec = 1; // a receiver joining sees a picture within a second
+			vo.repeatHeaders = true;
+			vo.lowLatency = true; // B-frames, look-ahead: a delay for nothing here
+			vo.nvencPreset = QStringLiteral("p4");
+			venc = VideoEncoders::create("RTSP Video", vo, hardware);
 			OBSDataAutoRelease as = obs_data_create();
 			obs_data_set_int(as, "bitrate", audioKbps);
 			aenc = obs_audio_encoder_create("ffmpeg_aac", "RTSP Audio", as, 0, nullptr);

@@ -189,7 +189,9 @@ target_sources(
     src/SelfTest.cpp
     src/SelfTest.hpp
     src/StillImage.cpp
+    src/VideoEncoders.cpp
     src/StillImage.hpp
+    src/VideoEncoders.hpp
     src/Title.cpp
     src/Title.hpp
     src/TitleFile.cpp

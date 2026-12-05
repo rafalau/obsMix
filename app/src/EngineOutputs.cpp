@@ -1,6 +1,7 @@
 // Engine: recording, streaming and frame statistics.
 
 #include "Engine.hpp"
+#include "VideoEncoders.hpp"
 
 #include "Gpu.hpp"
 #include "MediaProbe.hpp"
@@ -26,32 +27,19 @@
 
 namespace {
 
-bool encoderAvailable(const char *id)
-{
-	const char *type = nullptr;
-	for (size_t i = 0; obs_enum_encoder_types(i, &type); i++) {
-		if (strcmp(type, id) == 0)
-			return true;
-	}
-	return false;
-}
 
 } // namespace
 
 OBSEncoderAutoRelease Engine::createVideoEncoder(const char *name, int bitrate)
 {
-	OBSDataAutoRelease settings = obs_data_create();
-	obs_data_set_string(settings, "rate_control", "CBR");
-	obs_data_set_int(settings, "bitrate", bitrate);
-	obs_data_set_int(settings, "keyint_sec", 2);
-
-	OBSEncoderAutoRelease encoder;
-	if (encoderAvailable("obs_nvenc_h264_tex"))
-		encoder = obs_video_encoder_create("obs_nvenc_h264_tex", name, settings, nullptr);
-	if (!encoder)
-		encoder = obs_video_encoder_create("obs_x264", name, settings, nullptr);
-	if (encoder)
+	VideoEncoders::Options options;
+	options.kbps = bitrate;
+	options.keyintSec = 2;
+	OBSEncoderAutoRelease encoder = VideoEncoders::create(name, options);
+	if (encoder) {
 		obs_encoder_set_video(encoder, obs_get_video());
+		blog(LOG_INFO, "[obsMix] '%s' encodes with %s", name, VideoEncoders::label(encoder).toUtf8().constData());
+	}
 	return encoder;
 }
 
@@ -336,7 +324,7 @@ bool Engine::startStream(int channel, QString *error)
 	obs_data_set_string(serviceSettings, "key", st.key.trimmed().toUtf8().constData());
 	const QByteArray name = QStringLiteral("Stream %1").arg(channel + 1).toUtf8();
 	rt.service = obs_service_create("rtmp_custom", name.constData(), serviceSettings, nullptr);
-	// NVENC (GPU) when there is one, else x264 (createVideoEncoder).
+	// The graphics card's encoder when there is one, else x264 (VideoEncoders).
 	rt.video = createVideoEncoder((name + " Video").constData(), st.videoKbps);
 	rt.audio = createAudioEncoder((name + " Audio").constData(), st.audioKbps);
 	if (!rt.service || !rt.video || !rt.audio) {
@@ -348,7 +336,7 @@ bool Engine::startStream(int channel, QString *error)
 	const video_output_info *voi = video_output_get_info(video);
 	if (!portrait && st.width > 0 && st.height > 0 && voi && (uint32_t(st.width) != voi->width || uint32_t(st.height) != voi->height)) {
 		obs_encoder_set_scaled_size(rt.video, uint32_t(st.width), uint32_t(st.height));
-		if (encoderAvailable("obs_nvenc_h264_tex"))
+		if (VideoEncoders::isHardware(rt.video))
 			obs_encoder_set_gpu_scale_type(rt.video, OBS_SCALE_BICUBIC); // scaled on the GPU too
 	}
 	rt.output = obs_output_create("rtmp_output", name.constData(), nullptr, nullptr);

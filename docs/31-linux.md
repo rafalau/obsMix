@@ -237,3 +237,29 @@ para a Intel. Medido com o projeto do usuário (1080p60), quadros perdidos em 10
   (um callback de tick da libobs liga/desliga cada display). Medido com o Fullscreen ligado: a 15 fps e a 30 fps,
   **0 perdidos em 60 s**; a 60 fps ~7 em 10 s. O vídeo continua decodificado no tamanho do arquivo; só a
   miniatura se atualiza menos.
+
+## Encoder de vídeo em máquina sem NVIDIA (2026-12-05)
+
+Pedido: "já estou pensando na distribuição... sempre vai ter alguém querendo ver o app num computador mais
+capado". Antes, toda saída (gravação, stream, RTSP, SRT, retorno da Video Call) usava NVENC ou caía direto no x264
+(processor). Agora a escolha é uma só, em `VideoEncoders.*`: **NVENC → placa Intel/AMD → x264**. No Linux a
+Intel/AMD é o VA-API (`ffmpeg_vaapi`); no Windows, Quick Sync (`obs_qsv11_v2`) e depois AMF (`h264_texture_amf`)
+— **o ramo do Windows não foi testado**. `OBSMIX_ENCODER=nvenc|vaapi|qsv|amf|x264` começa a lista ali (para
+simular uma máquina sem NVIDIA); `OBSMIX_GPU=integrated` desenha na placa integrada. O log diz qual encoder cada
+gravação/stream usou ("encodes with ...").
+
+Medido no notebook do usuário (RTX 5070 + Intel ARL), projeto do show (21 inputs, NDI x2 e RTSP ligados), gravando
+15 s pela API:
+
+| Placa que desenha / encoder | Render perdido gravando | Encoder pulou | Processador | Arquivo |
+|---|---|---|---|---|
+| NVIDIA / NVENC (normal) | 1 (0,1 %) | 1 | 90 % | ok, 902 quadros |
+| Intel / VA-API "textura" (`ffmpeg_vaapi_tex`) | 0 | **503** e a gravação não parava | 80 % | incompleto |
+| Intel / VA-API comum (`ffmpeg_vaapi`) — **o escolhido** | 122 (13,5 %) | 0 | 100 % | ok, 901 |
+| Intel / x264 | 198 (20,9 %) | 0 | 190 % | ok, 901 |
+
+A versão "textura" passa todos os encoders de hardware por uma única thread da libobs, um depois do outro; com
+dois 1080p60 na Intel ela atrasa e o encoder pula quadros. As perdas de render que sobram na Intel são da placa
+integrada desenhando esse projeto inteiro (21 janelinhas a 60 fps, duas saídas NDI). Ou seja: roda numa máquina
+sem NVIDIA, mas um projeto grande com várias saídas pede placa dedicada. Não testado: computador só com placa
+integrada (sem NVIDIA nenhuma), AMD, Windows.
