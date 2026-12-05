@@ -48,6 +48,7 @@ QLabel *infoBar(const QString &text, QWidget *parent)
 {
 	auto *label = new QLabel(text, parent);
 	label->setObjectName("info");
+	label->setWordWrap(true); // a long text breaks into lines instead of widening the window
 	return label;
 }
 
@@ -118,10 +119,8 @@ AddInputDialog::AddInputDialog(Engine *engine_, int page, QWidget *parent) : Pag
 	addPage(tr("Photos"), photosPage(), Icons::icon(Icons::Glyph::Photos));
 	addPage(tr("PowerPoint"),
 		filePage(Slides,
-			 tr("A presentation shown slide by slide, from the first one: Next / Previous on the input, "
-			    "the NextSlide / PreviousSlide functions (shortcuts, Stream Deck) or a phone on the same "
-			    "network at http://<this computer>:8088/slides. Its slides are prepared once (LibreOffice), "
-			    "so animations inside a slide are not played."),
+			 tr("A presentation shown slide by slide. Change slides on the input, with shortcuts / "
+			    "Stream Deck or from a phone (right-click the input > Copy Phone Control Link)."),
 			 QStringLiteral("slides"),
 			 tr("Presentations (*.pptx *.ppt *.pps *.ppsx *.odp *.key *.pdf);;All (*)")),
 		Icons::icon(Icons::Glyph::Photos));
