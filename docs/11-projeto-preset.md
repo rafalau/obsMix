@@ -179,3 +179,23 @@ apontada só a pasta dos vídeos, e a busca só olhava dentro dela).
   mudança aprendida); 2º apontamento na outra pasta → 6 de 6, Open, projeto com os 6 caminhos certos;
   reaberto sem apontar nada → 6 de 6 pelas mudanças lembradas. Não testado: Locate File (caixa de arquivo
   do Windows) e Stop no meio de uma pasta grande.
+
+## Abertura sem janela branca: inputs carregados no splash (2026-12-06, pedido do usuário)
+
+- **Antes:** o splash fechava e a janela aparecia antes de o projeto reabrir. A janela ficava branca uns 5 s e
+  parecia erro.
+  - Medido com um projeto de 22 inputs: mostrar a janela pela primeira vez levou 2,6 s, porque cria as janelas de
+    vídeo.
+  - Depois, 1,2 s para criar os inputs e 1,4 s até o primeiro desenho.
+- **Agora:**
+  - o splash continua aberto enquanto os inputs são criados, com "Loading inputs N of M: nome" para cada um
+    (`Engine::loadProgress`, chamado em `loadProject`);
+  - a barra: motor até 80 %, janela 81 %, inputs de 82 a 98 %, "Opening the window..." 99 %;
+  - a janela só aparece com tudo dentro, e o splash fecha 200 ms depois, quando ela já se desenhou;
+  - se aparecer a janela de arquivos faltando, o splash se esconde enquanto ela está aberta, senão ficaria por
+    cima dela.
+- **Testado:**
+  - com o projeto de 22 inputs, fotos do splash a cada ~0,3 s mostram cada input sendo carregado;
+  - a janela principal só fica visível no fim, e a primeira foto dela já está completa;
+  - `--demo` e `--selftest` abrem normalmente.
+- **Não testado:** a janela de arquivos faltando durante a abertura.

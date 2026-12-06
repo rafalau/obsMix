@@ -902,6 +902,8 @@ public:
 	// Recreates the inputs of a project (on top of the current ones). Files that no longer exist
 	// still become inputs (offline) and are listed in *missingFiles.
 	void loadProject(const QJsonObject &project, QStringList *missingFiles = nullptr);
+	// While a project's inputs are created: after each one (the splash shows it at start). Empty = nothing.
+	std::function<void(int done, int total, const QString &name)> loadProgress;
 	// One input, as saved in the project (also used to clone it).
 	QJsonObject inputJson(const Input *input) const;
 	Input *inputFromJson(const QJsonObject &input, QStringList *missingFiles);

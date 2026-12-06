@@ -247,8 +247,9 @@ int main(int argc, char *argv[])
 	{
 		Engine engine;
 		QString error;
+		// The engine fills the bar to 80 %: the rest is the window and the project's inputs.
 		const bool ok = engine.start(&error, [&splash](int percent, const QString &status) {
-			splash.setProgress(percent, status);
+			splash.setProgress(percent * 80 / 95, status);
 		});
 		if (!ok) {
 			splash.close();
@@ -257,13 +258,8 @@ int main(int argc, char *argv[])
 		}
 
 		{
-			splash.setProgress(98, QObject::tr("Opening the window..."));
+			splash.setProgress(81, QObject::tr("Preparing the window..."));
 			MainWindow window(&engine);
-			splash.setProgress(100, QObject::tr("Ready"));
-			window.showMaximized();
-			splash.close();
-			if (QApplication::arguments().contains(QStringLiteral("--demo")))
-				addDemoInputs(engine);
 			const QStringList args = QApplication::arguments();
 			// Later launches (the icon clicked again, a title or video opened with obsMix): this window
 			// comes up, and does what they asked.
@@ -300,12 +296,22 @@ int main(int argc, char *argv[])
 				project = std::make_unique<ProjectStore>(&engine);
 				project->uiState = [&window] { return window.uiState(); };
 				project->applyUiState = [&window](const QJsonObject &state) { window.applyUiState(state); };
-				project->locateMissing = [&window](const QString &name, const QJsonObject &p) {
-					return MissingFilesDialog::check(name, p, &window);
+				project->locateMissing = [&window, &splash](const QString &name, const QJsonObject &p) {
+					splash.hide(); // it stays on top: the dialog would be under it
+					const QJsonObject found = MissingFilesDialog::check(name, p, &window);
+					splash.show();
+					return found;
 				};
 				if (!args.contains(QStringLiteral("--blank"))) {
+					// The inputs are created while the splash is still up (it shows each one), before the
+					// window: the window used to come up blank for seconds while they loaded.
+					engine.loadProgress = [&splash](int done, int total, const QString &name) {
+						splash.setProgress(82 + 16 * done / std::max(1, total),
+								   QObject::tr("Loading inputs %1 of %2: %3").arg(done + 1).arg(total).arg(name));
+					};
 					QString notice;
 					project->restore(&notice);
+					engine.loadProgress = nullptr;
 					if (!notice.isEmpty())
 						window.showNotice(notice);
 				}
@@ -318,6 +324,14 @@ int main(int argc, char *argv[])
 					if (!args[i].startsWith(QLatin1String("--")) && QFileInfo(args[i]).isFile())
 						window.addFile(QFileInfo(args[i]).absoluteFilePath());
 			}
+			// The window comes up with everything in it. Making its video windows takes a few seconds the
+			// first time: the splash stays on top until the window has painted (the first turns of the
+			// event loop), so it is never seen blank.
+			splash.setProgress(99, QObject::tr("Opening the window..."));
+			window.showMaximized();
+			QTimer::singleShot(200, &splash, &QWidget::close);
+			if (args.contains(QStringLiteral("--demo")))
+				addDemoInputs(engine);
 			// The control API (docs/15): other apps drive obsMix over HTTP / TCP.
 			std::unique_ptr<ApiServer> api;
 			if (!selfTest)

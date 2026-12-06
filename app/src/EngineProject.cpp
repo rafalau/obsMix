@@ -428,8 +428,12 @@ void Engine::loadProject(const QJsonObject &project, QStringList *missingFiles)
 	layerAssetBase = int(assetList.size()); // the file's asset numbers come after these
 	loadAssets(project, missingFiles); // before the layers that use them
 	std::vector<Input *> created; // by position in the file (nullptr = could not be created)
-	for (const QJsonValue &value : project["inputs"].toArray())
+	const QJsonArray inputList = project["inputs"].toArray();
+	for (const QJsonValue &value : inputList) {
+		if (loadProgress)
+			loadProgress(int(created.size()), int(inputList.size()), value.toObject()["name"].toString());
 		created.push_back(inputFromJson(value.toObject(), missingFiles));
+	}
 
 	const QJsonArray transitionList = project["transitions"].toArray();
 	for (int i = 0; i < TransitionSlotCount && i < transitionList.size(); i++) {
