@@ -12,7 +12,11 @@ if [[ -z "${NDI_RUNTIME_DIR_V6:-}" && -f "$NDI_LIB/libndi.so.6" ]]; then
 fi
 # Laptops with two GPUs (integrated + NVIDIA, PRIME): render on the NVIDIA card, where NVENC encodes
 # straight from the texture. OBSMIX_GPU=integrated keeps the integrated one.
-if [[ "${OBSMIX_GPU:-nvidia}" == nvidia && -f /usr/share/glvnd/egl_vendor.d/10_nvidia.json ]] \
+# Only with two GPUs: on a desktop with the NVIDIA card alone this switched on the laptop's thumbnail pacing
+# (ObsDisplay, every other frame at 59.94), and a 1080i input arriving at 29.97 then stayed frozen in its tile
+# whenever its new frames fell on the frames not drawn (2026-12-05).
+GPUS=$(ls -d /sys/class/drm/card[0-9]* 2> /dev/null | grep -c -E 'card[0-9]+$' || true)
+if [[ "${OBSMIX_GPU:-nvidia}" == nvidia && "$GPUS" -gt 1 && -f /usr/share/glvnd/egl_vendor.d/10_nvidia.json ]] \
 	&& command -v nvidia-smi > /dev/null && nvidia-smi -L > /dev/null 2>&1; then
 	export __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia
 	export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/10_nvidia.json

@@ -131,6 +131,7 @@ InputTile::InputTile(Engine *engine_, Input *input, QWidget *parent) : QFrame(pa
 	thumbnail = new ObsDisplay(ObsDisplay::Mode::Source, this);
 	thumbnail->setThumbnail(true); // ~30 fps with PRIME offload (ObsDisplay.hpp)
 	thumbnail->setSource(in->sceneSource());
+	thumbnail->setPacedSource(in->source);
 	thumbnail->setPlaceholder(int(Placeholder::kindOf(in)));
 	thumbnail->setFixedHeight(ThumbHeight);
 	layout->addWidget(thumbnail);

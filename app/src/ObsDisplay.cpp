@@ -87,8 +87,14 @@ void ObsDisplay::paceThumbnails(void *, float)
 	std::lock_guard<std::mutex> lock(thumbnailMutex);
 	for (size_t i = 0; i < thumbnails.size(); i++) {
 		ObsDisplay *d = thumbnails[i];
-		if (d->display)
-			obs_display_set_enabled(d->display, d->drawing && (frame + i) % thumbnailDivisor == 0);
+		if (!d->display)
+			continue;
+		bool everyFrame = false;
+		if (d->pacedSource) {
+			OBSSourceAutoRelease s = obs_weak_source_get_source(d->pacedSource);
+			everyFrame = s && obs_source_get_deinterlace_mode(s) != OBS_DEINTERLACE_MODE_DISABLE;
+		}
+		obs_display_set_enabled(d->display, d->drawing && (everyFrame || (frame + i) % thumbnailDivisor == 0));
 	}
 }
 
@@ -109,6 +115,12 @@ void ObsDisplay::setThumbnail(bool on)
 		thumbnails.push_back(this);
 	else
 		thumbnails.erase(std::remove(thumbnails.begin(), thumbnails.end(), this), thumbnails.end());
+}
+
+void ObsDisplay::setPacedSource(obs_source_t *source)
+{
+	std::lock_guard<std::mutex> lock(thumbnailMutex);
+	pacedSource = OBSGetWeakRef(source);
 }
 
 ObsDisplay::~ObsDisplay()

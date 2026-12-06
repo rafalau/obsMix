@@ -35,6 +35,10 @@ public:
 	// project; elsewhere this changes nothing.
 	// OBSMIX_THUMBNAIL_FPS sets the rate (0 = every frame).
 	void setThumbnail(bool on);
+	// The input's own source behind a thumbnail. While it deinterlaces, its thumbnail is drawn on every
+	// frame even when paced: libobs drops a deinterlaced picture that is not drawn in its tick, so a 29.97
+	// interlaced input in a 59.94 project whose pictures fell on the frames not drawn stayed frozen in its tile.
+	void setPacedSource(obs_source_t *source);
 	void setBaseSize(uint32_t width, uint32_t height);
 	// Source mode: fit the source by its own size (any size), instead of the output canvas.
 	void setFitSource(bool on) { fitSource = on; }
@@ -86,6 +90,7 @@ private:
 	std::atomic<bool> drawing = true;
 	bool thumbnail = false;
 	static void paceThumbnails(void *, float);
+	OBSWeakSource pacedSource; // guarded by thumbnailMutex
 	std::mutex sourceMutex;
 	OBSSource source;
 	// 0 = follow the output size (Settings > Display); set for a source shown at its own size.

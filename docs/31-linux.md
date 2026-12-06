@@ -269,3 +269,23 @@ integrada (sem NVIDIA nenhuma), AMD, Windows.
 No Linux o obsMix usa as janelas de arquivo e de cor do próprio Qt (`Qt::AA_DontUseNativeDialogs` no `main.cpp`). As do
 GTK, pelo XWayland numa tela com escala 2×, abriam enormes (passavam para o outro monitor) e não diminuíam: tamanho
 mínimo de 1644×844 (medido). As do Qt diminuem até ~250×320.
+
+## Entrada entrelaçada parada no quadrinho fora do Preview (2026-12-06, achado no TriCaster)
+
+- **Sintoma:** uma captura 1080i (29,97) num projeto de 59,94 ficava parada no quadrinho até ir para o Preview.
+- **Causa:**
+  - o `obsmix-run.sh` ligava o modo de notebook híbrido (PRIME) em qualquer máquina com NVIDIA, inclusive desktop
+    de uma placa só;
+  - com esse modo, os quadrinhos são desenhados em 1 quadro a cada 2 (`ObsDisplay::paceThumbnails`);
+  - a libobs descarta a imagem desentrelaçada que não foi desenhada no tick dela, e a imagem nova caía sempre no
+    quadro não desenhado.
+- **Corrigido:**
+  - `obsmix-run.sh`: PRIME só com mais de uma placa de vídeo (`/sys/class/drm/cardN`);
+  - `ObsDisplay::setPacedSource`: o quadrinho de uma entrada que desentrelaça é desenhado em todo quadro, mesmo
+    com o ritmo ligado. Isso vale para o notebook híbrido com placa de captura entrelaçada.
+- **Testado:**
+  - no TriCaster, a correção do script: 20 de 20 capturas com o quadrinho andando;
+  - no Windows, o ritmo ligado à força (`OBSMIX_THUMBNAIL_FPS=30` num projeto 60p): os quadrinhos continuam
+    aparecendo e 0 quadros perdidos.
+- **Não testado:** a parte do desentrelaçamento com uma fonte 1080i de verdade. Nenhuma entrada do obsMix oficial
+  liga o desentrelaçamento hoje.
