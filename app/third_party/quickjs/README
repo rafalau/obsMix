@@ -1,0 +1,2 @@
+QuickJS-ng v0.18.0 (MIT), https://github.com/quickjs-ng/quickjs - quickjs-amalgam.zip of the release, unchanged
+(quickjs-libc, the file / OS access, is not built: obsMix scripts only reach the API). Used by src/ScriptRun.cpp (docs/40).

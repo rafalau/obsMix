@@ -7,12 +7,15 @@
 #include <QObject>
 #include "DataSource.hpp"
 #include "Engine.hpp"
+#include "NumberText.hpp"
 #include "PtzManager.hpp"
+#include "Scripts.hpp"
 #include "TitleSource.hpp"
 #include "Version.hpp"
 
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonObject>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QXmlStreamWriter>
@@ -151,6 +154,22 @@ QString titleField(Input *in, const Params &p, bool image)
 		if (f.image == image && index-- == 0)
 			return f.name;
 	return {};
+}
+
+// What a title's field shows now: the value given, else the design's own. False: no such field (or not read yet).
+bool fieldText(Engine *engine, Input *in, const QString &field, QString *text)
+{
+	const QHash<QString, QString> values = engine->titleValues(in);
+	if (const auto it = values.find(field); it != values.end()) {
+		*text = *it;
+		return true;
+	}
+	for (const Title::Field &f : TitleSource::fields(in->source))
+		if (f.name == field) {
+			*text = f.value;
+			return true;
+		}
+	return false;
 }
 
 int overlayIndex(const QString &function, int prefixLength)
@@ -366,6 +385,32 @@ Result run(Engine *engine, const QString &functionName, const Params &p)
 		// Hidden Inputs (docs/38): out of the main inputs (H1, H2...) and back.
 		t["hideinput"] = withInput([](Engine *e, Input *in, const Params &) { e->setHidden(in, true); });
 		t["showinput"] = withInput([](Engine *e, Input *in, const Params &) { e->setHidden(in, false); });
+		// Scripts (docs/40): Value = the script's name, or the code.
+		t["scriptstart"] = [](Engine *, Input *, const Params &p) -> Result {
+			QString error;
+			Scripts *s = Scripts::instance();
+			return s && s->start(p.value(QStringLiteral("Value")), &error) ? Result() : fail(error);
+		};
+		t["scriptstartdynamic"] = [](Engine *, Input *, const Params &p) -> Result {
+			QString error;
+			Scripts *s = Scripts::instance();
+			return s && s->startDynamic(p.value(QStringLiteral("Value")), &error) ? Result() : fail(error);
+		};
+		t["scriptstop"] = [](Engine *, Input *, const Params &p) -> Result {
+			if (Scripts *s = Scripts::instance())
+				s->stop(p.value(QStringLiteral("Value"))); // not running: already as asked
+			return {};
+		};
+		t["scriptstopdynamic"] = [](Engine *, Input *, const Params &) -> Result {
+			if (Scripts *s = Scripts::instance())
+				s->stopDynamic();
+			return {};
+		};
+		t["scriptstopall"] = [](Engine *, Input *, const Params &) -> Result {
+			if (Scripts *s = Scripts::instance())
+				s->stopAll();
+			return {};
+		};
 		// Raffle (docs/32)
 		t["raffledraw"] = [](Engine *e, Input *in, const Params &) -> Result {
 			if (!in || in->type != InputType::Raffle)
@@ -388,7 +433,16 @@ Result run(Engine *engine, const QString &functionName, const Params &p)
 			const QString field = titleField(in, p, false);
 			if (field.isEmpty())
 				return fail(QStringLiteral("Field not found"));
-			e->setTitleValue(in, field, p.value(QStringLiteral("Value")));
+			QString value = p.value(QStringLiteral("Value"));
+			// "+=10" / "-=10": the number in the field changes, written as it was (docs/40).
+			if (NumberText::isChange(value)) {
+				QString now, error;
+				if (!fieldText(e, in, field, &now))
+					return fail(QStringLiteral("Field not found: %1").arg(field));
+				if (!NumberText::apply(now, value, &value, &error))
+					return fail(error);
+			}
+			e->setTitleValue(in, field, value);
 			return {};
 		};
 		t["setimage"] = [](Engine *e, Input *in, const Params &p) -> Result {
@@ -927,6 +981,32 @@ bool activator(Engine *engine, const QString &name, const QString &inputParam, Q
 	return false;
 }
 
+QJsonObject inputInfo(Engine *engine, const QString &input)
+{
+	Input *in = findInput(engine, input);
+	if (!in)
+		return {};
+	const bool media = in->isMedia();
+	return {{"key", in->key},
+		{"number", engine->numberText(in)},
+		{"title", engine->inputLabel(in)},
+		{"type", typeName(in)},
+		{"state", !media || engine->isPlaying(in) ? QStringLiteral("Running") : QStringLiteral("Paused")},
+		{"position", media ? std::max<qint64>(0, obs_source_media_get_time(in->source)) : 0},
+		{"duration", media ? std::max<qint64>(0, obs_source_media_get_duration(in->source)) : 0}};
+}
+
+bool titleText(Engine *engine, const QString &input, const QString &field, QString *text)
+{
+	Input *in = findInput(engine, input);
+	if (!in || in->type != InputType::Title)
+		return false;
+	Params p;
+	if (!field.isEmpty())
+		p.insert(QStringLiteral("SelectedName"), field);
+	return fieldText(engine, in, titleField(in, p, false), text);
+}
+
 QList<QPair<QString, QStringList>> functionGroups()
 {
 	QStringList overlays;
@@ -977,6 +1057,9 @@ QList<QPair<QString, QStringList>> functionGroups()
 		 {QStringLiteral("NextSlide"), QStringLiteral("PreviousSlide"), QStringLiteral("SelectSlide"), QStringLiteral("FirstSlide"),
 		  QStringLiteral("LastSlide"), QStringLiteral("ReloadSlides")}},
 		{QStringLiteral("Raffle"), {QStringLiteral("RaffleDraw"), QStringLiteral("RaffleReset")}},
+		{QStringLiteral("Scripting"),
+		 {QStringLiteral("ScriptStart"), QStringLiteral("ScriptStop"), QStringLiteral("ScriptStopAll"),
+		  QStringLiteral("ScriptStartDynamic"), QStringLiteral("ScriptStopDynamic")}},
 		{QStringLiteral("Hidden Inputs"), {QStringLiteral("HideInput"), QStringLiteral("ShowInput")}},
 		{QStringLiteral("Data Sources"),
 		 {QStringLiteral("DataSourceNextRow"), QStringLiteral("DataSourcePreviousRow"), QStringLiteral("DataSourceSelectRow")}},
@@ -1093,7 +1176,15 @@ Usage usage(const QString &function)
 
 	// Titles, raffle, data
 	if (f == QLatin1String("settext"))
-		return {U::Required, QObject::tr("The text"), QObject::tr("The title's text (its first text field)")};
+		return {U::Required, QObject::tr("The text, or +=10 / -=10"),
+			QObject::tr("The title's text (its first text field); += and -= change the number in it")};
+	if (is({"scriptstart", "scriptstop"}))
+		return {U::None, QObject::tr("Script name"), f == QLatin1String("scriptstart") ? QObject::tr("Starts a script (Settings > Scripting)")
+												: QObject::tr("Stops a script")};
+	if (f == QLatin1String("scriptstartdynamic"))
+		return {U::None, QObject::tr("JavaScript code"), QObject::tr("Runs this code as a script")};
+	if (f.startsWith(QLatin1String("scriptstop")))
+		return {U::None, QString(), f == QLatin1String("scriptstopall") ? QObject::tr("Stops every script") : QObject::tr("Stops the dynamic script")};
 	if (f == QLatin1String("setimage"))
 		return {U::Required, QObject::tr("Image file"), QObject::tr("The title's picture")};
 	if (f == QLatin1String("titlebeginanimation"))

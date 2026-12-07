@@ -2,6 +2,8 @@
 #include "Omt.hpp"
 #include "Shortcuts.hpp"
 #include "ShortcutsWindow.hpp"
+#include "Scripts.hpp"
+#include "ScriptsPanel.hpp"
 #include "Widgets.hpp"
 
 #include "AudioEngine.hpp"
@@ -42,6 +44,8 @@ SettingsDialog::SettingsDialog(Engine *engine_, Page page, QWidget *parent) : Pa
 	addPage(tr("Web Controller / API"), apiPage()); // SettingsApi.cpp
 	::Shortcuts *shortcuts = ::Shortcuts::instance(); // the main window's (none in a bare test)
 	addPage(tr("Shortcuts"), shortcuts ? createShortcutsPanel(engine, shortcuts, this) : new QWidget(this)); // ShortcutsWindow.cpp
+	Scripts *scripts = Scripts::instance();
+	addPage(tr("Scripting"), scripts ? new ScriptsPanel(scripts, this) : new QWidget(this)); // ScriptsPanel.cpp
 	addPage(tr("About"), aboutPage());
 
 	footerLayout()->addStretch(1);

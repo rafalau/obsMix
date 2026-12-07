@@ -55,7 +55,8 @@ maiúscula ou minúscula.
 |---|---|
 | Troca | PreviewInput, ActiveInput, CutDirect, Cut (com Input: direto), Transition1–4, Fade/Merge/Wipe/Slide/Swipe/Zoom/CubeZoom/Fly (slot com esse nome, senão o 1), QuickPlay, FadeToBlack, SetFader (0–255) |
 | Overlays | OverlayInput1–8 (alterna), OverlayInputNIn, OverlayInputNOut / Off, OverlayInputNLast, OverlayInputAllOff |
-| Títulos | SetText, SetImage (SelectedName `Campo.Text` ou `Campo`, ou SelectedIndex), TitleBeginAnimation (TransitionIn/Out), StartCountdown / PauseCountdown / StopCountdown |
+| Títulos | SetText (Value `+=10` / `-=10` muda o número do campo, docs/40), SetImage (SelectedName `Campo.Text` ou `Campo`, ou SelectedIndex), TitleBeginAnimation (TransitionIn/Out), StartCountdown / PauseCountdown / StopCountdown |
+| Scripts (docs/40) | ScriptStart, ScriptStop (Value = nome), ScriptStopAll, ScriptStartDynamic (Value = código), ScriptStopDynamic |
 | Mídia | Play, Pause, PlayPause, Restart, Loop / LoopOn / LoopOff |
 | List / Photos | SelectIndex (Value a partir de 1), NextItem, PreviousItem, NextPicture, PreviousPicture, AutoPlayNextOn / Off / AutoPlayNext |
 | PowerPoint | NextSlide, PreviousSlide, FirstSlide, LastSlide, SelectSlide (Value a partir de 1), ReloadSlides; sem Input: a do ar, senão a do Preview, senão a primeira (docs/37) |

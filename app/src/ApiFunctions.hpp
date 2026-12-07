@@ -7,6 +7,7 @@
 #include <QStringList>
 
 class Engine;
+class QJsonObject;
 
 // The control API (docs/15): the functions and the state XML, compatible with the common switcher
 // API so apps written for it (the user's GC app) drive obsMix unchanged. Everything here runs on
@@ -25,6 +26,10 @@ Result run(Engine *engine, const QString &function, const QMap<QString, QString>
 QString stateXml(Engine *engine);
 bool compatibleXml();
 void setCompatibleXml(bool on); // saved, and used from the next XML on
+// For scripts (docs/40). An input (number, name, key, 0 = Preview, -1 = Output): key, number, title, type, state,
+// position, duration; empty when there is none. A title's text now (field empty: the first one); false: no such title / field.
+QJsonObject inputInfo(Engine *engine, const QString &input);
+bool titleText(Engine *engine, const QString &input, const QString &field, QString *text);
 // One digit per input: 0 off, 1 Program, 2 Preview (TCP "TALLY").
 QString tally(Engine *engine);
 // An activator's value for an input ("Input", "InputPreview", "InputPlaying", "AutoPlayNext"...);

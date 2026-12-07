@@ -9,6 +9,7 @@
 
 #include "AudioMixer.hpp"
 #include "Engine.hpp"
+#include "Scripts.hpp"
 #include "Ndi.hpp"
 #include "FlowLayout.hpp"
 #include "Icons.hpp"
@@ -821,12 +822,14 @@ void MainWindow::renameCategory(int index)
 
 QJsonObject MainWindow::uiState() const
 {
-	return QJsonObject{{"categories", QJsonArray::fromStringList(categoryNames)}, {"shortcuts", shortcuts->toJson()}};
+	return QJsonObject{{"categories", QJsonArray::fromStringList(categoryNames)}, {"shortcuts", shortcuts->toJson()},
+			   {"scripts", scripts->toJson()}};
 }
 
 void MainWindow::applyUiState(const QJsonObject &state)
 {
 	shortcuts->fromJson(state["shortcuts"].toArray()); // per preset (none in a new one)
+	scripts->fromJson(state["scripts"].toArray());
 	const QJsonArray names = state["categories"].toArray();
 	for (int i = 0; i < int(categoryNames.size()) && i < names.size(); i++) {
 		categoryNames[i] = names[i].toString();

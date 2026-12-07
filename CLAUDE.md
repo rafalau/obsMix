@@ -99,7 +99,8 @@ obsMix é uma **mesa de corte de vídeo ao vivo** própria — open source (GPL-
 | `app/src/VideoEncoders.*` | encoder H.264 de todas as saídas: NVENC → Intel/AMD (Linux VA-API; Windows Quick Sync, AMF) → x264; `OBSMIX_ENCODER` força o começo da lista (docs/31) |
 | `app/src/TransitionEffects.*`, `ShaderTransitions.*`, `EngineTransitions.cpp`, `SelfTestTransitions.cpp` | efeitos de transição: catálogo (OBS: Fade, Cut, Wipe com 29 desenhos, Slide/Swipe 4 direções, Fade to Black, Stinger com vídeo e ponto de corte; próprios por shader: Zoom, Cross Zoom, Fly, Fly Rotate, Merge, Cube, Cube Zoom), menu de cada botão, API `Function=<efeito>&Duration=` e `Stinger1..4` (docs/36) |
 | `app/src/OutputInput.*`, `SelfTestOutput.cpp` | input Output: o PGM como input (setinha do Add Input > Output), cópia da textura principal uma vez por quadro; no ar segura a última imagem (docs/39) |
-| `docs/` | uma doc por etapa (02–39; **31 = levantamento para Linux/Debian**, ainda não testado) |
+| `app/src/Scripts.*`, `ScriptRun.*`, `ScriptsPanel.*`, `NumberText.*`, `SelfTestScripts.cpp`, `third_party/quickjs` | scripts em JavaScript (Settings > Scripting): cada um na sua thread, chamadas à API feitas na thread da interface, salvos no preset; API ScriptStart/ScriptStop/ScriptStopAll/ScriptStartDynamic; `SetText` com `+=10`/`-=10` mantém o formato do número; `OBSMIX_SELFTEST_ONLY=scripts` (docs/40) |
+| `docs/` | uma doc por etapa (02–40; **31 = levantamento para Linux/Debian**, ainda não testado) |
 | `INSTALL-LINUX.md`, `scripts/linux-setup.sh` | instalar e terminar o porte no Linux (instruções para o agente de IA; script de montagem) |
 
 ## Compilar e rodar (Windows)

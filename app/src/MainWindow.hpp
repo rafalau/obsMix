@@ -221,6 +221,7 @@ private:
 	std::unique_ptr<SystemStats> systemStats; // CPU / GPU / memory like Task Manager, read on its own thread
 	QString notice;
 	ProjectStore *projectStore = nullptr;
+	class Scripts *scripts = nullptr;     // JavaScript (docs/40), saved with the project
 	class Shortcuts *shortcuts = nullptr; // keys -> control functions (docs/27), saved with the project
 	std::vector<QPushButton *> presetButtons;
 	bool confirmReplaceInputs(const QString &action);

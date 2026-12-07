@@ -223,6 +223,15 @@ target_sources(
     src/Placeholder.hpp
     src/PortraitSource.cpp
     src/OutputInput.cpp
+    src/NumberText.cpp
+    src/NumberText.hpp
+    src/Scripts.cpp
+    src/Scripts.hpp
+    src/ScriptRun.cpp
+    src/ScriptRun.hpp
+    src/ScriptsPanel.cpp
+    src/ScriptsPanel.hpp
+    src/SelfTestScripts.cpp
     src/SelfTestOutput.cpp
     src/Ptz.cpp
     src/PtzManager.cpp
@@ -274,6 +283,7 @@ target_sources(
     src/Midi.hpp
     third_party/qrcodegen/qrcodegen.cpp
     third_party/rtmidi/RtMidi.cpp
+    third_party/quickjs/quickjs-amalgam.c
     src/AudioMixer.cpp
     src/BigPreview.cpp
     src/VideoCall.cpp
@@ -312,7 +322,7 @@ endif()
 set_target_properties(obsmix PROPERTIES AUTOMOC ON AUTOUIC OFF AUTORCC ON)
 
 # NDI SDK headers only: the NDI runtime is loaded at run time (src/Ndi.cpp).
-target_include_directories(obsmix PRIVATE third_party/ndi third_party/omt third_party/qrcodegen third_party/rtmidi)
+target_include_directories(obsmix PRIVATE third_party/ndi third_party/omt third_party/qrcodegen third_party/rtmidi third_party/quickjs)
 
 # MIDI controllers (RtMidi, MIT; docs/27): WinMM on Windows, ALSA on Linux, CoreMIDI on macOS. Third-party
 # code: built without obsMix's warning level.
@@ -329,8 +339,11 @@ else()
 endif()
 if(MSVC)
   set_source_files_properties(third_party/rtmidi/RtMidi.cpp PROPERTIES COMPILE_OPTIONS "/W0;/WX-")
+  # QuickJS (MIT; scripts, docs/40) is C11 with atomics.
+  set_source_files_properties(third_party/quickjs/quickjs-amalgam.c PROPERTIES COMPILE_OPTIONS "/W0;/WX-;/std:c11;/experimental:c11atomics")
 else()
   set_source_files_properties(third_party/rtmidi/RtMidi.cpp PROPERTIES COMPILE_OPTIONS "-w")
+  set_source_files_properties(third_party/quickjs/quickjs-amalgam.c PROPERTIES COMPILE_OPTIONS "-w;-D_GNU_SOURCE")
 endif()
 
 target_link_libraries(obsmix PRIVATE OBS::libobs Qt6::Widgets Qt6::Svg Qt6::Network Qt6::CorePrivate FFmpeg::avformat FFmpeg::avcodec FFmpeg::avutil

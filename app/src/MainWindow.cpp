@@ -12,6 +12,7 @@
 #include "DataSourcesWindow.hpp"
 #include "Shortcuts.hpp"
 #include "TitleDesigner.hpp"
+#include "Scripts.hpp"
 #include "SettingsDialog.hpp"
 #include "AudioMixer.hpp"
 #include "BigPreview.hpp"
@@ -165,6 +166,7 @@ MainWindow::MainWindow(Engine *engine_, QWidget *parent)
 	updateTitle();
 	connect(engine, &Engine::videoFormatChanged, this, &MainWindow::updateTitle);
 	shortcuts = new Shortcuts(engine, this);
+	scripts = new Scripts(engine, this);
 	new InputTriggers(engine, this); // Input Settings > Triggers (docs/35)
 	resize(1600, 950);
 	setAcceptDrops(true);
