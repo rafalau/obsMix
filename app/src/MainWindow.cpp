@@ -1222,6 +1222,7 @@ void MainWindow::refreshState()
 
 	for (auto &[input, tile] : tiles)
 		tile->refresh();
+	previewMonitor.display->setPlaceholder(int(Placeholder::kindOf(engine->preview()))); // a guest comes or goes
 	mixer->refresh();
 
 	syncOutputButtons();

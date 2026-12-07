@@ -465,3 +465,6 @@ convidado oferecem. **Back to Automatic** volta tudo ao automático.
 - Botões ✕ Fechar da página do convidado em vermelho.
 - **Mensagem do convidado no obsMix**: aviso azul na janela principal, "Nome (Input): texto", por 10 s (a conversa
   inteira continua no Call Manager). `VideoCall::guestMessages` conta as mensagens; a janela confere no timer dela.
+- **Placeholder da chamada**: input de Video Call sem convidado conectado mostra, nos tiles e no Preview (nunca no ar),
+  a imagem "WAITING FOR GUEST" (câmera, verde-azulado) em vez de preto (`Placeholder::Kind::Call`). Some quando o
+  convidado conecta; confere a cada ciclo do timer da janela.

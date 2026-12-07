@@ -2,6 +2,7 @@
 
 #include "Engine.hpp"
 #include "Icons.hpp"
+#include "VideoCall.hpp"
 
 #include <QConicalGradient>
 #include <QLinearGradient>
@@ -24,6 +25,8 @@ Kind kindOf(const Input *in)
 		return in->type == InputType::AudioInput ? Kind::OfflineAudio : Kind::OfflineVideo;
 	if (in->type == InputType::AudioInput)
 		return Kind::Microphone;
+	if (in->type == InputType::Call && !VideoCall::guestConnected(in->source))
+		return Kind::Call;
 	if (in->type == InputType::Video) {
 		if (in->audioFile)
 			return Kind::Music;
@@ -50,7 +53,9 @@ QImage draw(Kind kind)
 	// Deep blue-violet, lighter in the middle (red when the device is not connected).
 	const QColor accent = kind == Kind::Loading ? QColor(0x8B, 0x6C, 0xFF)
 			      : offline ? QColor(0xE0, 0x30, 0x30)
-				      : kind == Kind::Microphone ? QColor(0x2E, 0x6B, 0xFF) : QColor(0x9B, 0x4D, 0xFF);
+				      : kind == Kind::Microphone ? QColor(0x2E, 0x6B, 0xFF)
+				      : kind == Kind::Call	 ? QColor(0x1F, 0xA8, 0x9A)
+								 : QColor(0x9B, 0x4D, 0xFF);
 	QLinearGradient base(0, 0, w, h);
 	base.setColorAt(0.0, QColor(0x0B, 0x10, 0x1C));
 	base.setColorAt(1.0, QColor(0x14, 0x0F, 0x24));
@@ -94,7 +99,7 @@ QImage draw(Kind kind)
 	p.drawEllipse(centre, 96, 96);
 
 	const double size = 120;
-	const Icons::Glyph glyph = kind == Kind::OfflineVideo			       ? Icons::Glyph::Camera
+	const Icons::Glyph glyph = (kind == Kind::OfflineVideo || kind == Kind::Call)        ? Icons::Glyph::Camera
 				   : (kind == Kind::Microphone || kind == Kind::OfflineAudio) ? Icons::Glyph::Microphone
 											      : Icons::Glyph::Headphones;
 	Icons::paint(p, glyph, QRectF(centre.x() - size / 2, centre.y() - size / 2, size, size), Qt::white);
@@ -121,7 +126,9 @@ QImage draw(Kind kind)
 		p.drawText(QRectF(0, h - 62, w, 34), Qt::AlignCenter, QStringLiteral("DEVICE NOT CONNECTED"));
 	} else {
 		p.drawText(QRectF(0, h - 92, w, 40), Qt::AlignCenter,
-			   kind == Kind::Microphone ? QStringLiteral("AUDIO INPUT") : QStringLiteral("MUSIC"));
+			   kind == Kind::Microphone ? QStringLiteral("AUDIO INPUT")
+			   : kind == Kind::Call     ? QStringLiteral("WAITING FOR GUEST")
+						    : QStringLiteral("MUSIC"));
 	}
 	return image;
 }
@@ -132,6 +139,7 @@ const QImage &image(Kind kind)
 {
 	static const QImage microphone = draw(Kind::Microphone);
 	static const QImage music = draw(Kind::Music);
+	static const QImage call = draw(Kind::Call);
 	static const QImage offlineVideo = draw(Kind::OfflineVideo);
 	static const QImage offlineAudio = draw(Kind::OfflineAudio);
 	static const QImage loading = draw(Kind::Loading);
@@ -141,6 +149,8 @@ const QImage &image(Kind kind)
 		return microphone;
 	case Kind::Music:
 		return music;
+	case Kind::Call:
+		return call;
 	case Kind::OfflineVideo:
 		return offlineVideo;
 	case Kind::OfflineAudio:

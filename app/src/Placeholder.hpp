@@ -9,9 +9,11 @@ struct Input;
 // sound input, EngineDevices.cpp), in the tiles and the Preview only - never on air. docs/23.
 namespace Placeholder {
 
+// Call: a Video Call with no guest connected (the picture behind it while it sends none).
 // Loading: a presentation being turned into slides (a spinner turns over it, ObsDisplay).
-enum class Kind { None, Microphone, Music, OfflineVideo, OfflineAudio, Loading };
-constexpr int KindCount = 6;
+// Everything from OfflineVideo on hides the input's own picture (ObsDisplay).
+enum class Kind { None, Microphone, Music, Call, OfflineVideo, OfflineAudio, Loading };
+constexpr int KindCount = 7;
 
 Kind kindOf(const Input *input);
 // The picture for that kind (drawn once, 960x540; flat white icon on a dark gradient).
