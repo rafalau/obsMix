@@ -45,6 +45,15 @@ button:disabled { opacity: .5; cursor: default; }
 
 .panel { position: absolute; right: 12px; bottom: 80px; width: min(360px, calc(100% - 24px)); background: var(--panel); border: 1px solid var(--line);
          border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.panelHead { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
+.panel .close { padding: 6px 12px; background: #2A323B; font-size: 14px; }
+.panel .close::before { content: '\2715  '; }
+.round { position: relative; }
+.badge { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box;
+         border-radius: 10px; background: #E53935; color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
+#chatNotice { position: absolute; left: 12px; right: 12px; bottom: 80px; margin: 0 auto; max-width: 520px; padding: 12px 14px;
+              background: #1E4FB8; color: #fff; border-radius: 8px; box-shadow: 0 4px 16px #0008; cursor: pointer;
+              overflow: hidden; text-overflow: ellipsis; white-space: nowrap; z-index: 5; }
 .panel label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--dim); }
 #chatLog { max-height: 40vh; overflow-y: auto; font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
 #chatLog .me { color: #8FD1A0; }

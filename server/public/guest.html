@@ -27,6 +27,7 @@
     </div>
     <div id="tally"></div>
   </div>
+  <div id="chatNotice" hidden></div>
   <div id="bar">
     <button id="mic" class="round" type="button"></button>
     <button id="cam" class="round" type="button"></button>
@@ -38,10 +39,12 @@
     <button id="leave" class="round danger" type="button"></button>
   </div>
   <div id="settings" class="panel" hidden>
+    <div class="panelHead"><span data-t="settings"></span><button id="settingsClose" class="close" type="button" data-t="close"></button></div>
     <label><span data-t="camera"></span><select id="camSelect"></select></label>
     <label><span data-t="microphone"></span><select id="micSelect"></select></label>
   </div>
   <div id="chat" class="panel" hidden>
+    <div class="panelHead"><span data-t="chat"></span><button id="chatClose" class="close" type="button" data-t="close"></button></div>
     <div id="chatLog"></div>
     <form id="chatForm"><input id="chatText" maxlength="500" autocomplete="off"><button type="submit" data-t="send"></button></form>
   </div>

@@ -898,7 +898,7 @@ void callDefaults(obs_data_t *settings)
 	obs_data_set_default_int(settings, "call_fps", 30);
 	obs_data_set_default_int(settings, "call_guest_kbps", 0); // auto
 	obs_data_set_default_bool(settings, "call_agc", false);   // no automatic gain: it pumps on air
-	obs_data_set_default_bool(settings, "call_ns", true);
+	obs_data_set_default_bool(settings, "call_ns", false); // off unless asked: it can eat the voice
 	obs_data_set_default_bool(settings, "call_ec", true);
 	obs_data_set_default_bool(settings, "call_self_view", true); // the guest sees their own picture
 	obs_data_set_default_int(settings, "call_self_corner", 3);  // bottom right

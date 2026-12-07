@@ -27,6 +27,7 @@ const T = {
     left: 'You left the call.', camera: 'Camera', microphone: 'Microphone', send: 'Send', showMe: 'Show my picture',
     studioSoon: 'The studio picture appears here', rejoin: 'Join again',
     waitingPicture: 'Connected - waiting for the studio picture...', camOff: 'Camera off',
+    settings: 'Settings', chat: 'Chat', close: 'Close', newMessage: 'New message',
   },
   pt: {
     name: 'Seu nome', join: 'Entrar', askDevices: 'A câmera e o microfone são pedidos quando você entrar.',
@@ -37,6 +38,7 @@ const T = {
     left: 'Você saiu da chamada.', camera: 'Câmera', microphone: 'Microfone', send: 'Enviar', showMe: 'Mostrar minha imagem',
     studioSoon: 'A imagem do estúdio aparece aqui', rejoin: 'Entrar de novo',
     waitingPicture: 'Conectado - aguardando a imagem do estúdio...', camOff: 'Câmera desabilitada',
+    settings: 'Configurações', chat: 'Chat', close: 'Fechar', newMessage: 'Nova mensagem',
   },
 };
 const lang = (navigator.language || 'en').toLowerCase().startsWith('pt') ? 'pt' : 'en';
@@ -70,7 +72,7 @@ let myName = '';
 let joined = false;
 let ice = [{ urls: 'stun:stun.l.google.com:19302' }]; // replaced by the server's ('welcome')
 let config = {
-  mic: true, cam: true, micId: '', camId: '', height: 720, fps: 30, kbps: 0, agc: false, ns: true, ec: true, locked: false,
+  mic: true, cam: true, micId: '', camId: '', height: 720, fps: 30, kbps: 0, agc: false, ns: false, ec: true, locked: false,
   selfView: true, selfCorner: 3, // the guest's own picture: shown, bottom right (0 top left, 1 top right, 2 bottom left)
 };
 let devices = { mics: [], cams: [] };
@@ -168,7 +170,7 @@ function audioConstraints() {
   // No automatic gain unless obsMix asks: it pumps the level on air.
   return {
     deviceId: config.micId ? { exact: config.micId } : undefined,
-    autoGainControl: !!config.agc, echoCancellation: config.ec !== false, noiseSuppression: config.ns !== false, channelCount: 1,
+    autoGainControl: !!config.agc, echoCancellation: config.ec !== false, noiseSuppression: !!config.ns, channelCount: 1,
   };
 }
 
@@ -356,7 +358,7 @@ function sendState() {
     micId: test ? 'test' : currentId('audio'), camId: test ? 'test' : currentId('video'),
     mics: devices.mics, cams: devices.cams,
     width: vs.width || 0, height: vs.height || 0, fps: Math.round(vs.frameRate || 0),
-    agc: !!config.agc, ns: config.ns !== false, ec: config.ec !== false,
+    agc: !!config.agc, ns: !!config.ns, ec: config.ec !== false,
     selfView: !!config.selfView, selfCorner: config.selfCorner & 3,
     camCaps: test ? {} : cameraCaps(v), camNow: test ? {} : cameraNow(v),
   });
@@ -377,7 +379,31 @@ function addChat(text, mine) {
   if (mine) line.className = 'me';
   $('chatLog').append(line);
   $('chatLog').scrollTop = $('chatLog').scrollHeight;
-  if (!mine && $('chat').hidden) $('chatButton').classList.add('off');
+  if (!mine && $('chat').hidden) notifyMessage(text);
+}
+
+// A message from the studio while the chat is closed: a count on the chat button, the message itself above the
+// bar for a few seconds (a tap opens the chat), a short vibration on phones and the count in the tab's title.
+// No sound: the guest's speakers would put it into their microphone, on air.
+let unread = 0;
+let noticeTimer = 0;
+function notifyMessage(text) {
+  unread++;
+  $('chatBadge').textContent = unread > 9 ? '9+' : String(unread);
+  $('chatBadge').hidden = false;
+  $('chatNotice').textContent = text;
+  $('chatNotice').hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { $('chatNotice').hidden = true; }, 8000);
+  if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
+  document.title = `(${unread}) ${t('newMessage')} - obsMix Call`;
+}
+
+function readMessages() {
+  unread = 0;
+  $('chatBadge').hidden = true;
+  $('chatNotice').hidden = true;
+  document.title = 'obsMix Call';
 }
 
 // --- Test page: what arrives from obsMix --------------------------------------------------
@@ -573,7 +599,7 @@ if (!room) {
   $('lobbyStatus').textContent = t('askDevices');
   $('camOff').textContent = t('camOff');
   $('settingsButton').innerHTML = ICON.gear;
-  $('chatButton').innerHTML = ICON.chat;
+  $('chatButton').innerHTML = ICON.chat + '<span id="chatBadge" class="badge" hidden></span>';
   $('leave').innerHTML = ICON.leave;
   // Full screen (not on iPhone: Safari only puts a video alone on the whole screen, without the bar).
   const root = document.documentElement;
@@ -595,7 +621,10 @@ if (!room) {
   $('mic').onclick = () => setMic(!stream.getAudioTracks().some((x) => x.enabled));
   $('cam').onclick = () => setCam(!stream.getVideoTracks().some((x) => x.enabled));
   $('settingsButton').onclick = () => { $('settings').hidden = !$('settings').hidden; $('chat').hidden = true; };
-  $('chatButton').onclick = () => { $('chat').hidden = !$('chat').hidden; $('settings').hidden = true; $('chatButton').classList.remove('off'); };
+  $('chatButton').onclick = () => { $('chat').hidden = !$('chat').hidden; $('settings').hidden = true; readMessages(); };
+  $('chatNotice').onclick = () => { $('chat').hidden = false; $('settings').hidden = true; readMessages(); };
+  $('settingsClose').onclick = () => { $('settings').hidden = true; };
+  $('chatClose').onclick = () => { $('chat').hidden = true; };
   $('leave').onclick = () => end(t('left'));
   $('self').onclick = () => {
     if (config.locked) return;

@@ -450,3 +450,12 @@ convidado oferecem. **Back to Automatic** volta tudo ao automático.
   (`setTimeout(sendState, 600)`) e o controle do obsMix começa dali. **Marcar Auto** esquece o valor fixo antigo.
   Medido na C920 (Chrome, Linux): no automático o driver estava em 4424 K e 50 ms de exposição, e o Chrome ainda dizia
   o último valor manual (2800 K). Ao desmarcar, a câmera ficou em 4424 K / 50 ms e o Chrome passou a dizer isso.
+
+## Ajustes da página do convidado (2026-12-06)
+
+- **Noise suppression** vem desligado (`call_ns` padrão false, e a página também começa sem ele). Ele pode comer a voz;
+  o operador liga no Call Manager quando precisa.
+- Os painéis Configurações e Chat têm um botão **✕ Fechar** no alto (antes era preciso tocar de novo no mesmo ícone).
+- **Mensagem nova** do estúdio com o chat fechado: número vermelho no botão do chat, a mensagem numa faixa azul acima da
+  barra por 8 s (um toque abre o chat), vibração curta no celular e o número no título da aba. Sem som: a caixa de som
+  do convidado levaria o aviso para o microfone dele, e daí para o ar.
