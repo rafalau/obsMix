@@ -231,6 +231,7 @@ struct Call : std::enable_shared_from_this<Call> {
 	// Picture-stall diagnostics (logged while it is stopped): packets in, decoder errors, keyframe requests.
 	std::atomic<quint64> videoPackets{0}, decodeErrors{0}, keyframeAsks{0}, keyframeAsksSent{0};
 	std::shared_ptr<RtpCounts> videoRtp = std::make_shared<RtpCounts>();
+	std::atomic<quint64> emptyPictures{0}; // pictures left with nothing by a lost packet (not decoded)
 	std::atomic<quint64> decoderResets{0};
 	std::atomic<quint64> audioInserts{0}, audioTrims{0}, audioLostSamples{0}; // AudioTimeline (decode thread)
 	bool decoderResetThisStall = false; // control thread

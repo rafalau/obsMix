@@ -330,6 +330,21 @@ void SelfTest::addCallChecks()
 			      .arg(g.state["mic"].toBool())
 			      .arg(g.state["cam"].toBool())
 			      .arg(g.state["selfView"].toBool()));
+		// A lost packet leaves an empty picture: the next ones go on (they froze for seconds).
+		if (callInput) {
+			callRecoveryBefore = VideoCall::recovery(callInput->source);
+			callFramesBefore = VideoCall::videoFrames(callInput->source);
+			VideoCall::testEmptyPicture(callInput->source);
+		}
+	});
+	add(1500, [this] {
+		const VideoCall::Recovery r = callInput ? VideoCall::recovery(callInput->source) : VideoCall::Recovery{};
+		const quint64 pictures = callInput ? VideoCall::videoFrames(callInput->source) - callFramesBefore : 0;
+		check(QStringLiteral("video call: quadro vazio (pacote perdido) nao para a imagem"),
+		      pictures > 25 && r.decoderReopens == callRecoveryBefore.decoderReopens,
+		      QStringLiteral("%1 pictures in the 1.5 s after it, decoder reopened %2")
+			      .arg(pictures)
+			      .arg(r.decoderReopens - callRecoveryBefore.decoderReopens));
 		// The guest's picture stops while the sound goes on (seen on air: keyframes did not help).
 		if (callInput) {
 			callRecoveryBefore = VideoCall::recovery(callInput->source);

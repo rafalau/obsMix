@@ -143,6 +143,7 @@ private:
 	bool callBusWasEnabled = false;
 	bool callGuestMuteKept = false;
 	VideoCall::Recovery callRecoveryBefore;
+	quint64 callFramesBefore = 0;
 	QString callProfile;
 	std::vector<int> callDelays;
 	uint32_t callLagBefore = 0;

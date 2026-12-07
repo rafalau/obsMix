@@ -76,6 +76,8 @@ struct Recovery {
 Recovery recovery(obs_source_t *source);
 // --selftest: the guest's picture is thrown away until the guest page is asked to restart it.
 void testBreakPicture(obs_source_t *source);
+// --selftest: an empty picture, as a lost packet leaves; the next ones must go on.
+void testEmptyPicture(obs_source_t *source);
 
 // Return feed (Engine, EngineCall.cpp). The sink can be called from any thread, also after the
 // input is gone (then it does nothing).

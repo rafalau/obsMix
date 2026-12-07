@@ -319,6 +319,16 @@ void Call::decodeLoop()
 		}
 		if (resetVideoDecoder.exchange(false))
 			avcodec_free_context(&video); // its clock goes on: no jump in the picture's timing
+		// A lost RTP packet can leave a picture with nothing in it (its only fragment with a start is gone).
+		// FFmpeg takes an empty packet as "the stream ended" and then refuses everything, keyframes too: the
+		// guest's picture froze while the sound went on (docs/25).
+		if (p.data.empty()) {
+			if (p.video) {
+				emptyPictures++;
+				wantKeyframe = true;
+			}
+			continue;
+		}
 		AVCodecContext *&ctx = p.video ? video : audio;
 		if (!ctx)
 			ctx = openDecoder(p.video ? AV_CODEC_ID_H264 : AV_CODEC_ID_OPUS);
@@ -336,6 +346,10 @@ void Call::decodeLoop()
 				av_strerror(sent, err, sizeof(err));
 				blog(LOG_INFO, "[obsMix Call] '%s': decoder refused %d bytes (%s), NAL types %s",
 				     obs_source_get_name(source), packet->size, err, nalTypes(packet->data, packet->size).c_str());
+			}
+			if (sent == AVERROR_EOF) { // ended for whatever reason: it will never take another picture
+				avcodec_free_context(&ctx); // (opened again with the next one)
+				continue;
 			}
 		}
 		// No lip-sync holds (they moved the timestamps back and forth): each stream on its own clock.

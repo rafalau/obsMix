@@ -369,7 +369,7 @@ convidado a câmera seguia normal.
   recusava **todos** os quadros; os pedidos de quadro-chave (mais de 1.000 no show) não resolviam. Só o Reset (nova
   conexão) trazia a imagem de volta, por pouco tempo. Outros dois convidados, com a mesma webcam e o mesmo
   servidor, não pararam nenhuma vez.
-- **Causa: ainda não achada.** Suspeitas:
+- **Causa provável achada em 2026-12-07** (ver "Quadro vazio", abaixo). As suspeitas da época:
   - o navegador do convidado troca de codificador (o do chip de vídeo → outro) e passa a mandar algo que não
     decodificamos;
   - pacotes de enchimento (padding, bit P do RTP) que o navegador manda para sondar a rede quando a imagem pede
@@ -394,6 +394,17 @@ convidado a câmera seguia normal.
   página ser chamada. Ela volta sem conexão nova: ~7 s, decodificador aberto 1 vez, página chamada 1 vez.
 - **Não testado**: com o convidado real. O teste não prova que reiniciar o envio na página resolve o caso do show;
   ele só prova que o obsMix chega a pedir e que a imagem segue depois do pedido.
+
+## Quadro vazio: a imagem congelava, o som seguia (2026-12-07)
+
+- **Causa**: quando a rede perde o começo de um quadro, o montador de H.264 da libdatachannel descarta o resto e entrega
+  um quadro de 0 bytes. O FFmpeg entende um pacote vazio como "fim do vídeo" e recusa tudo depois dele ("End of file"),
+  inclusive quadros-chave. A imagem só voltava quando o decodificador era reaberto (3 s parado).
+- **Como se viu**: numa chamada real com ~0,8 % de perda, 25 paradas em 6 min; em cada uma, pacotes recebidos − erros −
+  quadros decodificados subia exatamente 1. Repetido fora do app: um pacote vazio e os 91 seguintes recusados.
+- **Correção** (`Call::decodeLoop`): quadro vazio não vai ao decodificador e pede um quadro-chave; se ainda assim o
+  decodificador responder "End of file", é reaberto na hora. O log de 5 em 5 min mostra quantos vieram vazios (`empty`).
+- **Selftest**: "quadro vazio (pacote perdido) nao para a imagem" (`OBSMIX_SELFTEST_ONLY=call`).
 
 ## Som do convidado sem estalos e sem encher o buffer (2026-12-03, depois do show)
 
