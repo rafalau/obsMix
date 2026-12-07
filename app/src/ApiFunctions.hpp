@@ -25,7 +25,8 @@ Result run(Engine *engine, const QString &function, const QMap<QString, QString>
 Result check(Engine *engine, const QString &function, const QMap<QString, QString> &params);
 // The state as XML (GET /api without a Function, TCP "XML"). Its root is <obsmix>, or the reference program's
 // root when "Compatible with other controllers" is on (Settings > Web Controller / API, docs/15).
-QString stateXml(Engine *engine);
+// withHidden: the Hidden Inputs too (number="H1".., hidden="True"), only for who asks (/api?Hidden=1).
+QString stateXml(Engine *engine, bool withHidden = false);
 bool compatibleXml();
 void setCompatibleXml(bool on); // saved, and used from the next XML on
 // For scripts (docs/40). An input (number, name, key, 0 = Preview, -1 = Output): key, number, title, type, state,

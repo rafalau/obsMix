@@ -148,7 +148,10 @@ private:
 			return;
 		}
 		if (function.isEmpty()) {
-			ask([] { return QByteArray("XML"); }, [respond](const QByteArray &xml) { respond(200, "text/xml", xml); });
+			// Hidden=1: the Hidden Inputs too (H1, H2...), for the programs that know them.
+			const bool hidden = params.value(QStringLiteral("Hidden")) == QLatin1String("1");
+			ask([hidden] { return QByteArray(hidden ? "XMLHIDDEN" : "XML"); },
+			    [respond](const QByteArray &xml) { respond(200, "text/xml", xml); });
 			return;
 		}
 		ask([function, params] { return QByteArray("FN") + function.toUtf8() + '\n' + encode(params); },
@@ -242,7 +245,7 @@ private:
 	{
 		static const QStringList known{QStringLiteral("Input"), QStringLiteral("Value"), QStringLiteral("Duration"),
 					       QStringLiteral("SelectedName"), QStringLiteral("SelectedIndex"), QStringLiteral("Mix"),
-					       QStringLiteral("Channel")};
+					       QStringLiteral("Channel"), QStringLiteral("Hidden")};
 		for (const QString &k : known)
 			if (k.compare(key, Qt::CaseInsensitive) == 0)
 				return k;
@@ -273,6 +276,8 @@ QByteArray answer(Engine *engine, const QByteArray &request)
 		return {};
 	if (request == "XML")
 		return ApiFunctions::stateXml(engine).toUtf8();
+	if (request == "XMLHIDDEN")
+		return ApiFunctions::stateXml(engine, true).toUtf8();
 	if (request == "TALLY")
 		return ApiFunctions::tally(engine).toUtf8();
 	if (request == "SLIDES")

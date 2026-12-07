@@ -859,8 +859,12 @@ void setCompatibleXml(bool on)
 	QSettings().setValue(QStringLiteral("api/compatibleXml"), on);
 }
 
-QString stateXml(Engine *engine)
+QString stateXml(Engine *engine, bool withHidden)
 {
+	// "5"; a hidden input is "H2" when asked for, else 0 (as if it were not there).
+	auto number = [engine, withHidden](const Input *in) {
+		return withHidden && in && in->hidden ? engine->numberText(in) : QString::number(engine->shownNumberOf(in));
+	};
 	QString out;
 	QXmlStreamWriter x(&out);
 	// Compatible: the root name and version that controllers made for the reference program look for.
@@ -873,12 +877,14 @@ QString stateXml(Engine *engine)
 	const auto &list = engine->inputs();
 	for (size_t i = 0; i < list.size(); i++) {
 		Input *in = list[i].get();
-		if (in->hidden)
+		if (in->hidden && !withHidden)
 			continue; // as if it were not there (controllers number the inputs they get); Input=H1 still finds it
 		const QString title = engine->inputLabel(in);
 		x.writeStartElement(QStringLiteral("input"));
 		x.writeAttribute(QStringLiteral("key"), keyOf(in));
-		x.writeAttribute(QStringLiteral("number"), QString::number(engine->shownNumberOf(in)));
+		x.writeAttribute(QStringLiteral("number"), number(in));
+		if (in->hidden)
+			x.writeAttribute(QStringLiteral("hidden"), boolText(true));
 		x.writeAttribute(QStringLiteral("type"), typeName(in));
 		x.writeAttribute(QStringLiteral("title"), title);
 		x.writeAttribute(QStringLiteral("shortTitle"), title);
@@ -939,12 +945,12 @@ QString stateXml(Engine *engine)
 		x.writeStartElement(QStringLiteral("overlay"));
 		x.writeAttribute(QStringLiteral("number"), QString::number(i + 1));
 		if (Input *on = engine->overlay(i))
-			x.writeCharacters(QString::number(engine->shownNumberOf(on)));
+			x.writeCharacters(number(on));
 		x.writeEndElement();
 	}
 	x.writeEndElement();
-	x.writeTextElement(QStringLiteral("preview"), QString::number(engine->shownNumberOf(engine->preview())));
-	x.writeTextElement(QStringLiteral("active"), QString::number(engine->shownNumberOf(engine->program())));
+	x.writeTextElement(QStringLiteral("preview"), number(engine->preview()));
+	x.writeTextElement(QStringLiteral("active"), number(engine->program()));
 	x.writeTextElement(QStringLiteral("fadeToBlack"), boolText(engine->ftbActive()));
 	// obsMix's own: the frame counters (the status bar's Drops), to watch a show from outside and to
 	// find what costs frames (the stress test, docs/09).

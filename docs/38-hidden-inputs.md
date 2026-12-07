@@ -14,7 +14,9 @@ e ficam numa aba própria.
 - **Salvo no preset** (`"hidden": true` na entrada).
 - **API**: `Input=5` conta só os inputs principais; `Input=H1` acha um escondido; `Function=HideInput` /
   `ShowInput`. O XML de estado não lista os escondidos (controladores numeram os inputs que recebem);
-  `<preview>`/`<active>` dão 0 quando o input lá é escondido.
+  `<preview>`/`<active>` dão 0 quando o input lá é escondido. Quem conhece os escondidos pede `GET /api?Hidden=1`: o
+  mesmo XML com eles também (`number="H1" hidden="True"`), e H1 em `<overlays>`/`<preview>`/`<active>`. É o que o
+  obsMix Tittle Operator usa para escolher o GC e a List.
 
 Por dentro: `Input::hidden`; `Engine::numberText` ("5" / "H2"), `shownNumberOf`, `inputByNumberText`, `setHidden`.
 `Engine::numberOf` continua sendo a posição na lista inteira: é o que o projeto, o MultiView e as saídas guardam,
@@ -22,3 +24,7 @@ então esconder não muda nada salvo.
 
 Testado (2026-12-07, cópia do projeto em sandbox): HideInput no input 3 → XML com 5 inputs numerados 1–5, aba
 "Hidden Inputs (1)", Preview mostrando "H1" (PreviewInput Input=H1), ShowInput H1 → 6 inputs de novo.
+
+`/api?Hidden=1` testado (2026-12-07, Linux, projeto real com 5 escondidos): `/api` igual ao de antes (5 inputs, 1–5);
+com `Hidden=1`, os mesmos mais H1–H5. O obsMix Tittle Operator lista os escondidos nas escolhas de input. Não testado:
+H em `<overlays>`/`<preview>`/`<active>` e uma List escondida. O `--selftest` não foi rodado.
