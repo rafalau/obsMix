@@ -721,10 +721,11 @@ void Call::dropPeer(bool takeNext)
 
 // ---------------------------------------------------------------------------
 // Control thread: the control channel with the guest page
-//   obsMix -> page: {t:"config", mic, cam, micId, camId, height, fps, kbps, agc, ns, ec, locked}
+//   obsMix -> page: {t:"config", mic, cam, micId, camId, height, fps, kbps, agc, ns, ec, locked, camera:{...}}
 //                   {t:"tally", state:"program"|"preview"|"off"}, {t:"chat", from, text}, {t:"hangup"}
 //   page -> obsMix: {t:"state", mic, cam, micId, camId, mics:[{id,label}], cams:[...], width,
-//                    height, fps, agc, ns, ec}, {t:"chat", text}, {t:"report", ...} (test page)
+//                    height, fps, agc, ns, ec, camCaps:{key:{min,max,step}|{modes}}, camNow:{key:value}},
+//                    {t:"chat", text}, {t:"report", ...} (test page)
 
 void Call::sendControl(const QJsonObject &m)
 {
@@ -803,6 +804,8 @@ QJsonObject guestConfigOf(obs_data_t *s)
 		{"locked", obs_data_get_bool(s, "call_locked")},
 		{"selfView", obs_data_get_bool(s, "call_self_view")},
 		{"selfCorner", int(obs_data_get_int(s, "call_self_corner"))},
+		// The webcam's picture controls (Call Manager > Guest Camera): {whiteBalanceMode, colorTemperature, ...}
+		{"camera", QJsonDocument::fromJson(QByteArray(obs_data_get_string(s, "call_camera"))).object()},
 	};
 }
 

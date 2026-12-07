@@ -108,6 +108,49 @@ async function forceWide(track) {
   }).catch(() => {});
 }
 
+// The webcam's own picture controls, set from obsMix (Call Manager > Guest Camera) so the picture does not
+// drift in colour, brightness or focus. A mode key ('manual' / 'continuous') unlocks its value key.
+const CAMERA_KEYS = ['whiteBalanceMode', 'colorTemperature', 'exposureMode', 'exposureTime', 'exposureCompensation',
+  'focusMode', 'focusDistance', 'brightness', 'contrast', 'saturation', 'sharpness', 'zoom'];
+
+function cameraCaps(track) {
+  const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+  const out = {};
+  for (const k of CAMERA_KEYS) {
+    const c = caps[k];
+    if (Array.isArray(c) && c.length) out[k] = { modes: c };
+    else if (c && typeof c.min === 'number' && typeof c.max === 'number' && c.max > c.min) out[k] = { min: c.min, max: c.max, step: c.step || 0 };
+  }
+  return out;
+}
+
+function cameraNow(track) {
+  const s = track ? track.getSettings() : {};
+  const out = {};
+  for (const k of CAMERA_KEYS) if (s[k] !== undefined) out[k] = s[k];
+  return out;
+}
+
+// obsMix's values, those this camera has; modes first (a manual value needs its manual mode). Values
+// obsMix does not set go back to automatic.
+async function applyCamera(track) {
+  if (!track || test || !track.applyConstraints) return;
+  const caps = cameraCaps(track);
+  const wanted = config.camera || {};
+  const modes = {};
+  const values = {};
+  for (const k of Object.keys(caps)) {
+    if (caps[k].modes) {
+      if (wanted[k] !== undefined && caps[k].modes.includes(wanted[k])) modes[k] = wanted[k];
+      else if (caps[k].modes.includes('continuous')) modes[k] = 'continuous';
+    } else if (typeof wanted[k] === 'number') {
+      values[k] = Math.min(caps[k].max, Math.max(caps[k].min, wanted[k]));
+    }
+  }
+  if (Object.keys(modes).length) await track.applyConstraints({ advanced: [modes] }).catch(() => {});
+  if (Object.keys(values).length) await track.applyConstraints({ advanced: [{ ...modes, ...values }] }).catch(() => {});
+}
+
 function audioConstraints() {
   // No automatic gain unless obsMix asks: it pumps the level on air.
   return {
@@ -201,7 +244,7 @@ async function reopen(kind) {
     }
   }
   track.enabled = kind === 'video' ? config.cam : config.mic;
-  if (kind === 'video') await forceWide(track);
+  if (kind === 'video') { await forceWide(track); await applyCamera(track); }
   if (old) stream.removeTrack(old);
   stream.addTrack(track);
   const sender = senderFor(kind);
@@ -247,6 +290,7 @@ async function applyConfig(next) {
   if (!test) {
     if (old.camId !== config.camId || old.height !== config.height || old.fps !== config.fps) await reopen('video');
     if (old.micId !== config.micId || old.agc !== config.agc || old.ns !== config.ns || old.ec !== config.ec) await reopen('audio');
+    if (JSON.stringify(old.camera || {}) !== JSON.stringify(config.camera || {})) await applyCamera(stream && stream.getVideoTracks()[0]);
   }
   setMic(config.mic, false);
   setCam(config.cam, false);
@@ -298,6 +342,7 @@ function sendState() {
     width: vs.width || 0, height: vs.height || 0, fps: Math.round(vs.frameRate || 0),
     agc: !!config.agc, ns: config.ns !== false, ec: config.ec !== false,
     selfView: !!config.selfView, selfCorner: config.selfCorner & 3,
+    camCaps: test ? {} : cameraCaps(v), camNow: test ? {} : cameraNow(v),
   });
 }
 

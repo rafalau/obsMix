@@ -1,6 +1,7 @@
 #include "CallManager.hpp"
 
 #include "AudioEngine.hpp"
+#include "CallCameraPanel.hpp"
 #include "CallReturn.hpp"
 #include "Engine.hpp"
 #include "VideoCall.hpp"
@@ -13,6 +14,7 @@
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -158,7 +160,12 @@ CallManager::CallManager(Engine *engine_, QWidget *parent) : QWidget(parent, Qt:
 	gl->addRow(ns);
 	gl->addRow(ec);
 	gl->addRow(locked);
-	columns->addWidget(guestBox, 1);
+	auto *left = new QVBoxLayout;
+	left->addWidget(guestBox);
+	cameraPanel = new CallCameraPanel(this);
+	left->addWidget(cameraPanel);
+	left->addStretch(1);
+	columns->addLayout(left, 1);
 
 	// The return feed (what the guest sees and hears) and the chat.
 	auto *right = new QVBoxLayout;
@@ -225,6 +232,10 @@ CallManager::CallManager(Engine *engine_, QWidget *parent) : QWidget(parent, Qt:
 		connect(box, &QCheckBox::clicked, this, withInput([this, box = box, name = name](Input *in) { engine->setCallFlag(in, name, box->isChecked()); }));
 	connect(selfView, &QPushButton::clicked, this,
 		withInput([this](Input *in) { engine->setCallFlag(in, "call_self_view", selfView->isChecked()); }));
+	connect(cameraPanel, &CallCameraPanel::changed, this, [this](const QJsonObject &wanted) {
+		if (Input *in = current())
+			engine->setCallText(in, "call_camera", QString::fromUtf8(QJsonDocument(wanted).toJson(QJsonDocument::Compact)));
+	});
 	connect(selfCorner, &QComboBox::activated, this,
 		withInput([this](Input *in) { engine->setCallSetting(in, "call_self_corner", selfCorner->currentData().toInt()); }));
 	connect(videoSource, &QComboBox::activated, this,
@@ -326,6 +337,8 @@ void CallManager::refresh()
 	selfView->setText(selfOn ? tr("Own Picture On") : tr("Own Picture Off"));
 	selectData(selfCorner, g.state.contains("selfCorner") ? g.state["selfCorner"].toInt() : Engine::callSetting(in, "call_self_corner"));
 	selfCorner->setEnabled(selfOn);
+	cameraPanel->show(g.state["camCaps"].toObject(), g.state["camNow"].toObject(),
+			  QJsonDocument::fromJson(settingText(in, "call_camera").toUtf8()).object());
 	p2p->setChecked(settingFlag(in, "call_p2p_only"));
 	autoReconnect->setChecked(settingFlag(in, "call_auto_reconnect"));
 	selectData(videoSource, Engine::callSetting(in, "call_video_source"));

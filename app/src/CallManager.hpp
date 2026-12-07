@@ -2,6 +2,7 @@
 
 #include <QWidget>
 
+class CallCameraPanel;
 class Engine;
 class QCheckBox;
 class QComboBox;
@@ -39,6 +40,7 @@ private:
 	QCheckBox *agc = nullptr, *ns = nullptr, *ec = nullptr, *locked = nullptr, *p2p = nullptr,
 		  *autoReconnect = nullptr;
 	QComboBox *selfCorner = nullptr;
+	CallCameraPanel *cameraPanel = nullptr; // the guest's webcam controls
 	QComboBox *videoSource = nullptr, *audioSource = nullptr, *quality = nullptr;
 	QListWidget *chat = nullptr;
 	QLineEdit *chatText = nullptr;

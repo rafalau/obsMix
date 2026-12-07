@@ -425,3 +425,21 @@ convidado a câmera seguia normal.
 - **Selftest**: "som do convidado contínuo com rede instável (modelo, 10 min)": 0 quebras, 0 horários antes de
   chegar, 65 silêncios, atraso 130 ms. Chamada local: 0 silêncios, atraso da imagem 83 ms.
 - **Não testado**: com o convidado real da rede ruim; a sincronia de lábios com ele.
+
+## Câmera do convidado ajustada daqui (2026-12-06)
+
+Call Manager > **Guest Camera**: os controles da webcam do convidado, ajustados no obsMix, sem acesso remoto ao
+computador dele. Tem branco (Auto ou temperatura fixa em K), exposição (Auto ou tempo fixo), nível de exposição,
+foco (Auto ou distância), brilho, contraste, saturação, nitidez e zoom. Só aparece o que a câmera e o navegador do
+convidado oferecem. **Back to Automatic** volta tudo ao automático.
+
+- A página do convidado informa o que a câmera aceita (`camCaps`) e os valores atuais (`camNow`) no `state`. O
+  obsMix manda o que quer em `config.camera`, guardado na configuração `call_camera` da entrada e, portanto, no
+  projeto. A página aplica na hora, de novo quando a câmera reabre (troca de câmera, tamanho, fps) e na próxima
+  chamada com o mesmo link.
+- É a Image Capture do Chrome/Edge (`applyConstraints`): funciona no computador do convidado com Chrome ou Edge.
+  Safari e Firefox quase não oferecem esses controles, e o painel mostra que não há nada para ajustar.
+- Medido aqui com a webcam do notebook (Chrome, Linux): ela ofereceu branco 2800–6500 K, exposição, brilho,
+  contraste, saturação e nitidez, sem foco. Branco manual em 2800 K funcionou e depois voltou ao automático.
+- A página nova precisa ir para o servidor de chamadas (deploy do `server/`); com a página antiga o painel só diz
+  que não há controles.

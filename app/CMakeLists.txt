@@ -277,7 +277,9 @@ target_sources(
     src/VideoCallMedia.cpp
     src/EngineCall.cpp
     src/CallManager.cpp
+    src/CallCameraPanel.cpp
     src/CallManager.hpp
+    src/CallCameraPanel.hpp
     src/MainWindowCall.cpp
     src/VideoCallInternal.hpp
     src/CallReturn.cpp
