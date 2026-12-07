@@ -51,6 +51,7 @@ QStackedWidget#pages QPlainTextEdit:focus { border-color: #8B6CFF; }
 QStackedWidget#pages QLabel#fieldName { font-size: 12pt; font-weight: 600; color: #FFFFFF; }
 QStackedWidget#pages QPushButton#link { background: #8B6CFF; color: #FFFFFF; border: none; font-weight: 600; }
 QStackedWidget#pages QPushButton#link:hover { background: #A994FF; }
+QStackedWidget#pages QPushButton#link:disabled { background: #2A2E37; color: #6A7285; }
 )";
 
 // Date / time of a field: a format with a live example.
@@ -252,6 +253,7 @@ TitleEditor::TitleEditor(Engine *engine_, Input *input_, QWidget *parent)
 			}
 		}
 	});
+	connect(timeRefresh, &QTimer::timeout, this, &TitleEditor::updateSavePreset); // changed from outside (API, scripts)
 	timeRefresh->start();
 	// A bound field shows the data as it changes.
 	connect(engine->dataSources(), &DataSources::sourceChanged, this, [this] { QTimer::singleShot(0, this, [this] { selectField(current); }); });
@@ -282,6 +284,7 @@ TitleEditor::TitleEditor(Engine *engine_, Input *input_, QWidget *parent)
 	presetsLabel->setObjectName("heading");
 	auto *add = new QPushButton(page);
 	auto *remove = new QPushButton(page);
+	add->setObjectName("addPreset");
 	add->setIcon(Icons::icon(Icons::Glyph::Plus));
 	remove->setIcon(Icons::icon(Icons::Glyph::Minus));
 	auto *clear = new QPushButton(tr("Clear"), page);
@@ -293,8 +296,13 @@ TitleEditor::TitleEditor(Engine *engine_, Input *input_, QWidget *parent)
 	presetsRow->addWidget(remove);
 	presetsRow->addWidget(clear);
 	presetsRow->addStretch(1);
+	savePreset = new QPushButton(tr("Save Preset"), page);
+	savePreset->setObjectName("link");
+	savePreset->setEnabled(false);
+	presetsRow->addWidget(savePreset);
 	pl->addLayout(presetsRow);
 	presetList = new QListWidget(page);
+	presetList->setObjectName("presets");
 	pl->addWidget(presetList, 2);
 
 	auto *footer = new QWidget(this);
@@ -327,6 +335,7 @@ TitleEditor::TitleEditor(Engine *engine_, Input *input_, QWidget *parent)
 	connect(textEdit, &QPlainTextEdit::textChanged, this, [this] {
 		if (loading || current < 0)
 			return;
+		QTimer::singleShot(0, this, &TitleEditor::updateSavePreset); // after the value below is in
 		if (live->isChecked() && !TitleSource::hasChangeAnimation(input->source, fields[current].name)) {
 			engine->setTitleValue(input, fields[current].name, textEdit->toPlainText());
 			return;
@@ -351,12 +360,14 @@ TitleEditor::TitleEditor(Engine *engine_, Input *input_, QWidget *parent)
 			return;
 		engine->setTitleValue(input, fields[current].name, QDir::toNativeSeparators(file));
 		imagePath->setText(QDir::toNativeSeparators(file));
+		updateSavePreset();
 	});
 	connect(original, &QPushButton::clicked, this, [this] {
 		if (current < 0)
 			return;
 		engine->setTitleValue(input, fields[current].name, fields[current].value);
 		imagePath->setText(fields[current].value);
+		updateSavePreset();
 	});
 	connect(add, &QPushButton::clicked, this, [this] {
 		applyPending();
@@ -366,7 +377,22 @@ TitleEditor::TitleEditor(Engine *engine_, Input *input_, QWidget *parent)
 		auto presets = engine->titlePresets(input);
 		presets.push_back(values);
 		engine->setTitlePresets(input, presets);
-		refreshPresets();
+		refreshPresets(int(presets.size()) - 1);
+	});
+	connect(savePreset, &QPushButton::clicked, this, [this] {
+		applyPending();
+		auto presets = engine->titlePresets(input);
+		if (openPreset < 0 || openPreset >= presets.size())
+			return;
+		presets[openPreset] = editedPreset();
+		engine->setTitlePresets(input, presets);
+		refreshPresets(openPreset);
+	});
+	// Another line reached without a click (arrow keys, dragging): its values are not in the fields,
+	// so there is nothing to save in it. A click comes right after this and opens it.
+	connect(presetList, &QListWidget::currentRowChanged, this, [this] {
+		openPreset = -1;
+		updateSavePreset();
 	});
 	connect(remove, &QPushButton::clicked, this, [this] {
 		const int row = presetList->currentRow();
@@ -389,6 +415,8 @@ TitleEditor::TitleEditor(Engine *engine_, Input *input_, QWidget *parent)
 		pending = false;
 		engine->setTitleValues(input, presets[row]);
 		selectField(current); // show the new value
+		openPreset = row;
+		updateSavePreset();
 	});
 	connect(close, &QPushButton::clicked, this, &QWidget::close);
 	connect(engine, &Engine::inputAboutToBeRemoved, this, [this](Input *gone) {
@@ -565,13 +593,35 @@ QString TitleEditor::presetText(const QHash<QString, QString> &values) const
 	return parts.join(QStringLiteral(", "));
 }
 
-void TitleEditor::refreshPresets()
+void TitleEditor::refreshPresets(int select)
 {
 	presetList->clear();
 	if (!input)
 		return;
 	for (const auto &preset : engine->titlePresets(input))
 		new QListWidgetItem(presetText(preset), presetList);
+	presetList->setCurrentRow(select);
+	openPreset = select;
+	updateSavePreset();
+}
+
+QHash<QString, QString> TitleEditor::editedPreset() const
+{
+	QHash<QString, QString> values = engine->titlePresets(input).value(openPreset);
+	const QHash<QString, TitleBinding> bindings = engine->titleBindings(input);
+	for (int i = 0; i < fields.size(); i++) {
+		const Title::Field &f = fields[i];
+		if (bindings.value(f.name).linked())
+			continue; // a clock or a data column: not typed here, the preset keeps its own
+		values.insert(f.name, pending && i == current ? textEdit->toPlainText() : currentValue(f));
+	}
+	return values;
+}
+
+void TitleEditor::updateSavePreset()
+{
+	savePreset->setEnabled(input && !fields.isEmpty() && openPreset >= 0 &&
+			       editedPreset() != engine->titlePresets(input).value(openPreset));
 }
 
 void TitleEditor::closeEvent(QCloseEvent *event)

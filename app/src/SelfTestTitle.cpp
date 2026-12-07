@@ -3,6 +3,7 @@
 // really animating on Overlay 1.
 
 #include "SelfTest.hpp"
+#include <QCoreApplication>
 #include <QJsonObject>
 #include <QJsonArray>
 
@@ -18,6 +19,7 @@
 #include <QFile>
 #include <QListWidget>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QJsonDocument>
 #include <QStandardPaths>
 
@@ -478,6 +480,43 @@ void SelfTest::addTitleAnimationChecks()
 			      .arg(oldLowest)
 			      .arg(earlyNew)
 			      .arg(newEnd));
+		// Presets: click one, type, Save Preset: that one changes, the other stays.
+		if (typing->editor && typing->input) {
+			auto *edit = typing->editor->findChild<QPlainTextEdit *>();
+			auto *list = typing->editor->findChild<QListWidget *>(QStringLiteral("presets"));
+			auto *plus = typing->editor->findChild<QPushButton *>(QStringLiteral("addPreset"));
+			QPushButton *save = nullptr;
+			for (QPushButton *b : typing->editor->findChildren<QPushButton *>())
+				if (b->text() == QLatin1String("Save Preset"))
+					save = b;
+			bool ok = edit && list && plus && save;
+			QString detail = QStringLiteral("widgets missing");
+			if (ok) {
+				edit->setPlainText(QStringLiteral("First"));
+				plus->click();
+				edit->setPlainText(QStringLiteral("BBB"));
+				plus->click();
+				list->setCurrentRow(0);
+				emit list->itemClicked(list->item(0));
+				const bool recalled = edit->toPlainText() == QLatin1String("First") && !save->isEnabled();
+				edit->setPlainText(QStringLiteral("CCC"));
+				QCoreApplication::processEvents(); // the button follows the typing
+				const bool offered = save->isEnabled();
+				save->click();
+				const bool kept = list->currentRow() == 0 && !save->isEnabled();
+				list->setCurrentRow(1); // reached without a click: nothing to save in it
+				const bool guarded = !save->isEnabled();
+				const auto presets = engine->titlePresets(typing->input);
+				ok = recalled && offered && kept && guarded && presets.size() == 2 &&
+				     presets[0].values().contains(QStringLiteral("CCC")) &&
+				     !presets[0].values().contains(QStringLiteral("First")) &&
+				     presets[1].values().contains(QStringLiteral("BBB"));
+				detail = QStringLiteral("recalled %1, save offered %2, still selected %3, other line safe %4, presets: %5")
+						 .arg(recalled).arg(offered).arg(kept).arg(guarded)
+						 .arg(list->item(0)->text() + QStringLiteral(" | ") + list->item(1)->text());
+			}
+			check(QStringLiteral("título: editar um preset no Title Editor (Save Preset)"), ok, detail);
+		}
 		if (typing->editor)
 			typing->editor->deleteLater();
 		if (typing->input) {

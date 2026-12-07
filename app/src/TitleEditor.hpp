@@ -18,7 +18,7 @@ class QStackedWidget;
 
 // "Title Editor" (right-click a Title input): the title's fields on the left (text and
 // images), the selected field's editor on the right, Live (typing goes on air at once) and
-// presets (the values of every field, one click to recall). Non-modal, one per input. docs/14.
+// presets (the values of every field; a click recalls one, Save Preset keeps what was edited in it). Non-modal, one per input. docs/14.
 class TitleEditor : public QDialog {
 	Q_OBJECT
 
@@ -33,7 +33,9 @@ private:
 	void selectField(int row);
 	void applyPending();
 	QString currentValue(const Title::Field &field) const;
-	void refreshPresets();
+	void refreshPresets(int select = -1); // select: the preset the fields show afterwards (-1 = none)
+	QHash<QString, QString> editedPreset() const; // the open preset with what the fields show now
+	void updateSavePreset();
 	QString presetText(const QHash<QString, QString> &values) const;
 	void editBinding();
 	void editTimeBinding(bool countdown); // Date / Time or Countdown for the current field
@@ -57,6 +59,8 @@ private:
 	QPlainTextEdit *textEdit = nullptr;
 	QLineEdit *imagePath = nullptr;
 	QListWidget *presetList = nullptr;
+	QPushButton *savePreset = nullptr;
+	int openPreset = -1; // the preset clicked (or just added): the one Save Preset writes
 	class QTimer *typingTimer = nullptr;
 	static constexpr int TypingPauseMs = 600; // Live + change animation: sent after this pause in typing
 };

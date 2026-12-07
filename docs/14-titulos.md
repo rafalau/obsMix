@@ -126,6 +126,10 @@ Tudo no projeto (`projectJson`): arquivo do título, valores dos campos, presets
   programa de referência (textos do elemento de cima para baixo, depois imagens), editor do campo à direita (texto; imagem com Browse
   e Default), **Live** (verde: cada tecla vai ao ar; desligado: aplica ao sair do campo/fechar), **Presets**
   (+ salva todos os campos, − remove, Clear; clique aplica). Uma janela por título.
+- **Editar um preset** (2026-12-07): clique nele (os valores vão para os campos e para o título, como antes), mude os
+  campos e clique em **Save Preset**. O botão só acende quando há mudança a guardar. Sem clicar nele o preset fica como
+  era, para um ajuste rápido no ar não estragar o cadastro. Campos ligados (data source, relógio, countdown) mantêm no
+  preset o valor que ele já tinha. Verificação no selftest (`OBSMIX_SELFTEST_ONLY=title`).
 - Falta: abas Text/Images/Color, fonte/cor/tamanho, Clocks, Countdown, Import/Export de presets (Data Source já feito, ver abaixo).
 
 ### Próximo
