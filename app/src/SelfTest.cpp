@@ -256,6 +256,12 @@ void SelfTest::start()
 		next();
 		return;
 	}
+	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("output")) {
+		addOutputInputChecks();
+		add(0, [this] { finish(); });
+		next();
+		return;
+	}
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("caption")) {
 		addCaptionChecks();
 		add(0, [this] { finish(); });
@@ -759,6 +765,7 @@ void SelfTest::start()
 	addAssetReloadChecks();
 	addCaptionChecks();
 	addTransitionChecks();
+	addOutputInputChecks();
 	// 9k. A new input starts silent (Audio off, no Auto, the default buses - none unless set), and Add
 	// Input's "Audio Visible in Mixer" unticked adds a video / List without a mixer channel.
 	add(0, [this] {

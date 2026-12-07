@@ -53,6 +53,8 @@ const char *typeName(InputType type)
 		return "raffle";
 	case InputType::Slides:
 		return "slides";
+	case InputType::Output:
+		return "output";
 	}
 	return "colour";
 }
@@ -63,7 +65,7 @@ bool typeFromName(const QString &name, InputType *type)
 					InputType::Browser, InputType::List,  InputType::NDI,    InputType::Title,
 					InputType::Photos, InputType::Stream, InputType::OMT, InputType::AudioInput,
 					InputType::Call, InputType::Ptz, InputType::Rtsp, InputType::Screen, InputType::Window,
-					InputType::Raffle, InputType::Slides};
+					InputType::Raffle, InputType::Slides, InputType::Output};
 	for (InputType t : all)
 		if (name == QLatin1String(typeName(t))) {
 			*type = t;

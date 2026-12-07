@@ -118,6 +118,7 @@ private:
 	void addAssetReloadChecks();     // SelfTestAssets.cpp (docs/17)
 	void addCaptionChecks();          // SelfTestCaption.cpp
 	void addTransitionChecks();       // SelfTestTransitions.cpp
+	void addOutputInputChecks();      // SelfTestOutput.cpp (docs/39)
 	Input *captionIn = nullptr, *captionList = nullptr;
 	int captionOnDark = 0, captionTopDark = 0;
 	QString captionListFirst;

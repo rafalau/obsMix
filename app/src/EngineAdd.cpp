@@ -145,6 +145,12 @@ Input *Engine::addBlankInput()
 	return addColourInput(QColor(0, 0, 0, 0), tr("Blank"));
 }
 
+Input *Engine::addOutputInput()
+{
+	OBSDataAutoRelease settings = obs_data_create();
+	return addInput(InputType::Output, tr("Output"), settings);
+}
+
 Input *Engine::addTitleInput(const QString &path)
 {
 	OBSDataAutoRelease settings = obs_data_create();

@@ -209,6 +209,8 @@ int AddInputDialog::pageFor(int inputType)
 		return Browser;
 	case InputType::Ptz:
 		return Camera;
+	case InputType::Output: // added from the arrow next to Add Input; nothing to change
+		return Colour;
 	}
 	return Video;
 }

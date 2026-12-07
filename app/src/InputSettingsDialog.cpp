@@ -49,6 +49,7 @@ QString sourceText(const Input *in)
 	case InputType::Window:
 		return in->name;
 	case InputType::Raffle:
+	case InputType::Output:
 		return in->name;
 	case InputType::Rtsp:
 		return QStringLiteral("rtsp://%1:%2%3")
@@ -120,6 +121,8 @@ QString typeText(InputType type)
 		return QStringLiteral("Raffle");
 	case InputType::Slides:
 		return QStringLiteral("PowerPoint");
+	case InputType::Output:
+		return QStringLiteral("Output");
 	}
 	return {};
 }

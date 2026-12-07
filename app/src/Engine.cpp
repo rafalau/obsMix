@@ -23,6 +23,7 @@
 #include "TitleSource.hpp"
 #include "CaptionSource.hpp"
 #include "RaffleSource.hpp"
+#include "OutputInput.hpp"
 #include "PortraitSource.hpp"
 #include "PtzManager.hpp"
 #include "PtzView.hpp"
@@ -127,6 +128,8 @@ const char *sourceIdFor(InputType type)
 		return Engine::desktopSourceId(true);
 	case InputType::Raffle:
 		return RaffleSource::SourceId;
+	case InputType::Output:
+		return OutputInput::SourceId;
 	case InputType::AudioInput:
 		return Engine::audioInputSourceId(AudioInputKind::Device); // see addInput: the kind is in the settings
 	}
@@ -309,6 +312,7 @@ bool Engine::start(QString *error, const Progress &progress)
 	FrameWindow::registerType();
 	Multiview::registerSource();
 	PortraitSource::registerSource();
+	OutputInput::registerSource();
 	PtzView::registerSource();
 	ChromaKey::registerFilter();
 	audioEngine = std::make_unique<AudioEngine>();

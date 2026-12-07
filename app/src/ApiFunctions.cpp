@@ -124,6 +124,8 @@ QString typeName(const Input *in)
 		return QStringLiteral("Raffle");
 	case InputType::Slides:
 		return QStringLiteral("PowerPoint");
+	case InputType::Output:
+		return QStringLiteral("Output");
 	}
 	return QStringLiteral("Unknown");
 }
@@ -592,11 +594,13 @@ Result run(Engine *engine, const QString &functionName, const Params &p)
 		t["removeinput"] = withInput([](Engine *e, Input *in, const Params &) { e->removeInput(in); });
 		t["setinputname"] = withInput([](Engine *e, Input *in, const Params &p) { e->renameInput(in, p.value(QStringLiteral("Value"))); });
 		t["addinput"] = [](Engine *e, Input *, const Params &p) -> Result {
-			// Value = Type|path (Video, Image, AudioFile, Title / GT, PowerPoint, VideoList with a folder)
+			// Value = Type|path (Video, Image, AudioFile, Title / GT, PowerPoint, VideoList with a folder), or Output
 			const QString v = p.value(QStringLiteral("Value"));
 			const int bar = v.indexOf(QLatin1Char('|'));
 			const QString type = bar > 0 ? v.left(bar) : QString();
 			const QString path = bar > 0 ? v.mid(bar + 1) : v;
+			if (v.compare(QLatin1String("Output"), Qt::CaseInsensitive) == 0) // the Program as an input (docs/39)
+				return e->addOutputInput() ? Result() : fail(QStringLiteral("Could not add the Output input"));
 			if (type.compare(QLatin1String("NDI"), Qt::CaseInsensitive) == 0) // NDI|MACHINE (Source)
 				return e->addNdiInput(path, false) ? Result() : fail(QStringLiteral("Could not add %1").arg(path));
 			if (!QFileInfo::exists(path))

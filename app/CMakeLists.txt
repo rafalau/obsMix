@@ -222,6 +222,8 @@ target_sources(
     src/Placeholder.cpp
     src/Placeholder.hpp
     src/PortraitSource.cpp
+    src/OutputInput.cpp
+    src/SelfTestOutput.cpp
     src/Ptz.cpp
     src/PtzManager.cpp
     src/PtzView.cpp
@@ -249,6 +251,7 @@ target_sources(
     src/MonitorPtz.hpp
     src/InputSettingsPtz.cpp
     src/PortraitSource.hpp
+    src/OutputInput.hpp
     src/TitleAnim.cpp
     src/TitleAnim.hpp
     src/TitleSource.cpp

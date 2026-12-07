@@ -34,7 +34,7 @@ class QPointF;
 // Ptz: a PTZ virtual input, one saved position of a camera input (docs/26).
 // Rtsp: an IP camera over RTSP (obsMix's own source, docs/28). Screen / Window: desktop capture (docs/29).
 // Raffle: a number / name draw with its own screen (docs/32).
-enum class InputType { Camera, Video, Image, Colour, Browser, List, NDI, Title, Photos, Stream, OMT, AudioInput, Call, Ptz, Rtsp, Screen, Window, Raffle, Slides };
+enum class InputType { Camera, Video, Image, Colour, Browser, List, NDI, Title, Photos, Stream, OMT, AudioInput, Call, Ptz, Rtsp, Screen, Window, Raffle, Slides, Output };
 // Inputs that can't be cloned: a Video Call is one guest, and a capture device opened twice freezes.
 inline bool canClone(InputType type)
 {
@@ -606,6 +606,7 @@ public:
 	Input *addSrtInput(const SrtSettings &settings, const QString &name = {});
 	// Blank: a transparent input named "Blank", a canvas to build on with its Layers (docs/16).
 	Input *addBlankInput();
+	Input *addOutputInput(); // the Program as an input (docs/39)
 	static constexpr const char *BrowserWhiteCss = "body { background-color: #FFFFFF; margin: 0px auto; }";
 	static constexpr const char *BrowserTransparentCss = "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; }";
 	Input *addBrowserInput(const QString &url, int width, int height, bool transparent = false);

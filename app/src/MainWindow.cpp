@@ -998,6 +998,7 @@ QWidget *MainWindow::buildBottomBar()
 	auto *addMenu = new QMenu(bar);
 	// Blank: a transparent input added straight away, to build on with its Layers.
 	addMenu->addAction(tr("Blank"), this, [this] { putInShownCategory(engine->addBlankInput()); });
+	addMenu->addAction(tr("Output"), this, [this] { putInShownCategory(engine->addOutputInput()); }); // the Program (docs/39)
 	addMenu->addSeparator();
 	const std::pair<QString, int> addTypes[] = {
 		{tr("Video"), AddInputDialog::Video},   {tr("List"), AddInputDialog::List},
