@@ -96,13 +96,36 @@ void outputRender(void *data, gs_effect_t *)
 		o->inProgramAt = obs_get_video_frame_time();
 	if (!o->copy)
 		return;
+	// As libobs draws the Program (obs_render_main_texture): the picture is sRGB, read as sRGB into an sRGB
+	// target - drawn as plain values inside a scene it came out washed out.
+	const char *tech = "Draw";
+	float multiplier = 1.f;
+	obs_video_info ovi = {};
+	const bool hdr = obs_get_video_info(&ovi) && (ovi.colorspace == VIDEO_CS_2100_PQ || ovi.colorspace == VIDEO_CS_2100_HLG);
+	switch (gs_get_color_space()) {
+	case GS_CS_SRGB:
+	case GS_CS_SRGB_16F:
+		if (hdr)
+			tech = "DrawTonemap";
+		break;
+	case GS_CS_709_SCRGB:
+		tech = "DrawMultiply";
+		multiplier = obs_get_video_sdr_white_level() / 80.f;
+		break;
+	case GS_CS_709_EXTENDED:
+		break;
+	}
+	const bool previous = gs_framebuffer_srgb_enabled();
+	gs_enable_framebuffer_srgb(true);
 	gs_effect_t *effect = obs_get_base_effect(OBS_EFFECT_DEFAULT);
-	gs_effect_set_texture(gs_effect_get_param_by_name(effect, "image"), o->copy);
+	gs_effect_set_texture_srgb(gs_effect_get_param_by_name(effect, "image"), o->copy);
+	gs_effect_set_float(gs_effect_get_param_by_name(effect, "multiplier"), multiplier);
 	gs_blend_state_push();
 	gs_blend_function(GS_BLEND_ONE, GS_BLEND_ZERO); // the Program is a whole picture
-	while (gs_effect_loop(effect, "Draw"))
+	while (gs_effect_loop(effect, tech))
 		gs_draw_sprite(o->copy, 0, outputWidth(nullptr), outputHeight(nullptr));
 	gs_blend_state_pop();
+	gs_enable_framebuffer_srgb(previous);
 }
 
 } // namespace

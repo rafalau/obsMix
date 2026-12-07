@@ -21,3 +21,8 @@ Testado (2026-12-07): numa cópia do projeto, Preview e tile mostram o PGM ao vi
 ao vivo no Preview e congela quando vai ao ar; ele mesmo no ar por Cut e por Fade, sem estourar e sem quadros
 perdidos. Selftest `OBSMIX_SELFTEST_ONLY=output` (3 verificações): mostra o PGM e como layer, no ar segura sem
 disparar e sem perder quadros, volta com o projeto.
+
+- **Cor** (corrigido 2026-12-07): dentro de uma cena (layer) a imagem saía lavada: a cópia era desenhada como valores
+  comuns num alvo sRGB e a correção de cor entrava duas vezes. Agora é desenhada como a libobs desenha o PGM
+  (`gs_effect_set_texture_srgb` com framebuffer sRGB). O selftest usa um tom médio (180,90,40) e compara o valor:
+  antes dava 219,160,110 como layer; agora 180,90,40.

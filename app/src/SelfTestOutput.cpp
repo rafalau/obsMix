@@ -7,14 +7,19 @@
 
 #include <QImage>
 
+#include <cstdlib>
+
 namespace {
+
+// The Program's colour: a mid tone (pure red would not show a picture washed out by sRGB read twice).
+const QColor Tone(180, 90, 40);
 
 bool redAt(const QImage &image, double x, double y)
 {
 	if (image.isNull())
 		return false;
 	const QRgb p = image.pixel(int(image.width() * x), int(image.height() * y));
-	return qRed(p) > 200 && qGreen(p) < 60 && qBlue(p) < 60;
+	return std::abs(qRed(p) - Tone.red()) <= 6 && std::abs(qGreen(p) - Tone.green()) <= 6 && std::abs(qBlue(p) - Tone.blue()) <= 6;
 }
 
 QString pixelText(const QImage &image, double x, double y)
@@ -37,7 +42,7 @@ void SelfTest::addOutputInputChecks()
 	};
 	auto st = std::make_shared<State>();
 	add(0, [this, st] {
-		st->red = engine->addColourInput(Qt::red, QStringLiteral("output test red"));
+		st->red = engine->addColourInput(Tone, QStringLiteral("output test red"));
 		engine->cutDirect(st->red);
 		st->output = engine->addOutputInput();
 		st->layout = engine->addColourInput(Qt::blue, QStringLiteral("output test layout"));
