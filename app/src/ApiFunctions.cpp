@@ -20,6 +20,7 @@
 #include <QSettings>
 #include <QXmlStreamWriter>
 
+#include <algorithm>
 #include <functional>
 
 namespace ApiFunctions {
@@ -187,7 +188,33 @@ bool playing(Engine *engine, Input *in)
 
 } // namespace
 
-Result run(Engine *engine, const QString &functionName, const Params &p)
+namespace {
+
+// For check(): the function exists and its input was looked for; now what else it needs.
+Result checkNeeds(Engine *engine, const QString &f, Input *in, const Params &p, const Result &noInput)
+{
+	if (!in && usage(f).input == Usage::InputUse::Required)
+		return noInput;
+	const QString value = p.value(QStringLiteral("Value"));
+	const bool text = f.compare(QLatin1String("SetText"), Qt::CaseInsensitive) == 0;
+	if (text || f.compare(QLatin1String("SetImage"), Qt::CaseInsensitive) == 0) {
+		if (in->type != InputType::Title)
+			return fail(QStringLiteral("%1 is not a title").arg(in->name));
+		const QString field = titleField(in, p, !text);
+		const QVector<Title::Field> fields = TitleSource::fields(in->source);
+		if (std::none_of(fields.begin(), fields.end(), [&](const Title::Field &x) { return x.name == field; }))
+			return fail(QStringLiteral("%1 has no field %2").arg(in->name, p.value(QStringLiteral("SelectedName"))));
+		QString now, changed, error;
+		if (text && NumberText::isChange(value) && fieldText(engine, in, field, &now) && !NumberText::apply(now, value, &changed, &error))
+			return fail(error);
+	}
+	if (f.compare(QLatin1String("ScriptStart"), Qt::CaseInsensitive) == 0 &&
+	    !(Scripts::instance() && Scripts::instance()->names().contains(value.trimmed(), Qt::CaseInsensitive)))
+		return fail(QStringLiteral("Script not found: %1").arg(value));
+	return {};
+}
+
+Result dispatch(Engine *engine, const QString &functionName, const Params &p, bool checkOnly)
 {
 	const QString f = functionName.trimmed();
 	const QString inputParam = p.value(QStringLiteral("Input"));
@@ -202,6 +229,8 @@ Result run(Engine *engine, const QString &functionName, const Params &p)
 	if (f.startsWith(QLatin1String("OverlayInput"), Qt::CaseInsensitive)) {
 		const QString rest = f.mid(12);
 		if (rest.compare(QLatin1String("AllOff"), Qt::CaseInsensitive) == 0) {
+			if (checkOnly)
+				return {};
 			for (int i = 0; i < Engine::OverlayCount; i++)
 				if (Input *on = engine->overlay(i))
 					engine->toggleOverlay(i, on);
@@ -211,6 +240,14 @@ Result run(Engine *engine, const QString &functionName, const Params &p)
 		if (index < 0)
 			return fail(QStringLiteral("Unknown overlay: %1").arg(f));
 		const QString mode = rest.mid(1);
+		if (checkOnly) {
+			const QString m = mode.toLower();
+			if (m.isEmpty() || m == QLatin1String("in"))
+				return needInput() ? Result() : noInput;
+			return m == QLatin1String("out") || m == QLatin1String("off") || m == QLatin1String("last")
+				       ? Result()
+				       : fail(QStringLiteral("Unknown function: %1").arg(f));
+		}
 		Input *on = engine->overlay(index);
 		if (mode.isEmpty()) { // toggle with that input
 			if (!needInput())
@@ -787,7 +824,21 @@ Result run(Engine *engine, const QString &functionName, const Params &p)
 	Q_UNUSED(audio);
 	if (!inputParam.isEmpty() && !in)
 		return noInput;
+	if (checkOnly)
+		return checkNeeds(engine, f, in, p, noInput);
 	return (*it)(engine, in, p);
+}
+
+} // namespace
+
+Result run(Engine *engine, const QString &function, const Params &params)
+{
+	return dispatch(engine, function, params, false);
+}
+
+Result check(Engine *engine, const QString &function, const Params &params)
+{
+	return dispatch(engine, function, params, true);
 }
 
 namespace {

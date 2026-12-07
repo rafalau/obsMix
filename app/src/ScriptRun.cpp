@@ -25,6 +25,7 @@ constexpr size_t StackLimit = 1024 * 1024; // the thread has 4 MB (Scripts.cpp)
 constexpr int FreeCallsPerSecond = 200;
 constexpr int BusyCallWaitMs = 10;
 constexpr int MaxLineLength = 2000;
+constexpr int MaxTestLines = 50;
 
 qint64 nowMs()
 {
@@ -35,16 +36,19 @@ qint64 nowMs()
 // script's line and returns false; the script goes on (an overlay it put on can still be taken off).
 const char Prelude[] = R"JS(
 (() => {
-	const fn = __fn, info = __info, text = __text, xml = __xml, sleep = __sleep, print = __print;
-	for (const n of ['__fn', '__info', '__text', '__xml', '__sleep', '__print']) delete globalThis[n];
-	const line = () => { const m = /script:(\d+)/.exec(new Error().stack); return m ? 'line ' + m[1] + ': ' : ''; };
+	const fn = __fn, info = __info, text = __text, xml = __xml, sleep = __sleep, print = __print, test = __test, problem = __problem;
+	for (const n of ['__fn', '__info', '__text', '__xml', '__sleep', '__print', '__test', '__problem']) delete globalThis[n];
+	const bad = (text) => {
+		const m = /script:(\d+)/.exec(new Error().stack);
+		problem(text, m ? Number(m[1]) : 0);
+	};
 	const keys = ['Input', 'Value', 'Duration', 'SelectedName', 'SelectedIndex'];
 	const idOf = (i) => (i !== null && typeof i === 'object' && i.Key !== undefined ? i.Key : i);
 	const call = (name, params) => {
 		const p = {};
 		for (const k in params) if (params[k] !== undefined && params[k] !== null) p[k] = String(idOf(params[k]));
 		const why = fn(String(name), JSON.stringify(p));
-		if (why) print(line() + name + ': ' + why, true);
+		if (why) bad(name + ': ' + why);
 		return !why;
 	};
 	const named = (o) => o !== null && typeof o === 'object' && o.Key === undefined;
@@ -81,6 +85,7 @@ const char Prelude[] = R"JS(
 			return apiFunction(name, this.Key, ...a);
 		}
 		WaitForCompletion(timeout) {
+			if (test) return true;
 			const end = Date.now() + (timeout === undefined ? Infinity : Number(timeout));
 			while (this.State === 'Running') {
 				if (Date.now() >= end) return false;
@@ -91,7 +96,7 @@ const char Prelude[] = R"JS(
 	}
 	const find = (id) => {
 		const i = JSON.parse(info(String(idOf(id))));
-		if (!i) print(line() + 'Input not found: ' + id, true);
+		if (!i) bad('Input not found: ' + id);
 		return i ? new InputItem(i.key) : null;
 	};
 	const Input = { Find: find };
@@ -158,8 +163,9 @@ JSValue jsFunction(JSContext *ctx, JSValueConst, int, JSValueConst *argv)
 	QMap<QString, QString> params;
 	for (auto it = given.begin(); it != given.end(); ++it)
 		params.insert(it.key(), it.value().toString());
-	return askFor(ctx, [name, params](Engine *engine) {
-		const ApiFunctions::Result r = ApiFunctions::run(engine, name, params);
+	const bool checkOnly = runOf(ctx)->test;
+	return askFor(ctx, [name, params, checkOnly](Engine *engine) {
+		const ApiFunctions::Result r = checkOnly ? ApiFunctions::check(engine, name, params) : ApiFunctions::run(engine, name, params);
 		return r.ok ? QString() : r.text.isEmpty() ? QStringLiteral("failed") : r.text;
 	});
 }
@@ -198,7 +204,10 @@ JSValue jsSleep(JSContext *ctx, JSValueConst, int, JSValueConst *argv)
 	if (JS_ToFloat64(ctx, &ms, argv[0]) < 0)
 		return JS_EXCEPTION;
 	ms = std::isfinite(ms) ? std::clamp(ms, 0.0, 86400000.0) : 0.0;
-	return runOf(ctx)->sleep(qint64(ms)) ? JS_UNDEFINED : stopped(ctx);
+	ScriptRun *run = runOf(ctx);
+	if (run->test)
+		return run->over() ? stopped(ctx) : JS_UNDEFINED;
+	return run->sleep(qint64(ms)) ? JS_UNDEFINED : stopped(ctx);
 }
 
 JSValue jsPrint(JSContext *ctx, JSValueConst, int, JSValueConst *argv)
@@ -207,9 +216,18 @@ JSValue jsPrint(JSContext *ctx, JSValueConst, int, JSValueConst *argv)
 	return JS_UNDEFINED;
 }
 
+// __problem(text, line): a function that failed.
+JSValue jsProblem(JSContext *ctx, JSValueConst, int, JSValueConst *argv)
+{
+	int line = 0;
+	JS_ToInt32(ctx, &line, argv[1]);
+	runOf(ctx)->problem(toText(ctx, argv[0]), line);
+	return JS_UNDEFINED;
+}
+
 int interrupted(JSContext *, void *opaque)
 {
-	return static_cast<ScriptRun *>(opaque)->stopping.load(std::memory_order_relaxed) ? 1 : 0;
+	return static_cast<ScriptRun *>(opaque)->over() ? 1 : 0;
 }
 
 // The exception waiting in `ctx`: its message and the script's line.
@@ -234,6 +252,7 @@ void takeError(JSContext *ctx, QString *message, int *line)
 
 void ScriptRun::execute()
 {
+	testEnd = nowMs() + TestMs;
 	JSRuntime *rt = JS_NewRuntime();
 	JSContext *ctx = rt ? JS_NewContext(rt) : nullptr;
 	if (!ctx) {
@@ -257,6 +276,8 @@ void ScriptRun::execute()
 	add("__xml", jsXml, 0);
 	add("__sleep", jsSleep, 1);
 	add("__print", jsPrint, 2);
+	add("__problem", jsProblem, 2);
+	JS_SetPropertyStr(ctx, global, "__test", JS_NewBool(ctx, test));
 	JS_FreeValue(ctx, global);
 
 	const QByteArray source = code.toUtf8(); // ends in a 0, as JS_Eval needs
@@ -269,7 +290,7 @@ void ScriptRun::execute()
 	JS_FreeValue(ctx, result);
 	// What promises left to do.
 	JSContext *jobContext = ctx;
-	for (int more = 1; !bad && more > 0 && !stopping;) {
+	for (int more = 1; !bad && more > 0 && !over();) {
 		more = JS_ExecutePendingJob(rt, &jobContext);
 		bad = more < 0;
 	}
@@ -277,13 +298,32 @@ void ScriptRun::execute()
 		QString message;
 		int line = 0;
 		takeError(jobContext ? jobContext : ctx, &message, &line);
-		if (!stopping) {
-			error = message;
-			errorLine = line;
+		testCut = test && !stopping && over();
+		if (!over()) {
+			if (test) {
+				problem(message, line);
+			} else {
+				error = message;
+				errorLine = line;
+			}
 		}
 	}
 	JS_FreeContext(ctx);
 	JS_FreeRuntime(rt);
+}
+
+bool ScriptRun::over() const
+{
+	return stopping.load(std::memory_order_relaxed) || (test && nowMs() >= testEnd);
+}
+
+void ScriptRun::problem(const QString &text, int line)
+{
+	print(line > 0 ? QStringLiteral("line %1: %2").arg(line).arg(text) : text, true);
+	if (test && error.isEmpty()) {
+		error = text;
+		errorLine = line;
+	}
 }
 
 void ScriptRun::requestStop()
@@ -318,6 +358,8 @@ bool ScriptRun::sleep(qint64 ms)
 
 bool ScriptRun::ask(const Work &work, QString *answer)
 {
+	if (over())
+		return false;
 	const qint64 now = nowMs();
 	if (now - windowStart >= 1000) {
 		windowStart = now;
@@ -353,7 +395,11 @@ bool ScriptRun::ask(const Work &work, QString *answer)
 
 void ScriptRun::print(const QString &text, bool isError)
 {
-	const QString line = QStringLiteral("%1  %2: %3").arg(QTime::currentTime().toString(QStringLiteral("HH:mm:ss")), name, text.left(MaxLineLength));
+	if (test && ++testLines > MaxTestLines)
+		return; // a loop: the first lines say enough
+	const QString line = QStringLiteral("%1  %2: %3")
+				     .arg(QTime::currentTime().toString(QStringLiteral("HH:mm:ss")),
+					  test ? QStringLiteral("Test of ") + name : name, text.left(MaxLineLength));
 	bool tell = false;
 	{
 		std::lock_guard<std::mutex> lock(console->mutex);

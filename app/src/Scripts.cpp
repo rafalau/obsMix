@@ -1,6 +1,9 @@
 #include "Scripts.hpp"
 
+#include "ApiFunctions.hpp"
+#include "Engine.hpp"
 #include "ScriptRun.hpp"
+#include "TitleSource.hpp"
 
 #include <obs-module.h>
 
@@ -82,7 +85,7 @@ bool Scripts::startDynamic(const QString &code, QString *error)
 bool Scripts::launch(const QString &name, const QString &code, bool dynamic, QString *error)
 {
 	for (const Running &r : running)
-		if (r.run->dynamic == dynamic && r.run->name == name) {
+		if (!r.run->test && r.run->dynamic == dynamic && r.run->name == name) {
 			*error = QStringLiteral("Script already running: %1").arg(name);
 			return false;
 		}
@@ -90,6 +93,26 @@ bool Scripts::launch(const QString &name, const QString &code, bool dynamic, QSt
 	run->name = name;
 	run->code = code;
 	run->dynamic = dynamic;
+	begin(run);
+	blog(LOG_INFO, "[obsMix script] '%s' started", name.toUtf8().constData());
+	emit runningChanged();
+	return true;
+}
+
+void Scripts::test(const QString &name, const QString &code)
+{
+	for (const Running &r : running)
+		if (r.run->test)
+			r.run->requestStop();
+	auto run = std::make_shared<ScriptRun>();
+	run->name = name;
+	run->code = code;
+	run->test = true;
+	begin(run);
+}
+
+void Scripts::begin(const std::shared_ptr<ScriptRun> &run)
+{
 	run->console = log;
 	run->owner = this;
 	run->engine = engine;
@@ -101,9 +124,6 @@ bool Scripts::launch(const QString &name, const QString &code, bool dynamic, QSt
 	thread->setStackSize(ThreadStack);
 	running.push_back({run, thread});
 	thread->start(QThread::LowPriority);
-	blog(LOG_INFO, "[obsMix script] '%s' started", name.toUtf8().constData());
-	emit runningChanged();
-	return true;
 }
 
 void Scripts::ended(const ScriptRun *run)
@@ -115,6 +135,12 @@ void Scripts::ended(const ScriptRun *run)
 	running.erase(it);
 	r.thread->wait(); // posting this was the last thing it did
 	delete r.thread;
+	if (r.run->test) {
+		if (!r.run->stopping) // else another test took its place
+			emit tested(r.run->name, r.run->errorLine ? QStringLiteral("line %1: %2").arg(r.run->errorLine).arg(r.run->error) : r.run->error,
+				    r.run->errorLine, !r.run->testCut);
+		return;
+	}
 	if (r.run->error.isEmpty()) {
 		blog(LOG_INFO, "[obsMix script] '%s' %s", r.run->name.toUtf8().constData(), r.run->stopping ? "stopped" : "finished");
 	} else {
@@ -129,7 +155,7 @@ void Scripts::ended(const ScriptRun *run)
 bool Scripts::stop(const QString &name)
 {
 	for (const Running &r : running)
-		if (!r.run->dynamic && r.run->name.compare(name.trimmed(), Qt::CaseInsensitive) == 0) {
+		if (!r.run->test && !r.run->dynamic && r.run->name.compare(name.trimmed(), Qt::CaseInsensitive) == 0) {
 			r.run->requestStop();
 			return true;
 		}
@@ -154,7 +180,26 @@ void Scripts::stopAll()
 
 bool Scripts::isRunning(const QString &name) const
 {
-	return std::any_of(running.begin(), running.end(), [&](const Running &r) { return !r.run->dynamic && r.run->name == name; });
+	return std::any_of(running.begin(), running.end(), [&](const Running &r) { return !r.run->test && !r.run->dynamic && r.run->name == name; });
+}
+
+ScriptComplete::Words Scripts::words() const
+{
+	ScriptComplete::Words w;
+	for (const auto &group : ApiFunctions::functionGroups())
+		w.functions += group.second;
+	w.functions.removeDuplicates();
+	for (const auto &in : engine->inputs()) {
+		w.inputs << in->name;
+		if (in->type != InputType::Title)
+			continue;
+		QStringList &fields = w.fields[in->name];
+		for (const Title::Field &f : TitleSource::fields(in->source))
+			if (!f.image)
+				fields << (f.name.endsWith(QLatin1String(".Text")) ? f.name.chopped(5) : f.name);
+	}
+	w.inputs.removeDuplicates();
+	return w;
 }
 
 QVector<ScriptConsole::Line> Scripts::console() const

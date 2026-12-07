@@ -28,12 +28,13 @@ private:
 	void rename();
 	void showRunning();
 	void showConsole();
+	void say(const QString &text, bool bad); // next to the buttons under the code
 
 	Scripts *scripts;
 	QListWidget *list;
 	QLineEdit *name;
 	ScriptEditor *editor;
-	QPushButton *start, *stop, *remove;
+	QPushButton *test, *start, *stop, *remove;
 	QLabel *status;
 	QPlainTextEdit *console;
 	QTimer *consoleTimer;

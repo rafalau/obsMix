@@ -18,6 +18,19 @@ OverlayOut(1);
 - **Erro**: o script para, a linha fica vermelha no editor e a mensagem sai em vermelho no console e no log. Uma
   função que falha (input que não existe) só avisa no console, com a linha, e devolve `false`: o script segue.
 
+## Sugestões e Test (2026-12-07, pedido do usuário)
+
+- **Sugestões enquanto digita** (`ScriptComplete.*`, `ScriptEditor.*`): a partir da segunda letra, depois de um ponto e
+  dentro das aspas. Dentro das aspas vêm os nomes do projeto: `SetText("` mostra os títulos, o segundo campo mostra os
+  textos daquele título, `API.Function("` as funções da API, `OverlayIn(1, "` os inputs. **Enter** ou **Tab** aceita,
+  **Esc** fecha, **Ctrl+Espaço** pede. É próprio: os editores prontos desse tipo são feitos para navegador, e
+  embutir um navegador só para isso pesaria no app.
+- **Test**: roda o script sem fazer nada no obsMix e diz o primeiro erro com a linha (em vermelho no editor; todos
+  no console). Além de erro de JavaScript, acha função, input, campo de título e script que não existem, e `+=` num
+  campo sem número. `Sleep` não espera; um script que não termina é testado por 2 s.
+  Limites: só vê o caminho que o script percorre (um `if` que não entrou não é testado), e como nada é feito, um
+  `GetText` depois de `SetText` ainda lê o texto antigo. O valor de cada função (volume, tempo) não é conferido.
+
 ## Iniciar de fora
 
 Atalho de teclado, MIDI, Stream Deck, Triggers do input e API, com as funções:
@@ -73,9 +86,9 @@ do separador); `2.5` e `2,50` como decimais.
 
 ## Testado (2026-12-07, Linux)
 
-- Selftest `OBSMIX_SELFTEST_ONLY=scripts` (6 verificações): formatos do `+=`, sequência com `Sleep`, linha do erro,
+- Selftest `OBSMIX_SELFTEST_ONLY=scripts` (8 verificações; as duas últimas: sugestões e Test): formatos do `+=`, sequência com `Sleep`, linha do erro,
   três laços ao mesmo tempo parados na hora e sem quadro perdido, volta com o projeto.
 - No app, numa cópia do projeto: `Value=+=10` pela API, `ScriptStart`, `ScriptStartDynamic` com overlay entrando e
   saindo, página Scripting com a linha do erro em vermelho, scripts de volta depois de fechar e abrir.
-- **Não testado**: compilar e rodar no Windows; cliques e digitação na página (os botões Add, Remove, Start, Stop);
+- **Não testado**: compilar e rodar no Windows; cliques de verdade na página (as sugestões e o Test foram vistos na tela com digitação simulada);
   iniciar por tecla, Stream Deck ou Trigger (usam a mesma função da API).

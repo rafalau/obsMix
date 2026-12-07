@@ -9,7 +9,9 @@
 #include "Scripts.hpp"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QJsonArray>
 
 #include <memory>
@@ -151,5 +153,94 @@ void SelfTest::addScriptChecks()
 		for (Input *in : {st->title, st->a, st->b})
 			if (in)
 				engine->removeInput(in);
+	});
+
+	// Suggestions: what fits where the cursor (|) is.
+	add(0, [this] {
+		ScriptComplete::Words w;
+		w.functions = {"Cut", "Fade", "PreviewInput"};
+		w.inputs = {"Camera 1", "Bid", "Lower"};
+		w.fields = {{"Bid", {"Value", "Lot"}}, {"Lower", {"Name"}}};
+		const struct {
+			QString code, first;
+			int count; // -1: any
+		} cases[] = {
+			{"SetT|", "SetText(\"", 1},
+			{"SetText(\"|", "Bid", 2},
+			{"SetText(\"Bid\", \"|", "Value", 2},
+			{"SetText(\"Bid\", \"Lo|", "Lot", 1},
+			{"SetText(\"Bid\", \"Lot\", \"|", "", 0},
+			{"API.|", "Function(\"", 3},
+			{"API.Function(\"fa|", "Fade", 1},
+			{"API.Function(\"Cut\", {Input: \"cam|", "Camera 1", 1},
+			{"OverlayIn(1, \"|", "Camera 1", 3},
+			{"if (Input.Find('lo|", "Lower", 1},
+			{"let total = 1;\ntot|", "total", 1},
+			{"// SetT|", "", 0},
+			{"let a = \"SetT|", "", 0},
+			{"let a = 12|", "", 0},
+			{"Input.Find(\"Bid\").Te|", "Text(\"", -1},
+			{"SetText(\"a, (b\", \"N|", "Name", -1},
+		};
+		QStringList wrong;
+		for (const auto &c : cases) {
+			const qsizetype at = c.code.indexOf(QLatin1Char('|'));
+			const ScriptComplete::Suggestions got = ScriptComplete::at(QString(c.code).remove(at, 1), at, w);
+			const QString first = got.items.isEmpty() ? QString() : got.items[0].insert;
+			if (first != c.first || (c.count >= 0 && got.items.size() != c.count))
+				wrong << QStringLiteral("%1 -> %2 (%3)").arg(c.code, first).arg(got.items.size());
+		}
+		check(QStringLiteral("scripts: sugestoes certas para cada lugar"), wrong.isEmpty(), wrong.join(QStringLiteral("; ")));
+	});
+
+	// Test: says the first error and its line, changes nothing, does not wait for Sleep, ends by itself.
+	struct TestRun {
+		Input *title = nullptr, *a = nullptr, *b = nullptr;
+		QStringList results;
+		QMetaObject::Connection tested;
+	};
+	auto run = std::make_shared<TestRun>();
+	add(0, [this, run] {
+		const QString file = QDir::temp().filePath(QStringLiteral("obsmix-selftest-script.obstitle"));
+		QFile out(file);
+		if (out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+			out.write(R"({"format":"obsmix-title","version":2,"width":1920,"height":1080,"elements":[
+{"type":"text","name":"Value","x":100,"y":400,"w":900,"h":200,"text":"100","font":"Arial","size":90}]})");
+		out.close();
+		run->a = engine->addColourInput(Qt::red, QStringLiteral("script test A"));
+		run->b = engine->addColourInput(Qt::blue, QStringLiteral("script test B"));
+		run->title = engine->addTitleInput(file);
+		engine->renameInput(run->title, QStringLiteral("script title"));
+		engine->setPreview(run->a);
+		run->tested = connect(Scripts::instance(), &Scripts::tested, this, [run](const QString &, const QString &problem, int line, bool whole) {
+			run->results << QStringLiteral("%1|%2|%3").arg(line).arg(whole).arg(problem);
+		});
+	});
+	const QStringList codes{
+		QStringLiteral("SetText('script title', 'Value', '+=10');\nSleep(60000);\nAPI.Function('PreviewInput', 'script test B');\nOverlayIn(1, 'script title');"),
+		QStringLiteral("let a = 1;\nSetText('script title', 'Valor', 'x');"),
+		QStringLiteral("API.Function('Cutt');"),
+		QStringLiteral("\n\nOverlayIn(1, 'no such input');\nnope();"),
+		QStringLiteral("let x = ;"),
+		QStringLiteral("let y = 1;\ny.nope();"),
+	};
+	for (const QString &code : codes)
+		add(600, [code] { Scripts::instance()->test(QStringLiteral("t"), code); });
+	add(600, [] { Scripts::instance()->test(QStringLiteral("t"), QStringLiteral("while (true) Sleep(1000);")); });
+	add(2600, [this, run] {
+		QString text;
+		ApiFunctions::titleText(engine, run->title->key, QStringLiteral("Value"), &text);
+		const bool untouched = text == QLatin1String("100") && engine->preview() != run->b && engine->overlay(0) != run->title;
+		const QStringList &r = run->results;
+		const bool ok = r.size() == 7 && r[0] == QLatin1String("0|1|") && r[1].startsWith(QLatin1String("2|1|line 2: SetText: script title has no field")) &&
+				r[2].startsWith(QLatin1String("1|1|line 1: Cutt")) && r[3].startsWith(QLatin1String("3|1|")) &&
+				r[4].startsWith(QLatin1String("1|1|line 1: SyntaxError")) && r[5].startsWith(QLatin1String("2|1|line 2: TypeError")) &&
+				r[6] == QLatin1String("0|0|");
+		check(QStringLiteral("scripts: Test acha o erro e a linha sem mexer em nada"), ok && untouched,
+		      QStringLiteral("untouched %1; %2").arg(untouched).arg(r.join(QStringLiteral(" ; "))));
+		disconnect(run->tested);
+		Scripts::instance()->clearConsole();
+		for (Input *in : {run->title, run->a, run->b})
+			engine->removeInput(in);
 	});
 }

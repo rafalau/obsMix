@@ -21,6 +21,8 @@ struct Result {
 
 // Function=<name> with its query parameters (Input, Value, Duration, SelectedName, SelectedIndex...).
 Result run(Engine *engine, const QString &function, const QMap<QString, QString> &params);
+// Would it work? The function, its input, a title's field, a script's name. Nothing is done (a script's Test, docs/40).
+Result check(Engine *engine, const QString &function, const QMap<QString, QString> &params);
 // The state as XML (GET /api without a Function, TCP "XML"). Its root is <obsmix>, or the reference program's
 // root when "Compatible with other controllers" is on (Settings > Web Controller / API, docs/15).
 QString stateXml(Engine *engine);

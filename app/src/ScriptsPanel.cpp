@@ -1,5 +1,6 @@
 #include "ScriptsPanel.hpp"
 
+#include "ScriptEditor.hpp"
 #include "Scripts.hpp"
 #include "Widgets.hpp"
 
@@ -8,14 +9,10 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
-#include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
-#include <QRegularExpression>
 #include <QScrollBar>
 #include <QSplitter>
-#include <QSyntaxHighlighter>
-#include <QTextBlock>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -32,143 +29,10 @@ OverlayOut(1);
 
 const char *Help = QT_TRANSLATE_NOOP(
 	"ScriptsPanel", "API.Function(\"Fade\", {Input: 2, Duration: 1000})   SetText(input, field, value)   GetText(input, field)   "
-			"OverlayIn(1, input)   OverlayOut(1)   Input.Find(\"name\").State   Sleep(ms)   console.log(...)");
-
-class Highlighter : public QSyntaxHighlighter {
-public:
-	explicit Highlighter(QTextDocument *doc) : QSyntaxHighlighter(doc) {}
-
-protected:
-	void highlightBlock(const QString &text) override
-	{
-		// Words first; strings and comments over them, left to right (// inside a string is text).
-		static const QRegularExpression words(QStringLiteral(
-			"\\b(?:(?<key>break|case|catch|class|const|continue|do|else|false|finally|for|function|if|in|let|new|null|of|return|"
-			"switch|this|throw|true|try|typeof|undefined|var|while)|"
-			"(?<api>API|Input|Overlay|Console|console|Sleep|SetText|GetText|OverlayIn|OverlayOut)|(?<number>\\d+(?:\\.\\d+)?))\\b"));
-		for (auto it = words.globalMatch(text); it.hasNext();) {
-			const QRegularExpressionMatch m = it.next();
-			setFormat(int(m.capturedStart()), int(m.capturedLength()),
-				  m.hasCaptured(QStringLiteral("key"))	 ? QColor(0xB9, 0xA8, 0xFF)
-				  : m.hasCaptured(QStringLiteral("api")) ? QColor(0x7D, 0xC4, 0xFF)
-									 : QColor(0xF0, 0xB0, 0x70));
-		}
-		const QColor comment(0x7C, 0x86, 0x94), string(0x8F, 0xD6, 0x8F);
-		int from = 0;
-		setCurrentBlockState(0);
-		if (previousBlockState() == 1) { // inside /* */
-			const qsizetype end = text.indexOf(QLatin1String("*/"));
-			from = end < 0 ? int(text.size()) : int(end) + 2;
-			setFormat(0, from, comment);
-			if (end < 0)
-				setCurrentBlockState(1);
-		}
-		static const QRegularExpression parts(
-			QStringLiteral("//.*|/\\*.*?(?:\\*/|$)|\"(?:\\\\.|[^\"\\\\])*\"?|'(?:\\\\.|[^'\\\\])*'?|`(?:\\\\.|[^`\\\\])*`?"));
-		for (auto it = parts.globalMatch(text, from); it.hasNext();) {
-			const QRegularExpressionMatch m = it.next();
-			const QString s = m.captured();
-			setFormat(int(m.capturedStart()), int(m.capturedLength()), s.startsWith(QLatin1Char('/')) ? comment : string);
-			if (s.startsWith(QLatin1String("/*")) && (s.size() < 4 || !s.endsWith(QLatin1String("*/"))))
-				setCurrentBlockState(1);
-		}
-	}
-};
+			"OverlayIn(1, input)   OverlayOut(1)   Input.Find(\"name\").State   Sleep(ms)   console.log(...)\n"
+			"Ctrl+Space: suggestions. Test: looks for errors without changing anything.");
 
 } // namespace
-
-// The code, with line numbers in its left margin.
-class ScriptEditor : public QPlainTextEdit {
-public:
-	explicit ScriptEditor(QWidget *parent) : QPlainTextEdit(parent), numbers(new Numbers(this))
-	{
-		setLineWrapMode(NoWrap);
-		new Highlighter(document());
-		connect(this, &QPlainTextEdit::blockCountChanged, this, [this] { setViewportMargins(numbersWidth(), 0, 0, 0); });
-		connect(this, &QPlainTextEdit::updateRequest, this, [this](const QRect &, int) { numbers->update(); });
-		setViewportMargins(numbersWidth(), 0, 0, 0);
-	}
-
-	void setErrorLine(int line) // 0: none
-	{
-		if (line == errorLine)
-			return;
-		errorLine = line;
-		QList<QTextEdit::ExtraSelection> marks;
-		const QTextBlock block = line > 0 ? document()->findBlockByNumber(line - 1) : QTextBlock();
-		if (block.isValid()) {
-			QTextEdit::ExtraSelection mark;
-			mark.format.setBackground(QColor(0x5A, 0x1E, 0x24));
-			mark.format.setProperty(QTextFormat::FullWidthSelection, true);
-			mark.cursor = QTextCursor(block);
-			marks << mark;
-		}
-		setExtraSelections(marks);
-		numbers->update();
-	}
-
-protected:
-	void changeEvent(QEvent *event) override
-	{
-		QPlainTextEdit::changeEvent(event);
-		if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange) {
-			setTabStopDistance(fontMetrics().horizontalAdvance(QLatin1Char(' ')) * 4);
-			setViewportMargins(numbersWidth(), 0, 0, 0);
-		}
-	}
-
-	void resizeEvent(QResizeEvent *event) override
-	{
-		QPlainTextEdit::resizeEvent(event);
-		const QRect r = contentsRect();
-		numbers->setGeometry(r.left(), r.top(), numbersWidth(), r.height());
-	}
-
-	void keyPressEvent(QKeyEvent *event) override
-	{
-		// A new line starts where the one before did.
-		const QString before = textCursor().block().text().left(textCursor().positionInBlock());
-		QPlainTextEdit::keyPressEvent(event);
-		if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
-			qsizetype n = 0;
-			while (n < before.size() && before[n].isSpace())
-				n++;
-			insertPlainText(before.left(n));
-		}
-	}
-
-private:
-	struct Numbers : QWidget {
-		explicit Numbers(ScriptEditor *editor) : QWidget(editor), editor(editor) {}
-		void paintEvent(QPaintEvent *) override { editor->paintNumbers(this); }
-		ScriptEditor *editor;
-	};
-
-	int numbersWidth() const
-	{
-		return 18 + fontMetrics().horizontalAdvance(QLatin1Char('9')) * std::max<int>(2, int(QString::number(blockCount()).size()));
-	}
-
-	void paintNumbers(QWidget *on)
-	{
-		if (on->width() != numbersWidth())
-			on->resize(numbersWidth(), on->height());
-		QPainter p(on);
-		p.fillRect(on->rect(), QColor(0x1F, 0x22, 0x28));
-		p.setFont(font());
-		for (QTextBlock b = firstVisibleBlock(); b.isValid(); b = b.next()) {
-			const QRectF r = blockBoundingGeometry(b).translated(contentOffset());
-			if (r.top() > on->height())
-				break;
-			const bool bad = b.blockNumber() + 1 == errorLine;
-			p.setPen(bad ? QColor(0xFF, 0x6B, 0x6B) : QColor(0x6A, 0x72, 0x85));
-			p.drawText(QRectF(0, r.top(), on->width() - 8, fontMetrics().height()), Qt::AlignRight, QString::number(b.blockNumber() + 1));
-		}
-	}
-
-	Numbers *numbers;
-	int errorLine = 0;
-};
 
 ScriptsPanel::ScriptsPanel(Scripts *scripts_, QWidget *parent) : QWidget(parent), scripts(scripts_)
 {
@@ -200,15 +64,17 @@ ScriptsPanel::ScriptsPanel(Scripts *scripts_, QWidget *parent) : QWidget(parent)
 	name = new QLineEdit(this);
 	name->setPlaceholderText(tr("Script name"));
 	top->addWidget(name, 1);
+	test = button(tr("Test"));
 	start = button(tr("Start"));
 	stop = button(tr("Stop"));
+	top->addWidget(test);
 	top->addWidget(start);
 	top->addWidget(stop);
 	right->addLayout(top);
 
 	auto *split = new QSplitter(Qt::Vertical, this);
 	split->setChildrenCollapsible(false);
-	editor = new ScriptEditor(split);
+	editor = new ScriptEditor(mono, split);
 	console = new QPlainTextEdit(split);
 	console->setReadOnly(true);
 	console->setPlaceholderText(tr("Console: what the scripts write with console.log, and their errors"));
@@ -222,6 +88,7 @@ ScriptsPanel::ScriptsPanel(Scripts *scripts_, QWidget *parent) : QWidget(parent)
 
 	auto *bottom = new QHBoxLayout;
 	status = new QLabel(this);
+	status->setWordWrap(true);
 	bottom->addWidget(status, 1);
 	auto *stopAll = button(tr("Stop All"));
 	auto *clear = button(tr("Clear Console"));
@@ -253,6 +120,24 @@ ScriptsPanel::ScriptsPanel(Scripts *scripts_, QWidget *parent) : QWidget(parent)
 		all[row()].code = editor->toPlainText();
 		scripts->setList(all);
 		editor->setErrorLine(0);
+		if (!scripts->isRunning(all[row()].name))
+			say(QString(), false);
+	});
+	connect(test, &QPushButton::clicked, this, [this] {
+		if (row() < 0)
+			return;
+		editor->setErrorLine(0);
+		say(tr("Testing..."), false);
+		scripts->test(scripts->list()[row()].name, editor->toPlainText());
+	});
+	connect(scripts, &Scripts::tested, this, [this](const QString &script, const QString &problem, int line, bool whole) {
+		if (row() < 0 || scripts->list()[row()].name != script)
+			return;
+		editor->setErrorLine(line);
+		if (!problem.isEmpty())
+			say(problem, true);
+		else
+			say(whole ? tr("No errors found") : tr("No errors found (it does not end by itself: tested for 2 seconds)"), false);
 	});
 	connect(start, &QPushButton::clicked, this, [this] {
 		if (row() < 0)
@@ -260,7 +145,7 @@ ScriptsPanel::ScriptsPanel(Scripts *scripts_, QWidget *parent) : QWidget(parent)
 		editor->setErrorLine(0);
 		QString error;
 		if (!scripts->start(scripts->list()[row()].name, &error))
-			status->setText(error);
+			say(error, true);
 	});
 	connect(stop, &QPushButton::clicked, this, [this] {
 		if (row() >= 0)
@@ -304,6 +189,7 @@ void ScriptsPanel::showScript()
 	const bool any = row() >= 0;
 	name->setText(any ? scripts->list()[row()].name : QString());
 	editor->setErrorLine(0);
+	editor->setWords(scripts->words());
 	editor->setPlainText(any ? scripts->list()[row()].code : QString());
 	name->setEnabled(any);
 	editor->setEnabled(any);
@@ -320,8 +206,14 @@ void ScriptsPanel::showRunning()
 	const bool running = row() >= 0 && scripts->isRunning(scripts->list()[row()].name);
 	start->setEnabled(row() >= 0 && !running);
 	stop->setEnabled(running);
-	status->setText(running ? tr("Running") : QString());
-	status->setStyleSheet(QStringLiteral("color: #4ADE80; font-weight: 600;"));
+	test->setEnabled(row() >= 0);
+	say(running ? tr("Running") : QString(), false);
+}
+
+void ScriptsPanel::say(const QString &text, bool bad)
+{
+	status->setStyleSheet(bad ? QStringLiteral("color: #FF8A8A; font-weight: 600;") : QStringLiteral("color: #4ADE80; font-weight: 600;"));
+	status->setText(text);
 }
 
 void ScriptsPanel::addScript()
@@ -365,10 +257,10 @@ void ScriptsPanel::rename()
 	});
 	if (wanted.isEmpty() || taken || scripts->isRunning(all.at(r).name)) {
 		name->setText(all.at(r).name);
-		status->setStyleSheet(QStringLiteral("color: #FF8A8A; font-weight: 600;"));
-		status->setText(wanted.isEmpty() ? tr("A script needs a name")
-				: taken		 ? tr("There is already a script \"%1\"").arg(wanted)
-						 : tr("Stop the script to rename it"));
+		say(wanted.isEmpty() ? tr("A script needs a name")
+		    : taken	     ? tr("There is already a script \"%1\"").arg(wanted)
+				     : tr("Stop the script to rename it"),
+		    true);
 		return;
 	}
 	all[r].name = wanted;

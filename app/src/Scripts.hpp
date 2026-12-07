@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ScriptComplete.hpp"
+
 #include <QJsonArray>
 #include <QObject>
 #include <QString>
@@ -56,6 +58,9 @@ public:
 	bool startDynamic(const QString &code, QString *error);
 	bool stopDynamic();
 	void stopAll();
+	// Looks for errors without doing anything in obsMix; the answer comes in `tested`.
+	void test(const QString &name, const QString &code);
+	ScriptComplete::Words words() const; // for the suggestions as the code is typed
 	bool isRunning(const QString &name) const;
 
 	QVector<ScriptConsole::Line> console() const; // also tells the next change again
@@ -66,12 +71,15 @@ signals:
 	void consoleChanged();
 	// A script ended by an error (line 0: unknown).
 	void failed(const QString &name, const QString &message, int line);
+	// problem empty: none found. whole false: it was still running when the test ended.
+	void tested(const QString &name, const QString &problem, int line, bool whole);
 
 private:
 	struct Running {
 		std::shared_ptr<ScriptRun> run;
 		QThread *thread = nullptr;
 	};
+	void begin(const std::shared_ptr<ScriptRun> &run);
 	bool launch(const QString &name, const QString &code, bool dynamic, QString *error);
 	void ended(const ScriptRun *run);
 

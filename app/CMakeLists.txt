@@ -229,6 +229,10 @@ target_sources(
     src/Scripts.hpp
     src/ScriptRun.cpp
     src/ScriptRun.hpp
+    src/ScriptComplete.cpp
+    src/ScriptComplete.hpp
+    src/ScriptEditor.cpp
+    src/ScriptEditor.hpp
     src/ScriptsPanel.cpp
     src/ScriptsPanel.hpp
     src/SelfTestScripts.cpp

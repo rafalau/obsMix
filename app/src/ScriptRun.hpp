@@ -15,6 +15,11 @@ struct ScriptRun : std::enable_shared_from_this<ScriptRun> {
 	bool dynamic = false;
 	std::shared_ptr<ScriptConsole> console;
 
+	// Test: nothing is done (the functions are only checked), Sleep does not wait, and it ends after TestMs.
+	bool test = false;
+	bool testCut = false; // it had not ended by then
+	static constexpr qint64 TestMs = 2000;
+
 	std::atomic<bool> stopping{false};
 
 	// Script thread. Returns when the script ended or was stopped.
@@ -37,6 +42,8 @@ struct ScriptRun : std::enable_shared_from_this<ScriptRun> {
 	bool ask(const Work &work, QString *answer); // done on the interface thread; false: the script is stopping
 	bool sleep(qint64 ms);                       // false: the script is stopping
 	void print(const QString &text, bool isError);
+	void problem(const QString &text, int line); // a test keeps the first one as its error
+	bool over() const;                           // stopped, or the test's time is up
 	bool post(std::function<void()> f);          // queued to the interface thread; false once detached
 
 private:
@@ -45,4 +52,6 @@ private:
 	bool detached = false;
 	qint64 windowStart = 0;
 	int callsInWindow = 0;
+	qint64 testEnd = 0;
+	int testLines = 0;
 };
