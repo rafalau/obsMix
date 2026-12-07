@@ -710,7 +710,7 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 		caption->setChecked(input->caption);
 	}
 	// Hidden Inputs: out of the main inputs (numbered H1, H2...), still usable as a layer (docs/38).
-	QAction *hide = menu.addAction(input->hidden ? tr("Move to Inputs") : tr("Hide Input"));
+	QAction *hide = menu.addAction(input->hidden ? tr("Unhide Input") : tr("Hide Input"));
 	QMenu *category = menu.addMenu(tr("Category"));
 	QAction *none = category->addAction(tr("None"));
 	none->setData(-1);

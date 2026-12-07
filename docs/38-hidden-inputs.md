@@ -10,7 +10,7 @@ e ficam numa aba própria.
   Preview/Program, no mixer e em todas as listas de escolha (layers, Triggers, Shortcuts, MultiView...).
 - **Continua disponível**: nos layers de outros inputs, nas escolhas de input e na API. A aba mostra quantos há:
   "Hidden Inputs (2)"; clicar nela de novo volta para TODAS.
-- **Voltar**: na aba Hidden Inputs, botão direito > **Move to Inputs**, ou arrastar para TODAS / uma categoria.
+- **Voltar**: na aba Hidden Inputs, botão direito > **Unhide Input**, ou arrastar para TODAS / uma categoria.
 - **Salvo no preset** (`"hidden": true` na entrada).
 - **API**: `Input=5` conta só os inputs principais; `Input=H1` acha um escondido; `Function=HideInput` /
   `ShowInput`. O XML de estado não lista os escondidos (controladores numeram os inputs que recebem);
