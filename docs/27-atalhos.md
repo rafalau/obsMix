@@ -187,5 +187,8 @@ O programa da Elgato não existe no Linux. Lá o Stream Deck roda no **StreamCon
   - a tecla mostra um microfone: branco em fundo vermelho com o som ligado, cinza e riscado com ele desligado;
   - o estado vem do `muted` do XML do obsMix, então mostra o que está de fato no obsMix.
 - **Estado**: uma thread lê o XML do obsMix a cada 300 ms para todas as teclas.
+- **Hidden Inputs** (2026-12-07): o plugin lê o estado com `?Hidden=1`. As entradas ocultas aparecem na lista de Input
+  (H1, H2..., depois das outras) e têm tally e estado do microfone como as demais. Antes elas não apareciam, e uma tecla
+  de Push to Talk num microfone oculto não acompanhava o som. Funções `HideInput` e `ShowInput` na lista.
 - **Testado**: o plugin carrega no StreamController 1.5.0-beta.16; a leitura do estado acha os inputs; os ícones
   são desenhados. Não testado: apertar a tecla física.

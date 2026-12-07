@@ -67,7 +67,7 @@ def find_input(state, want):
     if not state or want in ("", "0", "-1"):
         return None
     for i in state["inputs"]:
-        if want in (i["number"], i["title"]) or want.lower() == i["key"].lower():
+        if want == i["title"] or want.lower() in (i["number"].lower(), i["key"].lower()):
             return i
     return None
 
@@ -75,7 +75,8 @@ def find_input(state, want):
 def input_choices(state, saved, with_special=True):
     """(value, label) for an Input list: (none) / Preview / Output and obsMix's inputs."""
     choices = [("", "(none)"), ("0", "Preview"), ("-1", "Output")] if with_special else []
-    for i in (state["inputs"] if state else []):
+    # The Hidden Inputs (H1, H2...) after the others, as in obsMix.
+    for i in sorted(state["inputs"] if state else [], key=lambda i: i["number"].startswith("H")):
         choices.append((i["key"], f'{i["number"]}  {i["title"]}'))
     if saved and saved not in [c[0] for c in choices]:
         choices.append((saved, f"{saved} (not in obsMix now)"))
@@ -123,9 +124,10 @@ def microphone(live, size=256):
 
 
 def read_state(base, timeout=1.0):
-    """obsMix's state: inputs (key, number, title), active, preview, overlays. None when unreachable."""
+    """obsMix's state: inputs (key, number, title), active, preview, overlays. None when unreachable.
+    Hidden=1: the Hidden Inputs too, numbered H1, H2... (also in active, preview and overlays)."""
     try:
-        with urllib.request.urlopen(base, timeout=timeout) as r:
+        with urllib.request.urlopen(base + "?Hidden=1", timeout=timeout) as r:
             root = ET.fromstring(r.read())
     except Exception:
         return None

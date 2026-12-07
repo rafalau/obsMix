@@ -115,6 +115,13 @@
   ]
  },
  {
+  "group": "Hidden Inputs",
+  "functions": [
+   "HideInput",
+   "ShowInput"
+  ]
+ },
+ {
   "group": "Audio",
   "functions": [
    "Audio",
