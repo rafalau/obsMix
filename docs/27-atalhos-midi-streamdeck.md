@@ -111,3 +111,7 @@ Preview), em vez do título. Salvo no preset (`"streamDeck": {"picture": true}`)
 - **Testado**: as janelas renderizadas por um gancho temporário (`QWidget::grab`, removido) com teclado, MIDI e
   Stream Deck, lista vazia e cheia; selftest dos atalhos todo PASS. **Não testado**: clicar de verdade (no
   Wayland os cliques simulados não chegam), as teclas/aparelhos reais nessa janela nova.
+
+- **Editor quebrado dentro de Settings** (corrigido 2026-12-07): aberto a partir da página, o editor herdava os tamanhos
+  mínimos dos botões de Settings; a caixa que escuta a tecla virava uma linha roxa e o conteúdo saía pela direita. Agora
+  ele é filho da janela, não da página. Conferido na tela (antes e depois).

@@ -226,7 +226,9 @@ private:
 		if (row >= list.size())
 			return;
 		Shortcut s = row >= 0 ? list[row] : Shortcut();
-		if (!editShortcut(engine, shortcuts, s, row < 0, this))
+		// On the window, not on this page: the Settings pages' button sizes would reach the editor (its trigger box
+		// shrank to a line and the quick functions ran off the side).
+		if (!editShortcut(engine, shortcuts, s, row < 0, window()))
 			return;
 		// One key / MIDI control, one shortcut for its press and one for its release: the same one
 		// elsewhere is replaced.

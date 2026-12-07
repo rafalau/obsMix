@@ -92,6 +92,7 @@ QLabel#keycap { background: #23262E; border: 1px solid #565D6E; border-bottom: 3
 QLabel#rowSource { color: #FFFFFF; }
 QPushButton#rowButton { background: transparent; border: 1px solid #565D6E; border-radius: 5px; padding: 3px 10px; color: #C8C8C8; font-size: 9pt; }
 QPushButton#rowButton:hover { border-color: #8B6CFF; color: #FFFFFF; }
+QPushButton#rowButton, QPushButton#primary, QWidget#footer QPushButton { min-width: 0; min-height: 0; }
 QLabel#emptyTitle { color: #FFFFFF; font-size: 14pt; font-weight: 600; }
 )");
 }
