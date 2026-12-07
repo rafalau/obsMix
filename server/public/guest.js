@@ -303,7 +303,10 @@ async function applyConfig(next) {
   if (!test) {
     if (old.camId !== config.camId || old.height !== config.height || old.fps !== config.fps) await reopen('video');
     if (old.micId !== config.micId || old.agc !== config.agc || old.ns !== config.ns || old.ec !== config.ec) await reopen('audio');
-    if (JSON.stringify(old.camera || {}) !== JSON.stringify(config.camera || {})) await applyCamera(stream && stream.getVideoTracks()[0]);
+    if (JSON.stringify(old.camera || {}) !== JSON.stringify(config.camera || {})) {
+      await applyCamera(stream && stream.getVideoTracks()[0]);
+      setTimeout(sendState, 600); // a mode turned manual froze where the automatic was: obsMix shows that value
+    }
   }
   setMic(config.mic, false);
   setCam(config.cam, false);

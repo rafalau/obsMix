@@ -446,3 +446,7 @@ convidado oferecem. **Back to Automatic** volta tudo ao automático.
 - Câmera trocada (pelo convidado ou pelo operador): a página lê os controles da câmera nova e reaplica os ajustes
   logo ao abrir e de novo depois de 0,4, 1,2 e 3 s (`cameraSettle`). Antes ela só lia na abertura, e com a câmera
   trocada o painel não mudava até recarregar a página.
+- **Desmarcar Auto** manda só o modo manual: a câmera congela onde o automático estava, a página lê esse valor
+  (`setTimeout(sendState, 600)`) e o controle do obsMix começa dali. **Marcar Auto** esquece o valor fixo antigo.
+  Medido na C920 (Chrome, Linux): no automático o driver estava em 4424 K e 50 ms de exposição, e o Chrome ainda dizia
+  o último valor manual (2800 K). Ao desmarcar, a câmera ficou em 4424 K / 50 ms e o Chrome passou a dizer isso.

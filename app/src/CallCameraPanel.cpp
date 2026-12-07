@@ -101,6 +101,10 @@ void CallCameraPanel::addRow(const QJsonObject &caps, const QString &title, cons
 	if (row.automatic)
 		connect(row.automatic, &QCheckBox::toggled, this, [this, index](bool on) {
 			Row &r = list[index];
+			// Auto: the old fixed value is forgotten. Manual: only the mode - the camera stays where its
+			// automatic was, the page reports that value and the slider starts there.
+			if (!r.valueKey.isEmpty())
+				wanted.remove(r.valueKey);
 			if (on)
 				wanted.remove(r.modeKey);
 			else
