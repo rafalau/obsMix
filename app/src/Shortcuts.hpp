@@ -55,8 +55,6 @@ public:
 	void fromJson(const QJsonArray &array);
 	// Runs one now (the key, or Test in the editor); false + why when the function failed.
 	bool run(const Shortcut &shortcut, QString *error = nullptr, bool log = true);
-	// The window with the list (one for the whole app).
-	void showWindow(QWidget *parent);
 	MidiInput *midi() { return &midiInput; }
 	// Learn: the next MIDI button / fader moved is handed to `learned` instead of running anything.
 	void setLearning(bool on);
@@ -92,6 +90,5 @@ private:
 	QHash<int, int> keysDown;
 	bool deckFinding = false;
 	QHash<QString, int> lastCc; // "port/channel/number" -> last value (a CC used as a button fires on the way up)
-	QPointer<QDialog> window;
 	static Shortcuts *current;
 };

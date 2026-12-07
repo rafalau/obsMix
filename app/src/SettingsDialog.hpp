@@ -13,7 +13,7 @@ class SettingsDialog : public PageDialog {
 	Q_OBJECT
 
 public:
-	enum Page { Display, Outputs, Recording, Audio, AudioOutputs, Api, About, PageCount };
+	enum Page { Display, Outputs, Recording, Audio, AudioOutputs, Api, Shortcuts, About, PageCount };
 
 	SettingsDialog(Engine *engine, Page page, QWidget *parent = nullptr);
 

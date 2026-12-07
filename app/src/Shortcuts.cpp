@@ -1,5 +1,4 @@
 #include "Shortcuts.hpp"
-#include "ShortcutsWindow.hpp"
 
 #include "ApiFunctions.hpp"
 #include "Engine.hpp"
@@ -291,13 +290,3 @@ QByteArray Shortcuts::deckState() const
 	return QJsonDocument(QJsonObject{{"keys", keys}, {"finding", deckFinding}}).toJson(QJsonDocument::Compact);
 }
 
-void Shortcuts::showWindow(QWidget *parent)
-{
-	if (!window) {
-		window = createShortcutsWindow(engine, this, parent);
-		window->setAttribute(Qt::WA_DeleteOnClose);
-	}
-	window->show();
-	window->raise();
-	window->activateWindow();
-}

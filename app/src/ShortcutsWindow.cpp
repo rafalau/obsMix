@@ -6,7 +6,6 @@
 #include "ShortcutsLook.hpp"
 #include "Widgets.hpp"
 
-#include <QDialog>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -23,11 +22,12 @@ using namespace ShortcutsLook;
 
 namespace {
 
-class ShortcutsWindow : public QDialog {
+class ShortcutsPanel : public QWidget {
 public:
-	ShortcutsWindow(Engine *engine, Shortcuts *shortcuts, QWidget *parent) : QDialog(parent), engine(engine), shortcuts(shortcuts)
+	ShortcutsPanel(Engine *engine, Shortcuts *shortcuts, QWidget *parent) : QWidget(parent), engine(engine), shortcuts(shortcuts)
 	{
-		setWindowTitle(tr("Shortcuts"));
+		setObjectName(QStringLiteral("body"));
+		setAttribute(Qt::WA_StyledBackground);
 		setStyleSheet(windowStyle());
 		auto *root = new QVBoxLayout(this);
 		root->setContentsMargins(0, 0, 0, 0);
@@ -109,18 +109,14 @@ public:
 		auto *hint = new QLabel(tr("Double-click a shortcut to change it. Shortcuts don't run while you type in a text box."), footer);
 		hint->setObjectName(QStringLiteral("hint"));
 		fl->addWidget(hint, 1);
-		auto *close = button(tr("Close"), "secondary", footer);
-		fl->addWidget(close);
 		root->addWidget(footer);
 
 		connect(add, &QPushButton::clicked, this, [this] { edit(-1); });
 		connect(tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *item) { edit(rowOf(item)); });
-		connect(search, &QLineEdit::textChanged, this, &ShortcutsWindow::refresh);
-		connect(close, &QPushButton::clicked, this, &QDialog::close);
+		connect(search, &QLineEdit::textChanged, this, &ShortcutsPanel::refresh);
 		// Queued: a row's own Edit / Remove button is still in its click when the list changes.
-		connect(shortcuts, &Shortcuts::changed, this, &ShortcutsWindow::refresh, Qt::QueuedConnection);
+		connect(shortcuts, &Shortcuts::changed, this, &ShortcutsPanel::refresh, Qt::QueuedConnection);
 		refresh();
-		resize(1000, 560);
 		QTimer::singleShot(0, tree, [t = tree] { t->setFocus(); });
 	}
 
@@ -270,7 +266,7 @@ private:
 
 } // namespace
 
-QDialog *createShortcutsWindow(Engine *engine, Shortcuts *shortcuts, QWidget *parent)
+QWidget *createShortcutsPanel(Engine *engine, Shortcuts *shortcuts, QWidget *parent)
 {
-	return new ShortcutsWindow(engine, shortcuts, parent);
+	return new ShortcutsPanel(engine, shortcuts, parent);
 }

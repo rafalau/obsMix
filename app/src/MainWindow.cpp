@@ -1142,7 +1142,7 @@ QWidget *MainWindow::buildBottomBar()
 					TitleDesigner::showWindow(this);
 			});
 		} else if (t.glyph == Icons::Glyph::Grid) {
-			connect(b, &QPushButton::clicked, this, [this] { shortcuts->showWindow(this); });
+			connect(b, &QPushButton::clicked, this, [this] { showSettings(SettingsDialog::Shortcuts); });
 		} else if (t.glyph == Icons::Glyph::Camera) {
 			snapshotButton = b;
 			connect(b, &QPushButton::clicked, this, &MainWindow::takeSnapshot);

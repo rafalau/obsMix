@@ -102,7 +102,8 @@ Preview), em vez do título. Salvo no preset (`"streamDeck": {"picture": true}`)
   faz), **3 On** (Input, Value só quando a função usa, Note). Para tecla do Stream Deck aparece **The Stream Deck
   key shows**: dois cartões com o desenho da tecla, *Name and tally* ou *Live picture* (era a caixa "Key shows").
   Rodapé: Try it now, Cancel, Save.
-- **Lista** (`ShortcutsWindow.cpp`): busca e **+ Add shortcut** no alto; cada linha com a tecla desenhada (F1,
+- **Lista** (`ShortcutsWindow.cpp`, página **Shortcuts** do Settings, acima de About, como no programa de referência;
+  o botão de grade embaixo abre o Settings nessa página; as mudanças valem na hora, não esperam o OK): busca e **+ Add shortcut** no alto; cada linha com a tecla desenhada (F1,
   Ctrl+2, 36, 2), o tipo (Keyboard / MIDI · Note / Stream Deck), *On press* em azul ou *On release* em laranja,
   a função, o input, a nota/valor e Edit/Remove (Remove pergunta antes). Sem atalhos: uma tela vazia que diz o
   que fazer.
