@@ -222,7 +222,8 @@ function showDeck(base, state) {
 			continue;
 		}
 		key.pictureId = null;
-		setTally(context, k && k.tally ? k.tally : 'idle');
+		// A key obsMix has nothing for yet shows the obsMix logo (as the program of reference shows its own).
+		setTally(context, !k ? 'logo' : k.tally ? k.tally : 'idle');
 	}
 }
 
@@ -246,12 +247,12 @@ function sendJson(obj) {
 }
 
 // Plain coloured keys (the operator's own title is drawn on top by the Stream Deck app), as PNG:
-// what every Stream Deck version draws.
+// what every Stream Deck version draws; "logo": a Shortcut key obsMix has nothing for.
 const Images = {};
-for (const state of ['idle', 'program', 'preview']) {
+for (const state of ['idle', 'program', 'preview', 'logo']) {
 	try {
-		Images[state] = 'data:image/png;base64,' +
-			fs.readFileSync(path.join(__dirname, '..', 'imgs', `tally-${state}@2x.png`)).toString('base64');
+		const file = state === 'logo' ? 'key@2x.png' : `tally-${state}@2x.png`;
+		Images[state] = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..', 'imgs', file)).toString('base64');
 	} catch (e) {
 		log('missing image', state, e.message);
 	}
@@ -344,7 +345,7 @@ function onMessage(text) {
 		const shortcut = msg.action === ShortcutAction;
 		const where = shortcut ? deckKey(msg.device, payload && payload.coordinates) : {};
 		keys.set(context, { settings: (payload && payload.settings) || {}, shown: null, shortcut, id: where.id, label: where.label, title: null });
-		setTally(context, 'idle');
+		setTally(context, shortcut ? 'logo' : 'idle'); // until obsMix says what the key shows
 		break;
 	}
 	case 'willDisappear':

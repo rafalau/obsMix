@@ -21,3 +21,6 @@ desktop.ini
 
 # Video Call server dependencies (npm install)
 /server/node_modules/
+
+# Stream Deck plugin log (written next to the plugin when it runs)
+obsmix-plugin.log
