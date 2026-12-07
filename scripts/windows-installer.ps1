@@ -3,7 +3,7 @@
 #   LibreOffice (optional task), Stream Deck plugin (optional task).
 # Needs: a RelWithDebInfo build (see CLAUDE.md), Inno Setup 6 (winget install JRSoftware.InnoSetup),
 #   Poppler (winget install oschwartz10612.Poppler). LibreOffice's MSI is downloaded once by winget.
-# Output: obs-studio\build_x64\installer\obsMix-<version>-setup.exe
+# Output: obs-studio\build_x64\installer\obsMix-<version>-setup.exe and com.obsmix.control.streamDeckPlugin
 param([string]$Config = 'RelWithDebInfo')
 $ErrorActionPreference = 'Stop'
 
@@ -49,5 +49,21 @@ $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFile
 if (-not $iscc) { throw 'Inno Setup 6 not found: winget install JRSoftware.InnoSetup' }
 & $iscc /Q "/DStage=$stage" "/DDeps=$deps" "/DOut=$work" "/DRepo=$repo" "/DVersion=$version" "/DFileVersion=$fileVersion" "$PSScriptRoot\windows-installer.iss"
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+# 5. The Stream Deck plugin on its own (double-click installs it in the Stream Deck app): a zip with the
+#    plugin folder inside, named .streamDeckPlugin. Each name written with "/" (Windows PowerShell 5.1's
+#    Compress-Archive and ZipFile.CreateFromDirectory write "\").
+$deck = "$work\com.obsmix.control.streamDeckPlugin"
+$plugin = "$repo\streamdeck\com.obsmix.control.sdPlugin"
+if (Test-Path $deck) { Remove-Item -Force $deck }
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$zip = [System.IO.Compression.ZipFile]::Open($deck, [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+	Get-ChildItem $plugin -Recurse -File | Where-Object { $_.Extension -ne '.log' } | ForEach-Object {
+		$name = 'com.obsmix.control.sdPlugin/' + $_.FullName.Substring($plugin.Length + 1).Replace('\', '/')
+		[System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $_.FullName, $name) | Out-Null
+	}
+} finally { $zip.Dispose() }
+$deck
+
 $setup = Get-Item "$work\obsMix-$fileVersion-setup.exe"
 "{0}  {1:N0} MB" -f $setup.FullName, ($setup.Length / 1MB)

@@ -117,6 +117,8 @@ Log: `%APPDATA%\obsMix\obsMix\logs\` (o mais recente).
 (Inno Setup 6). Ele leva o app, a libobs e os plugins (sem `.pdb`), o runtime do Visual C++ e o poppler
 (`bin\64bit\poppler`, onde a entrada PowerPoint procura primeiro). Também leva o LibreOffice e o plugin do Stream
 Deck, que o instalador oferece como opções. O NDI não vai junto: quem usa instala o NDI Runtime.
+O script também gera `com.obsmix.control.streamDeckPlugin` na mesma pasta: o plugin sozinho, que instala com dois cliques
+no app do Stream Deck.
 Precisa de `winget install JRSoftware.InnoSetup oschwartz10612.Poppler`.
 
 ## Compilar e rodar (Linux, Debian 13)
