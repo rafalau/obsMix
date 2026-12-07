@@ -74,13 +74,13 @@ public:
 			released = Shortcuts::isRelease(m);
 			changed();
 		});
-		connect(shortcuts, &Shortcuts::deckFound, this, [this](const QString &key, const QString &label, bool released) {
+		connect(shortcuts, &Shortcuts::deckFound, this, [this](const QString &key, const QString &label, bool letGo) {
 			if (!isChecked())
 				return;
 			clearTrigger();
 			trigger.deckKey = key;
 			trigger.deckLabel = label;
-			released = released;
+			released = letGo;
 			changed();
 		});
 		refresh();

@@ -59,6 +59,8 @@ Shortcut ("Key 2 (Stream Deck Original) Press"). Repetido = mesma tecla e mesmo 
 - **MIDI**: nota solta (note off ou velocity 0) é Release; um CC usado como botão é Press ao subir de 64 e Release
   ao descer. Fader de volume segue a posição.
 - Salvo no preset (`"release": true` no atalho).
+- Correção (2026-12-07): desde "várias teclas no mesmo atalho" o editor ignorava a soltura da tecla do Stream Deck e
+  ficava sempre em *On press*. Agora o selftest confere também o campo do editor.
 - Plugin do StreamController: o id da tecla (número de série do aparelho, lido por USB) é calculado uma vez, não a
   cada 300 ms; o log do StreamController mostra "obsMix Shortcut: Key N (...) is <id>" e avisa quando o obsMix não
   responde.

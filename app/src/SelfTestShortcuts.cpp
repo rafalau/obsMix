@@ -4,6 +4,7 @@
 
 #include "AudioEngine.hpp"
 #include "Engine.hpp"
+#include "ShortcutEditor.hpp"
 #include "Shortcuts.hpp"
 
 #include <RtMidi.h>
@@ -15,6 +16,7 @@
 #include <QJsonObject>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QPushButton>
 #include <QTimer>
 #include <QWidget>
 
@@ -138,6 +140,30 @@ void SelfTest::addShortcutChecks()
 			      .arg(keyRelease)
 			      .arg(keptRelease)
 			      .arg(midiStates));
+
+		// The editor's own field: the Stream Deck key held shows On press, let go shows On release.
+		QString editor = QStringLiteral("not open");
+		QTimer::singleShot(400, shortcuts, [shortcuts, &editor] {
+			QWidget *dialog = QApplication::activeModalWidget();
+			if (!dialog)
+				return;
+			QPushButton *release = nullptr;
+			for (QPushButton *button : dialog->findChildren<QPushButton *>())
+				if (button->text() == QLatin1String("On release"))
+					release = button;
+			auto *field = dialog->findChild<QPushButton *>(QStringLiteral("trigger"));
+			if (field)
+				field->setChecked(true); // listening, even if another window took the focus
+			shortcuts->deckPressed(QStringLiteral("selftest:3,0"), QStringLiteral("Key 4 (selftest)"));
+			editor = release && !release->isChecked() ? QStringLiteral("press;") : QStringLiteral("wrong on press;");
+			shortcuts->deckPressed(QStringLiteral("selftest:3,0"), QStringLiteral("Key 4 (selftest)"), true);
+			editor += release && release->isChecked() ? QStringLiteral("release") : QStringLiteral("still press when let go");
+			dialog->close();
+		});
+		Shortcut blank;
+		editShortcut(engine, shortcuts, blank, true, window);
+		check(QStringLiteral("atalhos: o editor reconhece a tecla do Stream Deck solta (On release)"),
+		      editor == QLatin1String("press;release"), editor);
 
 		// Several keys on one shortcut: a Stream Deck key, F9 and F10 do the same; they come back with the project,
 		// and an older project (a key and a Stream Deck key in one object) opens as two.
