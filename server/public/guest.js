@@ -151,6 +151,19 @@ async function applyCamera(track) {
   if (Object.keys(values).length) await track.applyConstraints({ advanced: [{ ...modes, ...values }] }).catch(() => {});
 }
 
+// Chrome reports a camera's picture controls a moment after it opens (a new camera, or the first one):
+// applied and reported again a few times, while the track is still the one on.
+function cameraSettle(track) {
+  if (!track || test) return;
+  for (const ms of [400, 1200, 3000]) {
+    setTimeout(async () => {
+      if (!stream || stream.getVideoTracks()[0] !== track) return; // replaced meanwhile
+      await applyCamera(track);
+      sendState();
+    }, ms);
+  }
+}
+
 function audioConstraints() {
   // No automatic gain unless obsMix asks: it pumps the level on air.
   return {
@@ -249,7 +262,7 @@ async function reopen(kind) {
   stream.addTrack(track);
   const sender = senderFor(kind);
   if (sender) await sender.replaceTrack(track);
-  if (kind === 'video') $('selfVideo').srcObject = stream;
+  if (kind === 'video') { $('selfVideo').srcObject = stream; cameraSettle(track); }
   fillSelect(kind === 'video' ? $('camSelect') : $('micSelect'), kind === 'video' ? devices.cams : devices.mics, currentId(kind));
 }
 
@@ -534,6 +547,7 @@ async function join() {
     return;
   }
   await forceWide(stream.getVideoTracks()[0]);
+  cameraSettle(stream.getVideoTracks()[0]);
   myName = $('name').value.trim() || 'Guest';
   joined = true;
   $('lobby').hidden = true;

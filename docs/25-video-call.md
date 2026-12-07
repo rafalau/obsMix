@@ -443,3 +443,6 @@ convidado oferecem. **Back to Automatic** volta tudo ao automático.
   contraste, saturação e nitidez, sem foco. Branco manual em 2800 K funcionou e depois voltou ao automático.
 - A página nova precisa ir para o servidor de chamadas (deploy do `server/`); com a página antiga o painel só diz
   que não há controles.
+- Câmera trocada (pelo convidado ou pelo operador): a página lê os controles da câmera nova e reaplica os ajustes
+  logo ao abrir e de novo depois de 0,4, 1,2 e 3 s (`cameraSettle`). Antes ela só lia na abertura, e com a câmera
+  trocada o painel não mudava até recarregar a página.
