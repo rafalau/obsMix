@@ -862,7 +862,7 @@ QWidget *MainWindow::buildCategoryBar()
 		applyFilter();
 	});
 	l->addWidget(hiddenTab);
-	l->addSpacing(16);
+	l->addSpacing(4);
 
 	// "List" and "Audio Mixer" are the tabs of the panel right of the inputs. Clicking
 	// the tab that is showing hides the panel.
