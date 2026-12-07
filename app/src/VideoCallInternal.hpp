@@ -166,6 +166,8 @@ struct Call : std::enable_shared_from_this<Call> {
 	QJsonObject guestChanges; // what the guest changed on their page (mic, cam...), for the settings
 	QJsonObject guestPending; // the same, until the settings have it (callUpdate)
 	QStringList chat;
+	int guestMessages = 0; // messages from the guest so far (the main window tells the operator)
+	QString lastGuestMessage;
 	std::string videoStats, audioStats;
 	std::atomic<bool> guestConnected{false};
 

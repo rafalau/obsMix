@@ -771,6 +771,8 @@ void Call::onControl(const std::string &text)
 		guestReport = m;
 	} else if (type == QLatin1String("chat")) {
 		chat << QString::fromStdString(guestName) + QStringLiteral(": ") + m["text"].toString().left(500);
+		guestMessages++;
+		lastGuestMessage = chat.last();
 		while (chat.size() > 200)
 			chat.removeFirst();
 	}
@@ -1004,6 +1006,17 @@ quint64 VideoCall::audioFrames(obs_source_t *source)
 {
 	Call *c = callOf(source);
 	return c ? c->audioFrames.load() : 0;
+}
+
+int VideoCall::guestMessages(obs_source_t *source, QString *last)
+{
+	Call *c = callOf(source);
+	if (!c)
+		return 0;
+	std::lock_guard<std::mutex> lock(c->mutex);
+	if (last)
+		*last = c->lastGuestMessage;
+	return c->guestMessages;
 }
 
 VideoCall::Guest VideoCall::guest(obs_source_t *source)

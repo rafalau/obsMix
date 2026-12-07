@@ -8,6 +8,7 @@
 #include "CallManager.hpp"
 #include "CallReturn.hpp"
 #include "Engine.hpp"
+#include "Toast.hpp"
 #include "VideoCall.hpp"
 
 #include <QActionGroup>
@@ -84,4 +85,24 @@ void MainWindow::addCallMenu(QMenu *menu, Input *input)
 		OBSDataAutoRelease now = obs_source_get_settings(in->source);
 		engine->setCallFlag(in, "call_auto_reconnect", !obs_data_get_bool(now, "call_auto_reconnect"));
 	}));
+}
+
+void MainWindow::checkGuestMessages()
+{
+	for (const auto &in : engine->inputs()) {
+		if (in->type != InputType::Call)
+			continue;
+		QString last;
+		const int count = VideoCall::guestMessages(in->source, &last);
+		int &seen = guestMessagesSeen[in->id];
+		if (count > seen && !last.isEmpty()) {
+			// "Ana: text" -> "Ana (Call 3): text", cut short: the whole conversation is in the Call Manager.
+			const qsizetype colon = last.indexOf(QStringLiteral(": "));
+			QString text = colon > 0 ? tr("%1 (%2): %3").arg(last.left(colon), in->name, last.mid(colon + 2)) : last;
+			if (text.size() > 140)
+				text = text.left(137) + QStringLiteral("...");
+			Toast::show(this, text, Toast::Kind::Message, 10000);
+		}
+		seen = count;
+	}
 }

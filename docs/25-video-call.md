@@ -462,3 +462,6 @@ convidado oferecem. **Back to Automatic** volta tudo ao automático.
 - Link de uma sala que o obsMix não abriu (input apagado, link antigo): a página diz "O estúdio não abriu esta
   chamada. Se demorar, peça o link de novo ao estúdio." e continua tentando. Antes dizia "Aguardando o estúdio..."
   para sempre.
+- Botões ✕ Fechar da página do convidado em vermelho.
+- **Mensagem do convidado no obsMix**: aviso azul na janela principal, "Nome (Input): texto", por 10 s (a conversa
+  inteira continua no Call Manager). `VideoCall::guestMessages` conta as mensagens; a janela confere no timer dela.

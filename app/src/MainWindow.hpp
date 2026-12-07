@@ -125,6 +125,8 @@ private:
 	void showInputMenu(Input *input, const QPoint &globalPos);
 	void changeInput(Input *input); // Input Settings > Change
 	void addCallMenu(class QMenu *menu, Input *input); // MainWindowCall.cpp
+	void checkGuestMessages(); // a new chat line from a Video Call guest: said on the screen (MainWindowCall.cpp)
+	std::map<int, int> guestMessagesSeen; // input id -> messages already told
 	void confirmCloseInput(Input *input);
 	void showSlotMenu(int slot, QPushButton *anchor);
 	bool editStinger(struct StingerSettings *settings); // MainWindowOutputs.cpp

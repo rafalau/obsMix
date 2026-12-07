@@ -58,6 +58,8 @@ struct Guest {
 	QJsonObject report; // test page only: what it received (frames, levels)
 };
 Guest guest(obs_source_t *source);
+// Messages the guest has sent so far (only counts up) and the last one, "Name: text" (cheap: for a timer).
+int guestMessages(obs_source_t *source, QString *last = nullptr);
 // What the guest changed on their own page since the last call (keys of the config: mic, cam,
 // micId, camId, selfView, selfCorner). The Engine writes them into the settings, so they stay
 // until the operator or the guest changes them again.

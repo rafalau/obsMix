@@ -1229,6 +1229,7 @@ void MainWindow::refreshState()
 
 void MainWindow::refreshTick()
 {
+	checkGuestMessages();
 	auto setPlayIcon = [](Monitor &m, bool pause) {
 		if (m.showsPause == pause && !m.play->icon().isNull())
 			return;
