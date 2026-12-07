@@ -65,7 +65,7 @@ bool editTrigger(QWidget *parent, Engine *engine, const Input *owner, InputTrigg
 		input->addItem(QStringLiteral("%1  %2").arg(engine->numberText(in.get())).arg(in->name), in->key);
 	input->setCurrentIndex(std::max(0, input->findData(t->input)));
 	form->addRow(QObject::tr("Input"), input);
-	auto *value = new QLineEdit(t->value, &d);
+	auto *value = new ValueEdit(t->value, &d);
 	form->addRow(QObject::tr("Value"), value);
 	// Input and Value only when the function uses them (a bus function has no input).
 	auto showUsage = [form, function, input, value, does] {
@@ -73,7 +73,7 @@ bool editTrigger(QWidget *parent, Engine *engine, const Input *owner, InputTrigg
 		does->setText(function->function().isEmpty() ? QObject::tr("Choose a function in the list.") : u.text);
 		form->setRowVisible(input, u.input != ApiFunctions::Usage::InputUse::None);
 		form->setRowVisible(value, !u.value.isEmpty());
-		value->setPlaceholderText(u.value);
+		value->setUsage(u);
 	};
 	showUsage();
 	QObject::connect(function, &FunctionPicker::changed, &d, showUsage);
@@ -90,7 +90,7 @@ bool editTrigger(QWidget *parent, Engine *engine, const Input *owner, InputTrigg
 		r.function = function->function();
 		const ApiFunctions::Usage u = ApiFunctions::usage(r.function);
 		r.input = u.input == ApiFunctions::Usage::InputUse::None ? QString() : input->currentData().toString();
-		r.value = u.value.isEmpty() ? QString() : value->text().trimmed();
+		r.value = u.value.isEmpty() ? QString() : value->value();
 		r.delayMs = delay->value();
 		return r;
 	};

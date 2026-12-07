@@ -1,8 +1,11 @@
 #pragma once
 
+#include "ApiFunctions.hpp"
+
 #include <QString>
 #include <QWidget>
 
+class QComboBox;
 class QLineEdit;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -29,4 +32,20 @@ private:
 	QLineEdit *search = nullptr;
 	QTreeWidget *tree = nullptr;
 	QString chosen;
+};
+
+// The Value of a function: a text box, or the list of the project's scripts for ScriptStart / ScriptStop.
+class ValueEdit : public QWidget {
+	Q_OBJECT
+
+public:
+	explicit ValueEdit(const QString &value, QWidget *parent = nullptr);
+	void setUsage(const ApiFunctions::Usage &usage);
+	QString value() const;
+
+private:
+	QLineEdit *text = nullptr;
+	QComboBox *scripts = nullptr;
+	bool script = false;
+	bool started = false; // the first usage is the saved function's
 };

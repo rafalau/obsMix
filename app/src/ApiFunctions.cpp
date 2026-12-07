@@ -1180,7 +1180,7 @@ Usage usage(const QString &function)
 			QObject::tr("The title's text (its first text field); += and -= change the number in it")};
 	if (is({"scriptstart", "scriptstop"}))
 		return {U::None, QObject::tr("Script name"), f == QLatin1String("scriptstart") ? QObject::tr("Starts a script (Settings > Scripting)")
-												: QObject::tr("Stops a script")};
+												: QObject::tr("Stops a script"), true};
 	if (f == QLatin1String("scriptstartdynamic"))
 		return {U::None, QObject::tr("JavaScript code"), QObject::tr("Runs this code as a script")};
 	if (f.startsWith(QLatin1String("scriptstop")))

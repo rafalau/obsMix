@@ -300,7 +300,7 @@ public:
 		grid->addWidget(input, 1, 0);
 		valueLabel = fieldLabel(tr("Value"), body);
 		grid->addWidget(valueLabel, 0, 1);
-		value = new QLineEdit(start.value, body);
+		value = new ValueEdit(start.value, body);
 		grid->addWidget(value, 1, 1);
 		grid->addWidget(fieldLabel(tr("Note (optional)"), body), 0, 2);
 		description = new QLineEdit(start.description, body);
@@ -368,6 +368,10 @@ public:
 				showMessage(this, windowTitle(), tr("Choose what obsMix does (step 2)."));
 				return;
 			}
+			if (ApiFunctions::usage(function->function()).script && value->value().isEmpty()) {
+				showMessage(this, windowTitle(), tr("Choose the script (step 3)."));
+				return;
+			}
 			accept();
 		});
 		connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
@@ -391,7 +395,7 @@ public:
 		s.function = function->function();
 		const ApiFunctions::Usage u = ApiFunctions::usage(s.function);
 		s.input = u.input == ApiFunctions::Usage::InputUse::None ? QString() : input->currentData().toString();
-		s.value = u.value.isEmpty() ? QString() : value->text().trimmed();
+		s.value = u.value.isEmpty() ? QString() : value->value();
 		s.description = description->text().trimmed();
 		s.deckPicture = hasDeck() && showPicture->isChecked();
 		return s;
@@ -475,7 +479,9 @@ private:
 		input->setVisible(usesInput);
 		valueLabel->setVisible(!u.value.isEmpty());
 		value->setVisible(!u.value.isEmpty());
-		value->setPlaceholderText(u.value);
+		value->setUsage(u);
+		valueLabel->setText((u.script ? tr("Script") : tr("Value")).toUpper());
+		grid->setColumnStretch(0, usesInput ? 3 : 0); // no gap where a hidden field was
 		grid->setColumnStretch(1, u.value.isEmpty() ? 0 : 2);
 		deckSection->setVisible(hasDeck());
 		const QString in = input->currentData().toString();
@@ -497,7 +503,7 @@ private:
 	QGridLayout *grid = nullptr;
 	QLabel *inputLabelWidget = nullptr, *valueLabel = nullptr;
 	QComboBox *input = nullptr;
-	QLineEdit *value = nullptr;
+	ValueEdit *value = nullptr;
 	QLineEdit *description = nullptr;
 	QWidget *deckSection = nullptr;
 	QPushButton *showName = nullptr, *showPicture = nullptr;

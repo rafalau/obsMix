@@ -1,8 +1,11 @@
 #include "FunctionPicker.hpp"
 
 #include "ApiFunctions.hpp"
+#include "Scripts.hpp"
 
 #include <QHeaderView>
+#include <QComboBox>
+#include <QHBoxLayout>
 #include <QLineEdit>
 #include <QSignalBlocker>
 #include <QTimer>
@@ -116,4 +119,45 @@ void FunctionPicker::setFunction(const QString &name)
 				tree->scrollToItem(it, QAbstractItemView::PositionAtCenter);
 				return;
 			}
+}
+
+ValueEdit::ValueEdit(const QString &value, QWidget *parent) : QWidget(parent)
+{
+	auto *l = new QHBoxLayout(this);
+	l->setContentsMargins(0, 0, 0, 0);
+	text = new QLineEdit(value, this);
+	scripts = new QComboBox(this);
+	const QStringList names = Scripts::instance() ? Scripts::instance()->names() : QStringList();
+	for (const QString &name : names)
+		scripts->addItem(name, name);
+	if (names.isEmpty())
+		scripts->setPlaceholderText(tr("No scripts yet (Settings > Scripting)"));
+	else
+		scripts->setPlaceholderText(tr("Choose a script"));
+	scripts->setCurrentIndex(scripts->findData(value.trimmed(), Qt::UserRole, Qt::MatchFixedString)); // any case, as ScriptStart
+	scripts->hide();
+	l->addWidget(text);
+	l->addWidget(scripts);
+	setFocusProxy(text);
+}
+
+void ValueEdit::setUsage(const ApiFunctions::Usage &usage)
+{
+	text->setPlaceholderText(usage.value);
+	// A script renamed or removed since: still shown, so the operator sees what is missing.
+	if (usage.script && !script && scripts->currentIndex() < 0 && !started && !text->text().trimmed().isEmpty()) {
+		const QString name = text->text().trimmed();
+		scripts->addItem(tr("%1 (not found)").arg(name), name);
+		scripts->setCurrentIndex(scripts->count() - 1);
+	}
+	started = true;
+	script = usage.script;
+	text->setVisible(!script);
+	scripts->setVisible(script);
+	setFocusProxy(script ? static_cast<QWidget *>(scripts) : text);
+}
+
+QString ValueEdit::value() const
+{
+	return script ? scripts->currentData().toString() : text->text().trimmed();
 }

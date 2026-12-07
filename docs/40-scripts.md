@@ -32,6 +32,10 @@ Atalho de teclado, MIDI, Stream Deck, Triggers do input e API, com as funções:
 
 `http://127.0.0.1:8088/api/?Function=ScriptStart&Value=Meu%20Script` (espaço no endereço é `%20`, não `+`).
 
+Nos atalhos (Settings > Shortcuts) e nos Triggers, ao escolher `ScriptStart` ou `ScriptStop` o campo Value vira a
+**lista dos scripts** do projeto (`ValueEdit`, em `FunctionPicker.*`). Um script renomeado ou apagado depois aparece
+como "(not found)": é só escolher de novo. Visto na tela no editor de atalhos; nos Triggers, não.
+
 ## O que o script pode chamar
 
 | | |
