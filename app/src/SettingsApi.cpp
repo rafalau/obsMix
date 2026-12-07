@@ -3,6 +3,7 @@
 
 #include "SettingsDialog.hpp"
 
+#include "ApiFunctions.hpp"
 #include "ApiServer.hpp"
 
 #include <QCheckBox>
@@ -61,8 +62,15 @@ QWidget *SettingsDialog::apiPage()
 	page->addRow(tr("Slides (phone):"), slides);
 	page->addNote(tr("Other switchers use 8088 and 8099 too: with one open on this computer, pick other ports here "
 			 "(and the same in the app that controls obsMix)."));
+	auto *compatible = new QCheckBox(tr("Compatible with other controllers (state XML in the reference format)"), page);
+	compatible->setChecked(ApiFunctions::compatibleXml());
+	page->addField(compatible);
+	page->addNote(tr("Turn it on for a controller or panel made for another switcher that does not read obsMix's "
+			 "state (tally, inputs). obsMix's own Stream Deck plugins work either way."));
 
-	applyChanges.push_back([enabled, http, tcp] {
+	applyChanges.push_back([enabled, http, tcp, compatible] {
+		if (compatible->isChecked() != ApiFunctions::compatibleXml())
+			ApiFunctions::setCompatibleXml(compatible->isChecked());
 		QSettings settings;
 		const bool changed = settings.value(QStringLiteral("api/enabled"), true).toBool() != enabled->isChecked() ||
 				     settings.value(QStringLiteral("api/httpPort"), 8088).toInt() != http->value() ||

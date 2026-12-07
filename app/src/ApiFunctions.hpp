@@ -20,8 +20,11 @@ struct Result {
 
 // Function=<name> with its query parameters (Input, Value, Duration, SelectedName, SelectedIndex...).
 Result run(Engine *engine, const QString &function, const QMap<QString, QString> &params);
-// The state as XML (GET /api without a Function, TCP "XML").
+// The state as XML (GET /api without a Function, TCP "XML"). Its root is <obsmix>, or the reference program's
+// root when "Compatible with other controllers" is on (Settings > Web Controller / API, docs/15).
 QString stateXml(Engine *engine);
+bool compatibleXml();
+void setCompatibleXml(bool on); // saved, and used from the next XML on
 // One digit per input: 0 off, 1 Program, 2 Preview (TCP "TALLY").
 QString tally(Engine *engine);
 // An activator's value for an input ("Input", "InputPreview", "InputPlaying", "AutoPlayNext"...);

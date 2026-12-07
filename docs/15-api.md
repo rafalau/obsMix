@@ -68,7 +68,8 @@ maiúscula ou minúscula.
 Recording, Streaming, FadeToBlack, AutoPlayNext (também AutoNext / ListAutoNext, só List).
 
 **XML:**
-- Raiz `<vmix>` (o nome que os controladores existentes procuram), com `<version>`, `<inputs>`, `<overlays>`, `<preview>`, `<active>`,
+- Raiz `<obsmix>` (com `<version>` do obsMix). Com **Compatible with other controllers** ligado em Settings > Web
+  Controller / API, a raiz e a versão passam a ser as do programa de referência, para controladores feitos para ele. Com `<version>`, `<inputs>`, `<overlays>`, `<preview>`, `<active>`,
   `<fadeToBlack>`, `<transitions>`, `<recording>`, `<streaming>`, `<audio><master>`.
 - Cada input traz `key`, `number`, `type`, `title`, `state`, `position`, `duration`, `loop`,
   `muted`, `volume` e `selectedIndex`.

@@ -9,10 +9,12 @@
 #include "Engine.hpp"
 #include "PtzManager.hpp"
 #include "TitleSource.hpp"
+#include "Version.hpp"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QSettings>
 #include <QXmlStreamWriter>
 
 #include <functional>
@@ -724,13 +726,32 @@ Result run(Engine *engine, const QString &functionName, const Params &p)
 	return (*it)(engine, in, p);
 }
 
+namespace {
+// -1: not read from the settings yet (UI thread only, like stateXml).
+int compatible = -1;
+} // namespace
+
+bool compatibleXml()
+{
+	if (compatible < 0)
+		compatible = QSettings().value(QStringLiteral("api/compatibleXml"), false).toBool() ? 1 : 0;
+	return compatible == 1;
+}
+
+void setCompatibleXml(bool on)
+{
+	compatible = on ? 1 : 0;
+	QSettings().setValue(QStringLiteral("api/compatibleXml"), on);
+}
+
 QString stateXml(Engine *engine)
 {
 	QString out;
 	QXmlStreamWriter x(&out);
-	// The root element name that existing controllers (Companion, control panels) look for.
-	x.writeStartElement(QStringLiteral("vmix"));
-	x.writeTextElement(QStringLiteral("version"), QStringLiteral("27.0.0.0"));
+	// Compatible: the root name and version that controllers made for the reference program look for.
+	const bool legacy = compatibleXml();
+	x.writeStartElement(legacy ? QStringLiteral("vmix") : QStringLiteral("obsmix"));
+	x.writeTextElement(QStringLiteral("version"), legacy ? QStringLiteral("27.0.0.0") : QStringLiteral(OBSMIX_VERSION));
 	x.writeTextElement(QStringLiteral("edition"), QStringLiteral("obsMix"));
 	x.writeStartElement(QStringLiteral("inputs"));
 	AudioEngine *audio = engine->audio();
