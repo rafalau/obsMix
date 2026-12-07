@@ -764,6 +764,7 @@ QWidget *MainWindow::buildCategoryBar()
 		return [this, category](int inputId) {
 			if (Input *in = engine->findInput(inputId)) {
 				in->category = category;
+				engine->setHidden(in, false); // a hidden input dropped on a tab comes back
 				applyFilter();
 				const QString named = category >= 0 && category < categoryNames.size() ? categoryNames[category] : QString();
 				showNotice(category < 0       ? tr("%1: no category").arg(in->name)
@@ -847,6 +848,21 @@ QWidget *MainWindow::buildCategoryBar()
 	sl->addWidget(searchCount);
 	l->addWidget(searchBox, 0, Qt::AlignBottom);
 	l->addStretch();
+
+	// Hidden Inputs (docs/38): the inputs taken out of the main ones (H1, H2...); an input dropped on it is hidden.
+	hiddenTab = new CategoryTab(tr("Hidden Inputs"), bar, [this](int inputId) {
+		if (Input *in = engine->findInput(inputId))
+			setInputHidden(in, true);
+	});
+	hiddenTab->setObjectName("category");
+	hiddenTab->setFocusPolicy(Qt::NoFocus);
+	hiddenTab->setCheckable(true);
+	connect(hiddenTab, &QPushButton::clicked, this, [this] {
+		activeCategory = activeCategory == HiddenCategory ? -1 : HiddenCategory; // clicked again: back to all
+		applyFilter();
+	});
+	l->addWidget(hiddenTab);
+	l->addSpacing(16);
 
 	// "List" and "Audio Mixer" are the tabs of the panel right of the inputs. Clicking
 	// the tab that is showing hides the panel.
@@ -1178,7 +1194,7 @@ QString MainWindow::monitorTitle(bool program, Input *input, const QString &prog
 		return tag;
 	return QStringLiteral("%1&nbsp;&nbsp;&nbsp;<span style='color:#FFFFFF'>%2</span>&nbsp;&nbsp;%3")
 		.arg(tag)
-		.arg(engine->numberOf(input))
+		.arg(engine->numberText(input))
 		.arg(engine->inputLabel(input).toHtmlEscaped());
 }
 

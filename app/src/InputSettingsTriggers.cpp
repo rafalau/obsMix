@@ -34,7 +34,7 @@ QString inputText(Engine *engine, const QString &key)
 		return QObject::tr("Output");
 	for (const auto &in : engine->inputs())
 		if (in->key == key)
-			return QStringLiteral("%1  %2").arg(engine->numberOf(in.get())).arg(in->name);
+			return QStringLiteral("%1  %2").arg(engine->numberText(in.get())).arg(in->name);
 	return QObject::tr("(input removed)");
 }
 
@@ -62,7 +62,7 @@ bool editTrigger(QWidget *parent, Engine *engine, const Input *owner, InputTrigg
 	input->addItem(QObject::tr("Preview"), QStringLiteral("0"));
 	input->addItem(QObject::tr("Output"), QStringLiteral("-1"));
 	for (const auto &in : engine->inputs())
-		input->addItem(QStringLiteral("%1  %2").arg(engine->numberOf(in.get())).arg(in->name), in->key);
+		input->addItem(QStringLiteral("%1  %2").arg(engine->numberText(in.get())).arg(in->name), in->key);
 	input->setCurrentIndex(std::max(0, input->findData(t->input)));
 	form->addRow(QObject::tr("Input"), input);
 	auto *value = new QLineEdit(t->value, &d);

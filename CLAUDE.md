@@ -98,7 +98,7 @@ obsMix é uma **mesa de corte de vídeo ao vivo** própria — open source (GPL-
 | `app/src/EngineSlides.cpp`, `SlidesConverter.*`, `SlidesWeb.*`, `SelfTestSlides.cpp` | PowerPoint: `InputType::Slides` (.pptx/.odp/PDF → PNG por slide com LibreOffice + pdftoppm numa thread, cache; slideshow das Photos à mão), API NextSlide/PreviousSlide/SelectSlide..., página do celular `http://IP:8088/slides` (docs/37) |
 | `app/src/VideoEncoders.*` | encoder H.264 de todas as saídas: NVENC → Intel/AMD (Linux VA-API; Windows Quick Sync, AMF) → x264; `OBSMIX_ENCODER` força o começo da lista (docs/31) |
 | `app/src/TransitionEffects.*`, `ShaderTransitions.*`, `EngineTransitions.cpp`, `SelfTestTransitions.cpp` | efeitos de transição: catálogo (OBS: Fade, Cut, Wipe com 29 desenhos, Slide/Swipe 4 direções, Fade to Black, Stinger com vídeo e ponto de corte; próprios por shader: Zoom, Cross Zoom, Fly, Fly Rotate, Merge, Cube, Cube Zoom), menu de cada botão, API `Function=<efeito>&Duration=` e `Stinger1..4` (docs/36) |
-| `docs/` | uma doc por etapa (02–37; **31 = levantamento para Linux/Debian**, ainda não testado) |
+| `docs/` | uma doc por etapa (02–38; **31 = levantamento para Linux/Debian**, ainda não testado) |
 | `INSTALL-LINUX.md`, `scripts/linux-setup.sh` | instalar e terminar o porte no Linux (instruções para o agente de IA; script de montagem) |
 
 ## Compilar e rodar (Windows)

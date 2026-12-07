@@ -285,7 +285,7 @@ QWidget *InputSettingsDialog::colourKeyPage()
 		background->addItem(tr("None"), 0);
 		for (const auto &in : engine->inputs())
 			if (in.get() != input)
-				background->addItem(QStringLiteral("%1  %2").arg(engine->numberOf(in.get())).arg(in->name), in->id);
+				background->addItem(QStringLiteral("%1  %2").arg(engine->numberText(in.get())).arg(in->name), in->id);
 		if (!engine->assets().empty()) {
 			background->insertSeparator(background->count());
 			for (const Asset *asset : engine->assetsInOrder())

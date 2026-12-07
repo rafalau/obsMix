@@ -133,3 +133,6 @@ Recording, Streaming, FadeToBlack, AutoPlayNext (também AutoNext / ListAutoNext
   no XML `<fullscreen>` agora diz o estado real. Também na lista de funções dos atalhos (grupo "Fullscreen").
 - XML: `<frames rendered="" renderLagged="" encoded="" encodeSkipped="" outputDropped=""/>` (próprio do obsMix):
   os contadores da barra de status, para acompanhar um show de fora e para o teste de estresse (docs/09).
+
+- `HideInput` / `ShowInput` (Input): tira o input dos principais (vira H1, H2...) e volta (docs/38). `Input=H1` acha um
+  escondido; os números comuns contam só os inputs principais e o XML não lista os escondidos.

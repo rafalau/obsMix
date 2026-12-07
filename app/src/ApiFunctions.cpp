@@ -40,7 +40,8 @@ QString titleOf(Engine *engine, const Input *in)
 	return engine->inputLabel(in);
 }
 
-// Input=: a number (1..), 0 = Preview, -1 = Program, the title / name, or the key.
+// Input=: a number (1.., as numbered on screen: hidden inputs left out), H1.. = a hidden input, 0 = Preview,
+// -1 = Program, the title / name, or the key.
 Input *findInput(Engine *engine, const QString &value)
 {
 	const QString v = value.trimmed();
@@ -54,8 +55,10 @@ Input *findInput(Engine *engine, const QString &value)
 			return engine->preview();
 		if (n == -1)
 			return engine->program();
-		return n >= 1 && n <= int(list.size()) ? list[size_t(n - 1)].get() : nullptr;
+		return engine->inputByNumberText(v);
 	}
+	if (Input *hidden = v.size() > 1 && v[0].toUpper() == QLatin1Char('H') && v[1].isDigit() ? engine->inputByNumberText(v) : nullptr)
+		return hidden;
 	for (const auto &in : list)
 		if (keyOf(in.get()).compare(v, Qt::CaseInsensitive) == 0)
 			return in.get();
@@ -358,6 +361,9 @@ Result run(Engine *engine, const QString &functionName, const Params &p)
 		t["autoplaynexton"] = withInput([](Engine *e, Input *in, const Params &) { e->setListAutoNext(in, true); });
 		t["autoplaynextoff"] = withInput([](Engine *e, Input *in, const Params &) { e->setListAutoNext(in, false); });
 		t["autoplaynext"] = withInput([](Engine *e, Input *in, const Params &) { e->setListAutoNext(in, !in->listAutoNext); });
+		// Hidden Inputs (docs/38): out of the main inputs (H1, H2...) and back.
+		t["hideinput"] = withInput([](Engine *e, Input *in, const Params &) { e->setHidden(in, true); });
+		t["showinput"] = withInput([](Engine *e, Input *in, const Params &) { e->setHidden(in, false); });
 		// Raffle (docs/32)
 		t["raffledraw"] = [](Engine *e, Input *in, const Params &) -> Result {
 			if (!in || in->type != InputType::Raffle)
@@ -758,10 +764,12 @@ QString stateXml(Engine *engine)
 	const auto &list = engine->inputs();
 	for (size_t i = 0; i < list.size(); i++) {
 		Input *in = list[i].get();
+		if (in->hidden)
+			continue; // as if it were not there (controllers number the inputs they get); Input=H1 still finds it
 		const QString title = engine->inputLabel(in);
 		x.writeStartElement(QStringLiteral("input"));
 		x.writeAttribute(QStringLiteral("key"), keyOf(in));
-		x.writeAttribute(QStringLiteral("number"), QString::number(i + 1));
+		x.writeAttribute(QStringLiteral("number"), QString::number(engine->shownNumberOf(in)));
 		x.writeAttribute(QStringLiteral("type"), typeName(in));
 		x.writeAttribute(QStringLiteral("title"), title);
 		x.writeAttribute(QStringLiteral("shortTitle"), title);
@@ -822,12 +830,12 @@ QString stateXml(Engine *engine)
 		x.writeStartElement(QStringLiteral("overlay"));
 		x.writeAttribute(QStringLiteral("number"), QString::number(i + 1));
 		if (Input *on = engine->overlay(i))
-			x.writeCharacters(QString::number(engine->numberOf(on)));
+			x.writeCharacters(QString::number(engine->shownNumberOf(on)));
 		x.writeEndElement();
 	}
 	x.writeEndElement();
-	x.writeTextElement(QStringLiteral("preview"), QString::number(engine->preview() ? engine->numberOf(engine->preview()) : 0));
-	x.writeTextElement(QStringLiteral("active"), QString::number(engine->program() ? engine->numberOf(engine->program()) : 0));
+	x.writeTextElement(QStringLiteral("preview"), QString::number(engine->shownNumberOf(engine->preview())));
+	x.writeTextElement(QStringLiteral("active"), QString::number(engine->shownNumberOf(engine->program())));
 	x.writeTextElement(QStringLiteral("fadeToBlack"), boolText(engine->ftbActive()));
 	// obsMix's own: the frame counters (the status bar's Drops), to watch a show from outside and to
 	// find what costs frames (the stress test, docs/09).
@@ -965,6 +973,7 @@ QList<QPair<QString, QStringList>> functionGroups()
 		 {QStringLiteral("NextSlide"), QStringLiteral("PreviousSlide"), QStringLiteral("SelectSlide"), QStringLiteral("FirstSlide"),
 		  QStringLiteral("LastSlide"), QStringLiteral("ReloadSlides")}},
 		{QStringLiteral("Raffle"), {QStringLiteral("RaffleDraw"), QStringLiteral("RaffleReset")}},
+		{QStringLiteral("Hidden Inputs"), {QStringLiteral("HideInput"), QStringLiteral("ShowInput")}},
 		{QStringLiteral("Data Sources"),
 		 {QStringLiteral("DataSourceNextRow"), QStringLiteral("DataSourcePreviousRow"), QStringLiteral("DataSourceSelectRow")}},
 		{QStringLiteral("Recording / Streaming"),

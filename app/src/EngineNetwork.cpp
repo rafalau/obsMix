@@ -564,7 +564,7 @@ void Engine::syncOutputSources()
 		OBSWeakSourceAutoRelease w = s ? obs_source_get_weak_source(s) : nullptr;
 		return OBSWeakSource(w.Get());
 	};
-	auto name = [this](const Input *in) { return QStringLiteral("%1  %2").arg(numberOf(in)).arg(inputLabel(in)); };
+	auto name = [this](const Input *in) { return QStringLiteral("%1  %2").arg(numberText(in)).arg(inputLabel(in)); };
 	Multiview::Frame frame;
 	frame.layout = Multiview::Layout(int(netConfig.multiview.layout));
 	frame.preview = weak(previewInput ? previewInput->sceneSource() : nullptr);

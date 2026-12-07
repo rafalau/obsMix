@@ -108,7 +108,7 @@ void MainWindow::changeInput(Input *input)
 	// A capture keeps its device open: let it go first (OFFLINE) so its new resolution / frame rate can
 	// be read and opened; Cancel opens it again as it was.
 	const bool capture = input->type == InputType::Camera;
-	if (capture && !confirmDestructive(this, tr("Change Input %1").arg(engine->numberOf(input)),
+	if (capture && !confirmDestructive(this, tr("Change Input %1").arg(engine->numberText(input)),
 					   tr("While you change it, %1 goes OFFLINE.").arg(input->name),
 					   tr("Change"),
 					   tr("The device is let go so its resolution and frame rate can be read and set again. "
@@ -130,7 +130,7 @@ void MainWindow::changeInput(Input *input)
 	if (!old)
 		return; // removed meanwhile: the new input simply stays
 	Input *in = engine->replaceInput(old, dialog.created());
-	showNotice(tr("Changed: input %1").arg(engine->numberOf(in)));
+	showNotice(tr("Changed: input %1").arg(engine->numberText(in)));
 	showInputSettings(in); // back where the operator was
 }
 
@@ -201,7 +201,7 @@ void MainWindow::showInputSettings(Input *input)
 	} else if (next == Clone && !inputsLocked) {
 		// The copy is the target from here on: its settings open, so its layers are the ones edited.
 		if (Input *copy = engine->cloneInput(input)) {
-			showNotice(tr("Cloned: input %1").arg(engine->numberOf(copy)));
+			showNotice(tr("Cloned: input %1").arg(engine->numberText(copy)));
 			showInputSettings(copy);
 		}
 	}
@@ -462,20 +462,25 @@ void MainWindow::applyFilter()
 {
 	for (size_t i = 0; i < categoryButtons.size(); i++)
 		categoryButtons[i]->setChecked(int(i) - 1 == activeCategory);
+	if (hiddenTab) {
+		hiddenTab->setChecked(activeCategory == HiddenCategory);
+		const int hidden = engine->hiddenCount();
+		hiddenTab->setText(hidden ? tr("Hidden Inputs (%1)").arg(hidden) : tr("Hidden Inputs"));
+	}
 
 	const QString text = search ? search->text().trimmed() : QString();
 	// Every word must be in the name, or the text is the input's number.
 	const QStringList words = text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-	bool isNumber = false;
-	const int number = text.toInt(&isNumber);
 	int shown = 0, inTab = 0;
 	for (auto &[input, tile] : tiles) {
-		bool visible = activeCategory < 0 || input->category == activeCategory;
+		// The Hidden Inputs tab shows only those; every other tab, none of them.
+		bool visible = activeCategory == HiddenCategory ? input->hidden
+							       : !input->hidden && (activeCategory < 0 || input->category == activeCategory);
 		inTab += visible;
 		if (visible && !words.isEmpty()) {
 			const bool byName = std::all_of(words.begin(), words.end(),
 							[&](const QString &w) { return input->name.contains(w, Qt::CaseInsensitive); });
-			visible = byName || (isNumber && engine->numberOf(input) == number);
+			visible = byName || engine->numberText(input).compare(text, Qt::CaseInsensitive) == 0;
 		}
 		shown += visible;
 		tile->setVisible(visible);
@@ -704,6 +709,8 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 		caption->setCheckable(true);
 		caption->setChecked(input->caption);
 	}
+	// Hidden Inputs: out of the main inputs (numbered H1, H2...), still usable as a layer (docs/38).
+	QAction *hide = menu.addAction(input->hidden ? tr("Move to Inputs") : tr("Hide Input"));
 	QMenu *category = menu.addMenu(tr("Category"));
 	QAction *none = category->addAction(tr("None"));
 	none->setData(-1);
@@ -770,10 +777,20 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 		(new BrowserInteract(engine, input, this))->show();
 	} else if (editList && chosen == editList) {
 		editListItems(input);
+	} else if (chosen == hide) {
+		setInputHidden(input, !input->hidden);
 	} else if (chosen->parent() == category) {
 		input->category = chosen->data().toInt();
 		applyFilter();
 	}
+}
+
+void MainWindow::setInputHidden(Input *input, bool hidden)
+{
+	engine->setHidden(input, hidden);
+	applyFilter();
+	showNotice(hidden ? tr("%1 hidden: it is %2 in Hidden Inputs").arg(input->name, engine->numberText(input))
+			  : tr("%1 back in the inputs as %2").arg(input->name, engine->numberText(input)));
 }
 
 void MainWindow::confirmCloseInput(Input *input)
@@ -781,7 +798,7 @@ void MainWindow::confirmCloseInput(Input *input)
 	if (!input || inputsLocked)
 		return;
 	const int id = input->id;
-	QString text = tr("Fechar a entrada %1 \"%2\"?").arg(engine->numberOf(input)).arg(input->name);
+	QString text = tr("Fechar a entrada %1 \"%2\"?").arg(engine->numberText(input)).arg(input->name);
 	if (engine->program() == input)
 		text += QStringLiteral("\n\n") + tr("Atenção: ela está NO AR (Output).");
 	if (!confirmDestructive(this, tr("Fechar entrada"), text, tr("Fechar")))

@@ -106,7 +106,7 @@ QString inputLabel(Engine *engine, const QString &input)
 		return QObject::tr("Output");
 	for (const auto &in : engine->inputs())
 		if (in->key == input)
-			return QStringLiteral("%1 · %2").arg(engine->numberOf(in.get())).arg(in->name);
+			return QStringLiteral("%1 · %2").arg(engine->numberText(in.get())).arg(in->name);
 	return QObject::tr("(input removed)");
 }
 

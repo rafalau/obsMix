@@ -346,7 +346,7 @@ void PtzPositionsPanel::fillCameras()
 	const QSignalBlocker block(cameras);
 	cameras->clear();
 	for (Input *in : list) {
-		cameras->addItem(QStringLiteral("%1  %2").arg(engine->numberOf(in)).arg(in->name), in->id);
+		cameras->addItem(QStringLiteral("%1  %2").arg(engine->numberText(in)).arg(in->name), in->id);
 		if (in->id == cameraId)
 			cameras->setCurrentIndex(cameras->count() - 1);
 	}

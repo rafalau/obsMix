@@ -613,6 +613,57 @@ int Engine::numberOf(const Input *input) const
 	return 0;
 }
 
+QString Engine::numberText(const Input *input) const
+{
+	int shown = 0, hidden = 0;
+	for (const auto &in : inputList) {
+		(in->hidden ? hidden : shown)++;
+		if (in.get() == input)
+			return in->hidden ? QStringLiteral("H%1").arg(hidden) : QString::number(shown);
+	}
+	return QString();
+}
+
+int Engine::shownNumberOf(const Input *input) const
+{
+	int shown = 0;
+	for (const auto &in : inputList) {
+		if (!in->hidden)
+			shown++;
+		if (in.get() == input)
+			return in->hidden ? 0 : shown;
+	}
+	return 0;
+}
+
+Input *Engine::inputByNumberText(const QString &text) const
+{
+	const QString t = text.trimmed();
+	const bool hiddenOne = t.startsWith(QLatin1Char('H'), Qt::CaseInsensitive);
+	bool ok = false;
+	const int wanted = (hiddenOne ? t.mid(1) : t).toInt(&ok);
+	if (!ok || wanted < 1)
+		return nullptr;
+	int n = 0;
+	for (const auto &in : inputList)
+		if (in->hidden == hiddenOne && ++n == wanted)
+			return in.get();
+	return nullptr;
+}
+
+void Engine::setHidden(Input *input, bool hidden)
+{
+	if (!input || input->hidden == hidden)
+		return;
+	input->hidden = hidden;
+	emit inputsChanged(); // renumbered; autosaved
+}
+
+int Engine::hiddenCount() const
+{
+	return int(std::count_if(inputList.begin(), inputList.end(), [](const auto &in) { return in->hidden; }));
+}
+
 Input *Engine::inputUsingCamera(const QString &deviceId) const
 {
 	const QByteArray wanted = deviceId.toUtf8();

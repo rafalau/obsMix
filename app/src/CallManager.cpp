@@ -270,7 +270,7 @@ void CallManager::fillCalls()
 	calls->clear();
 	for (const auto &in : engine->inputs())
 		if (in->type == InputType::Call)
-			calls->addItem(QStringLiteral("%1  %2").arg(engine->numberOf(in.get())).arg(in->name), in->id);
+			calls->addItem(QStringLiteral("%1  %2").arg(engine->numberText(in.get())).arg(in->name), in->id);
 	selectData(calls, inputId);
 	updating = false;
 }

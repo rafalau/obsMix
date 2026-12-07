@@ -503,7 +503,7 @@ QWidget *InputSettingsDialog::layersPage()
 			r.input->addItem(tr("None"), 0);
 			for (const auto &in : engine->inputs())
 				if (in.get() != input)
-					r.input->addItem(QStringLiteral("%1  %2").arg(engine->numberOf(in.get())).arg(in->name),
+					r.input->addItem(QStringLiteral("%1  %2").arg(engine->numberText(in.get())).arg(in->name),
 							 in->id);
 			if (!engine->assets().empty()) {
 				r.input->insertSeparator(r.input->count());

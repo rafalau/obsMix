@@ -139,7 +139,7 @@ InputSettingsDialog::InputSettingsDialog(Engine *engine_, Input *input_, const Q
 	  engine(engine_),
 	  input(input_)
 {
-	setWindowTitle(tr("Input Settings — %1  %2").arg(engine->numberOf(input)).arg(input->name));
+	setWindowTitle(tr("Input Settings — %1  %2").arg(engine->numberText(input)).arg(input->name));
 	resize(1100, 820);
 	addPage(tr("General"), generalPage(categoryNames));
 	addPage(tr("Colour Adjust"), colourAdjustPage());
@@ -180,7 +180,7 @@ QWidget *InputSettingsDialog::generalPage(const QStringList &categoryNames)
 	name->setMinimumWidth(430);
 	connect(name, &QLineEdit::editingFinished, this, [this, name] {
 		engine->renameInput(input, name->text());
-		setWindowTitle(tr("Input Settings — %1  %2").arg(engine->numberOf(input)).arg(input->name));
+		setWindowTitle(tr("Input Settings — %1  %2").arg(engine->numberText(input)).arg(input->name));
 	});
 	page->addRow(tr("Name"), name, true);
 

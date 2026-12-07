@@ -248,7 +248,7 @@ void ListPanel::syncSelector()
 	for (const auto &input : engine->inputs()) {
 		if (input->type != InputType::List)
 			continue;
-		labels << QStringLiteral("%1   %2").arg(engine->numberOf(input.get())).arg(input->name);
+		labels << QStringLiteral("%1   %2").arg(engine->numberText(input.get())).arg(input->name);
 		ids << input->id;
 	}
 	if (labels != selectorLabels || ids != selectorIds) {

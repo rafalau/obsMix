@@ -81,7 +81,7 @@ QWidget *AddInputDialog::audioInputPage()
 											: AudioInputKind::Application;
 		const QString usedId = used == AudioInputKind::Device ? kind.mid(7) : QStringLiteral("default");
 		if (const Input *other = engine->inputUsingAudioDevice(used, usedId)) {
-			*problem = tr("This audio is already input %1 (%2).").arg(engine->numberOf(other)).arg(other->name);
+			*problem = tr("This audio is already input %1 (%2).").arg(engine->numberText(other)).arg(other->name);
 			return nullptr;
 		}
 		if (kind.startsWith(QLatin1String("device:"))) {

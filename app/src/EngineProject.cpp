@@ -155,6 +155,8 @@ QJsonObject Engine::inputJson(const Input *in) const
 	o["name"] = in->name;
 	o["key"] = in->key;
 	o["category"] = in->category;
+	if (in->hidden)
+		o["hidden"] = true;
 	if (in->minimized)
 		o["minimized"] = true;
 	if (in->caption)
@@ -369,6 +371,7 @@ Input *Engine::inputFromJson(const QJsonObject &o, QStringList *missingFiles)
 	}
 	if (in) {
 		in->category = qBound(-1, o["category"].toInt(-1), 5);
+		in->hidden = o["hidden"].toBool(false);
 		// The saved key comes back (apps keep it), unless another input has it (a clone).
 		const QString key = o["key"].toString();
 		if (!key.isEmpty() && std::none_of(inputList.begin(), inputList.end(),

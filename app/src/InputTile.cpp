@@ -449,7 +449,7 @@ void InputTile::refresh()
 	}
 	if (minimizedShown) {
 		auto *s = static_cast<Strip *>(strip);
-		const QString number = QString::number(engine->numberOf(in)), name = engine->inputLabel(in);
+		const QString number = engine->numberText(in), name = engine->inputLabel(in);
 		if (s->colour != colour || s->number != number || s->name != name) {
 			s->colour = colour;
 			s->number = number;
@@ -457,7 +457,7 @@ void InputTile::refresh()
 			s->update();
 		}
 	}
-	numberLabel->setText(QString::number(engine->numberOf(in)));
+	numberLabel->setText(engine->numberText(in));
 	const QString label = engine->inputLabel(in);
 	nameLabel->setText(nameLabel->fontMetrics().elidedText(label, Qt::ElideRight, TileWidth - 60));
 

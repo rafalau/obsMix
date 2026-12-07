@@ -617,7 +617,7 @@ QWidget *AddInputDialog::cameraPage()
 		}
 		// The same camera / capture card opened twice freezes: point to the input that has it.
 		if (const Input *used = engine->inputUsingCamera(id)) {
-			*problem = tr("%1 is already open in input %2 (%3).").arg(camera->currentText()).arg(engine->numberOf(used)).arg(used->name);
+			*problem = tr("%1 is already open in input %2 (%3).").arg(camera->currentText()).arg(engine->numberText(used)).arg(used->name);
 			return nullptr;
 		}
 		const QString res = resolution->currentIndex() > 0 ? resolution->currentText() : QString();

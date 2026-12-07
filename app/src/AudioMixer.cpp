@@ -404,7 +404,7 @@ void InputStrip::rebuildBusButtons()
 
 void InputStrip::refresh()
 {
-	QString text = QStringLiteral("%1  %2").arg(engine->numberOf(in)).arg(in->name);
+	QString text = QStringLiteral("%1  %2").arg(engine->numberText(in)).arg(in->name);
 	title->setText(title->fontMetrics().elidedText(text, Qt::ElideRight, StripWidth - 6));
 
 	const bool on = !engine->isMuted(in);

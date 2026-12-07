@@ -283,7 +283,7 @@ public:
 		input->addItem(tr("Preview"), QStringLiteral("0"));
 		input->addItem(tr("Output"), QStringLiteral("-1"));
 		for (const auto &in : engine->inputs())
-			input->addItem(QStringLiteral("%1 · %2").arg(engine->numberOf(in.get())).arg(in->name), in->key);
+			input->addItem(QStringLiteral("%1 · %2").arg(engine->numberText(in.get())).arg(in->name), in->key);
 		input->setCurrentIndex(std::max(0, input->findData(start.input)));
 		grid->addWidget(input, 1, 0);
 		valueLabel = fieldLabel(tr("Value"), body);

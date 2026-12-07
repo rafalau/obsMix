@@ -168,6 +168,9 @@ private:
 	std::vector<QPushButton *> categoryButtons;
 	QStringList categoryNames;
 	int activeCategory = -1;
+	static constexpr int HiddenCategory = -2; // activeCategory while the Hidden Inputs tab is open
+	QPushButton *hiddenTab = nullptr;
+	void setInputHidden(Input *input, bool hidden); // MainWindowInputs.cpp
 	void putInShownCategory(Input *input); // a new input joins the coloured tab that is open
 	QLineEdit *search = nullptr;
 	QLabel *searchCount = nullptr; // novo visual: "3 of 19" beside the search while it filters

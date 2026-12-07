@@ -248,6 +248,7 @@ struct Input {
 	OBSSourceAutoRelease source;
 	OBSSceneAutoRelease scene;
 	int category = -1;
+	bool hidden = false; // Hidden Inputs tab (H1, H2...): out of the main inputs, still usable as a layer (docs/38)
 	bool minimized = false; // the tile shows as a narrow strip (right-click on its title)
 	bool looping = false; // List: loop the whole list
 	bool audioFile = false; // "Audio": a Video input playing a sound file (setting obsmix_audio_file)
@@ -500,7 +501,14 @@ public:
 	void removeInput(Input *input);
 	void removeAllInputs(); // Preset → New / Open
 	const std::vector<std::unique_ptr<Input>> &inputs() const { return inputList; }
-	int numberOf(const Input *input) const;
+	int numberOf(const Input *input) const; // its place in the whole list (1..): saved references use it
+	// What the operator sees (docs/38): the main inputs are numbered 1.. without the hidden ones, which are
+	// H1, H2... in their own tab. numberText: "5" / "H2"; shownNumberOf: 0 for a hidden input.
+	QString numberText(const Input *input) const;
+	int shownNumberOf(const Input *input) const;
+	Input *inputByNumberText(const QString &text) const; // "5" (a main input) or "H2"; nullptr if none
+	void setHidden(Input *input, bool hidden);
+	int hiddenCount() const;
 	Input *findInput(int id) const; // nullptr once that input was removed
 	bool isOnAir(const Input *input) const; // Output, an overlay, or a layer of one of them
 	PtzManager *ptz() const { return ptzManager; } // PTZ cameras (docs/26)
