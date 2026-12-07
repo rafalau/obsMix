@@ -459,3 +459,6 @@ convidado oferecem. **Back to Automatic** volta tudo ao automático.
 - **Mensagem nova** do estúdio com o chat fechado: número vermelho no botão do chat, a mensagem numa faixa azul acima da
   barra por 8 s (um toque abre o chat), vibração curta no celular e o número no título da aba. Sem som: a caixa de som
   do convidado levaria o aviso para o microfone dele, e daí para o ar.
+- Link de uma sala que o obsMix não abriu (input apagado, link antigo): a página diz "O estúdio não abriu esta
+  chamada. Se demorar, peça o link de novo ao estúdio." e continua tentando. Antes dizia "Aguardando o estúdio..."
+  para sempre.

@@ -28,6 +28,7 @@ const T = {
     studioSoon: 'The studio picture appears here', rejoin: 'Join again',
     waitingPicture: 'Connected - waiting for the studio picture...', camOff: 'Camera off',
     settings: 'Settings', chat: 'Chat', close: 'Close', newMessage: 'New message',
+    notOpen: 'The studio has not opened this call. If it takes long, ask the studio for the link again.',
   },
   pt: {
     name: 'Seu nome', join: 'Entrar', askDevices: 'A câmera e o microfone são pedidos quando você entrar.',
@@ -39,6 +40,7 @@ const T = {
     studioSoon: 'A imagem do estúdio aparece aqui', rejoin: 'Entrar de novo',
     waitingPicture: 'Conectado - aguardando a imagem do estúdio...', camOff: 'Câmera desabilitada',
     settings: 'Configurações', chat: 'Chat', close: 'Fechar', newMessage: 'Nova mensagem',
+    notOpen: 'O estúdio não abriu esta chamada. Se demorar, peça o link de novo ao estúdio.',
   },
 };
 const lang = (navigator.language || 'en').toLowerCase().startsWith('pt') ? 'pt' : 'en';
@@ -467,7 +469,7 @@ function connect() {
     closePeer();
     if (roomClosed) {
       roomClosed = false;
-      status(t('waitingStudio'));
+      status(t('notOpen')); // an old link, or the studio has not opened it yet: keeps trying
       setTimeout(connect, 3000); // until the studio opens the call
     } else if (joined) {
       status(t('lost'));
