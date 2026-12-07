@@ -189,7 +189,3 @@ O programa da Elgato não existe no Linux. Lá o Stream Deck roda no **StreamCon
 - **Estado**: uma thread lê o XML do obsMix a cada 300 ms para todas as teclas.
 - **Testado**: o plugin carrega no StreamController 1.5.0-beta.16; a leitura do estado acha os inputs; os ícones
   são desenhados. Não testado: apertar a tecla física.
-
-- **Editor quebrado dentro de Settings** (corrigido 2026-12-07): aberto a partir da página, o editor herdava os tamanhos
-  mínimos dos botões de Settings; a caixa que escuta a tecla virava uma linha roxa e o conteúdo saía pela direita. Agora
-  ele é filho da janela, não da página. Conferido na tela (antes e depois).
