@@ -153,7 +153,7 @@ void DeckPictures::capture()
 	if (handed)
 		wake.notify_one();
 
-	// This pass: each input small, fitted in the square, black around.
+	// This pass: each input small, filling the square key: the middle of the picture, the sides cut.
 	for (auto &slot : items) {
 		OBSSourceAutoRelease source = obs_weak_source_get_source(slot->source);
 		const uint32_t sw = source ? obs_source_get_width(source) : 0, sh = source ? obs_source_get_height(source) : 0;
@@ -165,8 +165,7 @@ void DeckPictures::capture()
 			slot->stage = gs_stagesurface_create(Size, Size, GS_RGBA);
 		if (!slot->texrender || !slot->stage)
 			continue;
-		const double scale = std::min(double(Size) / sw, double(Size) / sh);
-		const int dw = std::max(1, int(sw * scale)), dh = std::max(1, int(sh * scale));
+		const float side = float(std::min(sw, sh)), left = (float(sw) - side) / 2.0f, top = (float(sh) - side) / 2.0f;
 		gs_texrender_reset(slot->texrender);
 		if (!gs_texrender_begin(slot->texrender, Size, Size))
 			continue;
@@ -174,8 +173,8 @@ void DeckPictures::capture()
 		vec4_set(&black, 0.0f, 0.0f, 0.0f, 1.0f);
 		gs_clear(GS_CLEAR_COLOR, &black, 0.0f, 0);
 		gs_viewport_push();
-		gs_set_viewport((Size - dw) / 2, (Size - dh) / 2, dw, dh);
-		gs_ortho(0.0f, float(sw), 0.0f, float(sh), -100.0f, 100.0f);
+		gs_set_viewport(0, 0, Size, Size);
+		gs_ortho(left, left + side, top, top + side, -100.0f, 100.0f);
 		gs_blend_state_push();
 		gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
 		obs_source_video_render(source);

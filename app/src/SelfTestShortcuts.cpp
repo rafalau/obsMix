@@ -325,15 +325,17 @@ void SelfTest::addShortcutChecks()
 		const QString id = picture(&img);
 		const QColor centre = img.isNull() ? QColor() : img.pixelColor(img.width() / 2, img.height() / 2);
 		const QColor edge = img.isNull() ? QColor() : img.pixelColor(3, img.height() / 2);
+		// Near the top, inside the border: the picture fills the key (it had black bars, being 16:9).
+		const QColor top = img.isNull() ? QColor() : img.pixelColor(img.width() / 2, 18);
 		// Its edge: green in Preview (a new input goes there), else the picture itself.
 		const bool inPreview = engine->preview() == deck->in;
 		const bool edgeOk = inPreview ? edge.green() > 150 && edge.blue() < 100 : edge.blue() > 180;
-		const bool ok = !id.isEmpty() && img.width() == DeckPictures::Size && centre.blue() > 180 && centre.red() < 60 && edgeOk;
+		const bool ok = !id.isEmpty() && img.width() == DeckPictures::Size && centre.blue() > 180 && centre.red() < 60 && top.blue() > 180 && edgeOk;
 		check(QStringLiteral("stream deck: tecla mostra a imagem do input"), ok,
-		      QStringLiteral("picture %1x%2 id %3, centre %4, edge %5 (in Preview %6)")
+		      QStringLiteral("picture %1x%2 id %3, centre %4, top %5, edge %6 (in Preview %7)")
 			      .arg(img.width())
 			      .arg(img.height())
-			      .arg(id, centre.name(), edge.name())
+			      .arg(id, centre.name(), top.name(), edge.name())
 			      .arg(inPreview));
 		if (deck->in)
 			engine->cutDirect(deck->in);

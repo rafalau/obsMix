@@ -84,6 +84,8 @@ Preview), em vez do título. Salvo no preset (`"streamDeck": {"picture": true}`)
   tecla; enquadrado, preto em volta) a cada 250 ms e lê de volta na passada seguinte (nunca espera a GPU, como os
   scopes, docs/30). Uma thread própria põe a borda do tally e faz o JPEG (~4 KB). Nada roda se nenhuma tecla pede
   imagem, nem se o plugin parou de perguntar há 3 s (Stream Deck fechado).
+- **Quadrada** (2026-12-07, pedido do usuário): a imagem preenche a tecla toda; mostra o meio do quadro e corta as
+  laterais (antes o 16:9 inteiro, com faixas pretas em cima e embaixo).
 - **API**: `/api/streamdeck` manda, nessas teclas, `picture` (JPEG em base64) e `pictureId` (muda a cada imagem;
   o plugin só troca a imagem da tecla quando muda) e título vazio.
 - **Plugins**: StreamController põe a imagem com `set_media`; o do Windows com `setImage` (data URL JPEG). Sem
