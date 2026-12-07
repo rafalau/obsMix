@@ -17,6 +17,8 @@
 #include <QPlainTextEdit>
 #include <QTextEdit>
 
+#include <algorithm>
+
 Shortcuts *Shortcuts::current = nullptr;
 
 namespace {
@@ -34,7 +36,66 @@ bool typing(QWidget *focus)
 	return false;
 }
 
+// One of its keys is this one.
+bool has(const Shortcut &s, const ShortcutTrigger &t)
+{
+	return t.sameAs(s) || std::any_of(s.also.begin(), s.also.end(), [&t](const ShortcutTrigger &a) { return t.sameAs(a); });
+}
+
+QJsonObject triggerJson(const ShortcutTrigger &t)
+{
+	QJsonObject o{{"key", t.key.toString(QKeySequence::PortableText)}};
+	if (t.midiKind)
+		o["midi"] = QJsonObject{{"port", t.midiPort}, {"kind", t.midiKind}, {"channel", t.midiChannel}, {"number", t.midiNumber}};
+	if (!t.deckKey.isEmpty())
+		o["streamDeck"] = QJsonObject{{"key", t.deckKey}, {"label", t.deckLabel}};
+	return o;
+}
+
+// An old project may have a key, a MIDI control and a Stream Deck key in one: one trigger each.
+QVector<ShortcutTrigger> triggersFrom(const QJsonObject &o)
+{
+	QVector<ShortcutTrigger> list;
+	ShortcutTrigger key, midi, deck;
+	key.key = QKeySequence(o["key"].toString(), QKeySequence::PortableText);
+	const QJsonObject m = o["midi"].toObject();
+	midi.midiPort = m["port"].toString();
+	midi.midiKind = m["kind"].toInt();
+	midi.midiChannel = m["channel"].toInt();
+	midi.midiNumber = m["number"].toInt();
+	const QJsonObject d = o["streamDeck"].toObject();
+	deck.deckKey = d["key"].toString();
+	deck.deckLabel = d["label"].toString();
+	for (const ShortcutTrigger &t : {key, midi, deck})
+		if (!t.empty())
+			list.push_back(t);
+	return list;
+}
+
 } // namespace
+
+bool ShortcutTrigger::sameAs(const ShortcutTrigger &o) const
+{
+	return (!key.isEmpty() && key == o.key) || (!deckKey.isEmpty() && deckKey == o.deckKey) ||
+	       (midiKind && midiKind == o.midiKind && midiPort == o.midiPort && midiChannel == o.midiChannel && midiNumber == o.midiNumber);
+}
+
+QVector<ShortcutTrigger> Shortcut::triggers() const
+{
+	QVector<ShortcutTrigger> all;
+	if (!empty())
+		all.push_back(*this);
+	for (const ShortcutTrigger &t : also)
+		if (!t.empty())
+			all.push_back(t);
+	return all;
+}
+
+void Shortcut::setTriggers(const QVector<ShortcutTrigger> &all)
+{
+	static_cast<ShortcutTrigger &>(*this) = all.value(0);
+	also = all.mid(1);
+}
 
 Shortcuts::Shortcuts(Engine *engine, QObject *parent) : QObject(parent), engine(engine)
 {
@@ -43,7 +104,7 @@ Shortcuts::Shortcuts(Engine *engine, QObject *parent) : QObject(parent), engine(
 	connect(&midiInput, &MidiInput::message, this, &Shortcuts::onMidi);
 }
 
-QString Shortcuts::midiText(const Shortcut &s)
+QString Shortcuts::midiText(const ShortcutTrigger &s)
 {
 	if (!s.midiKind)
 		return QString();
@@ -59,18 +120,17 @@ QString Shortcuts::stateText(const Shortcut &s)
 	return s.onRelease ? tr("Release") : tr("Press");
 }
 
+QString Shortcuts::keyText(const ShortcutTrigger &t)
+{
+	return !t.key.isEmpty() ? t.key.toString(QKeySequence::NativeText) : t.midiKind ? midiText(t) : t.deckLabel;
+}
+
 QString Shortcuts::triggerText(const Shortcut &s)
 {
 	QStringList parts;
-	if (!s.key.isEmpty())
-		parts << s.key.toString(QKeySequence::NativeText);
-	if (s.midiKind)
-		parts << midiText(s);
-	if (!s.deckKey.isEmpty())
-		parts << s.deckLabel;
-	if (parts.isEmpty())
-		return QString();
-	return parts.join(QStringLiteral(" / ")) + QStringLiteral(" ") + stateText(s);
+	for (const ShortcutTrigger &t : s.triggers())
+		parts << keyText(t);
+	return parts.isEmpty() ? QString() : parts.join(QStringLiteral(" / ")) + QStringLiteral(" ") + stateText(s);
 }
 
 void Shortcuts::setLearning(bool on)
@@ -91,8 +151,13 @@ void Shortcuts::onMidi(const MidiInput::Message &m)
 	const int before = lastCc.value(id, 0);
 	if (m.kind == MidiInput::Message::Control)
 		lastCc.insert(id, m.value);
+	ShortcutTrigger moved;
+	moved.midiPort = m.port;
+	moved.midiKind = m.kind;
+	moved.midiChannel = m.channel;
+	moved.midiNumber = m.number;
 	for (const Shortcut &s : items) {
-		if (s.midiKind != m.kind || s.midiPort != m.port || s.midiChannel != m.channel || s.midiNumber != m.number)
+		if (!has(s, moved))
 			continue;
 		if (m.kind == MidiInput::Message::Note) {
 			if ((m.value == 0) == s.onRelease)
@@ -100,14 +165,14 @@ void Shortcuts::onMidi(const MidiInput::Message &m)
 			continue;
 		}
 		// A fader / knob on a volume, with no Value: its position is the value (0-100, SetFader 0-255).
-		const bool level = s.function.compare(QLatin1String("SetVolume"), Qt::CaseInsensitive) == 0 ||
+		const bool isLevel = s.function.compare(QLatin1String("SetVolume"), Qt::CaseInsensitive) == 0 ||
 				   s.function.compare(QLatin1String("SetMasterVolume"), Qt::CaseInsensitive) == 0 ||
 				   s.function.compare(QLatin1String("SetFader"), Qt::CaseInsensitive) == 0;
-		if (level && s.value.isEmpty()) {
-			Shortcut moved = s;
+		if (isLevel && s.value.isEmpty()) {
+			Shortcut level = s;
 			const int top = s.function.compare(QLatin1String("SetFader"), Qt::CaseInsensitive) == 0 ? 255 : 100;
-			moved.value = QString::number((m.value * top + 63) / 127);
-			run(moved, nullptr, false);
+			level.value = QString::number((m.value * top + 63) / 127);
+			run(level, nullptr, false);
 		} else if (!s.onRelease && before < 64 && m.value >= 64) {
 			run(s); // a control change used as a button: pressed on the way up...
 		} else if (s.onRelease && before >= 64 && m.value < 64) {
@@ -128,8 +193,9 @@ void Shortcuts::setList(const QVector<Shortcut> &list)
 	// Only the controllers used are opened (Windows lets one program have each).
 	QSet<QString> ports;
 	for (const Shortcut &s : items)
-		if (s.midiKind)
-			ports.insert(s.midiPort);
+		for (const ShortcutTrigger &t : s.triggers())
+			if (t.midiKind)
+				ports.insert(t.midiPort);
 	midiInput.setWanted(ports);
 	emit changed();
 }
@@ -138,17 +204,20 @@ QJsonArray Shortcuts::toJson() const
 {
 	QJsonArray array;
 	for (const Shortcut &s : items) {
-		QJsonObject o{{"key", s.key.toString(QKeySequence::PortableText)},
-			      {"function", s.function},
-			      {"input", s.input},
-			      {"value", s.value},
-			      {"description", s.description}};
-		if (s.midiKind)
-			o["midi"] = QJsonObject{{"port", s.midiPort}, {"kind", s.midiKind}, {"channel", s.midiChannel}, {"number", s.midiNumber}};
+		QJsonObject o = triggerJson(s); // the first key where it always was: an older obsMix still reads it
+		o["function"] = s.function;
+		o["input"] = s.input;
+		o["value"] = s.value;
+		o["description"] = s.description;
+		QJsonArray also;
+		for (const ShortcutTrigger &t : s.also)
+			also.append(triggerJson(t));
+		if (!also.isEmpty())
+			o["also"] = also;
 		if (s.onRelease)
 			o["release"] = true;
-		if (!s.deckKey.isEmpty())
-			o["streamDeck"] = QJsonObject{{"key", s.deckKey}, {"label", s.deckLabel}, {"picture", s.deckPicture}};
+		if (s.deckPicture)
+			o["deckPicture"] = true;
 		array.append(o);
 	}
 	return array;
@@ -160,22 +229,17 @@ void Shortcuts::fromJson(const QJsonArray &array)
 	for (const QJsonValue &v : array) {
 		const QJsonObject o = v.toObject();
 		Shortcut s;
-		s.key = QKeySequence(o["key"].toString(), QKeySequence::PortableText);
+		QVector<ShortcutTrigger> triggers = triggersFrom(o);
+		for (const QJsonValue &t : o["also"].toArray())
+			triggers += triggersFrom(t.toObject());
+		s.setTriggers(triggers);
 		s.function = o["function"].toString();
 		s.input = o["input"].toString();
 		s.value = o["value"].toString();
 		s.description = o["description"].toString();
-		const QJsonObject midi = o["midi"].toObject();
-		s.midiPort = midi["port"].toString();
-		s.midiKind = midi["kind"].toInt();
-		s.midiChannel = midi["channel"].toInt();
-		s.midiNumber = midi["number"].toInt();
-		const QJsonObject deck = o["streamDeck"].toObject();
-		s.deckKey = deck["key"].toString();
-		s.deckLabel = deck["label"].toString();
-		s.deckPicture = deck["picture"].toBool();
+		s.deckPicture = o["deckPicture"].toBool() || o["streamDeck"]["picture"].toBool(); // the second: older projects
 		s.onRelease = o["release"].toBool();
-		if ((!s.key.isEmpty() || s.midiKind || !s.deckKey.isEmpty()) && !s.function.isEmpty())
+		if (!s.empty() && !s.function.isEmpty())
 			list.push_back(s);
 	}
 	setList(list);
@@ -192,8 +256,8 @@ bool Shortcuts::run(const Shortcut &shortcut, QString *error, bool log)
 	if (!result.ok && error)
 		*error = result.text;
 	if (log || !result.ok) // a fader moving runs it many times a second
-		blog(result.ok ? LOG_INFO : LOG_WARNING, "[obsMix shortcut] %s%s%s %s: %s", shortcut.key.toString().toUtf8().constData(),
-		     midiText(shortcut).toUtf8().constData(), shortcut.deckKey.isEmpty() ? "" : shortcut.deckLabel.toUtf8().constData(), shortcut.function.toUtf8().constData(), result.text.toUtf8().constData());
+		blog(result.ok ? LOG_INFO : LOG_WARNING, "[obsMix shortcut] %s %s: %s", triggerText(shortcut).toUtf8().constData(),
+		     shortcut.function.toUtf8().constData(), result.text.toUtf8().constData());
 	return result.ok;
 }
 
@@ -212,9 +276,10 @@ bool Shortcuts::eventFilter(QObject *watched, QEvent *event)
 		// The release of a key whose press was a shortcut's, wherever the focus went meanwhile.
 		if (!keysDown.contains(k))
 			return QObject::eventFilter(watched, event);
-		const QKeySequence held(QKeyCombination::fromCombined(keysDown.take(k)));
+		ShortcutTrigger held;
+		held.key = QKeySequence(QKeyCombination::fromCombined(keysDown.take(k)));
 		for (const Shortcut &s : items)
-			if (s.onRelease && s.key == held)
+			if (s.onRelease && has(s, held))
 				run(s);
 		return true;
 	}
@@ -223,10 +288,11 @@ bool Shortcuts::eventFilter(QObject *watched, QEvent *event)
 		return QObject::eventFilter(watched, event);
 	if (k == Qt::Key_Shift || k == Qt::Key_Control || k == Qt::Key_Alt || k == Qt::Key_Meta || k == Qt::Key_unknown)
 		return QObject::eventFilter(watched, event);
-	const QKeySequence pressed(key->keyCombination());
+	ShortcutTrigger pressed;
+	pressed.key = QKeySequence(key->keyCombination());
 	bool mine = false;
 	for (const Shortcut &s : items)
-		if (!s.key.isEmpty() && s.key == pressed) {
+		if (has(s, pressed)) {
 			mine = true;
 			if (!s.onRelease)
 				run(s);
@@ -243,8 +309,10 @@ void Shortcuts::deckPressed(const QString &key, const QString &label, bool relea
 		emit deckFound(key, label, released);
 		return;
 	}
+	ShortcutTrigger pressed;
+	pressed.deckKey = key;
 	for (const Shortcut &s : items)
-		if (!s.deckKey.isEmpty() && s.deckKey == key && s.onRelease == released)
+		if (s.onRelease == released && has(s, pressed))
 			run(s);
 }
 
@@ -255,8 +323,12 @@ QByteArray Shortcuts::deckState() const
 	QJsonObject keys;
 	QVector<DeckPictures::Wanted> wanted;
 	for (const Shortcut &s : items) {
-		if (s.deckKey.isEmpty() || (s.onRelease && keys.contains(s.deckKey)))
-			continue; // a key with a press and a release shortcut shows the press one
+		QStringList deckKeys;
+		for (const ShortcutTrigger &t : s.triggers())
+			if (!t.deckKey.isEmpty() && !(s.onRelease && keys.contains(t.deckKey)))
+				deckKeys << t.deckKey; // a key with a press and a release shortcut shows the press one
+		if (deckKeys.isEmpty())
+			continue;
 		Input *in = nullptr;
 		if (!s.input.isEmpty() && s.input != QLatin1String("0") && s.input != QLatin1String("-1"))
 			for (const auto &candidate : engine->inputs())
@@ -284,7 +356,8 @@ QByteArray Shortcuts::deckState() const
 				key.insert("title", QString());
 			}
 		}
-		keys.insert(s.deckKey, key);
+		for (const QString &deckKey : std::as_const(deckKeys))
+			keys.insert(deckKey, key);
 	}
 	pictures->setWanted(wanted);
 	return QJsonDocument(QJsonObject{{"keys", keys}, {"finding", deckFinding}}).toJson(QJsonDocument::Compact);

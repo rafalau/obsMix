@@ -111,7 +111,7 @@ QString inputLabel(Engine *engine, const QString &input)
 	return QObject::tr("(input removed)");
 }
 
-Look lookOf(const Shortcut &s)
+Look lookOf(const ShortcutTrigger &s)
 {
 	Look l;
 	if (!s.deckKey.isEmpty()) {

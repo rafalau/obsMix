@@ -19,7 +19,8 @@ class QTreeWidget;
 // an Input and a Value. The list starts empty and the operator assigns each one; it is saved with
 // the project. Keys are caught app-wide, except while typing in a text box and in the Title
 // Designer.
-struct Shortcut {
+// What sets a shortcut off: one key, one MIDI control or one Stream Deck key.
+struct ShortcutTrigger {
 	QKeySequence key;
 	// MIDI: a controller's note (button) or control change (fader / knob / button); kind 0 = none.
 	QString midiPort;
@@ -30,6 +31,16 @@ struct Shortcut {
 	// program of reference does: what it runs is set here, not in the Stream Deck app).
 	QString deckKey;   // "<device id>:<column>,<row>" (from the plugin); empty = none
 	QString deckLabel; // "Key 5 (Stream Deck)"
+
+	bool empty() const { return key.isEmpty() && !midiKind && deckKey.isEmpty(); }
+	bool sameAs(const ShortcutTrigger &o) const; // the same key / control / Stream Deck key
+};
+
+struct Shortcut : ShortcutTrigger {
+	// More keys that do the same (a Stream Deck key and one of the keyboard...). Press / release is the shortcut's.
+	QVector<ShortcutTrigger> also;
+	QVector<ShortcutTrigger> triggers() const; // the first one and `also`, none empty
+	void setTriggers(const QVector<ShortcutTrigger> &all);
 	QString function;
 	QString input; // the input's key (UUID), "0" = Preview, "-1" = Program, empty = none
 	QString value;
@@ -58,9 +69,10 @@ public:
 	MidiInput *midi() { return &midiInput; }
 	// Learn: the next MIDI button / fader moved is handed to `learned` instead of running anything.
 	void setLearning(bool on);
-	static QString midiText(const Shortcut &s); // "Note 60 ch 1 (X-Touch)"; empty without MIDI
+	static QString midiText(const ShortcutTrigger &s); // "Note 60 ch 1 (X-Touch)"; empty without MIDI
 	static QString stateText(const Shortcut &s); // "Press" / "Release"
-	static QString triggerText(const Shortcut &s); // "F9 Press", "Key 2 (Stream Deck Original) Release"
+	static QString keyText(const ShortcutTrigger &t);  // "F9", "Note 60 ch 1 (X-Touch)", "Key 2 (Stream Deck Original)"
+	static QString triggerText(const Shortcut &s); // all its keys: "F9 Press", "Key 2 (Stream Deck Original) Release"
 	// Learn: a MIDI message is a press or a release (note off / velocity 0, a control under 64).
 	static bool isRelease(const MidiInput::Message &m) { return m.value == 0 || (m.kind == MidiInput::Message::Control && m.value < 64); }
 	// Stream Deck (the plugin, through the API: /api/streamdeck). A key pressed runs its shortcuts,

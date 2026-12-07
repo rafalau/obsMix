@@ -26,7 +26,7 @@ struct Look {
 	Source source = Source::None;
 	QString cap, title, detail, kind;
 };
-Look lookOf(const Shortcut &s);
+Look lookOf(const ShortcutTrigger &s);
 
 QPixmap sourcePixmap(const QVector<Source> &sources, const QColor &colour); // line icons side by side
 QPixmap keyPixmap(bool picture); // a Stream Deck key: name + tally, or the live picture

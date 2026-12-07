@@ -21,6 +21,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <functional>
 
 using namespace ShortcutsLook;
@@ -29,9 +30,9 @@ namespace {
 
 class TriggerCard : public QPushButton {
 public:
-	std::function<void()> onChange; // the trigger or its press / release changed
+	std::function<void()> onChange; // another key, or it was let go
 
-	TriggerCard(Shortcuts *shortcuts, const Shortcut &start, QWidget *parent) : QPushButton(parent), shortcuts(shortcuts)
+	TriggerCard(Shortcuts *shortcuts, const ShortcutTrigger &start, QWidget *parent) : QPushButton(parent), shortcuts(shortcuts)
 	{
 		trigger = start;
 		setObjectName(QStringLiteral("trigger"));
@@ -70,7 +71,7 @@ public:
 			trigger.midiKind = m.kind;
 			trigger.midiChannel = m.channel;
 			trigger.midiNumber = m.number;
-			trigger.onRelease = Shortcuts::isRelease(m);
+			released = Shortcuts::isRelease(m);
 			changed();
 		});
 		connect(shortcuts, &Shortcuts::deckFound, this, [this](const QString &key, const QString &label, bool released) {
@@ -79,7 +80,7 @@ public:
 			clearTrigger();
 			trigger.deckKey = key;
 			trigger.deckLabel = label;
-			trigger.onRelease = released;
+			released = released;
 			changed();
 		});
 		refresh();
@@ -87,17 +88,15 @@ public:
 
 	~TriggerCard() override { stop(); }
 
-	// Only the trigger's fields (key, MIDI, Stream Deck, onRelease) are used.
-	const Shortcut &value() const { return trigger; }
-	bool empty() const { return trigger.key.isEmpty() && !trigger.midiKind && trigger.deckKey.isEmpty(); }
+	const ShortcutTrigger &value() const { return trigger; }
+	bool wasReleased() const { return released; } // the last thing that came in was its release
+	bool empty() const { return trigger.empty(); }
 	bool deck() const { return !trigger.deckKey.isEmpty(); }
 	void stop() { setChecked(false); }
-	void setRelease(bool on)
+	void listen()
 	{
-		if (trigger.onRelease == on)
-			return;
-		trigger.onRelease = on;
-		changed();
+		setFocus();
+		setChecked(true);
 	}
 
 protected:
@@ -113,11 +112,11 @@ protected:
 				if (e->type() == QEvent::KeyPress) {
 					clearTrigger();
 					trigger.key = QKeySequence(k->keyCombination());
-					trigger.onRelease = false;
+					released = false;
 					pressedKey = key;
 					changed();
 				} else if (key == pressedKey) {
-					trigger.onRelease = true;
+					released = true;
 					changed();
 				}
 			}
@@ -134,14 +133,7 @@ protected:
 	}
 
 private:
-	void clearTrigger()
-	{
-		trigger.key = QKeySequence();
-		trigger.midiKind = 0;
-		trigger.midiPort.clear();
-		trigger.deckKey.clear();
-		trigger.deckLabel.clear();
-	}
+	void clearTrigger() { trigger = ShortcutTrigger(); }
 
 	void changed()
 	{
@@ -171,7 +163,8 @@ private:
 	}
 
 	Shortcuts *shortcuts;
-	Shortcut trigger;
+	ShortcutTrigger trigger;
+	bool released = false;
 	int pressedKey = 0;
 	QLabel *icon = nullptr, *title = nullptr, *detail = nullptr, *state = nullptr;
 };
@@ -216,8 +209,21 @@ public:
 
 		// 1 When I use
 		bl->addWidget(stepHeading(1, tr("When I use"), body));
-		trigger = new TriggerCard(shortcuts, start, body);
-		bl->addWidget(trigger);
+		onRelease = start.onRelease;
+		cardsLayout = new QVBoxLayout;
+		cardsLayout->setSpacing(8);
+		bl->addLayout(cardsLayout);
+		const QVector<ShortcutTrigger> given = start.triggers();
+		addCard(given.value(0), body);
+		for (const ShortcutTrigger &t : given.mid(1))
+			addCard(t, body);
+		another = button(QStringLiteral("+  ") + tr("Add another key"), "chip", body);
+		bl->addWidget(another, 0, Qt::AlignLeft);
+		connect(another, &QPushButton::clicked, this, [this, body] {
+			TriggerCard *card = addCard({}, body);
+			sync();
+			QTimer::singleShot(0, card, [card] { card->listen(); });
+		});
 		whenRow = new QWidget(body);
 		whenRow->setObjectName(QStringLiteral("row"));
 		auto *wl = new QHBoxLayout(whenRow);
@@ -243,8 +249,14 @@ public:
 		whenHint->setWordWrap(true);
 		wl->addWidget(whenHint, 1);
 		bl->addWidget(whenRow);
-		connect(press, &QPushButton::clicked, this, [this] { trigger->setRelease(false); });
-		connect(release, &QPushButton::clicked, this, [this] { trigger->setRelease(true); });
+		connect(press, &QPushButton::clicked, this, [this] {
+			onRelease = false;
+			sync();
+		});
+		connect(release, &QPushButton::clicked, this, [this] {
+			onRelease = true;
+			sync();
+		});
 
 		// 2 obsMix does
 		bl->addSpacing(14);
@@ -346,8 +358,9 @@ public:
 				showMessage(this, windowTitle(), error);
 		});
 		connect(save, &QPushButton::clicked, this, [this] {
-			trigger->stop();
-			if (trigger->empty()) {
+			for (const Row &r : rows)
+				r.card->stop();
+			if (triggers().isEmpty()) {
 				showMessage(this, windowTitle(), tr("Click the box in step 1, then press a key, a MIDI button or a Stream Deck key."));
 				return;
 			}
@@ -358,40 +371,94 @@ public:
 			accept();
 		});
 		connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
-		trigger->onChange = [this] { sync(); };
 		connect(function, &FunctionPicker::changed, this, [this] { sync(); });
 		connect(input, &QComboBox::currentIndexChanged, this, [this] { sync(); });
 		connect(showPicture, &QPushButton::toggled, this, [this] { sync(); });
 		sync();
 		// Tall enough for everything; a Stream Deck key has one section more. Never past the screen.
 		const int screenHeight = parent && parent->screen() ? parent->screen()->availableGeometry().height() - 60 : 900;
-		resize(820, std::min(trigger->deck() ? 980 : 860, screenHeight));
-		if (trigger->empty())
-			QTimer::singleShot(0, trigger, [t = trigger] {
-				t->setFocus();
-				t->setChecked(true); // a new shortcut listens at once
-			});
+		const int more = (int(rows.size()) - 1) * 92;
+		resize(820, std::min((hasDeck() ? 1020 : 900) + more, screenHeight));
+		if (rows[0].card->empty())
+			QTimer::singleShot(0, rows[0].card, [card = rows[0].card] { card->listen(); }); // a new shortcut listens at once
 	}
 
 	Shortcut result() const
 	{
-		Shortcut s = trigger->value();
+		Shortcut s;
+		s.setTriggers(triggers());
+		s.onRelease = onRelease;
 		s.function = function->function();
 		const ApiFunctions::Usage u = ApiFunctions::usage(s.function);
 		s.input = u.input == ApiFunctions::Usage::InputUse::None ? QString() : input->currentData().toString();
 		s.value = u.value.isEmpty() ? QString() : value->text().trimmed();
 		s.description = description->text().trimmed();
-		s.deckPicture = trigger->deck() && showPicture->isChecked();
+		s.deckPicture = hasDeck() && showPicture->isChecked();
 		return s;
 	}
 
 private:
+	// One key of the shortcut: the box that listens and, when there are more, Remove.
+	struct Row {
+		QWidget *widget;
+		TriggerCard *card;
+		QPushButton *remove;
+	};
+
+	TriggerCard *addCard(const ShortcutTrigger &start, QWidget *parent)
+	{
+		auto *w = new QWidget(parent);
+		w->setObjectName(QStringLiteral("row"));
+		auto *l = new QHBoxLayout(w);
+		l->setContentsMargins(0, 0, 0, 0);
+		l->setSpacing(10);
+		auto *card = new TriggerCard(shortcuts, start, w);
+		l->addWidget(card, 1);
+		auto *remove = button(tr("Remove"), "rowButton", w);
+		l->addWidget(remove);
+		cardsLayout->addWidget(w);
+		rows.push_back({w, card, remove});
+		card->onChange = [this, card] {
+			// Press or release as it was used, for the first key; one added later follows the shortcut.
+			if (triggers().size() == 1)
+				onRelease = card->wasReleased();
+			sync();
+		};
+		connect(remove, &QPushButton::clicked, this, [this, w, card] {
+			card->stop();
+			rows.removeIf([w](const Row &r) { return r.widget == w; });
+			w->hide();
+			w->deleteLater(); // still in its button's click
+			sync();
+		});
+		return card;
+	}
+
+	// The keys given, each once.
+	QVector<ShortcutTrigger> triggers() const
+	{
+		QVector<ShortcutTrigger> all;
+		for (const Row &r : rows) {
+			const ShortcutTrigger &t = r.card->value();
+			if (!t.empty() && std::none_of(all.begin(), all.end(), [&t](const ShortcutTrigger &a) { return a.sameAs(t); }))
+				all.push_back(t);
+		}
+		return all;
+	}
+
+	bool hasDeck() const
+	{
+		return std::any_of(rows.begin(), rows.end(), [](const Row &r) { return r.card->deck(); });
+	}
+
 	// What is shown follows the choices: press / release, the function's words, its Input and Value, the deck.
 	void sync()
 	{
-		const bool has = !trigger->empty();
+		const bool has = !triggers().isEmpty();
 		whenRow->setVisible(has);
-		const bool onRelease = trigger->value().onRelease;
+		another->setVisible(std::none_of(rows.begin(), rows.end(), [](const Row &r) { return r.card->empty(); }));
+		for (const Row &r : rows)
+			r.remove->setVisible(rows.size() > 1);
 		press->setChecked(!onRelease);
 		release->setChecked(onRelease);
 		whenHint->setText(onRelease ? tr("Runs when you let go. Hold to talk: AudioOn on press, AudioOff on release (two shortcuts).")
@@ -410,14 +477,17 @@ private:
 		value->setVisible(!u.value.isEmpty());
 		value->setPlaceholderText(u.value);
 		grid->setColumnStretch(1, u.value.isEmpty() ? 0 : 2);
-		deckSection->setVisible(trigger->deck());
+		deckSection->setVisible(hasDeck());
 		const QString in = input->currentData().toString();
 		pictureHint->setVisible(showPicture->isChecked() && (!usesInput || in.isEmpty() || in == QLatin1String("0") ||
 								     in == QLatin1String("-1")));
 	}
 
 	Shortcuts *shortcuts;
-	TriggerCard *trigger = nullptr;
+	QVector<Row> rows;
+	QVBoxLayout *cardsLayout = nullptr;
+	QPushButton *another = nullptr;
+	bool onRelease = false;
 	QWidget *whenRow = nullptr;
 	QPushButton *press = nullptr, *release = nullptr;
 	QLabel *whenHint = nullptr;

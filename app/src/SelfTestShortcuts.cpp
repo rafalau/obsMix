@@ -18,6 +18,7 @@
 #include <QTimer>
 #include <QWidget>
 
+#include <functional>
 #include <memory>
 
 namespace {
@@ -137,6 +138,34 @@ void SelfTest::addShortcutChecks()
 			      .arg(keyRelease)
 			      .arg(keptRelease)
 			      .arg(midiStates));
+
+		// Several keys on one shortcut: a Stream Deck key, F9 and F10 do the same; they come back with the project,
+		// and an older project (a key and a Stream Deck key in one object) opens as two.
+		Shortcut many = deckDown;
+		ShortcutTrigger second, third;
+		second.key = QKeySequence(Qt::Key_F9);
+		third.deckKey = QStringLiteral("selftest:3,0");
+		third.deckLabel = QStringLiteral("Key 4 (selftest)");
+		many.also = {second, third};
+		shortcuts->setList({many});
+		shortcuts->fromJson(shortcuts->toJson());
+		QString did;
+		auto tryIt = [&](const std::function<void()> &press) {
+			engine->setPreview(a);
+			press();
+			did += engine->preview() == b ? QLatin1Char('1') : QLatin1Char('0');
+		};
+		tryIt([&] { shortcuts->deckPressed(deckDown.deckKey, QString()); });
+		tryIt([&] { pressF9(QApplication::focusWidget() ? QApplication::focusWidget() : window); });
+		tryIt([&] { shortcuts->deckPressed(third.deckKey, QString()); });
+		const QJsonObject shown = QJsonDocument::fromJson(shortcuts->deckState())["keys"].toObject();
+		const bool bothShown = shown.contains(deckDown.deckKey) && shown.contains(third.deckKey);
+		shortcuts->fromJson({QJsonObject{{"key", "F9"},
+						 {"function", "Cut"},
+						 {"streamDeck", QJsonObject{{"key", "x:0,0"}, {"label", "Key 1"}, {"picture", true}}}}});
+		const bool old = shortcuts->list().size() == 1 && shortcuts->list()[0].triggers().size() == 2 && shortcuts->list()[0].deckPicture;
+		check(QStringLiteral("atalhos: varias teclas no mesmo atalho"), did == QLatin1String("111") && bothShown && old,
+		      QStringLiteral("deck, F9, other deck key: %1; both keys show it %2; older project %3").arg(did).arg(bothShown).arg(old));
 		shortcuts->setList(saved);
 		engine->removeInput(a);
 		engine->removeInput(b);

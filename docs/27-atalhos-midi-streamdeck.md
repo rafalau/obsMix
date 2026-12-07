@@ -115,3 +115,19 @@ Preview), em vez do título. Salvo no preset (`"streamDeck": {"picture": true}`)
 - **Editor quebrado dentro de Settings** (corrigido 2026-12-07): aberto a partir da página, o editor herdava os tamanhos
   mínimos dos botões de Settings; a caixa que escuta a tecla virava uma linha roxa e o conteúdo saía pela direita. Agora
   ele é filho da janela, não da página. Conferido na tela (antes e depois).
+
+### Várias teclas no mesmo atalho (2026-12-07, pedido do usuário)
+
+"Às vezes quero o botão do Stream Deck e também algum do meu teclado para fazer a mesma coisa."
+
+- **Editor**: embaixo da primeira tecla, **+ Add another key** abre outra caixa que já escuta; teclado, MIDI e Stream
+  Deck misturados, quantas quiser. Com mais de uma, cada uma tem **Remove**. *On press / On release* vale para o
+  atalho todo. O que a tecla do Stream Deck mostra vale para todas as teclas de Stream Deck dele.
+- **Lista**: uma linha por tecla na mesma entrada. A busca acha por qualquer uma.
+- Tecla que já é de outro atalho (mesmo press/release): pergunta se troca. Só essa tecla sai do outro; ele só é
+  apagado se ficar sem nenhuma.
+- Por dentro: `ShortcutTrigger` (uma tecla) e `Shortcut::also` (as outras); no projeto, a primeira fica onde sempre
+  esteve e as outras em `"also"`. Projetos antigos abrem como eram.
+- **Testado**: selftest `atalhos: varias teclas no mesmo atalho` (duas teclas de Stream Deck e F9, salvo e lido,
+  projeto antigo); editor, lista e a pergunta de troca vistos na tela, com uma tecla simulada. **Não testado**: com o
+  Stream Deck e o controlador MIDI de verdade.

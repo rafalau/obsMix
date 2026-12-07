@@ -6,6 +6,7 @@
 #include "ShortcutsLook.hpp"
 #include "Widgets.hpp"
 
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -68,7 +69,6 @@ public:
 		tree->setHeaderLabels({tr("WHEN I USE"), tr("OBSMIX DOES"), tr("ON"), tr("NOTE"), QString()});
 		tree->setRootIsDecorated(false);
 		tree->setIndentation(0);
-		tree->setUniformRowHeights(true);
 		tree->setSelectionMode(QAbstractItemView::SingleSelection);
 		tree->header()->setSectionResizeMode(QHeaderView::Interactive);
 		tree->header()->setSectionResizeMode(3, QHeaderView::Stretch);
@@ -121,31 +121,38 @@ public:
 	}
 
 private:
+	static constexpr int RowHeight = 52, RowGap = 8;
 	static int rowOf(QTreeWidgetItem *item) { return item ? item->data(0, Qt::UserRole).toInt() : -1; }
 
-	// Column 0: the key cap, its kind and press / release.
+	// Column 0: a line for each of its keys (the key cap, its kind), press / release under the kind.
 	QWidget *triggerCell(const Shortcut &s)
 	{
-		const Look look = lookOf(s);
 		auto *w = new QWidget;
 		w->setAttribute(Qt::WA_TranslucentBackground);
-		auto *l = new QHBoxLayout(w);
+		auto *l = new QGridLayout(w);
 		l->setContentsMargins(10, 6, 6, 6);
-		l->setSpacing(12);
-		auto *cap = new QLabel(look.cap, w);
-		cap->setObjectName(QStringLiteral("keycap"));
-		cap->setMinimumWidth(36);
-		cap->setAlignment(Qt::AlignCenter);
-		l->addWidget(cap);
-		auto *texts = new QVBoxLayout;
-		texts->setSpacing(0);
-		auto *kind = new QLabel(look.kind, w);
-		kind->setObjectName(QStringLiteral("rowSource"));
-		texts->addWidget(kind);
-		auto *when = new QLabel(s.onRelease ? tr("On release") : tr("On press"), w);
-		when->setStyleSheet(s.onRelease ? QStringLiteral("color: #F0A050; font-size: 8pt;") : QStringLiteral("color: #B9A8FF; font-size: 8pt;"));
-		texts->addWidget(when);
-		l->addLayout(texts, 1);
+		l->setHorizontalSpacing(12);
+		l->setVerticalSpacing(RowGap);
+		l->setColumnStretch(1, 1);
+		int line = 0;
+		for (const ShortcutTrigger &t : s.triggers()) {
+			const Look look = lookOf(t);
+			auto *cap = new QLabel(look.cap, w);
+			cap->setObjectName(QStringLiteral("keycap"));
+			cap->setMinimumWidth(36);
+			cap->setAlignment(Qt::AlignCenter);
+			l->addWidget(cap, line, 0);
+			auto *texts = new QVBoxLayout;
+			texts->setSpacing(0);
+			auto *kind = new QLabel(look.kind, w);
+			kind->setObjectName(QStringLiteral("rowSource"));
+			texts->addWidget(kind);
+			auto *when = new QLabel(s.onRelease ? tr("On release") : tr("On press"), w);
+			when->setStyleSheet(s.onRelease ? QStringLiteral("color: #F0A050; font-size: 8pt;")
+							: QStringLiteral("color: #B9A8FF; font-size: 8pt;"));
+			texts->addWidget(when);
+			l->addLayout(texts, line++, 1);
+		}
 		return w;
 	}
 
@@ -168,7 +175,7 @@ private:
 				return;
 			const Shortcut &s = list[row];
 			if (!confirmDestructive(this, tr("Shortcuts"),
-						tr("Remove %1 (%2)?").arg(lookOf(s).title, s.function), tr("Remove")))
+						tr("Remove %1 (%2)?").arg(Shortcuts::triggerText(s), s.function), tr("Remove")))
 				return;
 			list.removeAt(row);
 			shortcuts->setList(list);
@@ -188,14 +195,18 @@ private:
 			const QString in = inputLabel(engine, s.input);
 			const QString note = s.value.isEmpty() ? s.description
 							       : s.description.isEmpty() ? s.value : s.value + QStringLiteral(" · ") + s.description;
-			const QString hay = (Shortcuts::triggerText(s) + QLatin1Char(' ') + lookOf(s).kind + QLatin1Char(' ') + s.function +
+			QString keys = Shortcuts::triggerText(s);
+			for (const ShortcutTrigger &t : s.triggers())
+				keys += QLatin1Char(' ') + lookOf(t).kind;
+			const QString hay = (keys + QLatin1Char(' ') + s.function +
 					     QLatin1Char(' ') + in + QLatin1Char(' ') + note)
 						    .toLower();
 			if (!std::all_of(words.begin(), words.end(), [&](const QString &w) { return hay.contains(w); }))
 				continue;
 			auto *item = new QTreeWidgetItem(tree, {QString(), s.function, in, note, QString()});
 			item->setData(0, Qt::UserRole, i);
-			item->setSizeHint(0, QSize(0, 52));
+			const int lines = std::max<int>(1, int(s.triggers().size()));
+			item->setSizeHint(0, QSize(0, RowHeight + (lines - 1) * (RowHeight - 12 + RowGap)));
 			QFont bold = item->font(1);
 			bold.setBold(true);
 			item->setFont(1, bold);
@@ -230,21 +241,29 @@ private:
 		// shrank to a line and the quick functions ran off the side).
 		if (!editShortcut(engine, shortcuts, s, row < 0, window()))
 			return;
-		// One key / MIDI control, one shortcut for its press and one for its release: the same one
-		// elsewhere is replaced.
+		// One key, one shortcut for its press and one for its release: it is taken from the other, which goes when
+		// it has no key left.
+		const QVector<ShortcutTrigger> mine = s.triggers();
 		for (int i = 0; i < list.size(); i++) {
-			if (list[i].onRelease != s.onRelease)
+			if (i == row || list[i].onRelease != s.onRelease)
 				continue;
-			const bool sameKey = !s.key.isEmpty() && list[i].key == s.key;
-			const bool sameMidi = s.midiKind && list[i].midiKind == s.midiKind && list[i].midiPort == s.midiPort &&
-					      list[i].midiChannel == s.midiChannel && list[i].midiNumber == s.midiNumber;
-			const bool sameDeck = !s.deckKey.isEmpty() && list[i].deckKey == s.deckKey;
-			if (i == row || (!sameKey && !sameMidi && !sameDeck))
+			QVector<ShortcutTrigger> left;
+			QStringList taken;
+			for (const ShortcutTrigger &t : list[i].triggers()) {
+				if (std::any_of(mine.begin(), mine.end(), [&t](const ShortcutTrigger &m) { return m.sameAs(t); }))
+					taken << Shortcuts::keyText(t);
+				else
+					left.push_back(t);
+			}
+			if (taken.isEmpty())
 				continue;
-			const QString what = Shortcuts::triggerText(s);
-			if (!confirmDestructive(this, tr("Shortcuts"), tr("%1 is already %2. Replace it?").arg(what, list[i].function),
-						tr("Replace")))
+			if (!confirmDestructive(this, tr("Shortcuts"),
+						tr("%1 is already %2. Replace it?").arg(taken.join(QStringLiteral(" / ")), list[i].function), tr("Replace")))
 				return;
+			if (!left.isEmpty()) {
+				list[i].setTriggers(left);
+				continue;
+			}
 			list.removeAt(i);
 			if (row > i)
 				row--;
