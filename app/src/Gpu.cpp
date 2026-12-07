@@ -44,12 +44,37 @@ GpuChoice pickBestGpu()
 	return best;
 }
 
+QString renderingGpuName()
+{
+	return {}; // Direct3D: pickBestGpu() already named the card
+}
+
 #else
+
+#include <dlfcn.h>
+#include <obs.h>
 
 // macOS (Metal/OpenGL) and Linux pick the GPU through the system; adapter 0 is the only index libobs uses there.
 GpuChoice pickBestGpu()
 {
 	return {};
+}
+
+// OpenGL: the driver's renderer string, read in libobs's graphics context. glGetString is looked up at run time
+// so obsMix does not link OpenGL itself.
+QString renderingGpuName()
+{
+	using GetString = const unsigned char *(*)(unsigned int);
+	static const auto getString = reinterpret_cast<GetString>(dlsym(RTLD_DEFAULT, "glGetString"));
+	if (!getString)
+		return {};
+	constexpr unsigned int Renderer = 0x1F01; // GL_RENDERER
+	obs_enter_graphics();
+	const unsigned char *text = getString(Renderer);
+	QString name = text ? QString::fromUtf8(reinterpret_cast<const char *>(text)) : QString();
+	obs_leave_graphics();
+	// "NVIDIA GeForce RTX 5070 Laptop GPU/PCIe/SSE2": the card, without the bus details.
+	return name.section(QLatin1Char('/'), 0, 0).trimmed();
 }
 
 #endif

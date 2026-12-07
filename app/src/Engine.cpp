@@ -239,8 +239,9 @@ bool Engine::start(QString *error, const Progress &progress)
 	GpuChoice choice = pickBestGpu();
 	ovi.adapter = choice.adapter;
 	gpu = choice.name;
-	blog(LOG_INFO, "[obsMix] GPU: adapter %u '%s' (%llu MB dedicated)", choice.adapter,
-	     choice.name.toUtf8().constData(), (unsigned long long)(choice.dedicatedMemory / (1024 * 1024)));
+	if (!gpu.isEmpty())
+		blog(LOG_INFO, "[obsMix] GPU: adapter %u '%s' (%llu MB dedicated)", choice.adapter,
+		     choice.name.toUtf8().constData(), (unsigned long long)(choice.dedicatedMemory / (1024 * 1024)));
 	ovi.gpu_conversion = true;
 	ovi.colorspace = VIDEO_CS_709;
 	ovi.range = VIDEO_RANGE_PARTIAL;
@@ -251,6 +252,11 @@ bool Engine::start(QString *error, const Progress &progress)
 	if (videoResult != OBS_VIDEO_SUCCESS) {
 		*error = tr("Could not start video (code %1).").arg(videoResult);
 		return false;
+	}
+	if (gpu.isEmpty()) {
+		// Linux / macOS: the system chose the card; ask the driver which one.
+		gpu = renderingGpuName();
+		blog(LOG_INFO, "[obsMix] GPU: '%s'", gpu.toUtf8().constData());
 	}
 
 	report(12, tr("Starting audio..."));

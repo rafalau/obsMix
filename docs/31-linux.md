@@ -289,3 +289,9 @@ mínimo de 1644×844 (medido). As do Qt diminuem até ~250×320.
     aparecendo e 0 quadros perdidos.
 - **Não testado:** a parte do desentrelaçamento com uma fonte 1080i de verdade. Nenhuma entrada do obsMix oficial
   liga o desentrelaçamento hoje.
+
+## Nome da placa de vídeo (2026-12-06)
+
+No Linux a libobs escolhe a placa pelo sistema, e o `pickBestGpu()` (só Windows) não dava nome: o About e o relatório
+de consumo mostravam vazio. Agora, depois de iniciar o vídeo, o obsMix pergunta ao driver OpenGL (`glGetString(GL_RENDERER)`
+no contexto da libobs, `renderingGpuName()` em `Gpu.cpp`): "NVIDIA GeForce RTX 5070 Laptop GPU".
