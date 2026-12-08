@@ -177,13 +177,20 @@ QWidget *InputSettingsDialog::colourKeyPage()
 	outer->setContentsMargins(18, 14, 18, 14);
 	outer->setSpacing(8);
 
-	// Off, Chroma Key or Luma Key.
+	// Off, Chroma Key or Luma Key, and the Background, on one line: the controls stay compact so the
+	// preview below gets most of the window (the cut is judged on it).
 	auto *top = new QHBoxLayout;
 	top->addWidget(heading(tr("Colour Key:"), page));
 	auto *mode = new QComboBox(page);
 	mode->addItems({tr("Off"), tr("Chroma Key"), tr("Luma Key")});
 	mode->setMinimumWidth(200);
 	top->addWidget(mode);
+	top->addSpacing(24);
+	// Background: another input or an asset under this one, seen where the key takes the picture out.
+	top->addWidget(heading(tr("Background:"), page));
+	auto *background = new QComboBox(page);
+	background->setMinimumWidth(320);
+	top->addWidget(background);
 	top->addStretch(1);
 	auto *reset = new QPushButton(tr("Reset"), page);
 	top->addWidget(reset);
@@ -197,8 +204,17 @@ QWidget *InputSettingsDialog::colourKeyPage()
 
 	// Chroma Key (obsMix's own, ChromaKey.hpp): which colour, the presets, the colour-difference
 	// key's threshold, the hard key round the key colour, anti aliasing.
+	// Two columns: the key itself on the left, the hard key's numbers on the right.
 	auto *chroma = new QWidget(page);
-	QGridLayout *cg = gridIn(chroma);
+	auto *columns = new QHBoxLayout(chroma);
+	columns->setContentsMargins(0, 0, 0, 0);
+	columns->setSpacing(28);
+	auto *leftSide = new QWidget(chroma);
+	auto *rightSide = new QWidget(chroma);
+	columns->addWidget(leftSide, 1);
+	columns->addWidget(rightSide, 1);
+	QGridLayout *cg = gridIn(leftSide);
+	QGridLayout *hg = gridIn(rightSide);
 	auto *colourLabel = new QLabel(tr("Key Colour:"), chroma);
 	colourLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 	// The colour in a box and the eyedropper next to it (the box opens it too).
@@ -225,35 +241,28 @@ QWidget *InputSettingsDialog::colourKeyPage()
 	presetRow->addStretch(1);
 	cg->addWidget(presetLabel, 1, 0);
 	cg->addLayout(presetRow, 1, 1, 1, 3);
-	auto *filter = new QCheckBox(tr("Chroma Key Filter (takes out the screen's shades and its spill)"), chroma);
+	auto *filter = new QCheckBox(tr("Chroma Key Filter"), chroma);
 	cg->addWidget(filter, 2, 1, 1, 3);
 	connect(filter, &QCheckBox::toggled, this, [edit](bool on) { edit([on](ColourKey &k) { k.keyFilter = on; }); });
-	auto rangeRow = [&](int at, const QString &name, int lo, int hi, int fallback, int ColourKey::*field) {
-		return addValueRow(cg, at, name, lo, hi, lo, hi, 0, fallback,
+	auto rangeRow = [&](QGridLayout *grid, int at, const QString &name, int lo, int hi, int fallback, int ColourKey::*field) {
+		return addValueRow(grid, at, name, lo, hi, lo, hi, 0, fallback,
 				   [edit, field](double v) { edit([&](ColourKey &k) { k.*field = int(std::lround(v)); }); });
 	};
-	const ValueRow threshold = rangeRow(3, tr("Threshold:"), 0, 100, ChromaKey::DefaultThreshold, &ColourKey::threshold);
-	const ValueRow keyGap = rangeRow(4, tr("Key Gap:"), 0, 64, ChromaKey::DefaultKeyGap, &ColourKey::keyGap);
-	const ValueRow tolRed = rangeRow(5, tr("Tolerance Red:"), 0, 255, 0, &ColourKey::toleranceRed);
-	const ValueRow tolGreen = rangeRow(6, tr("Tolerance Green:"), 0, 255, 0, &ColourKey::toleranceGreen);
-	const ValueRow tolBlue = rangeRow(7, tr("Tolerance Blue:"), 0, 255, 0, &ColourKey::toleranceBlue);
+	const ValueRow threshold = rangeRow(cg, 3, tr("Threshold:"), 0, 100, ChromaKey::DefaultThreshold, &ColourKey::threshold);
+	const ValueRow keyGap = rangeRow(hg, 0, tr("Key Gap:"), 0, 64, ChromaKey::DefaultKeyGap, &ColourKey::keyGap);
+	const ValueRow tolRed = rangeRow(hg, 1, tr("Tolerance Red:"), 0, 255, 0, &ColourKey::toleranceRed);
+	const ValueRow tolGreen = rangeRow(hg, 2, tr("Tolerance Green:"), 0, 255, 0, &ColourKey::toleranceGreen);
+	const ValueRow tolBlue = rangeRow(hg, 3, tr("Tolerance Blue:"), 0, 255, 0, &ColourKey::toleranceBlue);
 	auto *aaLabel = new QLabel(tr("Anti Aliasing:"), chroma);
 	aaLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 	auto *antiAlias = new QComboBox(chroma);
 	antiAlias->addItems({tr("Off"), tr("Low"), tr("Medium"), tr("High")});
-	cg->addWidget(aaLabel, 8, 0);
-	cg->addWidget(antiAlias, 8, 1);
+	cg->addWidget(aaLabel, 4, 0);
+	cg->addWidget(antiAlias, 4, 1, 1, 3);
 	connect(antiAlias, &QComboBox::activated, this, [edit](int index) { edit([index](ColourKey &k) { k.antiAlias = index; }); });
-	auto *viewMatte = new QCheckBox(tr("Show Matte: white = kept, black = transparent (also on the Output while ticked)"), chroma);
-	cg->addWidget(viewMatte, 9, 1, 1, 3);
+	auto *viewMatte = new QCheckBox(tr("Show Matte (white = kept; also on the Output while ticked)"), chroma);
+	hg->addWidget(viewMatte, 4, 1, 1, 3);
 	connect(viewMatte, &QCheckBox::toggled, this, [edit](bool on) { edit([on](ColourKey &k) { k.viewMatte = on; }); });
-	auto *howTo = new QLabel(tr("Start with preset 1 (2 for a stronger key with a softer edge). Raise Threshold until the "
-				    "screen is gone, lower it if fine hair goes too. Preset 3 also cuts the key colour itself, "
-				    "within the Tolerance of each channel, when Key Gap says it is clearly that colour."),
-				 chroma);
-	howTo->setWordWrap(true);
-	howTo->setStyleSheet(QStringLiteral("color: #7A8794;"));
-	cg->addWidget(howTo, 10, 1, 1, 3);
 	// Show Matte is only for adjusting: off again when this window closes.
 	connect(chroma, &QObject::destroyed, engine, [engine = engine, id = input->id] {
 		Input *in = engine->findInput(id); // (the input may be gone already)
@@ -263,7 +272,6 @@ QWidget *InputSettingsDialog::colourKeyPage()
 			engine->setColourKey(in, k);
 		}
 	});
-	cg->setRowStretch(11, 1);
 	outer->addWidget(chroma);
 
 	// Luma Key: darker than the black level or brighter than the white level becomes transparent.
@@ -280,17 +288,10 @@ QWidget *InputSettingsDialog::colourKeyPage()
 	lg->setRowStretch(4, 1);
 	outer->addWidget(luma);
 
-	// Background: another input or an asset under this one, seen where the key takes the picture out.
-	auto *bgRow = new QHBoxLayout;
-	auto *bgLabel = heading(tr("Background:"), page);
-	auto *background = new QComboBox(page);
-	background->setMinimumWidth(320);
-	bgRow->addWidget(bgLabel);
-	bgRow->addWidget(background);
-	bgRow->addStretch(1);
-	outer->addLayout(bgRow);
-
-	auto *hint = new QLabel(tr("What is taken out shows black here, or the Background; on Output it is transparent."), page);
+	auto *hint = new QLabel(tr("Start with preset 1 (2: stronger, softer edge) and raise Threshold until the screen is gone. "
+				   "Taken out: black here (or the Background), transparent on Output."),
+				page);
+	hint->setWordWrap(true);
 	hint->setStyleSheet("color: #A3ABBA;");
 	outer->addWidget(hint);
 	outer->addWidget(previewOf(engine, input, page), 1);

@@ -198,3 +198,10 @@ Shrink Edge, Edge Blur) saíram.
     grisalho inteiro, sem contorno verde, terno e camisa sólidos; os botões de preset atualizam as réguas.
   - **Não testado**: câmera ao vivo, fundo azul, desempenho com AA High em várias entradas ao mesmo tempo
     (25 leituras por pixel), e comparação lado a lado com o programa de referência no mesmo quadro.
+
+## Prévia maior na página Colour Key (2026-12-07)
+
+Pedido: "melhore o layout, só preciso ver a tela maior para poder recortar". Colour Key e Background ficaram na mesma
+linha, em cima; os controles do chroma, em duas colunas (à esquerda cor, presets, filtro, Threshold e Anti Aliasing;
+à direita Key Gap, tolerâncias e Show Matte); as duas explicações viraram uma linha só. Na janela padrão a prévia foi
+de 614×345 para 1302×732 px (medido na tela).
