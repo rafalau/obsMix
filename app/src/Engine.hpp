@@ -134,14 +134,14 @@ struct ColourKey {
 	// Chroma: the colour taken out ("green", "blue", "magenta" or "custom" with `colour`).
 	QString keyType = QStringLiteral("green");
 	QColor colour = QColor(0, 255, 0);
-	// obsMix's own chroma key (ChromaKey.hpp): 0..100 each.
-	int tolerance = 55;   // more = more shades of the screen go (shadows, hotspots)
-	int softness = 10;    // the soft edge between kept and keyed
-	int spill = 100;      // spill removal (the screen's colour reflected on the person)
-	int edgeBlur = 1;     // soften the matte's edge over this many pixels (0..10)
-	int shrink = 0;       // the edge in (+) or out (-), pixels (-10..10): no screen-coloured line round the person
-	int clipBlack = 0;    // matte levels 0..100: below clipBlack fully keyed (cleans a grey veil on the screen)...
-	int clipWhite = 100;  // ...above clipWhite fully kept (fills small holes in the person)
+	// obsMix's own chroma key (ChromaKey.hpp). Defaults = preset 1.
+	bool keyFilter = true; // the colour-difference key (the main one)
+	int threshold = 70;    // 0..100: more = more of the screen goes (and more of fine hair)
+	int keyGap = 64;       // hard key: green must pass red and blue by this (0..64)
+	int toleranceRed = 0, toleranceGreen = 0, toleranceBlue = 0; // hard key box round the key colour (0..255)
+	int antiAlias = 0;     // 0 off, 1 low, 2 medium, 3 high
+	// Auto Chroma Key Presets 1, 2, 3 (the key colour stays).
+	void applyPreset(int preset);
 	bool viewMatte = false; // while adjusting: the matte in black and white (not saved)
 	// Luma: what is darker than lumaMin or brighter than lumaMax becomes transparent (0..1).
 	double lumaMin = 0.0, lumaMinSmooth = 0.0, lumaMax = 1.0, lumaMaxSmooth = 0.0;

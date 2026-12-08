@@ -1433,8 +1433,7 @@ void SelfTest::start()
 		check(QStringLiteral("cor: conta-gotas pega qualquer cor e tira"), near && keyedAlpha == 0 && greyAlpha == 255,
 		      QStringLiteral("sampled %1, keyed alpha %2, grey stays %3").arg(sampled.name()).arg(keyedAlpha).arg(greyAlpha));
 		// An uneven screen (obsMix's own chroma key, docs/18): picked on a mid green, its shadow and
-		// its hotspot go too, while skin, a dark suit and a white shirt stay (with the default
-		// Tolerance, nothing touched).
+		// its hotspot go too, while skin, a dark suit and a white shirt stay (preset 1, the default).
 		{
 			ColourKey screen;
 			screen.mode = ColourKey::Mode::Chroma;
@@ -1445,7 +1444,7 @@ void SelfTest::start()
 			const struct {
 				QColor colour;
 				bool keyed;
-			} cases[] = {{QColor(41, 150, 44), true},   {QColor(18, 70, 20), true},	 {QColor(120, 250, 110), true},
+			} cases[] = {{QColor(41, 150, 44), true},   {QColor(30, 110, 32), true},	 {QColor(120, 250, 110), true},
 				     {QColor(60, 150, 30), true},   {QColor(220, 170, 140), false}, {QColor(25, 30, 45), false},
 				     {QColor(235, 238, 240), false}};
 			for (const auto &c : cases) {

@@ -154,18 +154,18 @@ void SelfTest::addDropsAfterFormatChecks()
 	add(1500, [] {});
 }
 
-// Chroma key fine control (docs/18): Show Matte gives the matte in black and white, Shrink Edge takes
-// the edge in, Clip Black takes a grey veil off the screen.
+// Chroma key controls (docs/18): Show Matte gives the matte in black and white, Anti Aliasing Low
+// pulls the edge in, a higher Threshold takes the rest of a half-keyed veil off the screen.
 void SelfTest::addChromaControlChecks()
 {
 	struct State {
 		QTemporaryDir dir;
 		Input *in = nullptr;
 		QColor matteCentre, matteCorner;
-		int insideEdge = -1, insideEdgeShrunk = -1, veil = -1, veilClipped = -1, veilX = -1;
+		int edge = -1, edgeAliased = -1, veil = -1, veilRaised = -1, veilX = -1;
 	};
 	auto st = std::make_shared<State>();
-	// 1920x1080: green, a white square from (760,340) to (1160,740), and a darker green patch (a veil).
+	// 1920x1080: green, a white square from (760,340) to (1160,740), and a green-to-grey patch (a veil).
 	add(0, [this, st] {
 		QImage img(1920, 1080, QImage::Format_RGB32);
 		img.fill(QColor(0, 200, 0));
@@ -184,7 +184,6 @@ void SelfTest::addChromaControlChecks()
 		k.mode = ColourKey::Mode::Chroma;
 		k.keyType = QStringLiteral("custom");
 		k.colour = QColor(0, 200, 0);
-		k.edgeBlur = 0;
 		k.viewMatte = true;
 		if (st->in)
 			engine->setColourKey(st->in, k);
@@ -202,7 +201,7 @@ void SelfTest::addChromaControlChecks()
 	});
 	add(300, [this, st, frame] {
 		const QImage img = frame(st->in);
-		st->insideEdge = img.isNull() ? -1 : img.pixelColor(764, 540).alpha(); // 4 px inside the square
+		st->edge = img.isNull() ? -1 : img.pixelColor(760, 540).alpha(); // the square's first column
 		for (int x = 100; x < 400 && !img.isNull(); x++) // a half-keyed point of the gradient
 			if (img.pixelColor(x, 150).alpha() > 40 && img.pixelColor(x, 150).alpha() < 160) {
 				st->veilX = x;
@@ -210,24 +209,24 @@ void SelfTest::addChromaControlChecks()
 				break;
 			}
 		ColourKey k = st->in->colourKey;
-		k.shrink = 8;
-		k.clipBlack = 90;
+		k.antiAlias = 1;
+		k.threshold = 90;
 		engine->setColourKey(st->in, k);
 	});
 	add(300, [this, st, frame] {
 		const QImage img = frame(st->in);
-		st->insideEdgeShrunk = img.isNull() ? -1 : img.pixelColor(764, 540).alpha();
-		st->veilClipped = img.isNull() || st->veilX < 0 ? -1 : img.pixelColor(st->veilX, 150).alpha();
-		check(QStringLiteral("chroma: Show Matte, Shrink Edge e Clip Black"),
-		      st->matteCentre.red() > 230 && st->matteCorner.red() < 25 && st->matteCorner.alpha() == 255 &&
-			      st->insideEdge > 200 && st->insideEdgeShrunk < 30 && st->veilX >= 0 && st->veilClipped >= 0 && st->veilClipped < 30,
-		      QStringLiteral("matte centre %1 corner %2; 4 px inside the edge alpha %3 -> %4 (shrink 8); veil alpha %5 -> %6 "
-				     "(clip black 90)")
+		st->edgeAliased = img.isNull() ? -1 : img.pixelColor(760, 540).alpha();
+		st->veilRaised = img.isNull() || st->veilX < 0 ? -1 : img.pixelColor(st->veilX, 150).alpha();
+		check(QStringLiteral("chroma: Show Matte, Anti Aliasing e Threshold"),
+		      st->matteCentre.red() > 230 && st->matteCorner.red() < 25 && st->matteCorner.alpha() == 255 && st->edge > 230 &&
+			      st->edgeAliased > 30 && st->edgeAliased < 120 && st->veilX >= 0 && st->veilRaised >= 0 && st->veilRaised < 30,
+		      QStringLiteral("matte centre %1 corner %2; edge alpha %3 -> %4 (anti aliasing low); veil alpha %5 -> %6 "
+				     "(threshold 90)")
 			      .arg(st->matteCentre.name(), st->matteCorner.name())
-			      .arg(st->insideEdge)
-			      .arg(st->insideEdgeShrunk)
+			      .arg(st->edge)
+			      .arg(st->edgeAliased)
 			      .arg(st->veil)
-			      .arg(st->veilClipped));
+			      .arg(st->veilRaised));
 		engine->removeInput(st->in);
 	});
 }

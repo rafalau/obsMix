@@ -2,27 +2,24 @@
 
 #include <QColor>
 
-// obsMix's own chroma key (docs/18): a filter `obsmix_chroma_key` that keys by colour difference
-// instead of by distance to one colour. The key colour's hue is turned to green, and a pixel is as
-// transparent as it is "greener than its other channels", relative to its own brightness: a
-// shadow, a hotspot and a slightly different shade of the same screen key alike, while greys,
-// skin and dark clothes stay. Spill (the screen's colour reflected on the person) is taken off the
-// same way (green brought down to the stronger of the other channels, brightness kept).
+// obsMix's own chroma key (docs/18): a filter `obsmix_chroma_key` that keys by colour difference.
+// The key colour's hue is turned to green; a pixel's "expected" green is the average of its red and
+// blue (a little more when those two differ a lot, so yellows and light blues stay), and the green
+// above that goes: alpha = 1 - 2 (extra / spread)^3, spread = 1 - Threshold. The cubic keeps the
+// person solid and the edge firm, and a dark pixel cannot have much extra green, so shadows, hair
+// and dark clothes stay. Spill: the extra green is shared out equally among the three channels
+// (brightness kept). Worked on sRGB values, as the video arrives.
 //
-// Measured (docs/18) on a frame with an uneven screen, 4:2:0 colour and spill: as good as OBS's
-// chroma key at its best setting, but good over a much wider range of settings (31 % of the
-// combinations tried within 2 % of the best, against 2 % for OBS's), and the spill fully removed
-// without greying the edge.
+// Also a hard key (inside key colour +- Tolerance per channel, and green above red and blue by Key
+// Gap) and Anti Aliasing: Low pulls the edge in by the fully keyed pixels around it, Medium / High
+// blur the edge over 3x3 / 5x5 points.
 //
-// Settings: "key_color" (0xAABBGGRR, as clicked), "tolerance" 0..100 (more = more of the screen's
-// shades go), "softness" 0..100 (width of the edge between kept and keyed), "spill" 0..100,
-// "edge_blur" (soften the matte's edge over 0..10 pixels: no jagged edges, no 4:2:0 colour fringes),
-// "shrink" (the edge in / out, -10..10 px), "clip_black" / "clip_white" (matte levels 0..100) and
-// "view_matte" (the matte in black and white while adjusting).
+// Settings: "key_color" (0xAABBGGRR, as clicked), "filter" (the colour-difference key), "threshold"
+// 0..100 (more = more of the screen goes), "key_gap" 0..64, "tolerance_red" / "_green" / "_blue"
+// 0..255, "anti_alias" 0 off, 1 low, 2 medium, 3 high, "view_matte" (the matte in black and white).
 namespace ChromaKey {
 constexpr const char *FilterId = "obsmix_chroma_key";
-constexpr int DefaultTolerance = 55;
-constexpr int DefaultSoftness = 10;
-constexpr int DefaultSpill = 100;
+constexpr int DefaultThreshold = 70; // preset 1
+constexpr int DefaultKeyGap = 64;
 void registerFilter();
 } // namespace ChromaKey

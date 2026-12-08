@@ -69,16 +69,17 @@ QJsonObject ColourKey::toJson() const
 		o["keyType"] = keyType;
 		if (keyType == QLatin1String("custom"))
 			o["colour"] = colour.name();
-		o["tolerance"] = tolerance;
-		o["softness"] = softness;
-		o["spillRemoval"] = spill;
-		o["edgeBlur"] = edgeBlur;
-		if (shrink)
-			o["shrink"] = shrink;
-		if (clipBlack)
-			o["clipBlack"] = clipBlack;
-		if (clipWhite != 100)
-			o["clipWhite"] = clipWhite;
+		if (!keyFilter)
+			o["keyFilter"] = false;
+		o["threshold"] = threshold;
+		o["keyGap"] = keyGap;
+		if (toleranceRed || toleranceGreen || toleranceBlue) {
+			o["toleranceRed"] = toleranceRed;
+			o["toleranceGreen"] = toleranceGreen;
+			o["toleranceBlue"] = toleranceBlue;
+		}
+		if (antiAlias)
+			o["antiAlias"] = antiAlias;
 	} else {
 		o["lumaMin"] = lumaMin;
 		o["lumaMinSmooth"] = lumaMinSmooth;
@@ -97,21 +98,41 @@ ColourKey ColourKey::fromJson(const QJsonObject &o)
 	k.keyType = QStringList{"green", "blue", "magenta", "custom"}.contains(type) ? type : QStringLiteral("green");
 	const QColor c(o["colour"].toString());
 	k.colour = c.isValid() ? c : QColor(0, 255, 0);
-	// Projects from before obsMix's own chroma key (OBS's similarity / smoothness / spill) start
-	// from the new defaults: the old numbers mean something else.
-	k.tolerance = std::clamp(o["tolerance"].toInt(ChromaKey::DefaultTolerance), 0, 100);
-	k.softness = std::clamp(o["softness"].toInt(ChromaKey::DefaultSoftness), 0, 100);
-	k.spill = std::clamp(o["spillRemoval"].toInt(ChromaKey::DefaultSpill), 0, 100);
-	// "edgeSmooth" (on / off) before the Edge Blur in pixels: on = 1 pixel.
-	k.edgeBlur = o.contains("edgeBlur") ? std::clamp(o["edgeBlur"].toInt(1), 0, 10) : (o["edgeSmooth"].toBool(true) ? 1 : 0);
-	k.shrink = std::clamp(o["shrink"].toInt(0), -10, 10);
-	k.clipBlack = std::clamp(o["clipBlack"].toInt(0), 0, 100);
-	k.clipWhite = std::clamp(o["clipWhite"].toInt(100), 0, 100);
+	// Projects from before this chroma key (tolerance / softness / spill...) start from preset 1:
+	// the old numbers mean something else.
+	k.keyFilter = o["keyFilter"].toBool(true);
+	k.threshold = std::clamp(o["threshold"].toInt(ChromaKey::DefaultThreshold), 0, 100);
+	k.keyGap = std::clamp(o["keyGap"].toInt(ChromaKey::DefaultKeyGap), 0, 64);
+	k.toleranceRed = std::clamp(o["toleranceRed"].toInt(0), 0, 255);
+	k.toleranceGreen = std::clamp(o["toleranceGreen"].toInt(0), 0, 255);
+	k.toleranceBlue = std::clamp(o["toleranceBlue"].toInt(0), 0, 255);
+	k.antiAlias = std::clamp(o["antiAlias"].toInt(0), 0, 3);
 	k.lumaMin = std::clamp(o["lumaMin"].toDouble(0.0), 0.0, 1.0);
 	k.lumaMinSmooth = std::clamp(o["lumaMinSmooth"].toDouble(0.0), 0.0, 1.0);
 	k.lumaMax = std::clamp(o["lumaMax"].toDouble(1.0), 0.0, 1.0);
 	k.lumaMaxSmooth = std::clamp(o["lumaMaxSmooth"].toDouble(0.0), 0.0, 1.0);
 	return k;
+}
+
+void ColourKey::applyPreset(int preset)
+{
+	keyFilter = true;
+	toleranceRed = toleranceGreen = toleranceBlue = 0;
+	antiAlias = 0;
+	if (preset == 3) {
+		// The colour-difference key plus a hard cut round the key colour (its own channel wider).
+		const QColor key = keyType == QLatin1String("custom") ? colour : presetColour(keyType);
+		const bool blue = key.blue() > key.red() && key.blue() > key.green();
+		toleranceRed = 64;
+		toleranceGreen = blue ? 64 : 128;
+		toleranceBlue = blue ? 128 : 64;
+		keyGap = 16;
+		threshold = 50;
+	} else {
+		keyGap = 64;
+		threshold = preset == 2 ? 80 : 70;
+		antiAlias = preset == 2 ? 1 : 0;
+	}
 }
 
 QColor ColourKey::presetColour(const QString &keyType)
@@ -155,13 +176,13 @@ void Engine::applyColour(Input *input)
 		// The colour as clicked: the key measures everything relative to the screen's own shade.
 		const QColor key = k.keyType == QLatin1String("custom") ? k.colour : ColourKey::presetColour(k.keyType);
 		obs_data_set_int(keySettings, "key_color", obsColour(key.red(), key.green(), key.blue()));
-		obs_data_set_int(keySettings, "tolerance", k.tolerance);
-		obs_data_set_int(keySettings, "softness", k.softness);
-		obs_data_set_int(keySettings, "spill", k.spill);
-		obs_data_set_int(keySettings, "edge_blur", k.edgeBlur);
-		obs_data_set_int(keySettings, "shrink", k.shrink);
-		obs_data_set_int(keySettings, "clip_black", k.clipBlack);
-		obs_data_set_int(keySettings, "clip_white", k.clipWhite);
+		obs_data_set_bool(keySettings, "filter", k.keyFilter);
+		obs_data_set_int(keySettings, "threshold", k.threshold);
+		obs_data_set_int(keySettings, "key_gap", k.keyGap);
+		obs_data_set_int(keySettings, "tolerance_red", k.toleranceRed);
+		obs_data_set_int(keySettings, "tolerance_green", k.toleranceGreen);
+		obs_data_set_int(keySettings, "tolerance_blue", k.toleranceBlue);
+		obs_data_set_int(keySettings, "anti_alias", k.antiAlias);
 		obs_data_set_bool(keySettings, "view_matte", k.viewMatte);
 	} else if (k.mode == ColourKey::Mode::Luma) {
 		obs_data_set_double(keySettings, "luma_min", k.lumaMin);

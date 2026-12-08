@@ -195,8 +195,8 @@ QWidget *InputSettingsDialog::colourKeyPage()
 		engine->setColourKey(input, k);
 	};
 
-	// Chroma Key (obsMix's own, ChromaKey.hpp): which colour, how many of its shades go
-	// (tolerance), the soft edge, the spill (the colour reflected on the person), smooth edges.
+	// Chroma Key (obsMix's own, ChromaKey.hpp): which colour, the presets, the colour-difference
+	// key's threshold, the hard key round the key colour, anti aliasing.
 	auto *chroma = new QWidget(page);
 	QGridLayout *cg = gridIn(chroma);
 	auto *colourLabel = new QLabel(tr("Key Colour:"), chroma);
@@ -211,32 +211,49 @@ QWidget *InputSettingsDialog::colourKeyPage()
 	colourRow->addStretch(1);
 	cg->addWidget(colourLabel, 0, 0);
 	cg->addLayout(colourRow, 0, 1, 1, 3);
-	auto intRow = [&](int at, const QString &name, int fallback, int ColourKey::*field) {
-		return addValueRow(cg, at, name, 0, 100, 0, 100, 0, fallback,
-				   [edit, field](double v) { edit([&](ColourKey &k) { k.*field = int(std::lround(v)); }); });
-	};
-	const ValueRow tolerance = intRow(1, tr("Tolerance:"), ChromaKey::DefaultTolerance, &ColourKey::tolerance);
-	const ValueRow softness = intRow(2, tr("Softness:"), ChromaKey::DefaultSoftness, &ColourKey::softness);
-	const ValueRow spill = intRow(3, tr("Spill Removal:"), ChromaKey::DefaultSpill, &ColourKey::spill);
-	// Fine control of the matte (the precise cut): its levels, the edge in / out and its softness.
+	// Auto Chroma Key Presets: 1 the colour-difference key, 2 the same a little stronger with the
+	// edge pulled in, 3 plus a hard cut round the key colour.
+	auto *presetLabel = new QLabel(tr("Auto Presets:"), chroma);
+	presetLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+	auto *presetRow = new QHBoxLayout;
+	QPushButton *presetButtons[3];
+	for (int i = 0; i < 3; i++) {
+		presetButtons[i] = new QPushButton(QString::number(i + 1), chroma);
+		presetButtons[i]->setFixedWidth(44);
+		presetRow->addWidget(presetButtons[i]);
+	}
+	presetRow->addStretch(1);
+	cg->addWidget(presetLabel, 1, 0);
+	cg->addLayout(presetRow, 1, 1, 1, 3);
+	auto *filter = new QCheckBox(tr("Chroma Key Filter (takes out the screen's shades and its spill)"), chroma);
+	cg->addWidget(filter, 2, 1, 1, 3);
+	connect(filter, &QCheckBox::toggled, this, [edit](bool on) { edit([on](ColourKey &k) { k.keyFilter = on; }); });
 	auto rangeRow = [&](int at, const QString &name, int lo, int hi, int fallback, int ColourKey::*field) {
 		return addValueRow(cg, at, name, lo, hi, lo, hi, 0, fallback,
 				   [edit, field](double v) { edit([&](ColourKey &k) { k.*field = int(std::lround(v)); }); });
 	};
-	const ValueRow clipBlack = rangeRow(4, tr("Clip Black:"), 0, 100, 0, &ColourKey::clipBlack);
-	const ValueRow clipWhite = rangeRow(5, tr("Clip White:"), 0, 100, 100, &ColourKey::clipWhite);
-	const ValueRow shrink = rangeRow(6, tr("Shrink Edge (px):"), -10, 10, 0, &ColourKey::shrink);
-	const ValueRow edgeBlur = rangeRow(7, tr("Edge Blur (px):"), 0, 10, 1, &ColourKey::edgeBlur);
+	const ValueRow threshold = rangeRow(3, tr("Threshold:"), 0, 100, ChromaKey::DefaultThreshold, &ColourKey::threshold);
+	const ValueRow keyGap = rangeRow(4, tr("Key Gap:"), 0, 64, ChromaKey::DefaultKeyGap, &ColourKey::keyGap);
+	const ValueRow tolRed = rangeRow(5, tr("Tolerance Red:"), 0, 255, 0, &ColourKey::toleranceRed);
+	const ValueRow tolGreen = rangeRow(6, tr("Tolerance Green:"), 0, 255, 0, &ColourKey::toleranceGreen);
+	const ValueRow tolBlue = rangeRow(7, tr("Tolerance Blue:"), 0, 255, 0, &ColourKey::toleranceBlue);
+	auto *aaLabel = new QLabel(tr("Anti Aliasing:"), chroma);
+	aaLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+	auto *antiAlias = new QComboBox(chroma);
+	antiAlias->addItems({tr("Off"), tr("Low"), tr("Medium"), tr("High")});
+	cg->addWidget(aaLabel, 8, 0);
+	cg->addWidget(antiAlias, 8, 1);
+	connect(antiAlias, &QComboBox::activated, this, [edit](int index) { edit([index](ColourKey &k) { k.antiAlias = index; }); });
 	auto *viewMatte = new QCheckBox(tr("Show Matte: white = kept, black = transparent (also on the Output while ticked)"), chroma);
-	cg->addWidget(viewMatte, 8, 1, 1, 3);
+	cg->addWidget(viewMatte, 9, 1, 1, 3);
 	connect(viewMatte, &QCheckBox::toggled, this, [edit](bool on) { edit([on](ColourKey &k) { k.viewMatte = on; }); });
-	auto *howTo = new QLabel(tr("Precise cut: pick the screen with the Eyedropper, tick Show Matte, raise Tolerance until the "
-				    "screen is black, Clip Black until no grey is left on it, Clip White until the person is "
-				    "solid white, then Shrink Edge 1-2 px for a screen-coloured line and Edge Blur for a soft edge."),
+	auto *howTo = new QLabel(tr("Start with preset 1 (2 for a stronger key with a softer edge). Raise Threshold until the "
+				    "screen is gone, lower it if fine hair goes too. Preset 3 also cuts the key colour itself, "
+				    "within the Tolerance of each channel, when Key Gap says it is clearly that colour."),
 				 chroma);
 	howTo->setWordWrap(true);
 	howTo->setStyleSheet(QStringLiteral("color: #7A8794;"));
-	cg->addWidget(howTo, 9, 1, 1, 3);
+	cg->addWidget(howTo, 10, 1, 1, 3);
 	// Show Matte is only for adjusting: off again when this window closes.
 	connect(chroma, &QObject::destroyed, engine, [engine = engine, id = input->id] {
 		Input *in = engine->findInput(id); // (the input may be gone already)
@@ -246,7 +263,7 @@ QWidget *InputSettingsDialog::colourKeyPage()
 			engine->setColourKey(in, k);
 		}
 	});
-	cg->setRowStretch(10, 1);
+	cg->setRowStretch(11, 1);
 	outer->addWidget(chroma);
 
 	// Luma Key: darker than the black level or brighter than the white level becomes transparent.
@@ -303,7 +320,7 @@ QWidget *InputSettingsDialog::colourKeyPage()
 		engine->setKeyBackground(input, id > 0 ? engine->findInput(id) : nullptr, id < 0 ? engine->findAsset(-id) : nullptr);
 	});
 
-	auto refresh = [this, mode, chroma, luma, swatch, tolerance, softness, spill, clipBlack, clipWhite, shrink, edgeBlur, viewMatte,
+	auto refresh = [this, mode, chroma, luma, swatch, filter, threshold, keyGap, tolRed, tolGreen, tolBlue, antiAlias, viewMatte,
 			lumaMin, lumaMinSmooth, lumaMax, lumaMaxSmooth] {
 		const ColourKey &k = input->colourKey;
 		{
@@ -313,17 +330,17 @@ QWidget *InputSettingsDialog::colourKeyPage()
 		chroma->setVisible(k.mode == ColourKey::Mode::Chroma);
 		luma->setVisible(k.mode == ColourKey::Mode::Luma);
 		paintSwatch(swatch, k.keyType == QLatin1String("custom") ? k.colour : ColourKey::presetColour(k.keyType));
-		tolerance.show(k.tolerance);
-		softness.show(k.softness);
-		spill.show(k.spill);
-		clipBlack.show(k.clipBlack);
-		clipWhite.show(k.clipWhite);
-		shrink.show(k.shrink);
-		edgeBlur.show(k.edgeBlur);
 		{
-			const QSignalBlocker block(viewMatte);
+			const QSignalBlocker b1(filter), b2(antiAlias), b3(viewMatte);
+			filter->setChecked(k.keyFilter);
+			antiAlias->setCurrentIndex(k.antiAlias);
 			viewMatte->setChecked(k.viewMatte);
 		}
+		threshold.show(k.threshold);
+		keyGap.show(k.keyGap);
+		tolRed.show(k.toleranceRed);
+		tolGreen.show(k.toleranceGreen);
+		tolBlue.show(k.toleranceBlue);
 		lumaMin.show(k.lumaMin);
 		lumaMinSmooth.show(k.lumaMinSmooth);
 		lumaMax.show(k.lumaMax);
@@ -350,6 +367,11 @@ QWidget *InputSettingsDialog::colourKeyPage()
 		});
 		refresh();
 	};
+	for (int i = 0; i < 3; i++)
+		connect(presetButtons[i], &QPushButton::clicked, this, [edit, refresh, i] {
+			edit([i](ColourKey &k) { k.applyPreset(i + 1); });
+			refresh();
+		});
 	connect(pick, &QPushButton::clicked, this, pickColour);
 	connect(swatch, &QPushButton::clicked, this, pickColour);
 	connect(reset, &QPushButton::clicked, this, [this, refresh] {

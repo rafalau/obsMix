@@ -159,3 +159,42 @@ Pedido do usuário: o recorte de uma câmera não ficava preciso. Novos controle
   - A máscara sai branca no quadrado e preta no fundo.
   - Shrink 8 px recorta um ponto a 4 px da borda de dentro.
   - Clip Black 90 tira um ponto meio recortado de um degradê verde → cinza.
+
+## Chroma novo, pelo método do programa de referência (2026-12-07)
+
+Pedido do usuário: "o nosso não está bom... com muito esforço consigo um resultado medíocre"; no programa de
+referência o recorte é muito superior. O método dele foi estudado e o miolo do `obsmix_chroma_key` foi refeito
+do mesmo jeito (código próprio). Os controles da 2026-11-30 (Tolerance única, Softness, Spill, Clip Black/White,
+Shrink Edge, Edge Blur) saíram.
+
+- **Recorte por diferença de cor** (`Chroma Key Filter`), nos valores sRGB do vídeo, com o matiz da cor do key
+  girado para o verde:
+  - verde "esperado" do pixel = média do vermelho e do azul, mais `(maior − menor)² / 2` (amarelo e azul-claro
+    podem ter mais verde e não são confundidos com o fundo; num key azul, só a média);
+  - `sobra = verde − esperado`; `alpha = 1 − 2·(sobra / (1 − Threshold))³`;
+  - a curva cúbica deixa a pessoa sólida e a borda firme. Pixel escuro não tem como ter muita sobra, então
+    sombra, cabelo e terno escuro ficam sem ajuste;
+  - spill: a sobra é dividida em 3 partes iguais entre os canais (o brilho total não muda, sem borda escura
+    ou oliva).
+- **Recorte duro**: pixel dentro de cor do key ± Tolerance Red/Green/Blue (0–255) e, com **Key Gap** (0–64),
+  verde acima do vermelho e do azul por essa margem → sai inteiro.
+- **Anti Aliasing**: Low = cada vizinho totalmente recortado (16, até 2 px) tira 11,8 % do alpha (borda
+  puxada para dentro); Medium / High = na borda, média 3×3 / 5×5 (pontos a 1,5 e 2,5 px). Tudo numa passada
+  só (os vizinhos são recortados de novo no shader).
+- **Auto Presets** (botões 1, 2, 3; a cor do key fica):
+  - 1: filtro ligado, Threshold 70, Key Gap 64, tolerâncias 0, AA Off (é o padrão);
+  - 2: igual com Threshold 80 e AA Low;
+  - 3: tolerâncias R64 G128 B64 (key azul: R64 G64 B128), Key Gap 16, Threshold 50, AA Off. Com a cor padrão
+    (verde puro) o recorte duro não pega um fundo mais escuro; com o Eyedropper no fundo, pega.
+- Projeto: `keyFilter` (só se desligado), `threshold`, `keyGap`, `toleranceRed/Green/Blue`, `antiAlias`.
+  Projetos antigos abrem no preset 1: os números antigos tinham outro significado.
+- **Testes**:
+  - selftest completo 173/173. "chroma: Show Matte, Anti Aliasing e Threshold" (no lugar do de Shrink/Clip):
+    a borda do quadrado vai de 255 para 74 com AA Low (6 vizinhos recortados: 1 − 6·0,118, o valor calculado);
+    o véu meio recortado some com Threshold 90. "chroma com fundo irregular": a sombra do teste passou a
+    (30,110,32), porque no preset 1 uma sombra muito escura (18,70,20) fica meio transparente, como no
+    programa de referência; no preset 2 ela sai;
+  - na tela, com um vídeo real de chroma: presets 1, 2, 3 e AA Medium/High sobre fundo vermelho. Cabelo
+    grisalho inteiro, sem contorno verde, terno e camisa sólidos; os botões de preset atualizam as réguas.
+  - **Não testado**: câmera ao vivo, fundo azul, desempenho com AA High em várias entradas ao mesmo tempo
+    (25 leituras por pixel), e comparação lado a lado com o programa de referência no mesmo quadro.
