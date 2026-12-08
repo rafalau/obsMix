@@ -16,6 +16,7 @@
 
 #include "AudioTap.hpp"
 #include "VideoCall.hpp"
+#include "VideoCallRtp.hpp"
 
 #include <obs.h>
 
@@ -62,6 +63,7 @@ constexpr uint64_t KeyframeIntervalNs = 500000000;  // ask for a keyframe at mos
 constexpr int64_t ReanchorNs = 2000000000;          // sender clock this far from arrival: start over
 constexpr int64_t JitterMarginNs = 30000000;        // shown 30 ms after the fastest packet's delay
 constexpr int64_t MaxPictureHoldNs = 600000000;     // a picture waits at most 600 ms for its sound (then shown late)
+constexpr int64_t MaxSoundFollowNs = 300000000;     // the sound waits at most 300 ms for the pictures (a talk needs it quick)
 constexpr int64_t PictureMarginNs = 15000000;       // the sound waits 15 ms more than the pictures needed
 constexpr uint64_t SoundGoneNs = 1000000000;        // no sound for 1 s: the picture goes on its own clock
 constexpr size_t MaxHeldPictures = 60;              // decoded pictures waiting for their time
@@ -175,8 +177,9 @@ struct StreamMap {
 struct PictureNeed {
 	static constexpr size_t History = 150;
 	void add(int64_t delay);
-	void reset() { count = at = since = 0; value = 0; }
-	int64_t value = 0;
+	void reset() { count = at = since = 0; value = needed = 0; }
+	int64_t value = 0;  // what the sound takes on (MaxSoundFollowNs at most)
+	int64_t needed = 0; // what it would take
 
 private:
 	std::array<int64_t, History> delays{};
@@ -268,6 +271,17 @@ struct Call : std::enable_shared_from_this<Call> {
 	// Picture-stall diagnostics (logged while it is stopped): packets in, decoder errors, keyframe requests.
 	std::atomic<quint64> videoPackets{0}, decodeErrors{0}, keyframeAsks{0}, keyframeAsksSent{0};
 	std::shared_ptr<RtpCounts> videoRtp = std::make_shared<RtpCounts>();
+	// The connection (VideoCallRtp, VideoCallStats.cpp).
+	std::shared_ptr<LinkCounts> link = std::make_shared<LinkCounts>();
+	std::shared_ptr<ReturnReport> returnReport = std::make_shared<ReturnReport>();
+	std::shared_ptr<std::atomic<int>> testLossPercent = std::make_shared<std::atomic<int>>(0);
+	std::atomic<quint64> sentBytes{0};
+	RateControl rate;       // control thread
+	QueueDelay queue;       // control thread
+	std::array<uint64_t, 4> lastLink{}; // expected, missed, lost, sent bytes a second ago (control thread)
+	int badSecondsLogged = 0;           // control thread
+	VideoCall::Health health;           // guarded by mutex
+	void updateHealth(int videoKbps, int audioKbps, int fps, double seconds, bool camOn);
 	std::atomic<quint64> emptyPictures{0}; // pictures left with nothing by a lost packet (not decoded)
 	std::atomic<quint64> decoderResets{0};
 	std::atomic<quint64> audioInserts{0}, audioTrims{0}, audioLostSamples{0}; // AudioTimeline (decode thread)

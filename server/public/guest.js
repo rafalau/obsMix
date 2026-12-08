@@ -453,10 +453,15 @@ function startReport(remote) {
   const count = () => { reportedFrames++; video.requestVideoFrameCallback(count); };
   if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(count);
   reportTimer = setInterval(async () => {
-    let audioPackets = 0;
+    let audioPackets = 0, resent = 0;
     if (pc) {
       const stats = await pc.getStats().catch(() => null);
-      if (stats) stats.forEach((s) => { if (s.type === 'inbound-rtp' && s.kind === 'audio') audioPackets += s.packetsReceived || 0; });
+      if (stats) {
+        stats.forEach((s) => {
+          if (s.type === 'inbound-rtp' && s.kind === 'audio') audioPackets += s.packetsReceived || 0;
+          if (s.type === 'outbound-rtp' && s.kind === 'video') resent += s.retransmittedPacketsSent || 0;
+        });
+      }
     }
     analyser.getFloatFrequencyData(bins);
     let tone = -200, rest = -200;
@@ -467,7 +472,7 @@ function startReport(remote) {
     }
     sendControl({
       t: 'report', videoFrames: reportedFrames, width: video.videoWidth, height: video.videoHeight,
-      audioPackets, tone440Db: tone, otherDb: rest, tally: $('tally').className || 'off',
+      audioPackets, resent, tone440Db: tone, otherDb: rest, tally: $('tally').className || 'off',
     });
   }, 1000);
 }

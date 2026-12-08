@@ -2,6 +2,7 @@
 
 #include "AudioEngine.hpp"
 #include "CallCameraPanel.hpp"
+#include "CallStatsPanel.hpp"
 #include "CallReturn.hpp"
 #include "Engine.hpp"
 #include "VideoCall.hpp"
@@ -84,7 +85,7 @@ CallManager::CallManager(Engine *engine_, QWidget *parent) : QWidget(parent, Qt:
 	setAttribute(Qt::WA_DeleteOnClose);
 	setWindowTitle(tr("Call Manager"));
 	setStyleSheet(QString::fromLatin1(Style));
-	resize(980, 640);
+	resize(1080, 740);
 
 	auto *l = new QVBoxLayout(this);
 	l->setContentsMargins(12, 10, 12, 10);
@@ -102,19 +103,12 @@ CallManager::CallManager(Engine *engine_, QWidget *parent) : QWidget(parent, Qt:
 	top->addWidget(copy);
 	top->addWidget(hangup);
 	l->addLayout(top);
-	auto *statsRow = new QHBoxLayout;
-	videoStats = new QLabel(this);
-	audioStats = new QLabel(this);
 	link = new QLabel(this);
-	for (QLabel *s : {videoStats, audioStats, link})
-		s->setObjectName("stats");
+	link->setObjectName("stats");
 	link->setTextInteractionFlags(Qt::TextSelectableByMouse);
-	statsRow->addWidget(videoStats);
-	statsRow->addSpacing(20);
-	statsRow->addWidget(audioStats);
-	statsRow->addStretch(1);
-	statsRow->addWidget(link);
-	l->addLayout(statsRow);
+	l->addWidget(link);
+	stats = new CallStatsPanel(this);
+	l->addWidget(stats);
 
 	auto *columns = new QHBoxLayout;
 	l->addLayout(columns, 1);
@@ -303,8 +297,7 @@ void CallManager::refresh()
 			: g.connected                                ? tr("%1 - connected").arg(g.name)
 								     : VideoCall::state(in->source));
 	state->setStyleSheet(g.connected ? "color: #4CD964;" : "color: #FFB020;");
-	videoStats->setText(g.videoStats);
-	audioStats->setText(g.audioStats);
+	stats->show(VideoCall::health(in->source));
 	link->setText(VideoCall::guestLink(in->source));
 
 	// The guest's real state (what their page reports), else what was asked.

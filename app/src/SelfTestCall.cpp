@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <mutex>
 #include <random>
 #include <vector>
@@ -246,9 +247,124 @@ void SelfTest::addCallAudioTimelineCheck()
 	});
 }
 
+// The guest's video packets through a network that loses some (a model): asked for again they all come
+// through in order; when none comes again, only whole pictures from a keyframe on. And the bitrate the
+// guest may send on a path that takes 800 kbps.
+void SelfTest::addCallLinkChecks()
+{
+	add(0, [this] {
+		using namespace VideoCallImpl;
+		constexpr uint64_t ms = 1000000;
+		// 10 packets a picture, 30 pictures a second, a keyframe every 2 s; the sequence number wraps.
+		auto make = [](int n) {
+			auto m = rtc::make_message(size_t(40), rtc::Message::Binary);
+			auto *b = reinterpret_cast<uint8_t *>(m->data());
+			std::fill(b, b + 40, uint8_t(0));
+			const int picture = n / 10, piece = n % 10;
+			const uint16_t seq = uint16_t(60000 + n);
+			const uint32_t rtp = uint32_t(picture) * 3000;
+			b[0] = 0x80;
+			b[1] = uint8_t(96 | (piece == 9 ? 0x80 : 0));
+			b[2] = uint8_t(seq >> 8);
+			b[3] = uint8_t(seq);
+			for (int i = 0; i < 4; i++)
+				b[4 + i] = uint8_t(rtp >> (24 - i * 8));
+			b[11] = 7;
+			b[12] = 28; // FU-A
+			b[13] = uint8_t((piece == 0 ? 0x80 : 0) | (piece == 9 ? 0x40 : 0) | (picture % 60 == 0 ? 5 : 1));
+			b[14] = 0x80;
+			return m;
+		};
+		auto run = [&](bool answers, int *passed, int *wrong, LinkCounts &c) {
+			auto counts = std::shared_ptr<LinkCounts>(&c, [](LinkCounts *) {});
+			PacketOrder order(counts);
+			std::mt19937 random(11);
+			std::uniform_real_distribution<double> unit(0.0, 1.0);
+			std::multimap<uint64_t, int> way; // arrival -> packet
+			const int total = 9000;
+			for (int n = 0; n < total; n++)
+				if (unit(random) >= 0.03)
+					way.emplace(1000 * ms + uint64_t(n / 10) * 33 * ms + uint64_t(n % 10) * ms, n);
+			int last = -1;
+			uint32_t badPicture = UINT32_MAX;
+			*passed = *wrong = 0;
+			while (!way.empty()) {
+				const auto [t, n] = *way.begin();
+				way.erase(way.begin());
+				PacketOrder::Result out;
+				order.add(make(n), t, out);
+				if (answers)
+					for (uint16_t s : out.askAgain)
+						if (unit(random) >= 0.03)
+							way.emplace(t + 80 * ms, (n & ~0xFFFF) + int(uint16_t(s - 60000)));
+				for (const auto &m : out.pass) {
+					const auto *b = reinterpret_cast<const uint8_t *>(m->data());
+					const int at = int(uint16_t((b[2] << 8 | b[3]) - 60000));
+					const bool keyStart = at % 600 == 0;
+					if (last >= 0 && at != last + 1 && !keyStart)
+						(*wrong)++; // a hole that does not end at a keyframe
+					if (last >= 0 && at != last + 1 && last % 10 != 9)
+						badPicture = uint32_t(last / 10) * 3000; // cut short: must have been reported
+					last = at;
+					(*passed)++;
+				}
+				if (badPicture != UINT32_MAX) {
+					if (uint32_t(c.brokenPicture.load()) != badPicture || !c.brokenPicture.load())
+						(*wrong)++;
+					badPicture = UINT32_MAX;
+				}
+			}
+		};
+		LinkCounts with, without;
+		int passed = 0, wrong = 0, passed2 = 0, wrong2 = 0;
+		run(true, &passed, &wrong, with);
+		run(false, &passed2, &wrong2, without);
+		check(QStringLiteral("video call: pacote perdido pedido de novo, nunca imagem faltando pedaco (modelo, 3 %)"),
+		      wrong == 0 && passed > 8900 && with.recovered > 200 && wrong2 == 0 && without.lost > 0,
+		      QStringLiteral("asked again: %1 of 9000 passed on, %2 came again, %3 given up, %4 wrong; never answered: %5 passed on, %6 wrong")
+			      .arg(passed)
+			      .arg(with.recovered.load())
+			      .arg(with.lost.load())
+			      .arg(wrong)
+			      .arg(passed2)
+			      .arg(wrong2));
+
+		// A path of 800 kbps (then 3000): what is sent above it piles up, and past 400 ms is lost.
+		RateControl rate;
+		double pile = 0; // kbit
+		double worst = 0, settled = 0;
+		int sending = RateControl::Start, atEnd = 0;
+		for (int second = 0; second < 180; second++) {
+			const double path = second < 90 ? 800 : 3000;
+			pile = std::max(0.0, pile + sending - path);
+			double missed = 0;
+			const double most = path * 0.4;
+			if (pile > most) {
+				missed = 100.0 * (pile - most) / sending;
+				pile = most;
+			}
+			const int queue = int(pile * 1000 / path);
+			const int received = int(std::min(double(sending), path));
+			sending = rate.update(missed, queue, received, 4000);
+			if (second >= 15 && second < 90) {
+				worst = std::max(worst, double(queue));
+				settled += sending / 75.0;
+			}
+			atEnd = sending;
+		}
+		check(QStringLiteral("video call: qualidade do convidado segue a rede (modelo)"),
+		      settled > 450 && settled < 900 && worst < 350 && atEnd > 1800,
+		      QStringLiteral("path of 800 kbps: guest at %1 kbps, at most %2 ms piling up; path of 3000 kbps after 90 s: %3 kbps")
+			      .arg(settled, 0, 'f', 0)
+			      .arg(worst, 0, 'f', 0)
+			      .arg(atEnd));
+	});
+}
+
 void SelfTest::addCallChecks()
 {
 	addCallAudioTimelineCheck();
+	addCallLinkChecks();
 	callMusicFile = files.value(0);
 	const QString serverDir = findServerDir();
 	const QString node = QStandardPaths::findExecutable(QStringLiteral("node"));
@@ -335,9 +451,50 @@ void SelfTest::addCallChecks()
 	});
 	add(6000, [] {});
 	measureCallSync(QStringLiteral("video call: imagem junto com o som com rede instavel (atraso variavel, paradas)"), true);
+	// 5 % of the guest's video packets never arrive, with a real browser answering.
+	add(0, [this] {
+		if (!callInput)
+			return;
+		VideoCall::testNetwork(callInput->source, 0);
+		VideoCall::testLoss(callInput->source, 5);
+	});
+	add(1500, [this] {
+		callLinkBefore = callInput ? VideoCall::link(callInput->source) : VideoCall::Link{};
+		callFramesBefore = callInput ? VideoCall::videoFrames(callInput->source) : 0;
+	});
+	add(6000, [this] {
+		const VideoCall::Link now = callInput ? VideoCall::link(callInput->source) : VideoCall::Link{};
+		const VideoCall::Health h = callInput ? VideoCall::health(callInput->source) : VideoCall::Health{};
+		const quint64 pictures = callInput ? VideoCall::videoFrames(callInput->source) - callFramesBefore : 0;
+		const quint64 missed = now.missed - callLinkBefore.missed, recovered = now.recovered - callLinkBefore.recovered;
+		const int resent = callInput ? VideoCall::guest(callInput->source).report["resent"].toInt() : 0;
+		check(QStringLiteral("video call: 5 % dos pacotes perdidos, a imagem continua (pedidos de novo ao navegador)"),
+		      missed > 10 && recovered * 10 >= missed * 8 && pictures > 120 && quint64(resent) * 2 >= missed,
+		      QStringLiteral("%1 missed, %2 came when asked again, %3 given up; %4 pictures in 6 s; the browser sent %5 again")
+			      .arg(missed)
+			      .arg(recovered)
+			      .arg(now.lost - callLinkBefore.lost)
+			      .arg(pictures)
+			      .arg(resent));
+		check(QStringLiteral("video call: medidas da conexao (Call Manager)"),
+		      h.level != VideoCall::Health::None && h.videoKbps > 0 && h.audioKbps > 0 && h.sentKbps > 0 && h.allowedKbps >= 300 &&
+			      h.missedPercent > 0 && h.route == QLatin1String("Direct") && h.history.size() > 10,
+		      QStringLiteral("picture %1 kbps %2 fps, sound %3 kbps, sent %4 kbps, round trip %5 ms, missed %6 %, piling up %7 ms, "
+				     "may send %8 kbps, route %9, %10 s kept")
+			      .arg(h.videoKbps)
+			      .arg(h.fps)
+			      .arg(h.audioKbps)
+			      .arg(h.sentKbps)
+			      .arg(h.roundTripMs)
+			      .arg(h.missedPercent, 0, 'f', 1)
+			      .arg(h.queueMs)
+			      .arg(h.allowedKbps)
+			      .arg(h.route)
+			      .arg(h.history.size()));
+	});
 	add(0, [this] {
 		if (callInput) {
-			VideoCall::testNetwork(callInput->source, 0);
+			VideoCall::testLoss(callInput->source, 0);
 			VideoCall::sendChat(callInput->source, QStringLiteral("selftest:tone"));
 			obs_source_remove_audio_capture_callback(callInput->source, callPulseAudio, callPulses.get());
 		}

@@ -536,4 +536,30 @@ relógio só para os dois, e agora o obsMix faz igual (`VideoCallMedia.cpp`):
 
 - NACK (pedir de volta o pacote perdido) e nunca decodificar imagem quebrada;
 - FEC do Opus e reconstrução do som perdido, com teto de 200 ms no buffer do som;
-- bitrate do convidado guiado pela perda (REMB).
+- bitrate do convidado guiado pela perda (REMB): feito em 2026-12-08, abaixo.
+
+## Internet ruim: reenvio, nunca imagem quebrada, qualidade que segue a rede (2026-12-08)
+
+Teste com um celular: 1,7 % de pacotes perdidos em 5 min, imagem pixelando e congelando, e nenhum quadro-chave
+pedido. O depacketizador da biblioteca entrega a imagem mesmo com pedaço faltando, e o obsMix dizia sempre ao
+convidado que podia mandar 4 Mbps.
+
+- **Reenvio** (`PacketOrder`, `VideoCallRtp.*`): os pacotes de vídeo são postos em ordem, e o que falta é pedido de
+  novo na hora (NACK), até 6 vezes. Espera de 120 a 400 ms, conforme o tempo que o reenvio leva.
+- **Só imagem inteira**: se o pacote não vem, o obsMix pede um quadro-chave e segura a última imagem boa até ele chegar.
+- **Qualidade** (`RateControl`, a cada segundo, por REMB): começa em 1500 kbps. Desce com perda acima de 3 % ou mais
+  de 150 ms de pacotes se acumulando no caminho; sobe 8 % por segundo depois de 4 s calmos. Mínimo de 300 kbps (600 se
+  só há um pouco de perda, sem acúmulo) e, no máximo, o "Guest video bandwidth" (4000 no Auto).
+- **Atraso**: o som espera a imagem por no máximo 300 ms (antes 600). Acima disso a imagem chega depois do som.
+- **Call Manager** (`CallStatsPanel.*`, medidas em `VideoCallStats.cpp`): estado da conexão (Good / Unsteady / Bad),
+  rota (Direct / Via server), imagem e som recebidos, retorno enviado e quanto dele o convidado perde, quanto o convidado
+  pode mandar, pacotes que faltaram / perdidos de vez, ida e volta / acúmulo, e gráfico dos últimos 2 min.
+- **Log**: cada segundo ruim tem uma linha `bad connection` (no máximo 30 seguidas).
+- **Corrigido**: a thread do decoder podia perder o aviso de reiniciar ou fechar e ficar parada.
+
+Testado: `--selftest` completo, 179 PASS. Modelos: 3 % de perda e um caminho de 800 e depois 3000 kbps. Com navegador
+de verdade: 5 % dos pacotes tirados na chegada e devolvidos 60 ms depois (a criptografia recusa a segunda cópia real), com
+o navegador confirmando que reenviou. **Não testado**: convidado real em rede ruim, e o painel com convidado ligado.
+
+Falta: a página do convidado perceber sozinha que a ligação com o servidor morreu e entrar de novo; recuperar som
+perdido (Opus FEC).

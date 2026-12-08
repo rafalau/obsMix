@@ -166,7 +166,8 @@ void PictureNeed::add(int64_t delay)
 	std::copy(delays.begin(), delays.begin() + count, sorted.begin());
 	const size_t k = (count - 1) * 95 / 100;
 	std::nth_element(sorted.begin(), sorted.begin() + k, sorted.begin() + count);
-	value = std::clamp<int64_t>(sorted[k] + PictureMarginNs, 0, MaxPictureHoldNs);
+	needed = std::max<int64_t>(sorted[k] + PictureMarginNs, 0);
+	value = std::min(needed, MaxSoundFollowNs);
 }
 
 void RtpGuard::incoming(rtc::message_vector &messages, const rtc::message_callback &)
@@ -337,6 +338,10 @@ void Call::push(Packet packet)
 		videoPackets++;
 		if (senderRestarts < testBrokenUntilRestart)
 			return; // --selftest: a picture that stopped
+		if (uint64_t cut = link->brokenPicture.load(); cut && !packet.data.empty() && uint32_t(cut) == packet.rtp) {
+			link->brokenPicture.compare_exchange_strong(cut, 0);
+			return; // a piece of it never came: the last good picture stays until a whole one
+		}
 	}
 	{
 		std::lock_guard<std::mutex> lock(packetMutex);
@@ -444,7 +449,7 @@ void Call::decodeLoop()
 					wake = std::min(wake, packets.front().arrival); // (--selftest's network model)
 				}
 			}
-			if (!have && !stop) {
+			if (!have && !stop && !resetDecoders) { // (both are set with packetMutex held: never missed)
 				if (wake == UINT64_MAX)
 					packetWake.wait(lock);
 				else if (wake > t)
@@ -515,7 +520,7 @@ void Call::decodeLoop()
 				if (sound && streams.set && audioTime.playout(streams.audioRtp(p.rtp), media, at)) {
 					need.add(int64_t(t) - media);
 					audioTime.follow = need.value;
-					pictureNeedMs = int(need.value / 1000000);
+					pictureNeedMs = int(need.needed / 1000000);
 					due = uint64_t(std::max<int64_t>(at, 0));
 					picturesSynced++;
 					if (due + 5000000 < t)
@@ -579,6 +584,7 @@ void Call::sendReturnVideo(const uint8_t *data, size_t size, double seconds, boo
 		returnVideoNeedsKeyframe = false;
 		track = returnVideo;
 	}
+	sentBytes += size;
 	try {
 		track->sendFrame(reinterpret_cast<const std::byte *>(data), size,
 				 rtc::FrameInfo(std::chrono::duration<double>(seconds)));
@@ -653,6 +659,7 @@ void Call::returnAudioLoop()
 			if (avcodec_send_frame(ctx, frame) < 0)
 				break;
 			while (avcodec_receive_packet(ctx, packet) == 0) {
+				sentBytes += quint64(packet->size);
 				try {
 					track->sendFrame(reinterpret_cast<const std::byte *>(packet->data), size_t(packet->size),
 							 rtc::FrameInfo(std::chrono::duration<double>(double(samplesSent) / Rate)));

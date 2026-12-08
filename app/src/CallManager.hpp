@@ -3,6 +3,7 @@
 #include <QWidget>
 
 class CallCameraPanel;
+class CallStatsPanel;
 class Engine;
 class QCheckBox;
 class QComboBox;
@@ -34,7 +35,8 @@ private:
 	int inputId = 0;
 	bool updating = false;
 	QComboBox *calls = nullptr;
-	QLabel *state = nullptr, *videoStats = nullptr, *audioStats = nullptr, *link = nullptr;
+	QLabel *state = nullptr, *link = nullptr;
+	CallStatsPanel *stats = nullptr; // the connection: bandwidth, loss, delay
 	QPushButton *mic = nullptr, *cam = nullptr, *selfView = nullptr; // selfView: the guest's own picture
 	QComboBox *camDevice = nullptr, *micDevice = nullptr, *size = nullptr, *fps = nullptr, *guestKbps = nullptr;
 	QCheckBox *agc = nullptr, *ns = nullptr, *ec = nullptr, *locked = nullptr, *p2p = nullptr,

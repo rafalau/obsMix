@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <vector>
 #include <memory>
 
 struct obs_source;
@@ -58,6 +59,28 @@ struct Guest {
 	QJsonObject report; // test page only: what it received (frames, levels)
 };
 Guest guest(obs_source_t *source);
+
+// The connection with the guest, measured every second (Call Manager).
+struct Health {
+	enum Level { None, Good, Fair, Bad };
+	struct Second {
+		int receivedKbps = 0, sentKbps = 0, fps = 0;
+		Level level = None;
+	};
+	Level level = None;
+	int width = 0, height = 0, fps = 0;
+	int videoKbps = 0, audioKbps = 0; // from the guest
+	int sentKbps = 0;                 // the return (picture and sound)
+	int roundTripMs = -1;             // -1: not known yet
+	double missedPercent = 0;         // the guest's packets that did not come in their turn
+	double lostPercent = 0;           // ... and did not come when asked for again either
+	double returnLossPercent = -1;    // what the guest loses of the return (-1: not known)
+	int queueMs = 0;                  // packets piling up on the way
+	int allowedKbps = 0;              // what the guest may send now
+	QString route;                    // "Direct" / "Via server"
+	std::vector<Second> history;      // oldest first, the last 2 min
+};
+Health health(obs_source_t *source);
 // Messages the guest has sent so far (only counts up) and the last one, "Name: text" (cheap: for a timer).
 int guestMessages(obs_source_t *source, QString *last = nullptr);
 // What the guest changed on their own page since the last call (keys of the config: mic, cam,
@@ -80,6 +103,12 @@ void testBreakPicture(obs_source_t *source);
 void testEmptyPicture(obs_source_t *source);
 // --selftest: an unsteady network on what arrives from the guest (jitter in ms, 0 = off).
 void testNetwork(obs_source_t *source, int jitterMs);
+// --selftest: this many % of the guest's video packets never arrive (0 = off), and what became of them.
+void testLoss(obs_source_t *source, int percent);
+struct Link {
+	quint64 missed = 0, recovered = 0, lost = 0;
+};
+Link link(obs_source_t *source);
 // Lip sync: pictures shown with the sound of their instant, those that came after it, silence put
 // in so the sound waits for the picture, and the delay the pictures need (against the sound).
 struct Sync {

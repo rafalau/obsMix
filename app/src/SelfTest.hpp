@@ -78,6 +78,7 @@ private:
 	// Video Call (SelfTestCall.cpp)
 	void addCallChecks();
 	void addCallAudioTimelineCheck();
+	void addCallLinkChecks();
 	void measureCallSync(const QString &name, bool unsteady);
 	void addTransitionOptionChecks(); // SelfTestInputs.cpp
 	void addTitleAnimationChecks();   // SelfTestTitle.cpp
@@ -149,6 +150,7 @@ private:
 	QString callProfile;
 	std::vector<int> callDelays;
 	VideoCall::Sync callSyncBefore;
+	VideoCall::Link callLinkBefore;
 	std::shared_ptr<CallPulses> callPulses;
 	uint32_t callLagBefore = 0;
 	qint64 speedFrom = 0;

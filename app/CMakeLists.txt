@@ -292,6 +292,11 @@ target_sources(
     src/BigPreview.cpp
     src/VideoCall.cpp
     src/VideoCallMedia.cpp
+    src/VideoCallRtp.cpp
+    src/VideoCallRtp.hpp
+    src/VideoCallStats.cpp
+    src/CallStatsPanel.cpp
+    src/CallStatsPanel.hpp
     src/EngineCall.cpp
     src/CallManager.cpp
     src/CallCameraPanel.cpp

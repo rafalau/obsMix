@@ -173,131 +173,12 @@ void Call::onTick()
 	}
 	if (now() - lastStats >= 1000000000ULL) {
 		updateStats();
-		// Tell the guest's browser every second how much we can take (REMB). Without it, a moment of
-		// packet loss (a busy second here) can bring its estimate so low that it pauses the camera
-		// for us (its own preview goes on) and, getting no feedback for a stream it no longer sends,
-		// never brings it back: the picture stopped while the sound went on.
-		if (videoTrack && videoTrack->isOpen()) {
-			int kbps = 0;
-			{
-				std::lock_guard<std::mutex> lock(mutex);
-				kbps = guestConfig.value(QStringLiteral("kbps")).toInt(0);
-			}
-			videoTrack->requestBitrate(unsigned(kbps > 0 ? kbps : GuestMaxKbps) * 1000u);
-		}
+		// Tell the guest's browser every second how much it may send (REMB): what the network takes
+		// now (RateControl), the operator's own limit at most. Never silent: without it a moment of loss can
+		// bring the browser's estimate so low that it pauses the camera for good.
+		if (videoTrack && videoTrack->isOpen())
+			videoTrack->requestBitrate(unsigned(rate.kbps()) * 1000u);
 	}
-}
-
-void Call::updateStats()
-{
-	const uint64_t t = now();
-	const double seconds = lastStats ? double(t - lastStats) / 1e9 : 1.0;
-	lastStats = t;
-	auto &prev = lastCounts;
-	const quint64 vb = videoBytes, ab = audioBytes, vf = videoFrames, af = audioFrames;
-	std::string video, audio;
-	if (guestConnected) {
-		char text[96];
-		snprintf(text, sizeof(text), "%dx%d %d kbps %d fps", int(videoWidth), int(videoHeight),
-			 int(double(vb - prev[0]) * 8 / 1000 / seconds), int(double(vf - prev[2]) / seconds + 0.5));
-		video = text;
-		snprintf(text, sizeof(text), "48000 Hz %d kbps", int(double(ab - prev[1]) * 8 / 1000 / seconds));
-		audio = text;
-	}
-	// Picture stuck while the sound goes on (the guest's camera still on): ask for a fresh picture,
-	// and if none comes, connect to the guest again.
-	bool camOn = true;
-	{
-		std::lock_guard<std::mutex> lock(mutex);
-		camOn = guestConfig.value(QStringLiteral("cam")).toBool(true);
-	}
-	bool autoOn = false;
-	{
-		std::lock_guard<std::mutex> lock(mutex);
-		autoOn = autoReconnect;
-	}
-	const bool stalled = guestConnected && camOn && af > prev[3] && vf == prev[2];
-	if (stalled) { // what goes on while the picture is stopped (diagnostics)
-		blog(LOG_INFO,
-		     "[obsMix Call] '%s': picture stopped: %llu video packets in, %llu decoder errors, wantKeyframe %d, "
-		     "keyframe asks %llu (%llu sent), %llu frames decoded, decoder reopened %llu, sender restarts %llu; RTP %llu, lost %llu, "
-		     "padded %llu (padding only %llu), other type %llu, broken %llu",
-		     obs_source_get_name(source), (unsigned long long)videoPackets.load(), (unsigned long long)decodeErrors.load(),
-		     int(wantKeyframe.load()), (unsigned long long)keyframeAsks.load(), (unsigned long long)keyframeAsksSent.load(),
-		     (unsigned long long)vf, (unsigned long long)decoderResets.load(), (unsigned long long)senderRestarts.load(),
-		     (unsigned long long)videoRtp->packets.load(),
-		     (unsigned long long)videoRtp->lost.load(), (unsigned long long)videoRtp->padded.load(),
-		     (unsigned long long)videoRtp->paddingOnly.load(), (unsigned long long)videoRtp->otherType.load(),
-		     (unsigned long long)videoRtp->broken.load());
-	}
-	prev = {vb, ab, vf, af};
-	if (guestConnected && t - lastRtpLog >= RtpLogIntervalNs) { // how the guest's network is doing (log)
-		lastRtpLog = t;
-		blog(LOG_INFO,
-		     "[obsMix Call] '%s': video RTP %llu, lost %llu, padded %llu (padding only %llu), other type %llu, "
-		     "broken %llu; %llu pictures, %llu empty, %llu decoder errors, keyframe asks %llu; sound: late (silence put in) %llu, "
-		     "shortened %llu, lost %llu ms, lengthened for the picture %llu; pictures with their sound %llu (late %llu), "
-		     "picture delay %d ms",
-		     obs_source_get_name(source), (unsigned long long)videoRtp->packets.load(), (unsigned long long)videoRtp->lost.load(),
-		     (unsigned long long)videoRtp->padded.load(), (unsigned long long)videoRtp->paddingOnly.load(),
-		     (unsigned long long)videoRtp->otherType.load(), (unsigned long long)videoRtp->broken.load(),
-		     (unsigned long long)vf, (unsigned long long)emptyPictures.load(), (unsigned long long)decodeErrors.load(),
-		     (unsigned long long)keyframeAsks.load(),
-		     (unsigned long long)audioInserts.load(), (unsigned long long)audioTrims.load(),
-		     (unsigned long long)(audioLostSamples.load() / 48), (unsigned long long)audioGrows.load(),
-		     (unsigned long long)picturesSynced.load(), (unsigned long long)picturesLate.load(), pictureNeedMs.load());
-	}
-	if (!stalled) {
-		if (stallReported) { // the picture came back by itself
-			blog(LOG_INFO, "[obsMix Call] '%s': %s's picture is back", obs_source_get_name(source), guestName.c_str());
-			setState(guestName + " - connected");
-		}
-		stallReported = false;
-		videoStalledSince = 0;
-		decoderResetThisStall = false;
-	} else if (!videoStalledSince) {
-		videoStalledSince = t;
-		errorLogBudget = 5; // the first refusals of this stall go to the log in detail
-	} else if (t - videoStalledSince >= StallDecoderResetNs && !decoderResetThisStall) {
-		// Keyframes did not help: a decoder stuck on something it was given. A fresh one costs
-		// nothing and the guest sees nothing (the connection and the return stay as they are).
-		blog(LOG_WARNING, "[obsMix Call] '%s': %s's picture stopped: opening the decoder again",
-		     obs_source_get_name(source), guestName.c_str());
-		decoderResetThisStall = true;
-		decoderResets++;
-		errorLogBudget = 5;
-		resetVideoDecoder = true; // the sound goes on untouched
-		wantKeyframe = true;
-	} else if (t - videoStalledSince >= StallSenderRestartNs && t - lastSenderRestart >= SenderRestartIntervalNs &&
-		   control && control->isOpen()) {
-		// Still nothing: the guest's browser restarts sending its picture (its page shows nothing of it).
-		blog(LOG_WARNING, "[obsMix Call] '%s': %s's picture stopped: asking the guest page to restart its picture",
-		     obs_source_get_name(source), guestName.c_str());
-		lastSenderRestart = t;
-		senderRestarts++;
-		errorLogBudget = 5;
-		sendControl(QJsonObject{{QStringLiteral("t"), QStringLiteral("restartVideo")}});
-		wantKeyframe = true;
-	} else if (t - videoStalledSince >= StallReconnectNs && autoOn) {
-		blog(LOG_WARNING, "[obsMix Call] '%s': %s's picture stopped (sound still coming): connecting again",
-		     obs_source_get_name(source), guestName.c_str());
-		videoStalledSince = 0;
-		stallReported = false;
-		dropPeer(false);
-		startPeer();
-		return;
-	} else if (t - videoStalledSince >= StallReconnectNs && !stallReported) {
-		// Automatic reconnection off: the operator decides (Reset in the input's menu).
-		blog(LOG_WARNING, "[obsMix Call] '%s': %s's picture stopped (sound still coming); Reset connects again",
-		     obs_source_get_name(source), guestName.c_str());
-		setState(guestName + " - picture stopped (Reset to connect again)");
-		stallReported = true;
-	} else if (t - videoStalledSince >= StallKeyframeNs) {
-		wantKeyframe = true;
-	}
-	std::lock_guard<std::mutex> lock(mutex);
-	videoStats = video;
-	audioStats = audio;
 }
 
 void Call::connectServer()
@@ -526,8 +407,16 @@ void Call::startPeer()
 		std::lock_guard<std::mutex> lock(reportMutex);
 		reports[0] = reports[1] = {};
 	}
-	resetDecoders = true;
+	{
+		std::lock_guard<std::mutex> lock(packetMutex);
+		resetDecoders = true;
+	}
+	packetWake.notify_one();
 	wantKeyframe = true;
+	rate.reset();
+	queue.reset();
+	link->brokenPicture = 0;
+	returnReport->roundTripMs = returnReport->lossPermille = -1;
 	bool p2p = false;
 	{
 		std::lock_guard<std::mutex> lock(mutex);
@@ -552,9 +441,15 @@ void Call::startPeer()
 	video.addH264Codec(VideoPayloadType);
 	videoTrack = pc->addTrack(video);
 	auto videoChain = std::make_shared<rtc::H264RtpDepacketizer>(rtc::NalUnit::Separator::StartSequence);
+	// In order, the lost ones asked for again, only whole pictures (VideoCallRtp).
+	videoChain->addToChain(std::make_shared<PacketOrderHandler>(link, [weak] {
+		if (auto c = weak.lock())
+			c->wantKeyframe = true;
+	}));
 	videoChain->addToChain(std::make_shared<rtc::RtcpReceivingSession>()); // receiver reports, keyframe requests
 	videoChain->addToChain(std::make_shared<SenderReportWatch>(weak, true)); // lip sync
-	videoChain->addToChain(std::make_shared<RtpGuard>(videoRtp, VideoPayloadType)); // runs first: padding off
+	videoChain->addToChain(std::make_shared<RtpGuard>(videoRtp, VideoPayloadType)); // padding off
+	videoChain->addToChain(std::make_shared<TestLossHandler>(testLossPercent)); // runs first (--selftest)
 	videoTrack->setMediaHandler(videoChain);
 	videoTrack->onFrame([weak](rtc::binary data, rtc::FrameInfo info) {
 		if (auto c = weak.lock())
@@ -585,6 +480,7 @@ void Call::startPeer()
 	auto rvChain = std::make_shared<rtc::H264RtpPacketizer>(rtc::NalUnit::Separator::StartSequence, rvConfig);
 	rvChain->addToChain(std::make_shared<rtc::RtcpSrReporter>(rvConfig));
 	rvChain->addToChain(std::make_shared<rtc::RtcpNackResponder>());
+	rvChain->addToChain(std::make_shared<ReturnReportWatch>(returnReport, returnVideoSsrc));
 	// Paced: the packets of a big frame leave spread over a few ms instead of in one burst, which a
 	// mobile network loses (the guest's return stuttered at each cut / List change).
 	rvChain->addToChain(std::make_shared<rtc::PacingHandler>(ReturnPacingBitsPerSecond, std::chrono::milliseconds(5)));
@@ -702,8 +598,11 @@ void Call::dropPeer(bool takeNext)
 		guestConnected = false;
 		// No frozen picture of someone who left: the decode thread drops the pictures waiting for
 		// their time, then clears the input.
-		clearPicture = true;
-		resetDecoders = true;
+		{
+			std::lock_guard<std::mutex> lock(packetMutex);
+			clearPicture = true;
+			resetDecoders = true;
+		}
 		packetWake.notify_one();
 	}
 	if (!takeNext)
@@ -879,7 +778,10 @@ void callDestroy(void *data)
 	// The source is going away: nothing may be output to it any more. First the media threads stop
 	// (the decoder may be handing over a frame), then the connections close on the control thread
 	// (with `stop` set, dropPeer outputs no black frame either), then that thread stops.
-	c->stop = true;
+	{
+		std::lock_guard<std::mutex> lock(c->packetMutex);
+		c->stop = true;
+	}
 	c->packetWake.notify_all();
 	if (c->decoder.joinable())
 		c->decoder.join();
@@ -1041,6 +943,32 @@ VideoCall::Guest VideoCall::guest(obs_source_t *source)
 	g.videoStats = QString::fromStdString(c->videoStats);
 	g.audioStats = QString::fromStdString(c->audioStats);
 	return g;
+}
+
+VideoCall::Health VideoCall::health(obs_source_t *source)
+{
+	Call *c = callOf(source);
+	if (!c)
+		return {};
+	std::lock_guard<std::mutex> lock(c->mutex);
+	return c->health;
+}
+
+void VideoCall::testLoss(obs_source_t *source, int percent)
+{
+	if (Call *c = callOf(source))
+		*c->testLossPercent = percent;
+}
+
+VideoCall::Link VideoCall::link(obs_source_t *source)
+{
+	Link l;
+	if (Call *c = callOf(source)) {
+		l.missed = c->link->missed;
+		l.recovered = c->link->recovered;
+		l.lost = c->link->lost;
+	}
+	return l;
 }
 
 VideoCall::Recovery VideoCall::recovery(obs_source_t *source)
