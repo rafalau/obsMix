@@ -356,7 +356,7 @@ struct SrtSettings {
 // whether it goes out over NDI ("obsMix - Output N") and / or SRT. Always with the Master audio.
 struct OutputSettings {
 	enum class Source { Program, Preview, MultiView, Input };
-	Source source = Source::Program; // Output 1 is always the Program (recording / streaming use it)
+	Source source = Source::Program; // Output 1 is always the Program
 	int inputNumber = 1;             // Source::Input
 	bool ndi = false;
 	bool omt = false; // Open Media Transport (docs/22): "obsMix - Output N" too
@@ -421,6 +421,7 @@ struct RecordingSettings {
 	QString format = "mp4";       // mp4, mkv or mov (container chosen by extension)
 	int videoKbps = 12000;
 	int audioKbps = 192;
+	int output = 1;               // which of the 4 outputs is recorded (1 = the Program)
 };
 
 // External (bottom bar, docs/29): where the Output goes out of the computer.
@@ -832,6 +833,7 @@ public:
 	bool startExternal(QString *error);
 	void stopExternal();
 	bool externalActive() const;
+	QString outputLabel(int output) const; // "Output 4 (Input 3 Name)": what it shows now
 	const RecordingSettings &recordingSettings() const { return recordConfig; }
 	void setRecordingSettings(const RecordingSettings &settings);
 	const StreamSettings &streamSettings(int channel) const { return streamConfigs[size_t(channel)]; }
@@ -1119,6 +1121,11 @@ private:
 	static void waitForDeviceCheck(); // shutdown: a check in progress finishes first (< 3 s)
 	OBSEncoderAutoRelease recordVideo;
 	OBSEncoderAutoRelease recordAudio;
+	int recordUsedOutput = 0; // the output (2-4) its encoder is bound to while it exists; 0: the Program
+	int recordCount = 0;      // recordings started (a late cleanup must not touch the next one)
+	void dropRecordRuntime();
+	void releaseRecording();  // drops its encoders; the view of its output may stop rendering then
+	void releaseRecordingWhenStopped(int count);
 	struct StreamRuntime {
 		OBSOutputAutoRelease output;
 		OBSServiceAutoRelease service;

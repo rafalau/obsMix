@@ -442,17 +442,28 @@ void Engine::applyNetOutputs()
 	}
 	for (int i = 0; i < NetOutputSettings::Count; i++) {
 		OutputRuntime &rt = net->outputs[size_t(i)];
-		const OutputSettings &want = netConfig.outputs[size_t(i)];
+		OutputSettings want = netConfig.outputs[size_t(i)];
 		const bool streamed = i > 0 && streamUsesOutput(i + 1); // a stream channel sends it
-		if (!want.ndi && !want.omt && !want.srt && !want.rtsp && !rt.callUsers && !streamed) {
+		const bool recorded = recordUsedOutput == i + 1;        // the recording is of it
+		// Between the Program and anything else the output needs another video, which would end a recording
+		// of it: that change waits until the recording stops (releaseRecording comes back here).
+		auto program = [](const OutputSettings &o) { return o.source == OutputSettings::Source::Program; };
+		if (recorded && rt.running && recording() && program(rt.applied) != program(want)) {
+			blog(LOG_WARNING, "[obsMix] output %d is being recorded: it changes when the recording stops", i + 1);
+			want.source = rt.applied.source;
+			want.inputNumber = rt.applied.inputNumber;
+		}
+		if (!want.ndi && !want.omt && !want.srt && !want.rtsp && !rt.callUsers && !streamed && !recorded) {
 			dropCallEncoders(i);
 			rt.stop(); // nothing sent: no view rendered either
 			continue;
 		}
 		bool rebuilt = false;
-		if (!rt.running || rt.applied.source != want.source) {
+		// (Preview, MultiView and an input share the same view: syncOutputSources changes what it shows.)
+		if (!rt.running || program(rt.applied) != program(want)) {
 			dropCallEncoders(i); // the Video Call return encoders hold its video
-			releaseStreamsOn(i + 1); // so do the streams sending it
+			if (i > 0)
+				releaseStreamsOn(i + 1); // so do the streams sending it (Output 1 is the main video: nothing goes)
 			rt.stop();
 			if (want.source == OutputSettings::Source::Program) {
 				rt.video = obs_get_video();

@@ -5,6 +5,9 @@
 
 #include "Engine.hpp"
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QImage>
 
 #include <cstdlib>
@@ -86,5 +89,106 @@ void SelfTest::addOutputInputChecks()
 		for (Input *in : {copy, st->layout, st->output, st->red})
 			if (in)
 				engine->removeInput(in);
+	});
+}
+
+// Recording one of the 4 outputs: Output 4 shows an input while another one is on air. The file must hold that
+// input, also after the output is set to show another input halfway, and the next recording is the Program's again.
+void SelfTest::addRecordOutputChecks()
+{
+	struct State {
+		RecordingSettings record;
+		NetOutputSettings net;
+		Input *air = nullptr, *client = nullptr, *second = nullptr, *played = nullptr, *playedProgram = nullptr;
+		QString file, programFile;
+		bool started = false, stayed = false, stopped = false;
+		uint32_t lag = 0;
+	};
+	auto st = std::make_shared<State>();
+	auto show = [this, st](Input *in) {
+		NetOutputSettings n = engine->netOutputSettings();
+		n.outputs[3].source = OutputSettings::Source::Input;
+		for (size_t i = 0; i < engine->inputs().size(); i++)
+			if (engine->inputs()[i].get() == in)
+				n.outputs[3].inputNumber = int(i) + 1;
+		engine->setNetOutputSettings(n);
+	};
+	add(0, [this, st, show] {
+		st->record = engine->recordingSettings();
+		st->net = engine->netOutputSettings();
+		st->air = engine->addColourInput(Qt::blue, QStringLiteral("record test on air"));
+		st->client = engine->addColourInput(Tone, QStringLiteral("record test client"));
+		st->second = engine->addColourInput(Qt::green, QStringLiteral("record test second"));
+		engine->cutDirect(st->air);
+		show(st->client);
+		RecordingSettings r = st->record;
+		r.folder = QDir::temp().filePath(QStringLiteral("obsmix-selftest-record"));
+		r.format = QStringLiteral("mkv");
+		r.output = 4;
+		engine->setRecordingSettings(r);
+		st->lag = engine->frameStats().renderLagged;
+		QString error;
+		st->started = engine->startRecording(&error);
+		st->file = engine->recordingPath();
+	});
+	add(4000, [this, st, show] {
+		show(st->second); // another input in the same output: the recording goes on
+		st->stayed = engine->recording();
+	});
+	add(3000, [this, st] {
+		st->stayed = st->stayed && engine->recording();
+		engine->stopRecording();
+	});
+	add(2500, [this, st] {
+		st->stopped = !engine->recording();
+		RecordingSettings r = engine->recordingSettings();
+		r.output = 1;
+		engine->setRecordingSettings(r);
+		QString error;
+		engine->startRecording(&error);
+		st->programFile = engine->recordingPath();
+	});
+	add(3000, [this] { engine->stopRecording(); });
+	add(2500, [this, st] {
+		st->played = engine->addFileInput(st->file);
+		st->playedProgram = engine->addFileInput(st->programFile);
+		for (Input *in : {st->played, st->playedProgram})
+			if (in && !engine->isPlaying(in))
+				engine->togglePlay(in);
+	});
+	auto first = std::make_shared<QImage>();
+	auto program = std::make_shared<QImage>();
+	add(1500, [this, st, first, program] {
+		*first = st->played ? render(st->played->source, 1920, 1080) : QImage();
+		*program = st->playedProgram ? render(st->playedProgram->source, 1920, 1080) : QImage();
+	});
+	add(4000, [this, st, first, program] {
+		const QImage later = st->played ? render(st->played->source, 1920, 1080) : QImage();
+		auto is = [](const QImage &image, const QColor &c) {
+			if (image.isNull())
+				return false;
+			const QRgb p = image.pixel(image.width() / 2, image.height() / 2);
+			return std::abs(qRed(p) - c.red()) < 25 && std::abs(qGreen(p) - c.green()) < 25 && std::abs(qBlue(p) - c.blue()) < 25;
+		};
+		const uint32_t lagged = engine->frameStats().renderLagged - st->lag;
+		check(QStringLiteral("gravacao: Output 4 (um input fora do ar), troca de input no meio, depois o Programa"),
+		      st->started && st->stayed && st->stopped && is(*first, Tone) && is(later, Qt::green) && is(*program, Qt::blue),
+		      QStringLiteral("started %1, went on %2, stopped %3; file: %4 then %5; Program file: %6; lagged %7; %8")
+			      .arg(st->started)
+			      .arg(st->stayed)
+			      .arg(st->stopped)
+			      .arg(pixelText(*first, 0.5, 0.5), pixelText(later, 0.5, 0.5), pixelText(*program, 0.5, 0.5))
+			      .arg(lagged)
+			      .arg(QFileInfo(st->file).fileName()));
+		for (Input *in : {st->playedProgram, st->played, st->second, st->client, st->air})
+			if (in)
+				engine->removeInput(in);
+		engine->setRecordingSettings(st->record);
+		engine->setNetOutputSettings(st->net);
+	});
+	add(1500, [st] {
+		QFile::remove(st->file);
+		QFile::remove(st->programFile);
+		QDir::temp().rmdir(QStringLiteral("obsmix-selftest-record"));
 	});
 }

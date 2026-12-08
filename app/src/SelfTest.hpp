@@ -122,6 +122,7 @@ private:
 	void addCaptionChecks();          // SelfTestCaption.cpp
 	void addTransitionChecks();       // SelfTestTransitions.cpp
 	void addScriptChecks();           // SelfTestScripts.cpp (docs/40)
+	void addRecordOutputChecks();     // SelfTestOutput.cpp: recording Output 4 (docs/21)
 	void addOutputInputChecks();      // SelfTestOutput.cpp (docs/39)
 	Input *captionIn = nullptr, *captionList = nullptr;
 	int captionOnDark = 0, captionTopDark = 0;

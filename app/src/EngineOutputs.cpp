@@ -61,19 +61,34 @@ bool Engine::startRecording(QString *error)
 	QString dir = recordConfig.folder.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::MoviesLocation)
 						    : recordConfig.folder;
 	if (!QDir().mkpath(dir)) {
-		*error = tr("Não foi possível criar a pasta de gravação:\n%1").arg(dir);
+		*error = tr("Could not create the recording folder:\n%1").arg(dir);
 		return false;
 	}
-	lastRecordingPath = QDir(dir).filePath(QStringLiteral("obsMix %1.%2")
-						       .arg(QDateTime::currentDateTime().toString("yyyy-MM-dd HH-mm-ss"))
-						       .arg(recordConfig.format));
+	const int output = recordConfig.output;
+	lastRecordingPath = QDir(dir).filePath(QStringLiteral("obsMix %1%2.%3")
+						       .arg(QDateTime::currentDateTime().toString("yyyy-MM-dd HH-mm-ss"),
+							    output > 1 ? QStringLiteral(" Output %1").arg(output) : QString(),
+							    recordConfig.format));
 
-	if (!recordVideo)
-		recordVideo = createVideoEncoder("Record Video", recordConfig.videoKbps);
-	if (!recordAudio)
-		recordAudio = createAudioEncoder("Record Audio", recordConfig.audioKbps);
+	releaseRecording(); // what the last one left
+	video_t *video = obs_get_video();
+	if (output > 1) { // the view of Output 2-4, kept rendering while it records
+		recordUsedOutput = output;
+		applyNetOutputs();
+		video = net ? net->outputs[size_t(output - 1)].video : nullptr;
+		if (!video) {
+			releaseRecording();
+			*error = tr("Output %1 is not running.").arg(output);
+			return false;
+		}
+	}
+	recordVideo = createVideoEncoder("Record Video", recordConfig.videoKbps);
+	recordAudio = createAudioEncoder("Record Audio", recordConfig.audioKbps);
+	if (recordVideo)
+		obs_encoder_set_video(recordVideo, video);
 	if (!recordVideo || !recordAudio) {
-		*error = tr("Não foi possível criar os codificadores de gravação.");
+		releaseRecording();
+		*error = tr("Could not create the recording encoders.");
 		return false;
 	}
 
@@ -85,9 +100,12 @@ bool Engine::startRecording(QString *error)
 
 	if (!obs_output_start(recordOutput)) {
 		const char *last = obs_output_get_last_error(recordOutput);
-		*error = last ? QString::fromUtf8(last) : tr("A gravação não iniciou.");
+		*error = last ? QString::fromUtf8(last) : tr("The recording did not start.");
+		releaseRecording();
 		return false;
 	}
+	recordCount++;
+	blog(LOG_INFO, "[obsMix] recording %s", outputLabel(output).toUtf8().constData());
 	emit stateChanged();
 	return true;
 }
@@ -95,8 +113,54 @@ bool Engine::startRecording(QString *error)
 void Engine::stopRecording()
 {
 	if (recordOutput)
-		obs_output_stop(recordOutput);
+		obs_output_stop(recordOutput); // the file is finished in its own time
+	releaseRecordingWhenStopped(recordCount);
 	emit stateChanged();
+}
+
+void Engine::releaseRecordingWhenStopped(int count)
+{
+	QTimer::singleShot(500, this, [this, count] {
+		if (count != recordCount || !recordOutput)
+			return; // another recording began meanwhile
+		if (recording())
+			releaseRecordingWhenStopped(count);
+		else
+			releaseRecording();
+	});
+}
+
+void Engine::dropRecordRuntime()
+{
+	if (recordOutput && obs_output_active(recordOutput))
+		obs_output_force_stop(recordOutput);
+	recordOutput = nullptr;
+	recordVideo = nullptr; // the encoders go before the view they are bound to
+	recordAudio = nullptr;
+	recordUsedOutput = 0;
+}
+
+void Engine::releaseRecording()
+{
+	const int used = recordUsedOutput;
+	dropRecordRuntime();
+	if (used > 1 && started)
+		applyNetOutputs(); // that output's view may stop rendering now
+}
+
+QString Engine::outputLabel(int output) const
+{
+	const OutputSettings &o = netConfig.outputs[size_t(std::clamp(output, 1, NetOutputSettings::Count) - 1)];
+	QString shows = tr("Program");
+	if (output > 1 && o.source == OutputSettings::Source::Preview)
+		shows = tr("Preview");
+	else if (output > 1 && o.source == OutputSettings::Source::MultiView)
+		shows = tr("MultiView");
+	else if (output > 1 && o.source == OutputSettings::Source::Input)
+		shows = o.inputNumber >= 1 && o.inputNumber <= int(inputList.size())
+				? tr("Input %1 %2").arg(QString::number(o.inputNumber), inputList[size_t(o.inputNumber - 1)]->name)
+				: tr("Input %1: none").arg(o.inputNumber);
+	return tr("Output %1 (%2)").arg(QString::number(output), shows);
 }
 
 bool Engine::setVideoFormat(uint32_t w, uint32_t h, uint32_t num, uint32_t den, QString *error, bool remember)
@@ -119,13 +183,11 @@ bool Engine::setVideoFormat(uint32_t w, uint32_t h, uint32_t num, uint32_t den, 
 		*error = tr("Video is not running.");
 		return false;
 	}
+	dropRecordRuntime();
 	// The NDI / SRT outputs hold the video too: they stop for the change and come back after it.
 	stopNetOutputs();
 	// Encoders are bound to the current video output, which the reset replaces: drop them so the
-	// next recording / stream creates new ones.
-	recordOutput = nullptr;
-	recordVideo = nullptr;
-	recordAudio = nullptr;
+	// next stream creates new ones (the recording's went above).
 	for (int c = 0; c < StreamSettings::Count; c++)
 		releaseStream(c);
 
@@ -188,18 +250,14 @@ bool Engine::recording() const
 void Engine::setRecordingSettings(const RecordingSettings &settings)
 {
 	recordConfig = settings;
-	// New bitrates need new encoders; the running recording keeps its own until it stops.
-	if (!recording()) {
-		recordOutput = nullptr;
-		recordVideo = nullptr;
-		recordAudio = nullptr;
-	}
+	// For the next recording (each one makes its own encoders); a running one goes on as it is.
 	QSettings s;
 	s.beginGroup("recording");
 	s.setValue("folder", settings.folder);
 	s.setValue("format", settings.format);
 	s.setValue("videoKbps", settings.videoKbps);
 	s.setValue("audioKbps", settings.audioKbps);
+	s.setValue("output", settings.output);
 }
 
 static QString streamKey(int channel, const char *field)

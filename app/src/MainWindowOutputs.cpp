@@ -195,7 +195,7 @@ void MainWindow::toggleRecord()
 	}
 	QString error;
 	if (!engine->startRecording(&error))
-		showMessage(this, tr("Gravação"), error);
+		showMessage(this, tr("Recording"), error);
 	refreshState();
 }
 
@@ -237,6 +237,13 @@ void MainWindow::showRecordingSettings()
 	dialog.setWindowTitle(tr("Recording Settings"));
 	auto *form = new QFormLayout(&dialog);
 
+	// What each output shows is chosen in Settings > Outputs.
+	auto *output = new QComboBox(&dialog);
+	for (int o = 1; o <= NetOutputSettings::Count; o++)
+		output->addItem(engine->outputLabel(o), o);
+	output->setCurrentIndex(std::max(0, output->findData(current.output)));
+	form->addRow(tr("Record"), output);
+
 	auto *folderRow = new QWidget(&dialog);
 	auto *fl = new QHBoxLayout(folderRow);
 	fl->setContentsMargins(0, 0, 0, 0);
@@ -245,38 +252,38 @@ void MainWindow::showRecordingSettings()
 					     : current.folder,
 				     folderRow);
 	folder->setMinimumWidth(360);
-	auto *browse = new QPushButton(tr("Procurar..."), folderRow);
+	auto *browse = new QPushButton(tr("Browse..."), folderRow);
 	connect(browse, &QPushButton::clicked, &dialog, [&dialog, folder] {
-		QString dir = QFileDialog::getExistingDirectory(&dialog, tr("Pasta de gravação"), folder->text());
+		QString dir = QFileDialog::getExistingDirectory(&dialog, tr("Recording Folder"), folder->text());
 		if (!dir.isEmpty())
 			folder->setText(QDir::toNativeSeparators(dir));
 	});
 	fl->addWidget(folder, 1);
 	fl->addWidget(browse);
-	form->addRow(tr("Pasta"), folderRow);
+	form->addRow(tr("Folder"), folderRow);
 
 	auto *format = new QComboBox(&dialog);
 	format->addItem(tr("MP4 (H.264 + AAC)"), QStringLiteral("mp4"));
-	format->addItem(tr("MKV (seguro contra quedas de energia)"), QStringLiteral("mkv"));
+	format->addItem(tr("MKV (survives a power cut)"), QStringLiteral("mkv"));
 	format->addItem(tr("MOV"), QStringLiteral("mov"));
 	format->setCurrentIndex(std::max(0, format->findData(current.format)));
-	form->addRow(tr("Formato"), format);
+	form->addRow(tr("Format"), format);
 
 	auto *video = new QSpinBox(&dialog);
 	video->setRange(1000, 100000);
 	video->setSingleStep(1000);
 	video->setSuffix(tr(" kbps"));
 	video->setValue(current.videoKbps);
-	form->addRow(tr("Vídeo"), video);
+	form->addRow(tr("Video"), video);
 
 	auto *audio = new QComboBox(&dialog);
 	for (int kbps : {128, 160, 192, 256, 320})
 		audio->addItem(tr("%1 kbps").arg(kbps), kbps);
 	audio->setCurrentIndex(std::max(0, audio->findData(current.audioKbps)));
-	form->addRow(tr("Áudio"), audio);
+	form->addRow(tr("Audio"), audio);
 
 	if (engine->recording())
-		form->addRow(new QLabel(tr("A gravação em andamento continua; as mudanças valem para a próxima."), &dialog));
+		form->addRow(new QLabel(tr("The recording now running goes on as it is; changes are for the next one."), &dialog));
 
 	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
 	connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -290,6 +297,7 @@ void MainWindow::showRecordingSettings()
 	updated.format = format->currentData().toString();
 	updated.videoKbps = video->value();
 	updated.audioKbps = audio->currentData().toInt();
+	updated.output = output->currentData().toInt();
 	engine->setRecordingSettings(updated);
 }
 

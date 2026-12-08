@@ -354,6 +354,7 @@ bool Engine::start(QString *error, const Progress &progress)
 	recordConfig.format = s.value("format", recordConfig.format).toString();
 	recordConfig.videoKbps = s.value("videoKbps", recordConfig.videoKbps).toInt();
 	recordConfig.audioKbps = s.value("audioKbps", recordConfig.audioKbps).toInt();
+	recordConfig.output = std::clamp(s.value("output", 1).toInt(), 1, NetOutputSettings::Count);
 	s.endGroup();
 	loadStreamSettings();
 	loadExternalSettings();
@@ -380,6 +381,7 @@ void Engine::shutdown()
 		dropStreamRuntime(rt);
 		rt.usedOutput = 0;
 	}
+	dropRecordRuntime(); // before the views of the outputs: its encoder may be bound to one
 	stopCallReturns();
 	net.reset();
 	// PTZ cameras hold references to their inputs' sources: gone before them.
@@ -391,11 +393,6 @@ void Engine::shutdown()
 			obs_output_force_stop(*o);
 		*o = nullptr;
 	}
-	if (recordOutput && obs_output_active(recordOutput))
-		obs_output_force_stop(recordOutput);
-	recordOutput = nullptr;
-	recordVideo = nullptr;
-	recordAudio = nullptr;
 
 	for (uint32_t channel = 0; channel <= FtbChannel; channel++)
 		obs_set_output_source(channel, nullptr);

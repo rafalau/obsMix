@@ -18,7 +18,11 @@
 ## Como ficou no obsMix
 
 - **4 Outputs** (`EngineNetwork.cpp`, `NetOutputs.hpp`, `SettingsOutputs.cpp`):
-  - O Output 1 é sempre o Output (Program), porque gravação e transmissão usam ele.
+  - O Output 1 é sempre o Output (Program).
+  - **Gravação de qualquer Output** (2026-12-08): ⚙ ao lado de Record > **Record** escolhe um dos 4, com o que cada um
+    mostra agora. O som é sempre o Master. O arquivo de um Output 2–4 leva "Output N" no nome. Trocar entre Preview,
+    MultiView e inputs no meio da gravação não a interrompe; trocar de ou para o Program só vale quando ela para.
+    Uma gravação por vez. Teste: `OBSMIX_SELFTEST_ONLY=output`.
   - Os Outputs 2–4 podem ser **Output**, **Preview**, **MultiView** ou **Input N** (pelo número).
   - Cada um tem NDI ("obsMix - Output N") e SRT com configurações próprias (porta padrão 9001–9004), e sempre leva
     o áudio Master.

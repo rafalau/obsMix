@@ -194,7 +194,7 @@ QWidget *SettingsDialog::recordingPage()
 	row->addWidget(folder, 1);
 	row->addWidget(browse);
 	l->addLayout(row);
-	auto *note = new QLabel(tr("Formato e qualidade da gravação: ⚙ ao lado de Record."), page);
+	auto *note = new QLabel(tr("Which output is recorded, format and quality: ⚙ next to Record."), page);
 	note->setObjectName("hint");
 	l->addWidget(note);
 	l->addStretch(1);
