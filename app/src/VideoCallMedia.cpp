@@ -58,6 +58,7 @@ uint64_t Clock::map(uint32_t rtp, uint64_t arrival)
 bool AudioTimeline::place(uint32_t rtp, uint64_t arrival, uint32_t samples, bool quiet, Place &out)
 {
 	constexpr int64_t Margin = 30000000, Headroom = 30000000, Slack = 10000000, Restart = 2000000000;
+	constexpr int64_t Jump = 75000000; // libobs closes a smaller gap (70 ms) by moving the sound back
 	const int64_t a = int64_t(arrival);
 	out = {};
 	if (set) {
@@ -78,6 +79,7 @@ bool AudioTimeline::place(uint32_t rtp, uint64_t arrival, uint32_t samples, bool
 		nextRtp = rtp;
 	}
 	// Lost packets: silence of their length, so what follows stays where it belongs.
+	const int64_t expected = next;
 	const uint32_t lost = rtp - nextRtp;
 	out.silence = lost;
 	lostSamples += lost;
@@ -95,10 +97,12 @@ bool AudioTimeline::place(uint32_t rtp, uint64_t arrival, uint32_t samples, bool
 		target = sorted[k] + Margin;
 	}
 	out.keep = samples;
-	if (next < a) { // late: silence once, with room to spare
-		const int64_t gap = a + Headroom - next;
-		out.silence += uint32_t(gap * Rate / 1000000000LL);
-		next += int64_t(uint32_t(gap * Rate / 1000000000LL)) * 1000000000LL / Rate;
+	if (next < a || (lost && expected < a)) {
+		// Late: what was sent has already been played, so the gap is already silent. The sound starts again
+		// a little ahead. Silence sent for that gap would be stamped in the past, and libobs answers by
+		// delaying the sound of all of obsMix for good (960 ms after one long hold, on air 2026-12-07).
+		out.silence = 0;
+		next = std::max({next, a + Headroom, expected + Jump});
 		inserts++;
 	} else if (quiet && next - media > target + Slack) { // more delay than needed: shorten a quiet block
 		const int64_t extra = next - media - target;

@@ -117,7 +117,8 @@ private:
 // jump of the stamps, forward or back, is a click) and never a stamp in the past (that grows the
 // audio buffering of all of obsMix for good). The delay sits at what the network needed lately
 // (95 % of the packets of the last 5 s) plus a margin:
-// - a packet later than that: silence is put in once, with some room to spare;
+// - a packet later than that: the sound starts again a little ahead (the gap is silent by itself: nothing is
+//   sent for a time already gone);
 // - more delay than needed (after a burst): taken back only from quiet blocks (shortened);
 // - a lost packet: silence of its length (the rest stays in place).
 // Measured with a model of libobs' placing (2026-12-03): half the clicks of following each late

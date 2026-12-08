@@ -118,6 +118,8 @@ void SelfTest::addCallAudioTimelineCheck()
 				burstLeft--;
 				burst = burst * 4 / 5;
 			}
+			if (i >= 15000 && i < 15040)
+				delay += (15040 - i) * 20 * ms; // the network holds everything for 800 ms, then sends it at once
 			const int64_t arrival = std::max(lastArrival, int64_t(1000000000) + int64_t(i) * 20 * ms + delay);
 			lastArrival = arrival;
 			if (unit(random) < 0.005)
@@ -127,9 +129,10 @@ void SelfTest::addCallAudioTimelineCheck()
 			if (!timeline.place(uint32_t(i) * 960, uint64_t(arrival), 960, quiet, place))
 				continue;
 			const int64_t start = int64_t(place.timestamp) - int64_t(place.silence) * 1000000000LL / 48000;
-			if (expected >= 0 && std::llabs(start - expected) > 1 * ms)
+			// Unbroken, or a real gap after the sound ran out (libobs moves the sound back over a gap below 70 ms).
+			if (expected >= 0 && std::llabs(start - expected) > 1 * ms && !(expected < arrival && start - expected > 70 * ms))
 				breaks++;
-			if (int64_t(place.timestamp) < arrival)
+			if (start < arrival) // the silence too: stamped in the past it delays all of obsMix's sound
 				past++;
 			expected = int64_t(place.timestamp) + int64_t(place.keep) * 1000000000LL / 48000;
 			delaySum += int64_t(place.timestamp) - (1000000000 + int64_t(i) * 20 * ms);

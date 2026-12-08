@@ -437,6 +437,21 @@ convidado a câmera seguia normal.
   chegar, 65 silêncios, atraso 130 ms. Chamada local: 0 silêncios, atraso da imagem 83 ms.
 - **Não testado**: com o convidado real da rede ruim; a sincronia de lábios com ele.
 
+### O buffer ainda enchia quando a rede segurava o som (2026-12-07)
+
+- **No show**: a rede do convidado segurou o som e o buffer de áudio de todo o obsMix foi a 960 ms (+746 ms de uma vez),
+  até fechar o app.
+- **Causa**: para um pacote atrasado, o `AudioTimeline` mandava silêncio desde o fim do som anterior, isto é, com horário
+  já passado (800 ms de espera = silêncio 770 ms no passado). O selftest só conferia o horário do som, não o do silêncio.
+- **Correção**: o que já passou não é mandado (o intervalo já ficou mudo); o som recomeça 30 ms à frente, e nunca a menos
+  de 75 ms do fim do anterior, porque a libobs fecha intervalos menores que 70 ms puxando o som para trás.
+- **Testado** com a libobs de verdade e o convidado de teste, som segurado a cada 5 s (gancho temporário): antes,
+  800 ms dava +746 ms, igual ao show; agora nada, nem com 800 nem com 120 ms. O modelo do selftest ganhou a espera de
+  800 ms e confere também o silêncio.
+- **Falta**: sincronia de lábios. Som e imagem do convidado têm relógios separados; depois de uma espera o som fica mais
+  atrasado que a imagem até haver blocos quietos para encurtar. O retorno tem bitrate fixo: não baixa sozinho quando a
+  rede do convidado não aguenta (no show, 1080p a 4000 kbps, travava para ele).
+
 ## Câmera do convidado ajustada daqui (2026-12-06)
 
 Call Manager > **Guest Camera**: os controles da webcam do convidado, ajustados no obsMix, sem acesso remoto ao
