@@ -222,6 +222,7 @@ QWidget *InputSettingsDialog::colourKeyPage()
 	swatch->setObjectName("swatch");
 	auto *pick = new QPushButton(tr("Eyedropper"), chroma);
 	auto *colourRow = new QHBoxLayout;
+	colourRow->setSpacing(10);
 	colourRow->addWidget(swatch);
 	colourRow->addWidget(pick);
 	colourRow->addStretch(1);
@@ -232,6 +233,7 @@ QWidget *InputSettingsDialog::colourKeyPage()
 	auto *presetLabel = new QLabel(tr("Auto Presets:"), chroma);
 	presetLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 	auto *presetRow = new QHBoxLayout;
+	presetRow->setSpacing(10);
 	QPushButton *presetButtons[3];
 	for (int i = 0; i < 3; i++) {
 		presetButtons[i] = new QPushButton(QString::number(i + 1), chroma);
