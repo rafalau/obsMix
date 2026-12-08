@@ -23,6 +23,14 @@
     mostra agora. O som é sempre o Master. O arquivo de um Output 2–4 leva "Output N" no nome. Trocar entre Preview,
     MultiView e inputs no meio da gravação não a interrompe; trocar de ou para o Program só vale quando ela para.
     Uma gravação por vez. Teste: `OBSMIX_SELFTEST_ONLY=output`.
+  - **Saída limpa: Overlays por saída** (2026-12-08): coluna Overlays em Settings > Outputs, nos Fullscreen 1 e 2 e nos
+    Outputs 2–4, quando a fonte é Output (Preview, MultiView e inputs saem sem overlays). O menu marca Overlay 1–8,
+    Turn All On e Turn All Off, e fica aberto enquanto se marca. O Output 1 leva sempre todos. Vale para tudo que
+    sai daquele Output: NDI, OMT, SRT, RTSP, gravação, transmissão (em pé também) e retorno da chamada.
+    Por dentro é a fonte `obsmix_clean_feed` (`CleanFeed.*`), que desenha os canais principais da libobs (o que está no
+    ar com a transição, os overlays marcados, o FTB), sempre em dia com o Program. Mudar de "todos" para "alguns"
+    troca o vídeo do Output: uma transmissão dele para, e uma gravação segura a mudança até terminar.
+    Testado por gravação do Output 3; o Fullscreen sem overlays não foi testado numa segunda tela.
   - Os Outputs 2–4 podem ser **Output**, **Preview**, **MultiView** ou **Input N** (pelo número).
   - Cada um tem NDI ("obsMix - Output N") e SRT com configurações próprias (porta padrão 9001–9004), e sempre leva
     o áudio Master.
