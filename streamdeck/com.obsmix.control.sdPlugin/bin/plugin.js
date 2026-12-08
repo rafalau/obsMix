@@ -154,10 +154,11 @@ async function runFunction(settings) {
 	}
 }
 
-// The state XML: inputs (key, number, title), active, preview, overlays.
+// The state XML: inputs (key, number, title), active, preview, overlays. Hidden=1: the Hidden Inputs too,
+// numbered H1, H2... (also in active, preview and overlays).
 async function readState(base) {
 	try {
-		const res = await fetch(base, { signal: AbortSignal.timeout(1500) });
+		const res = await fetch(`${base}?Hidden=1`, { signal: AbortSignal.timeout(1500) });
 		if (!res.ok)
 			return null;
 		const xml = await res.text();
@@ -173,7 +174,7 @@ async function readState(base) {
 			const m = xml.match(new RegExp(`<${name}>([^<]*)</${name}>`));
 			return m ? m[1] : '';
 		};
-		const overlays = [...xml.matchAll(/<overlay number="\d+">(\d+)<\/overlay>/g)].map((m) => m[1]);
+		const overlays = [...xml.matchAll(/<overlay number="\d+">(H?\d+)<\/overlay>/g)].map((m) => m[1]);
 		return { inputs, active: tag('active'), preview: tag('preview'), overlays };
 	} catch (e) {
 		return null;
@@ -310,7 +311,7 @@ async function pollOnce() {
 			const want = String(key.settings.input).trim();
 			let n = '';
 			if (want !== '0' && want !== '-1') {
-				const input = state.inputs.find((i) => i.number === want || i.key.toLowerCase() === want.toLowerCase() || i.title === want);
+				const input = state.inputs.find((i) => i.number === want.toUpperCase() || i.key.toLowerCase() === want.toLowerCase() || i.title === want);
 				n = input ? input.number : '';
 			}
 			const onAir = n && (state.active === n || state.overlays.includes(n));

@@ -166,6 +166,13 @@ Plugin atualizado no Stream Deck e o app reiniciado: "Plugin connected".
 - Testado só lendo o obsMix do usuário: botão do input 18 (no ar) vermelho, do 14 (Preview) verde,
   do 1 apagado.
 
+### Hidden Inputs no plugin do Windows (2026-12-08, versão 1.0.1)
+
+- O plugin lê o estado com `?Hidden=1`, como o do Linux: na ação **obsMix Function**, a lista de Input mostra também as
+  entradas ocultas (H1, H2..., depois das outras), com tally, inclusive em overlay. Funções `HideInput` e `ShowInput` na lista.
+- Testado (Stream Deck simulado, só lendo um obsMix com 11 ocultas): as 11 na lista; oculta no Preview verde; o input no
+  ar e o do overlay vermelhos. Não testado: oculta em overlay, apertar a tecla física.
+
 ## Stream Deck no Linux: StreamController (2026-11-29)
 
 O programa da Elgato não existe no Linux. Lá o Stream Deck roda no **StreamController** (Flathub,

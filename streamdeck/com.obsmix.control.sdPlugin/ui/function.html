@@ -37,6 +37,7 @@ const FUNCTIONS = [
 	'SetText', 'SetImage', 'TitleBeginAnimation', 'StartCountdown', 'PauseCountdown', 'StopCountdown',
 	'DataSourceNextRow', 'DataSourcePreviousRow', 'DataSourceSelectRow',
 	'StartStopRecording', 'StartRecording', 'StopRecording', 'StartStopStreaming', 'StartStreaming', 'StopStreaming',
+	'HideInput', 'ShowInput',
 	'PTZMoveUp', 'PTZMoveDown', 'PTZMoveLeft', 'PTZMoveRight', 'PTZMoveUpLeft', 'PTZMoveUpRight', 'PTZMoveDownLeft',
 	'PTZMoveDownRight', 'PTZMoveStop', 'PTZZoomIn', 'PTZZoomOut', 'PTZZoomStop', 'PTZFocusNear', 'PTZFocusFar', 'PTZFocusStop',
 	'PTZFocusAuto', 'PTZFocusManual', 'PTZHome', 'PTZMoveToVirtualInputPosition',
@@ -44,7 +45,7 @@ const FUNCTIONS = [
 // A real list (it scrolls), grouped like obsMix's Shortcuts.
 const GROUP_OF = [['Transition', 'Cut'], ['Overlay', 'OverlayInput1'], ['Playback', 'Play'], ['List / Photos', 'NextItem'],
 	['Audio', 'Audio'], ['Title', 'SetText'], ['Data Sources', 'DataSourceNextRow'], ['Recording / Streaming', 'StartStopRecording'],
-	['PTZ', 'PTZMoveUp']];
+	['Hidden Inputs', 'HideInput'], ['PTZ', 'PTZMoveUp']];
 let html = '<option value="">(choose)</option>', open = false;
 for (const f of FUNCTIONS) {
 	const starts = GROUP_OF.find((g) => g[1] === f);
@@ -65,7 +66,9 @@ function fillInputs(inputs) {
 	const select = $('input');
 	const current = settings.input || '';
 	const options = [['', '(none)'], ['0', 'Preview'], ['-1', 'Output']];
-	for (const i of inputs)
+	// The Hidden Inputs (H1, H2...) after the others, as in obsMix.
+	const hidden = (i) => i.number.startsWith('H');
+	for (const i of [...inputs.filter((i) => !hidden(i)), ...inputs.filter(hidden)])
 		options.push([i.key || i.number, `${i.number}  ${i.title}`]);
 	if (current && !options.some((o) => o[0] === current))
 		options.push([current, `${current} (not in obsMix now)`]);
