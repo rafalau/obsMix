@@ -278,13 +278,19 @@ void SelfTest::start()
 	}
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("caption")) {
 		addCaptionChecks();
-	addBackgroundChecks();
+		addBackgroundChecks();
 		add(0, [this] { finish(); });
 		next();
 		return;
 	}
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("slides")) {
 		addSlidesChecks();
+		add(0, [this] { finish(); });
+		next();
+		return;
+	}
+	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("rtsp")) {
+		addRtspChecks();
 		add(0, [this] { finish(); });
 		next();
 		return;

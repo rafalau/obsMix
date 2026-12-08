@@ -179,5 +179,6 @@ transparente.
   fundo do Colour Key também). Depois de criada ela só é escondida, para a ordem das layers não mudar no ar.
 - Salva no projeto (`background`) e mantida no Clone e no Change. O conta-gotas do Colour Key não a enxerga.
 - Verificações no `SelfTestCaption.cpp` (2, grupo `caption`): ordem com fundo do key e layer, projeto, Change, desligar.
-- Testado: grupo `caption` (5 de 5) e a página na demonstração. **Falta**: selftest completo, escolher a cor pela
+- Testado: grupo `caption` (5 de 5) e a página na demonstração. Selftest completo: 185 verificações passaram (as 4 de RTSP
+  que falharam, por a câmera de teste não ter iniciado, passaram repetidas no grupo `rtsp`). **Falta**: escolher a cor pela
   janela de cores e uma chamada de verdade com o celular em pé.

@@ -204,3 +204,7 @@ Pedido: "não puxar a mesma entrada de placa de captura 2x, a mesma câmera".
   (`canClone`).
 - Selftest: "audio input: o mesmo audio nao entra duas vezes" (System Audio).
 - Não testado com câmera real: o teste não abre dispositivos do usuário.
+
+Parada longa da interface (em aberto, 2026-12-08): no selftest das 16:07 foram 12,9 s entre o "stopping" e o "stopped" da
+saída NDI (`~NetSender`, na thread da interface; normalmente ~15 ms). Outras paradas de 10 a 20 s nos testes do mesmo dia
+não aparecem junto com o NDI, então a causa ainda não está provada.
