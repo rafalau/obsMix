@@ -18,6 +18,8 @@
 #include <QIntValidator>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
+#include <QMouseEvent>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPixmap>
@@ -66,6 +68,63 @@ QComboBox *qualityBox(int videoKbps, int audioKbps, QWidget *parent)
 	}
 	quality->setCurrentIndex(current);
 	return quality;
+}
+
+// A menu that stays open while its overlays are ticked one after another.
+class TickMenu : public QMenu {
+public:
+	using QMenu::QMenu;
+
+protected:
+	void mouseReleaseEvent(QMouseEvent *event) override
+	{
+		QAction *action = actionAt(event->position().toPoint());
+		if (action && action->isEnabled() && action->isCheckable())
+			action->trigger();
+		else
+			QMenu::mouseReleaseEvent(event);
+	}
+};
+
+// "All On", "All Off", "1, 2 On" or "3 Off" (the shorter list); its menu ticks them. Writes to `overlays` (bit 0 =
+// overlay 1), which `owner` keeps alive.
+QPushButton *overlaysButton(uint8_t *overlays, std::shared_ptr<void> owner, QWidget *parent)
+{
+	auto *button = new QPushButton(parent);
+	button->setMinimumWidth(150);
+	auto *menu = new TickMenu(button);
+	QList<QAction *> actions;
+	for (int i = 0; i < Engine::OverlayCount; i++) {
+		QAction *a = menu->addAction(QObject::tr("Overlay %1").arg(i + 1));
+		a->setCheckable(true);
+		actions << a;
+	}
+	menu->addSeparator();
+	auto show = [button, overlays, actions, owner] {
+		QStringList on, off;
+		for (int i = 0; i < actions.size(); i++) {
+			const bool ticked = *overlays & (1 << i);
+			actions[i]->setChecked(ticked);
+			(ticked ? on : off) << QString::number(i + 1);
+		}
+		button->setText(on.isEmpty()                ? QObject::tr("All Off")
+				: off.isEmpty()               ? QObject::tr("All On")
+				: off.size() < on.size()      ? QObject::tr("%1 Off").arg(off.join(QStringLiteral(", ")))
+							      : QObject::tr("%1 On").arg(on.join(QStringLiteral(", "))));
+	};
+	for (int i = 0; i < actions.size(); i++)
+		QObject::connect(actions[i], &QAction::triggered, button, [overlays, show, i](bool on) {
+			*overlays = uint8_t(on ? *overlays | (1 << i) : *overlays & ~(1 << i));
+			show();
+		});
+	for (const auto &[text, value] : {std::pair(QObject::tr("Turn All On"), 0xFF), std::pair(QObject::tr("Turn All Off"), 0)})
+		QObject::connect(menu->addAction(text), &QAction::triggered, button, [overlays, show, value = value] {
+			*overlays = uint8_t(value);
+			show();
+		});
+	show();
+	button->setMenu(menu);
+	return button;
 }
 
 // The gear button of an output: SRT Settings and RTSP Settings. Edits `output` (and the RTSP port
@@ -315,6 +374,15 @@ QWidget *SettingsDialog::outputsPage()
 		if (v > 0)
 			*inputNumber = v;
 	};
+	grid->addWidget(heading(tr("Overlays")), 0, 7);
+	// Only the Output has overlays: Preview, MultiView and inputs go out as they are.
+	auto overlaysFor = [page, config](uint8_t *overlays, QComboBox *source) {
+		QPushButton *button = overlaysButton(overlays, config, page);
+		auto follow = [button, source] { button->setEnabled(source->isEnabled() && source->currentData().toInt() == -1); };
+		follow();
+		connect(source, &QComboBox::currentIndexChanged, button, follow);
+		return button;
+	};
 	auto fullscreens = std::make_shared<std::vector<QComboBox *>>();
 	for (int d = 0; d < NetOutputSettings::FullscreenCount; d++) {
 		grid->addWidget(heading(tr("%1  Fullscreen").arg(d + 1), Qt::AlignLeft | Qt::AlignVCenter), 1 + d, 0);
@@ -322,7 +390,8 @@ QWidget *SettingsDialog::outputsPage()
 		box->setMinimumWidth(220);
 		fill(box, config->fullscreen[size_t(d)], config->fullscreenInput[size_t(d)], false);
 		grid->addWidget(box, 1 + d, 1);
-		grid->addWidget(new QLabel(tr("Display %1").arg(d + 1), page), 1 + d, 7);
+		grid->addWidget(overlaysFor(&config->fullscreenOverlays[size_t(d)], box), 1 + d, 7);
+		grid->addWidget(new QLabel(tr("Display %1").arg(d + 1), page), 1 + d, 8);
 		fullscreens->push_back(box);
 	}
 
@@ -332,7 +401,7 @@ QWidget *SettingsDialog::outputsPage()
 		grid->addWidget(heading(tr("OMT")), 3, 3);
 	grid->addWidget(heading(tr("SRT")), 3, 4);
 	grid->addWidget(heading(tr("RTSP")), 3, 5);
-	grid->addWidget(heading(tr("Description"), Qt::AlignLeft | Qt::AlignVCenter), 3, 7);
+	grid->addWidget(heading(tr("Description"), Qt::AlignLeft | Qt::AlignVCenter), 0, 8);
 	struct Row {
 		QComboBox *source;
 		QPushButton *ndi, *omt, *srt, *rtsp;
@@ -345,7 +414,7 @@ QWidget *SettingsDialog::outputsPage()
 		auto *source = new QComboBox(page);
 		source->setMinimumWidth(220);
 		fill(source, o.source, o.inputNumber, i == 0);
-		source->setEnabled(i > 0); // recording and streaming use Output 1: always the Program
+		source->setEnabled(i > 0); // Output 1: always the Program, with every overlay
 		auto *ndi = onOff(o.ndi, page);
 		if (!ndiOk) {
 			ndi->setEnabled(o.ndi);
@@ -369,7 +438,8 @@ QWidget *SettingsDialog::outputsPage()
 		grid->addWidget(srt, r, 4);
 		grid->addWidget(rtsp, r, 5);
 		grid->addWidget(gear, r, 6);
-		grid->addWidget(new QLabel(i == 0 ? tr("Record / Stream / External") : QString(), page), r, 7);
+		grid->addWidget(overlaysFor(&config->outputs[size_t(i)].overlays, source), r, 7);
+		grid->addWidget(new QLabel(i == 0 ? tr("Record / Stream / External") : tr("Record / Stream"), page), r, 8);
 		rows->push_back({source, ndi, omt, srt, rtsp});
 		connect(gear, &QPushButton::clicked, this, [this, config, srt, rtsp, i] {
 			OutputSettings &o = config->outputs[size_t(i)];
@@ -381,7 +451,7 @@ QWidget *SettingsDialog::outputsPage()
 			}
 		});
 	}
-	grid->setColumnStretch(8, 1);
+	grid->setColumnStretch(9, 1);
 
 	QStringList statusLines;
 	for (const QString &t : {engine->srtStatusText(), engine->rtspStatusText()})

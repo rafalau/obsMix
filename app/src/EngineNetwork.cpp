@@ -10,6 +10,7 @@
 #include "Multiview.hpp"
 #include "NetOutputs.hpp"
 #include "PortraitSource.hpp"
+#include "CleanFeed.hpp"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -301,6 +302,7 @@ QJsonObject OutputSettings::toJson() const
 {
 	return QJsonObject{{"source", sourceName(source)},
 			   {"input", inputNumber},
+			   {"overlays", int(overlays)},
 			   {"ndi", ndi},
 			   {"omt", omt},
 			   {"srt", srt},
@@ -315,6 +317,7 @@ OutputSettings OutputSettings::fromJson(const QJsonObject &o)
 	OutputSettings s;
 	s.source = sourceFrom(o["source"].toString());
 	s.inputNumber = std::max(1, o["input"].toInt(1));
+	s.overlays = uint8_t(o["overlays"].toInt(CleanFeed::AllOverlays));
 	s.ndi = o["ndi"].toBool();
 	s.omt = o["omt"].toBool();
 	s.srt = o["srt"].toBool();
@@ -378,11 +381,13 @@ void Engine::loadNetOutputs()
 			netConfig.outputs[0].srtSettings = SrtSettings::fromJson(srt);
 	}
 	netConfig.outputs[0].source = OutputSettings::Source::Program;
+	netConfig.outputs[0].overlays = CleanFeed::AllOverlays;
 	for (int d = 0; d < NetOutputSettings::FullscreenCount; d++) {
 		const QString suffix = d ? QString::number(d + 1) : QString();
 		if (s.contains("fullscreen" + suffix))
 			netConfig.fullscreen[size_t(d)] = sourceFrom(s.value("fullscreen" + suffix).toString());
 		netConfig.fullscreenInput[size_t(d)] = std::max(1, s.value("fullscreenInput" + suffix, 1).toInt());
+		netConfig.fullscreenOverlays[size_t(d)] = uint8_t(s.value("fullscreenOverlays" + suffix, int(CleanFeed::AllOverlays)).toInt());
 	}
 	netConfig.multiview =
 		MultiviewSettings::fromJson(QJsonDocument::fromJson(s.value("multiview").toByteArray()).object());
@@ -390,6 +395,9 @@ void Engine::loadNetOutputs()
 	s.endGroup();
 	if (!multiview)
 		multiview = obs_source_create_private(Multiview::SourceId, "MultiView", nullptr);
+	for (OBSSourceAutoRelease &feed : cleanFeeds)
+		if (!feed)
+			feed = CleanFeed::create();
 	applyNetOutputs();
 }
 
@@ -397,6 +405,7 @@ void Engine::setNetOutputSettings(const NetOutputSettings &settings)
 {
 	netConfig = settings;
 	netConfig.outputs[0].source = OutputSettings::Source::Program;
+	netConfig.outputs[0].overlays = CleanFeed::AllOverlays;
 	QJsonArray outs;
 	for (const OutputSettings &o : netConfig.outputs)
 		outs.append(o.toJson());
@@ -410,6 +419,7 @@ void Engine::setNetOutputSettings(const NetOutputSettings &settings)
 		const QString suffix = d ? QString::number(d + 1) : QString();
 		s.setValue("fullscreen" + suffix, QLatin1String(sourceName(netConfig.fullscreen[size_t(d)])));
 		s.setValue("fullscreenInput" + suffix, netConfig.fullscreenInput[size_t(d)]);
+		s.setValue("fullscreenOverlays" + suffix, int(netConfig.fullscreenOverlays[size_t(d)]));
 	}
 	s.setValue("multiview", QJsonDocument(netConfig.multiview.toJson()).toJson(QJsonDocument::Compact));
 	s.setValue("rtspPort", netConfig.rtspPort);
@@ -445,13 +455,14 @@ void Engine::applyNetOutputs()
 		OutputSettings want = netConfig.outputs[size_t(i)];
 		const bool streamed = i > 0 && streamUsesOutput(i + 1); // a stream channel sends it
 		const bool recorded = recordUsedOutput == i + 1;        // the recording is of it
-		// Between the Program and anything else the output needs another video, which would end a recording
-		// of it: that change waits until the recording stops (releaseRecording comes back here).
-		auto program = [](const OutputSettings &o) { return o.source == OutputSettings::Source::Program; };
-		if (recorded && rt.running && recording() && program(rt.applied) != program(want)) {
+		// Between the main video (the Program with all overlays) and anything else the output needs another
+		// video, which would end a recording of it: that change waits until the recording stops
+		// (releaseRecording comes back here).
+		if (recorded && rt.running && recording() && rt.applied.mainVideo() != want.mainVideo()) {
 			blog(LOG_WARNING, "[obsMix] output %d is being recorded: it changes when the recording stops", i + 1);
 			want.source = rt.applied.source;
 			want.inputNumber = rt.applied.inputNumber;
+			want.overlays = rt.applied.overlays;
 		}
 		if (!want.ndi && !want.omt && !want.srt && !want.rtsp && !rt.callUsers && !streamed && !recorded) {
 			dropCallEncoders(i);
@@ -459,13 +470,13 @@ void Engine::applyNetOutputs()
 			continue;
 		}
 		bool rebuilt = false;
-		// (Preview, MultiView and an input share the same view: syncOutputSources changes what it shows.)
-		if (!rt.running || program(rt.applied) != program(want)) {
+		// (Everything else shares the same view: syncOutputSources changes what it shows.)
+		if (!rt.running || rt.applied.mainVideo() != want.mainVideo()) {
 			dropCallEncoders(i); // the Video Call return encoders hold its video
 			if (i > 0)
 				releaseStreamsOn(i + 1); // so do the streams sending it (Output 1 is the main video: nothing goes)
 			rt.stop();
-			if (want.source == OutputSettings::Source::Program) {
+			if (want.mainVideo()) {
 				rt.video = obs_get_video();
 			} else {
 				rt.view = obs_view_create();
@@ -540,7 +551,8 @@ void Engine::syncOutputSources()
 	};
 	// The views follow what they show: the Preview changes, an input goes away.
 	if (net) {
-		for (OutputRuntime &rt : net->outputs) {
+		for (size_t i = 0; i < net->outputs.size(); i++) {
+			OutputRuntime &rt = net->outputs[i];
 			if (!rt.view)
 				continue;
 			obs_source_t *wanted = nullptr;
@@ -556,6 +568,8 @@ void Engine::syncOutputSources()
 					wanted = in->sceneSource();
 				break;
 			case OutputSettings::Source::Program:
+				CleanFeed::setOverlays(cleanFeeds[i], rt.applied.overlays);
+				wanted = cleanFeeds[i];
 				break;
 			}
 			if (wanted != rt.viewSource) {
@@ -607,6 +621,11 @@ obs_source_t *Engine::fullscreenSource(int display) const
 		return n >= 1 && n <= int(inputList.size()) ? inputList[size_t(n - 1)]->sceneSource() : nullptr;
 	}
 	case OutputSettings::Source::Program:
+		if (netConfig.fullscreenOverlays[d] != CleanFeed::AllOverlays) {
+			obs_source_t *feed = cleanFeeds[size_t(NetOutputSettings::Count) + d];
+			CleanFeed::setOverlays(feed, netConfig.fullscreenOverlays[d]);
+			return feed;
+		}
 		break;
 	}
 	return nullptr; // the Program

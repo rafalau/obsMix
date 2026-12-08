@@ -96,6 +96,8 @@ class InputStrip : public QFrame {
 
 public:
 	InputStrip(Engine *engine, Input *input, QWidget *parent = nullptr);
+	// The input is going away now, the strip a moment later: its meter must not read the input in between.
+	void inputGone();
 	~InputStrip() override;
 
 	Input *input() const { return in; }

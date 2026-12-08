@@ -368,8 +368,14 @@ InputStrip::InputStrip(Engine *engine_, Input *input, QWidget *parent)
 
 InputStrip::~InputStrip()
 {
+	inputGone();
+}
+
+void InputStrip::inputGone()
+{
 	fader->setLevelSource({});
 	delete tap;
+	tap = nullptr;
 }
 
 void InputStrip::rebuildBusButtons()
@@ -620,6 +626,7 @@ void AudioMixer::removeInput(Input *input)
 		return;
 	flow->removeWidget(it->second);
 	it->second->hide();
+	it->second->inputGone();
 	it->second->deleteLater();
 	inputStrips.erase(it);
 	order.erase(std::remove(order.begin(), order.end(), input), order.end());

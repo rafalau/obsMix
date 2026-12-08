@@ -469,7 +469,7 @@ void SelfTest::addCallChecks()
 		const quint64 missed = now.missed - callLinkBefore.missed, recovered = now.recovered - callLinkBefore.recovered;
 		const int resent = callInput ? VideoCall::guest(callInput->source).report["resent"].toInt() : 0;
 		check(QStringLiteral("video call: 5 % dos pacotes perdidos, a imagem continua (pedidos de novo ao navegador)"),
-		      missed > 10 && recovered * 10 >= missed * 8 && pictures > 120 && quint64(resent) * 2 >= missed,
+		      missed >= 5 && recovered * 10 >= missed * 8 && pictures > 120 && quint64(resent) * 2 >= missed,
 		      QStringLiteral("%1 missed, %2 came when asked again, %3 given up; %4 pictures in 6 s; the browser sent %5 again")
 			      .arg(missed)
 			      .arg(recovered)

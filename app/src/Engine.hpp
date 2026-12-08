@@ -358,6 +358,9 @@ struct OutputSettings {
 	enum class Source { Program, Preview, MultiView, Input };
 	Source source = Source::Program; // Output 1 is always the Program
 	int inputNumber = 1;             // Source::Input
+	uint8_t overlays = 0xFF;         // Source::Program: the overlays it shows (bit 0 = overlay 1; CleanFeed)
+	// The main video itself (else the output has a view of its own).
+	bool mainVideo() const { return source == Source::Program && overlays == 0xFF; }
 	bool ndi = false;
 	bool omt = false; // Open Media Transport (docs/22): "obsMix - Output N" too
 	bool srt = false;
@@ -402,6 +405,7 @@ struct NetOutputSettings {
 	std::array<OutputSettings::Source, FullscreenCount> fullscreen = {OutputSettings::Source::Program,
 									  OutputSettings::Source::MultiView};
 	std::array<int, FullscreenCount> fullscreenInput = {1, 1}; // Source::Input
+	std::array<uint8_t, FullscreenCount> fullscreenOverlays = {0xFF, 0xFF}; // Source::Program, as OutputSettings::overlays
 	MultiviewSettings multiview;
 	int rtspPort = 8554; // the RTSP server of the outputs (docs/34)
 };
@@ -1104,6 +1108,8 @@ private:
 	void dropCallEncoders(int index); // before output `index`'s video goes (-1: all)
 	void stopCallReturns();
 	OBSSourceAutoRelease multiview;
+	// The Program without some overlays (docs/21): one per output, then one per Fullscreen.
+	std::array<OBSSourceAutoRelease, NetOutputSettings::Count + NetOutputSettings::FullscreenCount> cleanFeeds;
 	void loadNetOutputs();
 	void applyNetOutputs();
 	void stopNetOutputs(); // before the video format changes or libobs shuts down

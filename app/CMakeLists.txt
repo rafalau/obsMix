@@ -222,6 +222,7 @@ target_sources(
     src/Placeholder.cpp
     src/Placeholder.hpp
     src/PortraitSource.cpp
+    src/CleanFeed.cpp
     src/OutputInput.cpp
     src/NumberText.cpp
     src/NumberText.hpp
@@ -264,6 +265,7 @@ target_sources(
     src/MonitorPtz.hpp
     src/InputSettingsPtz.cpp
     src/PortraitSource.hpp
+    src/CleanFeed.hpp
     src/OutputInput.hpp
     src/TitleAnim.cpp
     src/TitleAnim.hpp

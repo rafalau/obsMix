@@ -25,6 +25,7 @@
 #include "RaffleSource.hpp"
 #include "OutputInput.hpp"
 #include "PortraitSource.hpp"
+#include "CleanFeed.hpp"
 #include "PtzManager.hpp"
 #include "PtzView.hpp"
 
@@ -312,6 +313,7 @@ bool Engine::start(QString *error, const Progress &progress)
 	FrameWindow::registerType();
 	Multiview::registerSource();
 	PortraitSource::registerSource();
+	CleanFeed::registerSource();
 	OutputInput::registerSource();
 	PtzView::registerSource();
 	ChromaKey::registerFilter();
@@ -388,6 +390,8 @@ void Engine::shutdown()
 	delete ptzManager;
 	ptzManager = nullptr;
 	multiview = nullptr;
+	for (OBSSourceAutoRelease &feed : cleanFeeds)
+		feed = nullptr;
 	for (OBSOutputAutoRelease *o : {&virtualCamOutput, &deckLinkOutput}) {
 		if (*o && obs_output_active(*o))
 			obs_output_force_stop(*o);

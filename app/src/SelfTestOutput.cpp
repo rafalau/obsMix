@@ -92,6 +92,14 @@ void SelfTest::addOutputInputChecks()
 	});
 }
 
+static bool colourIs(const QImage &image, const QColor &c)
+{
+	if (image.isNull())
+		return false;
+	const QRgb p = image.pixel(image.width() / 2, image.height() / 2);
+	return std::abs(qRed(p) - c.red()) < 25 && std::abs(qGreen(p) - c.green()) < 25 && std::abs(qBlue(p) - c.blue()) < 25;
+}
+
 // Recording one of the 4 outputs: Output 4 shows an input while another one is on air. The file must hold that
 // input, also after the output is set to show another input halfway, and the next recording is the Program's again.
 void SelfTest::addRecordOutputChecks()
@@ -164,15 +172,9 @@ void SelfTest::addRecordOutputChecks()
 	});
 	add(4000, [this, st, first, program] {
 		const QImage later = st->played ? render(st->played->source, 1920, 1080) : QImage();
-		auto is = [](const QImage &image, const QColor &c) {
-			if (image.isNull())
-				return false;
-			const QRgb p = image.pixel(image.width() / 2, image.height() / 2);
-			return std::abs(qRed(p) - c.red()) < 25 && std::abs(qGreen(p) - c.green()) < 25 && std::abs(qBlue(p) - c.blue()) < 25;
-		};
 		const uint32_t lagged = engine->frameStats().renderLagged - st->lag;
 		check(QStringLiteral("gravacao: Output 4 (um input fora do ar), troca de input no meio, depois o Programa"),
-		      st->started && st->stayed && st->stopped && is(*first, Tone) && is(later, Qt::green) && is(*program, Qt::blue),
+		      st->started && st->stayed && st->stopped && colourIs(*first, Tone) && colourIs(later, Qt::green) && colourIs(*program, Qt::blue),
 		      QStringLiteral("started %1, went on %2, stopped %3; file: %4 then %5; Program file: %6; lagged %7; %8")
 			      .arg(st->started)
 			      .arg(st->stayed)
@@ -189,6 +191,90 @@ void SelfTest::addRecordOutputChecks()
 	add(1500, [st] {
 		QFile::remove(st->file);
 		QFile::remove(st->programFile);
+		QDir::temp().rmdir(QStringLiteral("obsmix-selftest-record"));
+	});
+}
+
+// The Program without overlays (CleanFeed): Output 3 is recorded while overlay 1 covers the whole picture on
+// air. The file holds the picture under it, follows a fade, and shows the overlay once it is ticked.
+void SelfTest::addCleanFeedChecks()
+{
+	struct State {
+		RecordingSettings record;
+		NetOutputSettings net;
+		Input *first = nullptr, *second = nullptr, *over = nullptr, *program = nullptr, *played = nullptr;
+		QString file;
+		QImage onAir, clean, faded, withOverlay;
+		uint32_t lag = 0, lagged = 0;
+		bool went = false;
+	};
+	auto st = std::make_shared<State>();
+	auto overlays = [this](uint8_t mask) {
+		NetOutputSettings n = engine->netOutputSettings();
+		n.outputs[2].source = OutputSettings::Source::Program;
+		n.outputs[2].overlays = mask;
+		engine->setNetOutputSettings(n);
+	};
+	add(0, [this, st, overlays] {
+		st->record = engine->recordingSettings();
+		st->net = engine->netOutputSettings();
+		st->first = engine->addColourInput(Qt::blue, QStringLiteral("clean test first"));
+		st->second = engine->addColourInput(Qt::green, QStringLiteral("clean test second"));
+		st->over = engine->addColourInput(Tone, QStringLiteral("clean test overlay"));
+		st->program = engine->addOutputInput();
+		engine->cutDirect(st->first);
+		engine->toggleOverlay(0, st->over);
+		overlays(0);
+	});
+	add(1000, [this, st] {
+		RecordingSettings r = st->record;
+		r.folder = QDir::temp().filePath(QStringLiteral("obsmix-selftest-record"));
+		r.format = QStringLiteral("mkv");
+		r.output = 3;
+		engine->setRecordingSettings(r);
+		st->lag = engine->frameStats().renderLagged;
+		QString error;
+		engine->startRecording(&error);
+		st->file = engine->recordingPath();
+	});
+	add(3000, [this, st] {
+		st->onAir = st->program ? render(st->program->source, 1920, 1080) : QImage();
+		engine->setPreview(st->second);
+		engine->transitionEffect(QStringLiteral("Fade"), 500);
+	});
+	add(3500, [this, st, overlays] { overlays(1); });
+	add(3500, [this, st] {
+		st->went = engine->recording();
+		st->lagged = engine->frameStats().renderLagged - st->lag;
+		engine->stopRecording();
+	});
+	add(2500, [this, st] {
+		st->played = engine->addFileInput(st->file);
+		if (st->played && !engine->isPlaying(st->played))
+			engine->togglePlay(st->played);
+	});
+	add(1500, [this, st] { st->clean = st->played ? render(st->played->source, 1920, 1080) : QImage(); });
+	add(3500, [this, st] { st->faded = st->played ? render(st->played->source, 1920, 1080) : QImage(); });
+	add(3500, [this, st] {
+		st->withOverlay = st->played ? render(st->played->source, 1920, 1080) : QImage();
+		check(QStringLiteral("saida limpa: Output 3 sem overlays, segue a transicao, overlay marcado aparece"),
+		      st->went && colourIs(st->onAir, Tone) && colourIs(st->clean, Qt::blue) && colourIs(st->faded, Qt::green) &&
+			      colourIs(st->withOverlay, Tone),
+		      QStringLiteral("on air %1; recorded %2, after the fade %3, overlay 1 ticked %4; lagged %5")
+			      .arg(pixelText(st->onAir, 0.5, 0.5), pixelText(st->clean, 0.5, 0.5), pixelText(st->faded, 0.5, 0.5),
+				   pixelText(st->withOverlay, 0.5, 0.5))
+			      .arg(st->lagged));
+		engine->toggleOverlay(0, st->over);
+	});
+	add(1000, [this, st] {
+		for (Input *in : {st->played, st->program, st->over, st->second, st->first})
+			if (in)
+				engine->removeInput(in);
+		engine->setRecordingSettings(st->record);
+		engine->setNetOutputSettings(st->net);
+	});
+	add(1500, [st] {
+		QFile::remove(st->file);
 		QDir::temp().rmdir(QStringLiteral("obsmix-selftest-record"));
 	});
 }

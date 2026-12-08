@@ -8,6 +8,7 @@
 #include "StillImage.hpp"
 #include "NetOutputs.hpp"
 #include "PortraitSource.hpp"
+#include "CleanFeed.hpp"
 
 #include <util/platform.h>
 
@@ -151,7 +152,7 @@ void Engine::releaseRecording()
 QString Engine::outputLabel(int output) const
 {
 	const OutputSettings &o = netConfig.outputs[size_t(std::clamp(output, 1, NetOutputSettings::Count) - 1)];
-	QString shows = tr("Program");
+	QString shows = o.mainVideo() ? tr("Program") : o.overlays ? tr("Program, some overlays") : tr("Program, no overlays");
 	if (output > 1 && o.source == OutputSettings::Source::Preview)
 		shows = tr("Preview");
 	else if (output > 1 && o.source == OutputSettings::Source::MultiView)
@@ -487,7 +488,10 @@ obs_source_t *Engine::outputContent(int output)
 			       ? inputList[size_t(o.inputNumber - 1)]->sceneSource()
 			       : nullptr;
 	case OutputSettings::Source::Program:
-		break;
+		if (o.mainVideo())
+			break;
+		CleanFeed::setOverlays(cleanFeeds[size_t(output - 1)], o.overlays);
+		return cleanFeeds[size_t(output - 1)];
 	}
 	return nullptr;
 }

@@ -452,6 +452,8 @@ void MainWindow::onInputRemoved(Input *input)
 	if (it != tiles.end()) {
 		// deleteLater: the removal can be triggered from inside the tile's own signal handlers.
 		it->second->hide();
+		for (QTimer *timer : it->second->findChildren<QTimer *>())
+			timer->stop(); // nothing of it may use the input after this
 		flow->removeWidget(it->second);
 		it->second->deleteLater();
 		tiles.erase(it);
