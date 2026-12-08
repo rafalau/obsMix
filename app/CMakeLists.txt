@@ -211,6 +211,7 @@ target_sources(
     src/TitlePropertiesTicker.cpp
     src/TitleOptionsBar.cpp
     src/Shortcuts.cpp
+    src/LayerLayouts.cpp
     src/LevelMeter.cpp
     src/ShortcutsWindow.cpp
     src/ShortcutEditor.cpp
@@ -285,6 +286,7 @@ target_sources(
     src/TitleDesignerPanels.hpp
     src/TitleOptionsBar.hpp
     src/Shortcuts.hpp
+    src/LayerLayouts.hpp
     src/LevelMeter.hpp
     src/ShortcutsWindow.hpp
     src/ShortcutEditor.hpp

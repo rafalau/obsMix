@@ -56,7 +56,7 @@ Referência: no programa de referência Trial da máquina foram vistas as págin
 - **Input Settings → Layers**:
   - 10 linhas, cada uma com o número, uma caixa de liga/desliga, a entrada (None ou outra entrada, por número e nome) e **Edit**.
   - Ao lado, **Layouts** prontos, com desenho próprio: Picture in picture (com borda), Side by side, Side by side cropped,
-    Top and bottom cropped, One and two, Four.
+    Top and bottom cropped, One and two, Four; desde 2026-12-08 são 33 (ver "Mais layouts prontos").
     - Clicar num layout posiciona as layers 1, 2, 3...; as entradas de cada layer são escolhidas na lista.
   - Ainda não feito: Import, Export, Add e Remove de layouts do usuário.
 - **Numeração 0 a 9** (pedido de 2026-11-12; o programa de referência usa 1 a 10): a layer 0 é a de baixo, para um fundo
@@ -182,3 +182,19 @@ transparente.
 - Testado: grupo `caption` (5 de 5) e a página na demonstração. Selftest completo: 185 verificações passaram (as 4 de RTSP
   que falharam, por a câmera de teste não ter iniciado, passaram repetidas no grupo `rtsp`). **Falta**: escolher a cor pela
   janela de cores e uma chamada de verdade com o celular em pé.
+
+## Mais layouts prontos (2026-12-08)
+
+⚙ do input > Layers > **Layouts**: 27 novos, além dos 6 que já existiam. São 9 de duas janelas (uma grande e uma menor),
+1 de três em linha, 9 de seis, 4 de sete (4 em cima, 3 embaixo) e 4 de nove, com e sem margem ou espaço.
+
+- A lista ficou em três colunas de desenhos pequenos, sem nome embaixo, em ordem de número de janelas. O número no
+  desenho é o da layer; a layer 0 continua livre para o fundo.
+- A imagem nunca estica: numa janela de outra proporção, o que sobra é cortado por igual dos dois lados (Cropping).
+- Um layout só posiciona as layers que usa. As outras continuam como estavam: ao passar de nove para duas janelas, as que
+  sobram têm de ser desligadas na lista.
+- Por dentro: `LayerLayouts.*`. `rows()` monta fileiras iguais centradas e `pair()` uma janela grande com uma menor; um
+  layout novo é uma linha em `build()`.
+- Testado: grupo `caption` do selftest (6 de 6), com a verificação nova "camadas: layouts prontos, cada janela no seu
+  lugar" (os 33, lidos nos pixels), e na tela, clicando num layout de seis. **Não testado**: o selftest completo depois
+  desta mudança, formato vertical, imagem de câmera ou chamada nas janelas.

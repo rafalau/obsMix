@@ -5,6 +5,7 @@
 
 #include "Engine.hpp"
 #include "InputSettingsWidgets.hpp"
+#include "LayerLayouts.hpp"
 #include "ObsDisplay.hpp"
 #include "Widgets.hpp"
 
@@ -29,86 +30,41 @@
 
 #include <cmath>
 #include <functional>
+#include <iterator>
 #include <memory>
 
 using namespace SettingsWidgets;
 
 namespace {
 
-// Ready-made layouts for the layers (placements of layers 1..n). Own designs.
-struct Layout {
-	const char *name;
-	std::vector<Placement> layers;
-};
-
-Placement at(double zoom, double panX, double panY)
-{
-	Placement p;
-	p.zoom = zoom;
-	p.panX = panX;
-	p.panY = panY;
-	return p;
-}
-
-Placement cropped(double x1, double y1, double x2, double y2, double panX, double panY)
-{
-	Placement p;
-	p.crop = true;
-	p.cropX1 = x1;
-	p.cropY1 = y1;
-	p.cropX2 = x2;
-	p.cropY2 = y2;
-	p.panX = panX;
-	p.panY = panY;
-	return p;
-}
-
-const std::vector<Layout> &layouts()
-{
-	static const std::vector<Layout> list = [] {
-		Placement pip = at(0.3, 0.62, 0.58);
-		pip.border = true;
-		pip.thickness = 4;
-		pip.radius = 12;
-		return std::vector<Layout>{
-			{"Picture in picture", {pip}},
-			{"Side by side", {at(0.5, -0.5, 0), at(0.5, 0.5, 0)}},
-			{"Side by side, cropped", {cropped(0.25, 0, 0.75, 1, -0.5, 0), cropped(0.25, 0, 0.75, 1, 0.5, 0)}},
-			{"Top and bottom, cropped", {cropped(0, 0.25, 1, 0.75, 0, 0.5), cropped(0, 0.25, 1, 0.75, 0, -0.5)}},
-			{"One and two", {cropped(0.25, 0, 0.75, 1, -0.5, 0), at(0.5, 0.5, 0.5), at(0.5, 0.5, -0.5)}},
-			{"Four", {at(0.5, -0.5, 0.5), at(0.5, 0.5, 0.5), at(0.5, -0.5, -0.5), at(0.5, 0.5, -0.5)}},
-		};
-	}();
-	return list;
-}
+constexpr QSize LayoutIconSize(80, 45);
 
 // A layout drawn as boxes on the output (16:9), numbered like the layers.
-QIcon layoutIcon(const Layout &layout)
+QIcon layoutIcon(const LayerLayout &layout)
 {
-	const QSize size(136, 76);
-	QPixmap pm(size);
+	const QSize size = LayoutIconSize;
+	QPixmap pm(size * 2);
+	pm.setDevicePixelRatio(2);
 	pm.fill(QColor(0x3A, 0x44, 0x50)); // the output (the main picture)
 	QPainter p(&pm);
 	p.setRenderHint(QPainter::Antialiasing);
 	static const QColor colours[] = {QColor(0x8B, 0x6C, 0xFF), QColor(0xE0, 0x4F, 0x4F), QColor(0x3F, 0xB9, 0x6B),
-					 QColor(0xE0, 0xA8, 0x30)};
+					 QColor(0xC9, 0x8A, 0x1E), QColor(0x2F, 0x86, 0xD6), QColor(0xD0, 0x55, 0x9A),
+					 QColor(0x2A, 0x9D, 0x96), QColor(0xD9, 0x6B, 0x2B), QColor(0x6E, 0x9E, 0x1F)};
 	QFont f = p.font();
-	f.setPixelSize(13);
+	f.setPixelSize(9);
 	f.setBold(true);
 	p.setFont(f);
 	for (size_t i = 0; i < layout.layers.size(); i++) {
 		const Placement &l = layout.layers[i];
-		const double w = size.width() * l.zoom * l.zoomX, h = size.height() * l.zoom * l.zoomY;
-		const double cx = size.width() / 2.0 * (1 + l.panX), cy = size.height() / 2.0 * (1 - l.panY);
-		QRectF box(cx - w / 2, cy - h / 2, w, h);
-		if (l.crop)
-			box = QRectF(box.left() + w * l.cropX1, box.top() + h * l.cropY1, w * (l.cropX2 - l.cropX1),
-				     h * (l.cropY2 - l.cropY1));
-		p.setPen(l.border ? QPen(Qt::white, 1.5) : Qt::NoPen);
-		p.setBrush(colours[i % 4]);
-		p.drawRoundedRect(box, l.border ? 3 : 0, l.border ? 3 : 0);
+		const QRectF part = placementBox(l);
+		const QRectF box(part.x() * size.width(), part.y() * size.height(), part.width() * size.width(),
+				 part.height() * size.height());
+		p.setPen(l.border ? QPen(Qt::white, 1) : Qt::NoPen);
+		p.setBrush(colours[i % std::size(colours)]);
+		p.drawRoundedRect(box, l.border ? 2 : 0, l.border ? 2 : 0);
 		p.setPen(Qt::white);
-		p.drawText(box.adjusted(5, 2, 0, 0), Qt::AlignLeft | Qt::AlignTop, QString::number(i + 1));
+		p.drawText(box, Qt::AlignCenter, QString::number(i + 1));
 	}
 	return QIcon(pm);
 }
@@ -468,22 +424,21 @@ QWidget *InputSettingsDialog::layersPage()
 	layoutsLabel->setFont(bold);
 	auto *layoutList = new QListWidget(page);
 	layoutList->setViewMode(QListView::IconMode);
-	layoutList->setIconSize(QSize(136, 76));
-	layoutList->setGridSize(QSize(150, 106));
+	layoutList->setIconSize(LayoutIconSize);
+	layoutList->setGridSize(LayoutIconSize + QSize(8, 10));
 	layoutList->setFlow(QListView::LeftToRight);
 	layoutList->setWrapping(true);
 	layoutList->setResizeMode(QListView::Adjust);
 	layoutList->setMovement(QListView::Static);
 	layoutList->setUniformItemSizes(true);
-	layoutList->setWordWrap(true);
-	for (const Layout &l : layouts())
-		new QListWidgetItem(layoutIcon(l), tr(l.name), layoutList);
+	for (const LayerLayout &l : layerLayouts())
+		(new QListWidgetItem(layoutIcon(l), QString(), layoutList))->setData(Qt::AccessibleTextRole, tr(l.name));
 	layoutsBox->addWidget(layoutsLabel);
 	layoutsBox->addWidget(layoutList, 1);
 	top->addLayout(layoutsBox, 2);
 	outer->addLayout(top);
 	connect(layoutList, &QListWidget::itemClicked, this, [this, layoutList](QListWidgetItem *item) {
-		const Layout &l = layouts()[size_t(layoutList->row(item))];
+		const LayerLayout &l = layerLayouts()[size_t(layoutList->row(item))];
 		for (size_t i = 0; i < l.layers.size(); i++)
 			engine->setPlacement(input, Input::layerSlot(int(i) + 1), l.layers[i]);
 		if (refreshPosition)

@@ -4,11 +4,14 @@
 #include "SelfTest.hpp"
 
 #include "Engine.hpp"
+#include "LayerLayouts.hpp"
 
 #include <QFileInfo>
 #include <QImage>
 
+#include <iterator>
 #include <memory>
+#include <vector>
 
 namespace {
 
@@ -97,6 +100,75 @@ void SelfTest::addBackgroundChecks()
 		for (Input *in : {st->in, st->under, st->layer})
 			if (in)
 				engine->removeInput(in);
+	});
+}
+
+// Ready-made layouts of the Layers page: every window inside the output and none over another, and
+// each one drawn where it should be (read on the pixels, all layouts in turn).
+void SelfTest::addLayoutChecks()
+{
+	struct State {
+		Input *blank = nullptr;
+		std::vector<Input *> colours;
+		QStringList wrong;
+	};
+	auto st = std::make_shared<State>();
+	static const QColor palette[] = {Qt::red,    Qt::green,          Qt::blue,           Qt::yellow, Qt::cyan,
+					 Qt::magenta, QColor(255, 128, 0), QColor(128, 0, 255), Qt::white};
+	add(0, [this, st] {
+		for (const LayerLayout &l : layerLayouts())
+			for (size_t i = 0; i < l.layers.size(); i++) {
+				const QRectF box = placementBox(l.layers[i]);
+				if (!QRectF(-0.001, -0.001, 1.002, 1.002).contains(box))
+					st->wrong << QStringLiteral("%1: %2 outside").arg(QLatin1String(l.name)).arg(i + 1);
+				for (size_t k = 0; k < i; k++)
+					if (box.adjusted(0.001, 0.001, -0.001, -0.001).intersects(placementBox(l.layers[k])))
+						st->wrong << QStringLiteral("%1: %2 over %3").arg(QLatin1String(l.name)).arg(i + 1).arg(k + 1);
+			}
+		st->blank = engine->addBlankInput();
+		for (const QColor &c : palette) {
+			st->colours.push_back(engine->addColourInput(c, QStringLiteral("layout test")));
+			engine->setLayerInput(st->blank, Input::layerSlot(int(st->colours.size())), st->colours.back());
+		}
+	});
+	for (size_t n = 0; n < layerLayouts().size(); n++) {
+		add(0, [this, st, n] {
+			const LayerLayout &l = layerLayouts()[n];
+			for (size_t i = 0; i < std::size(palette); i++) {
+				engine->setLayerEnabled(st->blank, Input::layerSlot(int(i) + 1), i < l.layers.size());
+				if (i < l.layers.size())
+					engine->setPlacement(st->blank, Input::layerSlot(int(i) + 1), l.layers[i]);
+			}
+		});
+		add(120, [this, st, n] {
+			const LayerLayout &l = layerLayouts()[n];
+			const QImage image = render(obs_scene_get_source(st->blank->scene), 1920, 1080);
+			for (size_t i = 0; i < l.layers.size() && !image.isNull(); i++) {
+				// Just inside the four corners (past a border and its round corners) and the middle.
+				const QRectF box = placementBox(l.layers[i]);
+				const QRectF px = QRectF(box.x() * image.width(), box.y() * image.height(), box.width() * image.width(),
+							 box.height() * image.height())
+							  .adjusted(14, 14, -14, -14);
+				for (const QPointF &p : {px.topLeft(), px.topRight(), px.bottomLeft(), px.bottomRight(), px.center()})
+					if (!isColour(image.pixel(p.toPoint()), palette[i])) {
+						st->wrong << QStringLiteral("%1: %2 not drawn at %3,%4")
+								     .arg(QLatin1String(l.name))
+								     .arg(i + 1)
+								     .arg(p.x(), 0, 'f', 0)
+								     .arg(p.y(), 0, 'f', 0);
+						break;
+					}
+			}
+			if (image.isNull())
+				st->wrong << QStringLiteral("no picture");
+		});
+	}
+	add(0, [this, st] {
+		check(QStringLiteral("camadas: layouts prontos, cada janela no seu lugar"), st->wrong.isEmpty(),
+		      QStringLiteral("%1 layouts; %2").arg(layerLayouts().size()).arg(st->wrong.isEmpty() ? QStringLiteral("all right") : st->wrong.mid(0, 6).join(QStringLiteral("; "))));
+		engine->removeInput(st->blank);
+		for (Input *in : st->colours)
+			engine->removeInput(in);
 	});
 }
 
