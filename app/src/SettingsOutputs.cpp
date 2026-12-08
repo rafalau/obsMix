@@ -129,7 +129,7 @@ QPushButton *overlaysButton(uint8_t *overlays, std::shared_ptr<void> owner, QWid
 
 // The gear button of an output: SRT Settings and RTSP Settings. Edits `output` (and the RTSP port
 // of all outputs) only on OK.
-bool editOutput(QWidget *parent, int number, OutputSettings *output, int *rtspPort)
+bool editOutput(QWidget *parent, AudioEngine *mixer, int number, OutputSettings *output, int *rtspPort)
 {
 	SrtSettings *settings = &output->srtSettings;
 	bool enabledValue = output->srt;
@@ -169,11 +169,22 @@ bool editOutput(QWidget *parent, int number, OutputSettings *output, int *rtspPo
 	page->addSpacing();
 	QComboBox *quality = qualityBox(settings->videoKbps, settings->audioKbps, page);
 	page->addRow(QObject::tr("Quality"), quality, true);
+	// Master or a bus that is on (the chosen one too when it was turned off since, marked).
+	auto *sound = new QComboBox(page);
+	sound->addItem(QObject::tr("Master"), 0);
+	for (int b = 0; b < AudioEngine::BusCount; b++) {
+		const bool on = mixer->bus(b).enabled;
+		if (on || settings->audioMix == b + 1)
+			sound->addItem((on ? QObject::tr("Bus %1") : QObject::tr("Bus %1 (off: no sound)")).arg(mixer->busLabel(b)), b + 1);
+	}
+	sound->setCurrentIndex(std::max(0, sound->findData(settings->audioMix)));
+	page->addRow(QObject::tr("Audio Source"), sound, true);
 	auto *hardware = new QCheckBox(QObject::tr("Use Hardware Encoder"), page);
 	hardware->setChecked(settings->hardwareEncoder);
 	page->addField(hardware);
 	page->addNote(QObject::tr("Listener: the receiver connects to this computer on the Port. Caller: this computer "
-				  "connects to the receiver. Latency: at least 4 times the ping, the same on both sides."));
+				  "connects to the receiver. Latency: at least 4 times the ping, the same on both sides. "
+				  "Audio Source lists the buses that are on in the mixer."));
 	auto modeChanged = [type, host] {
 		host->setEnabled(SrtSettings::Mode(type->currentData().toInt()) != SrtSettings::Mode::Listener);
 	};
@@ -234,6 +245,7 @@ bool editOutput(QWidget *parent, int number, OutputSettings *output, int *rtspPo
 	settings->streamId = streamId->text().trimmed();
 	settings->videoKbps = quality->currentData().toPoint().x();
 	settings->audioKbps = quality->currentData().toPoint().y();
+	settings->audioMix = sound->currentData().toInt();
 	settings->hardwareEncoder = hardware->isChecked();
 	output->srt = *enabled;
 	output->rtsp = rtspEnable->isChecked();
@@ -447,7 +459,7 @@ QWidget *SettingsDialog::outputsPage()
 			OutputSettings &o = config->outputs[size_t(i)];
 			o.srt = srt->isChecked();
 			o.rtsp = rtsp->isChecked();
-			if (editOutput(this, i + 1, &o, &config->rtspPort)) {
+			if (editOutput(this, engine->audio(), i + 1, &o, &config->rtspPort)) {
 				srt->setChecked(o.srt);
 				rtsp->setChecked(o.rtsp);
 			}

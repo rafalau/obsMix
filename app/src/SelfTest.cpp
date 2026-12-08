@@ -272,6 +272,7 @@ void SelfTest::start()
 		addOutputInputChecks();
 		addRecordOutputChecks();
 		addCleanFeedChecks();
+		addSrtAudioChecks();
 		add(0, [this] { finish(); });
 		next();
 		return;
@@ -793,6 +794,7 @@ void SelfTest::start()
 	addRecordOutputChecks();
 	addWindowChecks();
 	addCleanFeedChecks();
+	addSrtAudioChecks();
 	addScriptChecks();
 	// 9k. A new input starts silent (Audio off, no Auto, the default buses - none unless set), and Add
 	// Input's "Audio Visible in Mixer" unticked adds a video / List without a mixer channel.

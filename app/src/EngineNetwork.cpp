@@ -91,6 +91,7 @@ QJsonObject SrtSettings::toJson() const
 			   {"hardwareDecoder", hardwareDecoder},
 			   {"videoKbps", videoKbps},
 			   {"audioKbps", audioKbps},
+			   {"audioMix", audioMix},
 			   {"hardwareEncoder", hardwareEncoder}};
 }
 
@@ -111,6 +112,7 @@ SrtSettings SrtSettings::fromJson(const QJsonObject &o)
 	s.hardwareDecoder = o["hardwareDecoder"].toBool(true);
 	s.videoKbps = std::clamp(o["videoKbps"].toInt(s.videoKbps), 200, 100000);
 	s.audioKbps = std::clamp(o["audioKbps"].toInt(s.audioKbps), 32, 512);
+	s.audioMix = std::clamp(o["audioMix"].toInt(0), 0, AudioEngine::BusCount);
 	s.hardwareEncoder = o["hardwareEncoder"].toBool(true);
 	return s;
 }

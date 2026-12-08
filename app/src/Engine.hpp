@@ -347,6 +347,7 @@ struct SrtSettings {
 	// Output only
 	int videoKbps = 4000;
 	int audioKbps = 128;
+	int audioMix = 0; // what is heard: 0 = Master, 1..7 = bus A..G (silent while that bus is off)
 	bool hardwareEncoder = true;
 
 	// srt://... as FFmpeg's and OBS's SRT take it (latency in microseconds).
@@ -358,7 +359,8 @@ struct SrtSettings {
 };
 
 // One of the 4 outputs (Settings > Outputs / NDI / SRT; docs/20, docs/21): what it shows and
-// whether it goes out over NDI ("obsMix - Output N") and / or SRT. Always with the Master audio.
+// whether it goes out over NDI ("obsMix - Output N") and / or SRT. With the Master audio;
+// SRT can carry a bus instead (SrtSettings::audioMix).
 struct OutputSettings {
 	enum class Source { Program, Preview, MultiView, Input };
 	Source source = Source::Program; // Output 1 is always the Program

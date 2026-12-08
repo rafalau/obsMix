@@ -145,7 +145,7 @@ void SrtOutput::run()
 			video = VideoEncoders::create("SRT Video", vo, current.hardwareEncoder);
 			OBSDataAutoRelease as = obs_data_create();
 			obs_data_set_int(as, "bitrate", current.audioKbps);
-			audio = obs_audio_encoder_create("ffmpeg_aac", "SRT Audio", as, 0, nullptr);
+			audio = obs_audio_encoder_create("ffmpeg_aac", "SRT Audio", as, size_t(current.audioMix), nullptr);
 			OBSDataAutoRelease os = obs_data_create();
 			obs_data_set_string(os, "url", current.url().toUtf8().constData());
 			OBSDataAutoRelease srtJson = obs_data_create_from_json(

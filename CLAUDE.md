@@ -24,7 +24,7 @@ obsMix é uma **mesa de corte de vídeo ao vivo** própria — open source (GPL-
 - Cada coisa no seu módulo; `Engine` (motor) não conhece widgets; widgets não chamam libobs para ações de mídia.
 - Nada de polling rápido sem necessidade; timers da interface ≥ 33 ms, exceto o `markTimer` (15 ms, barato).
 - Código novo pequeno e legível, no arquivo do assunto (ver Estrutura); arquivo passando de ~900 linhas → dividir.
-- Depois de mexer no motor: rodar `obsmix.exe --selftest <vídeo1> <vídeo2> [foto]` (tem que dar tudo PASS — hoje 186 no Windows (2026-12-08) com o servidor RTSP de teste rodando (`scripts/rtsp-test-server.py`, `OBSMIX_SELFTEST_RTSP`; sem ele, SKIP RTSP) (o de MIDI só onde há porta MIDI de loopback) (rodam sempre em 1080p29,97, qualquer que seja o formato escolhido; use vídeos de mais de 20 s com áudio calmo ou tom puro fora de 440 Hz: música alta com batida faz o detector de estalos acusar falso, e 440 Hz é a "voz" do teste de Video Call), NDI incluso quando o runtime NDI está instalado); ao criar função de mídia nova, acrescentar a verificação dela no `SelfTest.cpp`.
+- Depois de mexer no motor: rodar `obsmix.exe --selftest <vídeo1> <vídeo2> [foto]` (tem que dar tudo PASS — hoje 187 no Windows (2026-12-08) com o servidor RTSP de teste rodando (`scripts/rtsp-test-server.py`, `OBSMIX_SELFTEST_RTSP`; sem ele, SKIP RTSP) (o de MIDI só onde há porta MIDI de loopback) (rodam sempre em 1080p29,97, qualquer que seja o formato escolhido; use vídeos de mais de 20 s com áudio calmo ou tom puro fora de 440 Hz: música alta com batida faz o detector de estalos acusar falso, e 440 Hz é a "voz" do teste de Video Call), NDI incluso quando o runtime NDI está instalado); ao criar função de mídia nova, acrescentar a verificação dela no `SelfTest.cpp`.
 - Compilar sem warnings (o OBS trata vários como erro).
 
 ### 3. A base OBS precisa continuar fácil de atualizar
@@ -80,7 +80,7 @@ obsMix é uma **mesa de corte de vídeo ao vivo** própria — open source (GPL-
 | `app/src/EngineAssets.cpp`, `AssetsWindow.*` | Assets: vídeos/imagens só para layers, sem som, em loop no ar (docs/17) |
 | `app/src/EngineColour.cpp`, `ChromaKey.*`, `InputSettingsColour.cpp`, `InputSettingsWidgets.hpp` | Colour Adjust (filtro do OBS) e Colour Key: chroma próprio por diferença de cor (`obsmix_chroma_key`, aguenta verde irregular), luma do OBS (docs/18) |
 | `app/src/EnginePhotos.cpp`, `PhotosWindow.*` | entrada Photos: pasta de imagens em slideshow com efeitos (transições do OBS), janela SlideShow (docs/19) |
-| `app/src/EngineNetwork.cpp`, `AddInputStream.cpp`, `SettingsOutputs.cpp`, `SrtOutput.*`, `SrtSender.*` | entrada SRT; saída do Output por SRT (saída própria via FFmpeg: a do OBS derruba as entradas SRT) e NDI (via `NetSender`) (docs/20) |
+| `app/src/EngineNetwork.cpp`, `AddInputStream.cpp`, `SettingsOutputs.cpp`, `SrtOutput.*`, `SrtSender.*` | entrada SRT; saída do Output por SRT (saída própria via FFmpeg: a do OBS derruba as entradas SRT; som do Master ou de um bus) e NDI (via `NetSender`) (docs/20) |
 | `app/src/Multiview.*`, `NetOutputs.hpp`, `CleanFeed.*` | 4 Outputs (Output/Preview/MultiView/Input por view da libobs, só enquanto enviados), overlays escolhidos por saída (`CleanFeed`, saída limpa), gravação de qualquer Output e a fonte MultiView (docs/21) |
 | `app/src/Omt.*`, `NetSender.*`, `app/third_party/omt/` | OMT (Open Media Transport, MIT): entrada `obsmix_omt` e saída por Output; libomt/libvmx carregadas em tempo de execução; NetSender envia NDI ou OMT (docs/22); só Windows (`Omt::Supported`), fora da versão Linux |
 | `app/src/EngineAudioInput.cpp`, `AddInputAudio.cpp` | Audio Input: microfone/placa, System Audio, Application Audio; canais 1+2/mono; Mute in Headphones no AudioEngine (docs/23) |
@@ -110,7 +110,7 @@ obsMix é uma **mesa de corte de vídeo ao vivo** própria — open source (GPL-
 & "$env:LOCALAPPDATA\Microsoft\WinGet\Links\cmake.exe" --build obs-studio/build_x64 --config RelWithDebInfo --target obsmix
 obs-studio\build_x64\rundir\RelWithDebInfo\bin\64bit\obsmix.exe --demo
 ```
-Rodar a partir da pasta `bin\64bit` (diretório de trabalho), senão a libobs não acha os `.effect` e fecha. Sem `--demo`/`--selftest` ele reabre o projeto do usuário (`%APPDATA%\obsMix\obsMix\last.obsmix`); em testes com projeto próprio, guardar e devolver esse arquivo.
+Rodar a partir da pasta `bin\64bit` (diretório de trabalho), senão a libobs não acha os `.effect` e fecha. O `--demo` usa as saídas configuradas do usuário (NDI/SRT ligados vão ao ar com a demonstração). Sem `--demo`/`--selftest` ele reabre o projeto do usuário (`%APPDATA%\obsMix\obsMix\last.obsmix`); em testes com projeto próprio, guardar e devolver esse arquivo.
 Log: `%APPDATA%\obsMix\obsMix\logs\` (o mais recente).
 
 ## Instalador do Windows

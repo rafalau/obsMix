@@ -10,7 +10,10 @@
 #include <QFileInfo>
 #include <QImage>
 
+#include <atomic>
+#include <cmath>
 #include <cstdlib>
+#include <memory>
 
 namespace {
 
@@ -276,5 +279,106 @@ void SelfTest::addCleanFeedChecks()
 	add(1500, [st] {
 		QFile::remove(st->file);
 		QDir::temp().rmdir(QStringLiteral("obsmix-selftest-record"));
+	});
+}
+
+// The sound of the SRT output (docs/20): a video only on Bus G is heard by the receiver when the
+// output carries Bus G, and not when it carries the Master; the choice comes back with the settings.
+void SelfTest::addSrtAudioChecks()
+{
+	struct State {
+		Input *music = nullptr, *received = nullptr;
+		NetOutputSettings net;
+		bool busWas = false, saved = false;
+		float bus = 0.0f, master = 0.0f;
+		size_t busSamples = 0, masterSamples = 0;
+		std::atomic<float> peak{0.0f};
+		std::atomic<size_t> samples{0};
+	};
+	constexpr int BusG = AudioEngine::BusCount - 1;
+	auto st = std::make_shared<State>();
+	auto heard = [](void *param, obs_source_t *, const audio_data *audio, bool) {
+		auto *s = static_cast<State *>(param);
+		const float *p = reinterpret_cast<const float *>(audio->data[0]);
+		float top = s->peak;
+		for (uint32_t i = 0; p && i < audio->frames; i++)
+			top = std::max(top, std::fabs(p[i]));
+		s->peak = top;
+		s->samples += audio->frames;
+	};
+	auto send = [this](int mix) {
+		NetOutputSettings test;
+		OutputSettings &out = test.outputs[0];
+		out.srt = true;
+		out.srtSettings.mode = SrtSettings::Mode::Listener;
+		out.srtSettings.port = 9921;
+		out.srtSettings.latencyMs = 120;
+		out.srtSettings.videoKbps = 2500;
+		out.srtSettings.audioMix = mix;
+		engine->setNetOutputSettings(test);
+	};
+	add(0, [this, st, send, BusG] {
+		if (files.isEmpty())
+			return;
+		AudioEngine *mixer = engine->audio();
+		st->net = engine->netOutputSettings();
+		st->busWas = mixer->bus(BusG).enabled;
+		mixer->setBusEnabled(BusG, true);
+		st->music = engine->addFileInput(files[0]);
+		if (st->music) {
+			mixer->setFollow(st->music->source, false);
+			mixer->setRouting(st->music->source, 1u << (BusG + 1));
+			mixer->setOn(st->music->source, true);
+			engine->setLooping(st->music, true);
+			if (!engine->isPlaying(st->music))
+				engine->togglePlay(st->music);
+		}
+		send(BusG + 1);
+		st->saved = SrtSettings::fromJson(engine->netOutputSettings().outputs[0].srtSettings.toJson()).audioMix == BusG + 1;
+	});
+	add(1500, [this, st, heard] {
+		SrtSettings caller;
+		caller.host = QStringLiteral("127.0.0.1");
+		caller.port = 9921;
+		caller.latencyMs = 120;
+		st->received = engine->addSrtInput(caller, QStringLiteral("selftest SRT sound"));
+		if (st->received) {
+			// Only listened to here: in the mix it would go round.
+			engine->audio()->setFollow(st->received->source, false);
+			engine->audio()->setOn(st->received->source, false);
+			obs_source_add_audio_capture_callback(st->received->source, heard, st.get());
+		}
+	});
+	auto reset = [st] {
+		st->peak = 0.0f;
+		st->samples = 0;
+	};
+	add(4000, reset);
+	add(2500, [st, send] {
+		st->bus = st->peak;
+		st->busSamples = st->samples;
+		send(0);
+	});
+	add(8000, reset); // the output starts again and the input calls again
+	add(2500, [this, st, heard, BusG] {
+		st->master = st->peak;
+		st->masterSamples = st->samples;
+		auto db = [](float v) { return v > 0.0f ? 20.0 * std::log10(double(v)) : -100.0; };
+		check(QStringLiteral("SRT: leva o som do bus escolhido, nao so o Master"),
+		      st->saved && st->busSamples > 48000 && db(st->bus) > -50.0 && st->masterSamples > 48000 && db(st->master) < -70.0,
+		      QStringLiteral("video only on Bus G: received %1 dB with Bus G (%2 samples), %3 dB with Master (%4 samples); saved %5")
+			      .arg(db(st->bus), 0, 'f', 1)
+			      .arg(st->busSamples)
+			      .arg(db(st->master), 0, 'f', 1)
+			      .arg(st->masterSamples)
+			      .arg(st->saved));
+		if (st->received) {
+			obs_source_remove_audio_capture_callback(st->received->source, heard, st.get());
+			engine->removeInput(st->received);
+		}
+		if (st->music)
+			engine->removeInput(st->music);
+		engine->audio()->setBusEnabled(BusG, st->busWas);
+		engine->setNetOutputSettings(st->net);
 	});
 }

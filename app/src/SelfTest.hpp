@@ -126,6 +126,7 @@ private:
 	void addLayoutChecks();
 	void addBackgroundChecks();       // SelfTestCaption.cpp: the colour under an input's picture (docs/16)
 	void addWindowChecks();           // SelfTestWindows.cpp: the extra windows (docs/13)
+	void addSrtAudioChecks();         // SelfTestOutput.cpp: SRT with a bus instead of Master (docs/20)
 	void addCleanFeedChecks();        // SelfTestOutput.cpp: an output without overlays (docs/21)
 	void addOutputInputChecks();      // SelfTestOutput.cpp (docs/39)
 	Input *captionIn = nullptr, *captionList = nullptr;

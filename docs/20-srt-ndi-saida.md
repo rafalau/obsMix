@@ -121,3 +121,16 @@
 - Testado no Windows: selftest 119 PASS. Entrada SRT conectada e decodificada na placa (D3D11VA); com outra
   SRT chamando uma porta vazia ao lado, a primeira continuou recebendo (244 quadros em 8 s); saída SRT ok.
 - Não testado no Windows: SRT com senha (passphrase) e modo Rendezvous.
+
+## Som da saída SRT: Master ou um bus (2026-12-08)
+
+Settings > Outputs > ⚙ da saída > SRT Settings > **Audio Source**: Master ou um dos buses A a G que estão ligados no
+mixer. Cada uma das 4 saídas tem a sua escolha. NDI, OMT e RTSP continuam com o Master.
+
+- O bus vai com o volume e o mudo dele. Se for desligado depois, o SRT segue com imagem e sem som, e o campo mostra
+  "(off: no sound)".
+- Um som estéreo por saída (não há várias faixas no mesmo SRT). Trocar a escolha reinicia a conexão daquela saída.
+- Por dentro: `SrtSettings::audioMix` (0 = Master, 1 a 7 = bus), que é a mistura da libobs que o encoder AAC lê.
+- Testado: selftest, grupo `output` (6 de 6), com a verificação nova "SRT: leva o som do bus escolhido, nao so o Master":
+  um vídeo só no Bus G chega a -18 dB com Bus G e em silêncio com Master. O campo foi visto na tela. **Não testado**: o
+  selftest completo, trocar a escolha pela janela, um receptor de fora com um bus.
