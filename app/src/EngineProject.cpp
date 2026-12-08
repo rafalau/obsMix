@@ -163,6 +163,8 @@ QJsonObject Engine::inputJson(const Input *in) const
 		o["minimized"] = true;
 	if (in->caption)
 		o["caption"] = true;
+	if (in->backColour.isValid())
+		o["background"] = in->backColour.name();
 	if (!in->triggers.isEmpty()) {
 		QJsonArray list;
 		for (const InputTrigger &t : in->triggers) {
@@ -381,6 +383,7 @@ Input *Engine::inputFromJson(const QJsonObject &o, QStringList *missingFiles)
 			in->key = key;
 		in->minimized = o["minimized"].toBool();
 		setCaption(in, o["caption"].toBool());
+		setBackColour(in, QColor(o["background"].toString())); // not there = not valid = none
 		in->triggers.clear();
 		for (const QJsonValue &v : o["triggers"].toArray()) {
 			const QJsonObject j = v.toObject();
@@ -507,6 +510,7 @@ Input *Engine::replaceInput(Input *old, Input *created)
 	created->category = old->category;
 	created->minimized = old->minimized;
 	setCaption(created, old->caption);
+	setBackColour(created, old->backColour);
 	if (old->hasTransport() && created->hasTransport()) {
 		created->autoPlay = old->autoPlay;
 		created->autoRestart = old->autoRestart;

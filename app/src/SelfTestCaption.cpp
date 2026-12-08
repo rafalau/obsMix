@@ -8,6 +8,8 @@
 #include <QFileInfo>
 #include <QImage>
 
+#include <memory>
+
 namespace {
 
 // Dark pixels in a box of the picture (fractions of its size).
@@ -21,7 +23,82 @@ int darkIn(const QImage &image, double x0, double y0, double x1, double y1)
 	return dark;
 }
 
+bool isColour(QRgb a, const QColor &b)
+{
+	return qAbs(qRed(a) - b.red()) < 12 && qAbs(qGreen(a) - b.green()) < 12 && qAbs(qBlue(a) - b.blue()) < 12;
+}
+
 } // namespace
+
+// Background (docs/16): a picture that does not fill the output (zoomed out), a colour under it, then under a key
+// background and a layer too; gone when off; comes back with the project and with Change.
+void SelfTest::addBackgroundChecks()
+{
+	struct State {
+		Input *in = nullptr, *under = nullptr, *layer = nullptr;
+		QRgb before = 0, corner = 0, middle = 0, withKey = 0, withLayer = 0, off = 0;
+	};
+	auto st = std::make_shared<State>();
+	auto at = [this, st](double x, double y) {
+		const QImage image = render(obs_scene_get_source(st->in->scene), 1920, 1080);
+		return image.isNull() ? 0u : image.pixel(int(image.width() * x), int(image.height() * y));
+	};
+	add(0, [this, st] {
+		st->in = engine->addColourInput(Qt::red, QStringLiteral("background test"));
+		st->under = engine->addColourInput(Qt::yellow, QStringLiteral("background key"));
+		st->layer = engine->addColourInput(Qt::cyan, QStringLiteral("background layer"));
+		Placement half;
+		half.zoom = 0.5;
+		engine->setPlacement(st->in, 0, half);
+	});
+	add(300, [this, st, at] {
+		st->before = at(0.05, 0.5);
+		engine->setBackColour(st->in, Qt::blue);
+	});
+	add(300, [this, st, at] {
+		st->corner = at(0.05, 0.5);
+		st->middle = at(0.5, 0.5);
+		// Added after the colour: each has to land above it.
+		Placement strip;
+		strip.zoom = 0.2;
+		strip.panX = -0.8;
+		engine->setKeyBackground(st->in, st->under, nullptr);
+		engine->setPlacement(st->in, Input::KeyBackground, strip);
+		engine->setLayerInput(st->in, 1, st->layer);
+		Placement small;
+		small.zoom = 0.2;
+		engine->setPlacement(st->in, 1, small);
+	});
+	add(300, [this, st, at] {
+		st->withKey = at(0.1, 0.5);
+		st->withLayer = at(0.5, 0.5);
+		Input *copy = engine->inputFromJson(engine->inputJson(st->in), nullptr);
+		const bool back = copy && copy->backColour == QColor(Qt::blue) && copy->backItem;
+		Input *changed = copy ? engine->replaceInput(copy, engine->addColourInput(Qt::green, QStringLiteral("background changed"))) : nullptr;
+		const bool kept = changed && changed->backColour == QColor(Qt::blue) && changed->backItem;
+		if (changed)
+			engine->removeInput(changed);
+		const bool order = isColour(st->withKey, Qt::yellow) && isColour(st->withLayer, Qt::cyan) &&
+				   isColour(at(0.35, 0.5), Qt::red) && isColour(at(0.95, 0.5), Qt::blue);
+		check(QStringLiteral("fundo: a cor preenche em volta da imagem, embaixo de tudo, volta com o projeto e com Change"),
+		      qAlpha(st->before) == 0 && isColour(st->corner, Qt::blue) && isColour(st->middle, Qt::red) && order &&
+			      back && kept,
+		      QStringLiteral("alpha before %1, around %2, picture %3, key background %4, layer %5, read back %6, after Change %7")
+			      .arg(qAlpha(st->before))
+			      .arg(QColor(st->corner).name(), QColor(st->middle).name(), QColor(st->withKey).name(), QColor(st->withLayer).name())
+			      .arg(back)
+			      .arg(kept));
+		engine->setBackColour(st->in, QColor());
+	});
+	add(300, [this, st, at] {
+		st->off = at(0.95, 0.5);
+		check(QStringLiteral("fundo: desligado, volta a ser transparente"), qAlpha(st->off) == 0,
+		      QStringLiteral("alpha %1").arg(qAlpha(st->off)));
+		for (Input *in : {st->in, st->under, st->layer})
+			if (in)
+				engine->removeInput(in);
+	});
+}
 
 void SelfTest::addCaptionChecks()
 {

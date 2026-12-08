@@ -282,6 +282,11 @@ struct Input {
 	OBSSourceAutoRelease captionSource;
 	obs_sceneitem_t *captionItem = nullptr; // owned by `scene`
 	QString captionShown;                   // its text now
+	// Background (Input Settings > General): a colour filling the output under everything in `scene`, seen where
+	// the picture does not reach (a phone held upright) or is transparent. Not valid = none.
+	QColor backColour;
+	OBSSourceAutoRelease backSource;
+	obs_sceneitem_t *backItem = nullptr; // owned by `scene`
 	QVector<InputTrigger> triggers;         // Input Settings > Triggers (InputTriggers.cpp)
 	// The filters doing them, one per source that draws the input (media player, List images).
 	std::array<OBSSourceAutoRelease, 3> keyFilters, adjustFilters;
@@ -679,6 +684,7 @@ public:
 	bool changeInputFile(Input *input, const QString &path);
 	void setInputColour(Input *input, const QColor &colour); // Colour input
 	void renameInput(Input *input, const QString &name);
+	void setBackColour(Input *input, const QColor &colour); // the colour under its picture; QColor() = none
 	void setCaption(Input *input, bool on); // Show Caption (the input's name at the bottom)
 	void setTriggers(Input *input, const QVector<InputTrigger> &triggers); // saved with the project
 	void updateCaption(Input *input);       // the caption follows the input's name (a List: its video)
@@ -945,6 +951,7 @@ private:
 	void finishSwap(Input *newProgram, int durationMs);
 	void autoPlay(Input *input);
 	// Layers (EngineLayers.cpp)
+	void applyBackSize(Input *input);
 	void applyPlacement(Input *input, int layer);
 	void applyAllPlacements(); // after the output size changed
 	void clearLayersShowing(const Input *removed);

@@ -244,11 +244,14 @@ void Engine::setLayerTarget(Input *input, int layer, obs_source_t *target)
 	if (!l.item && l.proxy) {
 		l.item = obs_scene_add(input->scene, l.proxy);
 		if (l.item && layer == Input::KeyBackground) {
-			// The key background goes under everything, the main picture included.
-			obs_sceneitem_set_order(l.item, OBS_ORDER_MOVE_BOTTOM);
+			// The key background goes under everything, the main picture included; only the input's
+			// background colour is lower.
+			obs_sceneitem_set_order_position(l.item, input->backItem ? 1 : 0);
 		} else if (l.item) {
-			// Above the key background, the main picture and the lower layers, below the higher ones.
+			// Above the background colour, the key background, the main picture and the lower layers, below the higher ones.
 			int below = input->layers[size_t(Input::KeyBackground - 1)].item ? 2 : 1;
+			if (input->backItem)
+				below++;
 			for (int i = 0; i < layer - 1; i++)
 				if (input->layers[size_t(i)].item)
 					below++;
@@ -357,9 +360,11 @@ void Engine::applyPlacement(Input *input, int layer)
 
 void Engine::applyAllPlacements()
 {
-	for (const auto &input : inputList)
+	for (const auto &input : inputList) {
+		applyBackSize(input.get());
 		for (int layer = 0; layer <= Input::SlotCount; layer++)
 			applyPlacement(input.get(), layer);
+	}
 }
 
 void Engine::clearLayersShowing(const Input *removed)
@@ -466,6 +471,44 @@ void Engine::applyLayersJson(Input *input, const QJsonArray &layers, const std::
 			setLayerInput(input, layer, source);
 		setLayerCaption(input, layer, o["caption"].toBool());
 	}
+}
+
+// Background: a colour source as big as the output, at the very bottom of the input's scene. Kept (hidden)
+// once made, so the layers' order never changes on air.
+void Engine::setBackColour(Input *input, const QColor &colour)
+{
+	if (!input || !input->scene || input->backColour == colour)
+		return;
+	input->backColour = colour;
+	if (colour.isValid()) {
+		OBSDataAutoRelease s = obs_data_create();
+		obs_data_set_int(s, "color", 0xFF000000u | (uint32_t(colour.blue()) << 16) | (uint32_t(colour.green()) << 8) |
+						     uint32_t(colour.red())); // ABGR
+		if (input->backSource) {
+			obs_source_update(input->backSource, s);
+		} else {
+			const QByteArray name = QStringLiteral("%1 background").arg(input->name).toUtf8();
+			input->backSource = obs_source_create_private("color_source", name.constData(), s);
+			if (input->backSource)
+				input->backItem = obs_scene_add(input->scene, input->backSource);
+			if (input->backItem)
+				obs_sceneitem_set_order(input->backItem, OBS_ORDER_MOVE_BOTTOM);
+			applyBackSize(input);
+		}
+	}
+	if (input->backItem)
+		obs_sceneitem_set_visible(input->backItem, colour.isValid());
+	emit stateChanged(); // the project autosaves
+}
+
+void Engine::applyBackSize(Input *input)
+{
+	if (!input->backItem)
+		return;
+	vec2 size;
+	vec2_set(&size, float(width), float(height));
+	obs_sceneitem_set_bounds_type(input->backItem, OBS_BOUNDS_STRETCH);
+	obs_sceneitem_set_bounds(input->backItem, &size);
 }
 
 // Show Caption: a caption source (as big as the output, the box drawn at the bottom) on top of the

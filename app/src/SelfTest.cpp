@@ -278,6 +278,7 @@ void SelfTest::start()
 	}
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("caption")) {
 		addCaptionChecks();
+	addBackgroundChecks();
 		add(0, [this] { finish(); });
 		next();
 		return;
@@ -778,6 +779,7 @@ void SelfTest::start()
 	addListEmptyChecks();
 	addAssetReloadChecks();
 	addCaptionChecks();
+	addBackgroundChecks();
 	addTransitionChecks();
 	addOutputInputChecks();
 	addRecordOutputChecks();

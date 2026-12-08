@@ -256,7 +256,11 @@ QImage Engine::pictureWithoutKey(Input *input)
 	const bool backgroundShown = background && obs_sceneitem_visible(background);
 	if (backgroundShown)
 		obs_sceneitem_set_visible(background, false);
+	if (input->backItem)
+		obs_sceneitem_set_visible(input->backItem, false);
 	const QImage image = snapshot(input->sceneSource(), width, height);
+	if (input->backItem)
+		obs_sceneitem_set_visible(input->backItem, input->backColour.isValid());
 	if (backgroundShown)
 		obs_sceneitem_set_visible(background, true);
 	input->colourKey = saved;

@@ -25,6 +25,8 @@
 #include <QPixmap>
 #include <QPushButton>
 
+#include <memory>
+
 namespace {
 
 // What the input shows, in words ("Source" line).
@@ -298,6 +300,35 @@ QWidget *InputSettingsDialog::generalPage(const QStringList &categoryNames)
 		};
 		connect(flipH, &QCheckBox::toggled, this, [apply](bool on) { apply(true, on); });
 		connect(flipV, &QCheckBox::toggled, this, [apply](bool on) { apply(false, on); });
+	}
+
+	// Background: a colour where the picture does not reach (a phone held upright) or is transparent.
+	if (input->scene && input->type != InputType::Colour && (obs_source_get_output_flags(input->source) & OBS_SOURCE_VIDEO)) {
+		auto *row = new QHBoxLayout;
+		row->setSpacing(12);
+		auto *fill = new QCheckBox(tr("Fill around the picture with a colour"), page);
+		fill->setChecked(input->backColour.isValid());
+		auto *swatch = new QPushButton(page);
+		swatch->setObjectName("swatch");
+		auto colour = std::make_shared<QColor>(input->backColour.isValid() ? input->backColour : QColor(Qt::black));
+		auto paint = [swatch, colour] {
+			swatch->setStyleSheet(QStringLiteral("QPushButton#swatch { background: %1; border: 1px solid #A3ABBA; }").arg(colour->name()));
+		};
+		paint();
+		connect(fill, &QCheckBox::toggled, this, [this, colour](bool on) { engine->setBackColour(input, on ? *colour : QColor()); });
+		connect(swatch, &QPushButton::clicked, this, [this, colour, paint, fill] {
+			const QColor c = QColorDialog::getColor(*colour, this, tr("Background"));
+			if (!c.isValid())
+				return;
+			*colour = c;
+			paint();
+			fill->setChecked(true); // choosing a colour is wanting it
+			engine->setBackColour(input, c);
+		});
+		row->addWidget(fill);
+		row->addWidget(swatch);
+		row->addStretch(1);
+		page->addRow(tr("Background"), row);
 	}
 
 	// Show Caption: the input's name in a rounded box at the bottom of its picture (docs/33).

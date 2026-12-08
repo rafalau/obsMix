@@ -167,3 +167,17 @@ Referência: no programa de referência Trial da máquina foram vistas as págin
 escrita sRGB fica desligada nesse desenho final. Conferido na tela (CENARIO 2 no Preview e dentro do WIPE ESTUDIO:
 mesma cor) e no `--selftest` ("camadas: layer com borda mantem a cor": azul 20,20,220 sai 20,20,220). Não testado
 no Windows (lá o D3D grava pelo mesmo caminho; conferir se a cor continua certa).
+
+## Cor de fundo do input (2026-12-08)
+
+⚙ do input > General > **Background: Fill around the picture with a colour**. Preenche com uma cor o que a imagem não
+cobre (celular em pé numa Video Call, imagem com zoom menor) ou deixa transparente. Antes, esse espaço ficava sempre
+transparente.
+
+- Clicar no quadrado escolhe a cor e já liga a opção. Vale na hora, também no ar. Não aparece no input do tipo Colour.
+- Por dentro: `Engine::setBackColour`, uma `color_source` do tamanho da saída, embaixo de tudo na cena do input (do
+  fundo do Colour Key também). Depois de criada ela só é escondida, para a ordem das layers não mudar no ar.
+- Salva no projeto (`background`) e mantida no Clone e no Change. O conta-gotas do Colour Key não a enxerga.
+- Verificações no `SelfTestCaption.cpp` (2, grupo `caption`): ordem com fundo do key e layer, projeto, Change, desligar.
+- Testado: grupo `caption` (5 de 5) e a página na demonstração. **Falta**: selftest completo, escolher a cor pela
+  janela de cores e uma chamada de verdade com o celular em pé.

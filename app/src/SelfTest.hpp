@@ -123,6 +123,7 @@ private:
 	void addTransitionChecks();       // SelfTestTransitions.cpp
 	void addScriptChecks();           // SelfTestScripts.cpp (docs/40)
 	void addRecordOutputChecks();     // SelfTestOutput.cpp: recording Output 4 (docs/21)
+	void addBackgroundChecks();       // SelfTestCaption.cpp: the colour under an input's picture (docs/16)
 	void addWindowChecks();           // SelfTestWindows.cpp: the extra windows (docs/13)
 	void addCleanFeedChecks();        // SelfTestOutput.cpp: an output without overlays (docs/21)
 	void addOutputInputChecks();      // SelfTestOutput.cpp (docs/39)
