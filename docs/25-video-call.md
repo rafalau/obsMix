@@ -494,3 +494,46 @@ convidado oferecem. **Back to Automatic** volta tudo ao automático.
 - **Placeholder da chamada**: input de Video Call sem convidado conectado mostra, nos tiles e no Preview (nunca no ar),
   a imagem "WAITING FOR GUEST" (câmera, verde-azulado) em vez de preto (`Placeholder::Kind::Call`). Some quando o
   convidado conecta; confere a cada ciclo do timer da janela.
+
+## Imagem e som do convidado num relógio só (lip sync, 2026-12-07)
+
+O som do convidado perdia a sincronia com a imagem quando a internet dele oscilava. Cada fluxo tinha o seu
+relógio: o atraso do som crescia nas paradas da rede, e a imagem não acompanhava. O programa de referência usa um
+relógio só para os dois, e agora o obsMix faz igual (`VideoCallMedia.cpp`):
+
+- **Quem manda é o som** (`AudioTimeline`). Cada imagem decodificada espera, numa fila da thread de decodificação, até
+  a hora em que toca o som do mesmo instante (`AudioTimeline::playout`). A fonte passou a ser *unbuffered*: a libobs
+  mostra cada imagem assim que ela é entregue.
+- **Qual som é "do mesmo instante"** vem dos RTCP Sender Reports do convidado (`StreamMap`: tempo RTP do vídeo →
+  tempo RTP do áudio). A correspondência só muda se os relatórios a moverem mais de 20 ms.
+- **Imagem atrasada**: o atraso de que as imagens precisam (95 % dos últimos 5 s, mais 15 ms; `PictureNeed`) vai
+  para o som. Ele ganha um pouco de silêncio **só em blocos quietos** e não é encurtado abaixo disso. Uma imagem
+  espera no máximo 600 ms.
+- **Sem som** (microfone tirado, nada há 1 s) ou antes dos relatórios: a imagem segue o próprio relógio, como antes.
+- **Convidado sai**: as imagens que esperavam são descartadas antes de a entrada ficar preta (a própria thread de
+  decodificação limpa a entrada).
+- **Log** (a cada 5 min): imagens mostradas com o seu som e atrasadas, silêncio posto para a imagem, atraso de que a
+  imagem precisa.
+
+**Selftest**:
+
+- A página de teste do convidado, quando recebe `selftest:pulse` no chat, troca o tom por um bipe de 200 ms no
+  início de cada segundo do relógio dela; `selftest:tone` volta ao tom contínuo.
+- O obsMix mede quando cada bipe chega à entrada (callback de áudio da fonte) e compara com o atraso da imagem, lido
+  do relógio desenhado nela.
+- Rede instável simulada na chegada (`VideoCall::testNetwork`): atraso variável de até cerca de 80 ms e paradas de
+  150 a 350 ms a cada 3 a 7 s.
+- Em sincronia, a medida dá cerca de +30 ms: o instantâneo e a captura do canvas somam cerca de meio quadro cada.
+
+| | Rede boa | Rede instável |
+|---|---|---|
+| Antes | imagem +25 ms | imagem −40 ms (adiantada; o som tinha atrasado) |
+| Agora | +34 ms | +43 ms (0 imagens atrasadas) |
+
+**Não testado**: com convidado real em internet ruim e câmera de verdade.
+
+**Próximas etapas** (vindas do programa de referência):
+
+- NACK (pedir de volta o pacote perdido) e nunca decodificar imagem quebrada;
+- FEC do Opus e reconstrução do som perdido, com teto de 200 ms no buffer do som;
+- bitrate do convidado guiado pela perda (REMB).

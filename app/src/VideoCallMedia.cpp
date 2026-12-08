@@ -15,9 +15,12 @@ extern "C" {
 }
 
 #include <algorithm>
-#include <vector>
 #include <chrono>
+#include <cmath>
+#include <cstdint>
 #include <cstdlib>
+#include <iterator>
+#include <vector>
 
 namespace VideoCallImpl {
 
@@ -96,6 +99,7 @@ bool AudioTimeline::place(uint32_t rtp, uint64_t arrival, uint32_t samples, bool
 		std::nth_element(sorted.begin(), sorted.begin() + k, sorted.begin() + count);
 		target = sorted[k] + Margin;
 	}
+	const int64_t want = std::max(target, follow);
 	out.keep = samples;
 	if (next < a || (lost && expected < a)) {
 		// Late: what was sent has already been played, so the gap is already silent. The sound starts again
@@ -104,8 +108,17 @@ bool AudioTimeline::place(uint32_t rtp, uint64_t arrival, uint32_t samples, bool
 		out.silence = 0;
 		next = std::max({next, a + Headroom, expected + Jump});
 		inserts++;
-	} else if (quiet && next - media > target + Slack) { // more delay than needed: shorten a quiet block
-		const int64_t extra = next - media - target;
+	} else if (quiet && follow > 0 && next - media < follow - Slack) {
+		// The pictures need more delay than the sound has (lip sync): a little silence before a quiet
+		// block, a block's length at most.
+		const int64_t add = std::min<int64_t>(follow - (next - media), int64_t(samples) * 1000000000LL / Rate);
+		const uint32_t extra = uint32_t(add * Rate / 1000000000LL);
+		out.silence += extra;
+		next += int64_t(extra) * 1000000000LL / Rate;
+		if (extra)
+			grows++;
+	} else if (quiet && next - media > want + Slack) { // more delay than needed: shorten a quiet block
+		const int64_t extra = next - media - want;
 		const uint32_t cut = uint32_t(std::min<int64_t>(int64_t(samples), extra * Rate / 1000000000LL));
 		out.keep = samples - cut;
 		if (cut)
@@ -115,6 +128,45 @@ bool AudioTimeline::place(uint32_t rtp, uint64_t arrival, uint32_t samples, bool
 	next += int64_t(out.keep) * 1000000000LL / Rate;
 	nextRtp = rtp + samples;
 	return true;
+}
+
+bool AudioTimeline::playout(uint32_t rtp, int64_t &media, int64_t &at) const
+{
+	if (!set)
+		return false;
+	media = mediaTime(rtp);
+	at = next + int64_t(int32_t(rtp - nextRtp)) * 1000000000LL / Rate;
+	return true;
+}
+
+void StreamMap::update(uint64_t audioNtp, uint32_t audioRtp_, uint64_t videoNtp, uint32_t videoRtp)
+{
+	// The audio RTP time at the video report's instant.
+	const double seconds = double(int64_t(videoNtp - audioNtp)) / 4294967296.0;
+	const uint32_t audioAtVideo = audioRtp_ + uint32_t(int64_t(std::llround(seconds * 48000)));
+	if (set && std::abs(int32_t(audioAtVideo - audioRtp(videoRtp))) <= 960) {
+		audio = audioRtp(videoRtp); // the same mapping from a newer point (RTP times wrap)
+		video = videoRtp;
+		return;
+	}
+	set = true;
+	audio = audioAtVideo;
+	video = videoRtp;
+}
+
+void PictureNeed::add(int64_t delay)
+{
+	delays[at] = delay;
+	at = (at + 1) % History;
+	count = std::min(count + 1, History);
+	if (++since < 10 && count >= 10)
+		return;
+	since = 0;
+	std::array<int64_t, History> sorted;
+	std::copy(delays.begin(), delays.begin() + count, sorted.begin());
+	const size_t k = (count - 1) * 95 / 100;
+	std::nth_element(sorted.begin(), sorted.begin() + k, sorted.begin() + count);
+	value = std::clamp<int64_t>(sorted[k] + PictureMarginNs, 0, MaxPictureHoldNs);
 }
 
 void RtpGuard::incoming(rtc::message_vector &messages, const rtc::message_callback &)
@@ -292,9 +344,43 @@ void Call::push(Packet packet)
 			packets.clear(); // behind: start again from a keyframe
 			wantKeyframe = true;
 		}
-		packets.push_back(std::move(packet));
+		if (const int jitter = testJitterMs.load(); jitter > 0 && !packet.data.empty()) {
+			testNetwork(packet, jitter);
+			auto at = packets.end();
+			while (at != packets.begin() && std::prev(at)->arrival > packet.arrival)
+				--at;
+			packets.insert(at, std::move(packet));
+		} else {
+			packets.push_back(std::move(packet));
+		}
 	}
 	packetWake.notify_one();
+}
+
+// --selftest: what an unsteady network does to the arrival: a delay that varies by up to about
+// `jitter` ms (more for the picture, whose frames are many packets), and a hold of 150-350 ms every
+// 3-7 s (everything sent in it arrives at its end). Each stream stays in order.
+void Call::testNetwork(Packet &packet, int jitter)
+{
+	auto random = [this] { // 0..1
+		testRandom = testRandom * 1103515245u + 12345u;
+		return double((testRandom >> 8) & 0xFFFF) / 65535.0;
+	};
+	const uint64_t t = packet.arrival, ms = 1000000;
+	if (!testNextHold)
+		testNextHold = t + 3000 * ms;
+	if (t >= testNextHold) {
+		testHoldEnd = t + uint64_t((150 + random() * 200) * double(ms));
+		testNextHold = t + uint64_t((3000 + random() * 4000) * double(ms));
+	}
+	double delay = 10 + random() * random() * jitter + (packet.video ? random() * jitter / 2 : 0);
+	uint64_t arrival = t + uint64_t(delay * double(ms));
+	if (t < testHoldEnd)
+		arrival = std::max(arrival, testHoldEnd);
+	uint64_t &last = testLast[packet.video ? 1 : 0];
+	arrival = std::max(arrival, last);
+	last = arrival;
+	packet.arrival = arrival;
 }
 
 void Call::decodeLoop()
@@ -305,22 +391,68 @@ void Call::decodeLoop()
 	AVFrame *frame = av_frame_alloc();
 	Clock videoClock(90000);
 	AudioTimeline audioTime;
-	while (true) {
-		Packet p;
-		{
-			std::unique_lock<std::mutex> lock(packetMutex);
-			packetWake.wait(lock, [this] { return stop || !packets.empty(); });
-			if (stop)
-				break;
-			p = std::move(packets.front());
-			packets.pop_front();
+	StreamMap streams;
+	PictureNeed need;
+	uint64_t lastSound = 0;
+	// Decoded pictures waiting for their time: shown when the sound of the same instant plays (one
+	// clock for both, as the sound decides it), never before; libobs shows each as it comes
+	// (unbuffered source).
+	struct Held {
+		uint64_t due;
+		AVFrame *frame;
+	};
+	std::deque<Held> held;
+	auto show = [&](bool all) {
+		const uint64_t t = now();
+		while (!held.empty() && (all || held.front().due <= t + 1000000)) {
+			outputPicture(source, held.front().frame, t);
+			av_frame_free(&held.front().frame);
+			held.pop_front();
 		}
-		if (resetDecoders.exchange(false)) {
+	};
+	auto dropHeld = [&] {
+		for (Held &h : held)
+			av_frame_free(&h.frame);
+		held.clear();
+	};
+	while (!stop) {
+		if (resetDecoders.exchange(false)) { // (also: the guest left - nothing held may be shown)
 			avcodec_free_context(&video);
 			avcodec_free_context(&audio);
 			videoClock.reset();
 			audioTime.reset();
+			streams = {};
+			need.reset();
+			lastSound = 0;
+			dropHeld();
+			if (clearPicture.exchange(false))
+				obs_source_output_video(source, nullptr);
 		}
+		show(false);
+		Packet p;
+		bool have = false;
+		{
+			std::unique_lock<std::mutex> lock(packetMutex);
+			const uint64_t t = now();
+			uint64_t wake = held.empty() ? UINT64_MAX : held.front().due;
+			if (!packets.empty()) {
+				if (packets.front().arrival <= t) {
+					p = std::move(packets.front());
+					packets.pop_front();
+					have = true;
+				} else {
+					wake = std::min(wake, packets.front().arrival); // (--selftest's network model)
+				}
+			}
+			if (!have && !stop) {
+				if (wake == UINT64_MAX)
+					packetWake.wait(lock);
+				else if (wake > t)
+					packetWake.wait_for(lock, std::chrono::nanoseconds(wake - t));
+			}
+		}
+		if (!have)
+			continue;
 		if (resetVideoDecoder.exchange(false))
 			avcodec_free_context(&video); // its clock goes on: no jump in the picture's timing
 		// A lost RTP packet can leave a picture with nothing in it (its only fragment with a start is gone).
@@ -356,8 +488,13 @@ void Call::decodeLoop()
 				continue;
 			}
 		}
-		// No lip-sync holds (they moved the timestamps back and forth): each stream on its own clock.
-		const uint64_t timestamp = p.video ? videoClock.map(p.rtp, p.arrival) : 0;
+		// The picture's own timing, for when it cannot follow the sound.
+		const uint64_t ownTime = p.video ? videoClock.map(p.rtp, p.arrival) : 0;
+		if (p.video) {
+			std::lock_guard<std::mutex> lock(reportMutex);
+			if (reports[0].set && reports[1].set)
+				streams.update(reports[0].ntp, reports[0].rtp, reports[1].ntp, reports[1].rtp);
+		}
 		uint32_t audioRtp = p.rtp; // the next block's RTP time (a packet may hold more than one)
 		while (avcodec_receive_frame(ctx, frame) == 0) {
 			if (p.video) {
@@ -368,8 +505,35 @@ void Call::decodeLoop()
 					     frame->width, frame->height);
 				videoWidth = frame->width;
 				videoHeight = frame->height;
-				outputPicture(source, frame, timestamp);
 				videoFrames++;
+				// When: with the sound of the same instant (the guest's sender reports say which), or
+				// on its own clock while there is no sound.
+				const uint64_t t = now();
+				uint64_t due = ownTime;
+				int64_t media = 0, at = 0;
+				const bool sound = lastSound && t - lastSound < SoundGoneNs;
+				if (sound && streams.set && audioTime.playout(streams.audioRtp(p.rtp), media, at)) {
+					need.add(int64_t(t) - media);
+					audioTime.follow = need.value;
+					pictureNeedMs = int(need.value / 1000000);
+					due = uint64_t(std::max<int64_t>(at, 0));
+					picturesSynced++;
+					if (due + 5000000 < t)
+						picturesLate++;
+				} else {
+					audioTime.follow = 0;
+				}
+				due = std::clamp(due, t, t + uint64_t(MaxPictureHoldNs));
+				if (!held.empty())
+					due = std::max(due, held.back().due); // in order
+				if (held.size() >= MaxHeldPictures) {
+					outputPicture(source, held.front().frame, t);
+					av_frame_free(&held.front().frame);
+					held.pop_front();
+				}
+				held.push_back({due, av_frame_clone(frame)});
+				if (!held.back().frame)
+					held.pop_back();
 			} else {
 				AudioTimeline::Place place;
 				if (frame->nb_samples > 0 &&
@@ -379,16 +543,19 @@ void Call::decodeLoop()
 						outputSilence(source, std::min<uint32_t>(place.silence, AudioTimeline::Rate), channels,
 							      place.timestamp - uint64_t(place.silence) * 1000000000ULL / AudioTimeline::Rate);
 					outputSound(source, frame, place.timestamp, place.keep);
+					lastSound = now();
 				}
 				audioRtp += uint32_t(std::max(frame->nb_samples, 0));
 				audioInserts = audioTime.inserts;
 				audioTrims = audioTime.trims;
+				audioGrows = audioTime.grows;
 				audioLostSamples = audioTime.lostSamples;
 				audioFrames++;
 			}
 			av_frame_unref(frame);
 		}
 	}
+	dropHeld();
 	av_frame_free(&frame);
 	av_packet_free(&packet);
 	avcodec_free_context(&video);

@@ -78,6 +78,15 @@ Recovery recovery(obs_source_t *source);
 void testBreakPicture(obs_source_t *source);
 // --selftest: an empty picture, as a lost packet leaves; the next ones must go on.
 void testEmptyPicture(obs_source_t *source);
+// --selftest: an unsteady network on what arrives from the guest (jitter in ms, 0 = off).
+void testNetwork(obs_source_t *source, int jitterMs);
+// Lip sync: pictures shown with the sound of their instant, those that came after it, silence put
+// in so the sound waits for the picture, and the delay the pictures need (against the sound).
+struct Sync {
+	quint64 picturesSynced = 0, picturesLate = 0, soundLengthened = 0, soundLate = 0;
+	int pictureNeedMs = 0;
+};
+Sync sync(obs_source_t *source);
 
 // Return feed (Engine, EngineCall.cpp). The sink can be called from any thread, also after the
 // input is gone (then it does nothing).

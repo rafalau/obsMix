@@ -236,14 +236,16 @@ void Call::updateStats()
 		blog(LOG_INFO,
 		     "[obsMix Call] '%s': video RTP %llu, lost %llu, padded %llu (padding only %llu), other type %llu, "
 		     "broken %llu; %llu pictures, %llu empty, %llu decoder errors, keyframe asks %llu; sound: late (silence put in) %llu, "
-		     "shortened %llu, lost %llu ms",
+		     "shortened %llu, lost %llu ms, lengthened for the picture %llu; pictures with their sound %llu (late %llu), "
+		     "picture delay %d ms",
 		     obs_source_get_name(source), (unsigned long long)videoRtp->packets.load(), (unsigned long long)videoRtp->lost.load(),
 		     (unsigned long long)videoRtp->padded.load(), (unsigned long long)videoRtp->paddingOnly.load(),
 		     (unsigned long long)videoRtp->otherType.load(), (unsigned long long)videoRtp->broken.load(),
 		     (unsigned long long)vf, (unsigned long long)emptyPictures.load(), (unsigned long long)decodeErrors.load(),
 		     (unsigned long long)keyframeAsks.load(),
 		     (unsigned long long)audioInserts.load(), (unsigned long long)audioTrims.load(),
-		     (unsigned long long)(audioLostSamples.load() / 48));
+		     (unsigned long long)(audioLostSamples.load() / 48), (unsigned long long)audioGrows.load(),
+		     (unsigned long long)picturesSynced.load(), (unsigned long long)picturesLate.load(), pictureNeedMs.load());
 	}
 	if (!stalled) {
 		if (stallReported) { // the picture came back by itself
@@ -698,8 +700,11 @@ void Call::dropPeer(bool takeNext)
 	connectDeadline = 0;
 	if ((guestConnected || takeNext) && !stop) {
 		guestConnected = false;
+		// No frozen picture of someone who left: the decode thread drops the pictures waiting for
+		// their time, then clears the input.
+		clearPicture = true;
 		resetDecoders = true;
-		obs_source_output_video(source, nullptr); // no frozen picture of someone who left
+		packetWake.notify_one();
 	}
 	if (!takeNext)
 		return;
@@ -854,7 +859,8 @@ void *callCreate(obs_data_t *settings, obs_source_t *source)
 	Call *c = holder->call.get();
 	c->source = source;
 	callUpdate(holder, settings);
-	obs_source_set_async_unbuffered(source, false); // shown on the guest's clock (smooth)
+	// Each picture is handed over at its time (with its sound, decodeLoop): libobs shows it as it comes.
+	obs_source_set_async_unbuffered(source, true);
 	c->decoder = std::thread(&Call::decodeLoop, c);
 	c->returnAudioThread = std::thread(&Call::returnAudioLoop, c);
 	c->thread = new QThread;
@@ -1052,6 +1058,25 @@ void VideoCall::testBreakPicture(obs_source_t *source)
 {
 	if (Call *c = callOf(source))
 		c->testBrokenUntilRestart = c->senderRestarts + 1;
+}
+
+void VideoCall::testNetwork(obs_source_t *source, int jitterMs)
+{
+	if (Call *c = callOf(source))
+		c->testJitterMs = jitterMs;
+}
+
+VideoCall::Sync VideoCall::sync(obs_source_t *source)
+{
+	Sync out;
+	if (Call *c = callOf(source)) {
+		out.picturesSynced = c->picturesSynced;
+		out.picturesLate = c->picturesLate;
+		out.soundLengthened = c->audioGrows;
+		out.soundLate = c->audioInserts;
+		out.pictureNeedMs = c->pictureNeedMs;
+	}
+	return out;
 }
 
 void VideoCall::testEmptyPicture(obs_source_t *source)

@@ -9,6 +9,8 @@
 #include "VideoCall.hpp"
 #include "VideoCallInternal.hpp"
 
+#include <util/platform.h>
+
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -20,6 +22,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <mutex>
 #include <random>
 #include <vector>
 
@@ -94,6 +97,98 @@ void stopProcessTree(QProcess *process)
 }
 
 } // namespace
+
+// The test guest's beeps (one at the start of each second of its clock) as they reach the input:
+// the obsMix time (ns) each starts at. Runs on libobs' audio thread.
+struct SelfTest::CallPulses {
+	std::mutex mutex;
+	std::vector<uint64_t> onsets;
+	uint64_t lastLoud = 0;
+};
+
+namespace {
+
+void callPulseAudio(void *param, obs_source_t *, const audio_data *audio, bool)
+{
+	auto *w = static_cast<SelfTest::CallPulses *>(param);
+	const float *s = reinterpret_cast<const float *>(audio->data[0]);
+	if (!s)
+		return;
+	const uint64_t rate = audio_output_get_sample_rate(obs_get_audio());
+	std::lock_guard<std::mutex> lock(w->mutex);
+	for (uint32_t i = 0; i < audio->frames; i++) {
+		if (std::fabs(s[i]) < 0.05f)
+			continue;
+		const uint64_t t = audio->timestamp + uint64_t(i) * 1000000000ULL / rate;
+		if (t > w->lastLoud + 400000000ULL)
+			w->onsets.push_back(t);
+		w->lastLoud = t;
+	}
+}
+
+} // namespace
+
+// Lip sync, measured: the picture's delay (its clock against this machine's, read from snapshots)
+// against the sound's (each beep against the second it was made for). Positive: the picture after
+// the sound. Measured in sync, it reads about +30 ms: a snapshot shows a picture up to a frame after
+// it came, and the test page's canvas is taken up to a frame after it is drawn (+16 ms each, on average).
+// Before the picture followed the sound: +25 ms, and -40 ms with the unsteady network.
+void SelfTest::measureCallSync(const QString &name, bool unsteady)
+{
+	add(0, [this] {
+		{
+			std::lock_guard<std::mutex> lock(callPulses->mutex);
+			callPulses->onsets.clear();
+		}
+		callDelays.clear();
+		for (int i = 0; i < 25; i++)
+			QTimer::singleShot(i * 160, this, [this] {
+				if (!callInput)
+					return;
+				const QImage picture = engine->snapshot(callInput->source, 1280, 720);
+				const quint32 nowMs = quint32(QDateTime::currentMSecsSinceEpoch() & 0xFFFFFFFFu);
+				quint32 shown = 0;
+				if (readClock(picture, &shown))
+					callDelays.push_back(qint32(nowMs - shown));
+			});
+		callSyncBefore = callInput ? VideoCall::sync(callInput->source) : VideoCall::Sync{};
+	});
+	add(4500, [this, name, unsteady] {
+		// This machine's wall clock against libobs' clock (the beeps are on the wall clock).
+		const int64_t wallMinusObs = QDateTime::currentMSecsSinceEpoch() * 1000000LL - int64_t(os_gettime_ns());
+		std::vector<int> sound;
+		{
+			std::lock_guard<std::mutex> lock(callPulses->mutex);
+			for (uint64_t onset : callPulses->onsets) {
+				const int64_t wallMs = (int64_t(onset) + wallMinusObs) / 1000000;
+				sound.push_back(int(wallMs - wallMs / 1000 * 1000));
+			}
+		}
+		std::vector<int> picture = callDelays;
+		std::sort(sound.begin(), sound.end());
+		std::sort(picture.begin(), picture.end());
+		const int a = sound.empty() ? -1 : sound[sound.size() / 2];
+		const int v = picture.empty() ? -1 : picture[picture.size() / 2];
+		const VideoCall::Sync now = callInput ? VideoCall::sync(callInput->source) : VideoCall::Sync{};
+		const quint64 synced = now.picturesSynced - callSyncBefore.picturesSynced;
+		const quint64 late = now.picturesLate - callSyncBefore.picturesLate;
+		const int lip = v - a;
+		check(name, sound.size() >= 3 && picture.size() >= 10 && lip >= -20 && lip <= 90 && synced > 60 && late * 10 < synced,
+		      QStringLiteral("picture %1 ms after the sound (picture delay %2 ms, sound %3 ms; %4 beeps, %5 reads); "
+				     "%6 pictures with their sound, %7 late; sound lengthened %8x, late %9x; pictures need %10 ms%11")
+			      .arg(lip)
+			      .arg(v)
+			      .arg(a)
+			      .arg(sound.size())
+			      .arg(picture.size())
+			      .arg(synced)
+			      .arg(late)
+			      .arg(now.soundLengthened - callSyncBefore.soundLengthened)
+			      .arg(now.soundLate - callSyncBefore.soundLate)
+			      .arg(now.pictureNeedMs)
+			      .arg(unsteady ? QStringLiteral(" (unsteady network)") : QString()));
+	});
+}
 
 // The guest's sound through 10 min of an unsteady network (a model: jitter plus bursts of delay,
 // some packets lost): one unbroken run of samples for libobs, never stamped before it arrived, and
@@ -225,6 +320,29 @@ void SelfTest::addCallChecks()
 			      .arg(delay)
 			      .arg(delays.size())
 			      .arg(lagged));
+		// Lip sync: the guest's tone becomes a beep a second.
+		if (callInput) {
+			callPulses = std::make_shared<CallPulses>();
+			obs_source_add_audio_capture_callback(callInput->source, callPulseAudio, callPulses.get());
+			VideoCall::sendChat(callInput->source, QStringLiteral("selftest:pulse"));
+		}
+	});
+	add(2500, [] {});
+	measureCallSync(QStringLiteral("video call: imagem junto com o som (lip sync)"), false);
+	add(0, [this] {
+		if (callInput)
+			VideoCall::testNetwork(callInput->source, 80);
+	});
+	add(6000, [] {});
+	measureCallSync(QStringLiteral("video call: imagem junto com o som com rede instavel (atraso variavel, paradas)"), true);
+	add(0, [this] {
+		if (callInput) {
+			VideoCall::testNetwork(callInput->source, 0);
+			VideoCall::sendChat(callInput->source, QStringLiteral("selftest:tone"));
+			obs_source_remove_audio_capture_callback(callInput->source, callPulseAudio, callPulses.get());
+		}
+	});
+	add(1500, [this] {
 		// Return feed: the guest's own tone goes to Master (audio on), so Master has it - the
 		// guest's return (Master minus their voice) must not. The input goes on air (tally).
 		if (callInput) {

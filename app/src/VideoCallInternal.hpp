@@ -61,6 +61,10 @@ constexpr uint64_t StallReconnectNs = 6000000000;  // ... and connect to the gue
 constexpr uint64_t KeyframeIntervalNs = 500000000;  // ask for a keyframe at most every 0.5 s
 constexpr int64_t ReanchorNs = 2000000000;          // sender clock this far from arrival: start over
 constexpr int64_t JitterMarginNs = 30000000;        // shown 30 ms after the fastest packet's delay
+constexpr int64_t MaxPictureHoldNs = 600000000;     // a picture waits at most 600 ms for its sound (then shown late)
+constexpr int64_t PictureMarginNs = 15000000;       // the sound waits 15 ms more than the pictures needed
+constexpr uint64_t SoundGoneNs = 1000000000;        // no sound for 1 s: the picture goes on its own clock
+constexpr size_t MaxHeldPictures = 60;              // decoded pictures waiting for their time
 constexpr uint64_t RtpLogIntervalNs = 300000000000; // the guest's video network figures to the log every 5 min
 constexpr uint64_t ConnectTimeoutNs = 12000000000;  // a connection not up by then is tried again
 
@@ -70,7 +74,7 @@ struct Packet {
 	bool video = false;
 	rtc::binary data;
 	uint32_t rtp = 0;
-	uint64_t arrival = 0;
+	uint64_t arrival = 0; // decoded from then on (later than now only with --selftest's network model)
 };
 
 // RTP time -> obsMix time (ns): the sender's own timing (smooth, whatever the network does), placed
@@ -79,7 +83,8 @@ struct Packet {
 // second and comes down (5 ms a packet at most) when packets get faster: no jumps of the timestamps,
 // which libobs answered with dropped, late or frozen pictures. A long gap / a new sender clock
 // starts over.
-// Used for the picture; the sound has its own (AudioTimeline).
+// The picture's own timing, used until the sound and the sender reports are there (then the
+// picture follows the sound: AudioTimeline::playout, StreamMap).
 struct Clock {
 	explicit Clock(uint32_t rate_) : rate(rate_) {}
 	uint32_t rate;
@@ -134,7 +139,13 @@ struct AudioTimeline {
 	// false: an old or repeated packet, dropped.
 	bool place(uint32_t rtp, uint64_t arrival, uint32_t samples, bool quiet, Place &out);
 	void reset() { set = false; }
-	quint64 inserts = 0, trims = 0, lostSamples = 0;
+	// When the sample at `rtp` (sent or still to come) is played, and its sender time on this
+	// timeline (`media`): the picture of the same instant is shown then (lip sync).
+	bool playout(uint32_t rtp, int64_t &media, int64_t &at) const;
+	// The delay the pictures need (against `media`, 0 = none): the sound takes it on in quiet
+	// blocks (a little silence put in) and is not shortened below it.
+	int64_t follow = 0;
+	quint64 inserts = 0, trims = 0, grows = 0, lostSamples = 0;
 
 private:
 	bool set = false;
@@ -146,6 +157,30 @@ private:
 	size_t count = 0, at = 0, sinceTarget = 0;
 	int64_t target = 0;    // delay wanted (ns)
 	int64_t mediaTime(uint32_t rtp) const { return base + int64_t(int32_t(rtp - rtpBase)) * 1000000000LL / Rate; }
+};
+
+// The guest's video RTP time -> audio RTP time of the same instant, from the two streams' sender
+// reports. Changed only when the reports move it by more than 20 ms (each change moves the picture).
+struct StreamMap {
+	bool set = false;
+	uint32_t audio = 0, video = 0; // a pair taken at the same instant on the guest's clock
+	void update(uint64_t audioNtp, uint32_t audioRtp, uint64_t videoNtp, uint32_t videoRtp);
+	uint32_t audioRtp(uint32_t videoRtp) const
+	{
+		return audio + uint32_t(int64_t(int32_t(videoRtp - video)) * 48000 / 90000);
+	}
+};
+
+// How much delay the pictures need, against the sound's timeline: 95 % of the last 5 s.
+struct PictureNeed {
+	static constexpr size_t History = 150;
+	void add(int64_t delay);
+	void reset() { count = at = since = 0; value = 0; }
+	int64_t value = 0;
+
+private:
+	std::array<int64_t, History> delays{};
+	size_t count = 0, at = 0, since = 0;
 };
 
 struct Call : std::enable_shared_from_this<Call> {
@@ -216,6 +251,7 @@ struct Call : std::enable_shared_from_this<Call> {
 	std::deque<Packet> packets;
 	std::atomic<bool> stop{false};
 	std::atomic<bool> resetDecoders{false};
+	std::atomic<bool> clearPicture{false}; // with resetDecoders: the guest left, the input goes black
 	std::atomic<bool> resetVideoDecoder{false}; // the picture's decoder only (picture stuck)
 	// Lip sync: the guest's RTCP sender reports (which sender clock time each stream's RTP time is),
 	// [0] audio, [1] video. Written by the network threads, read by the decode thread.
@@ -235,6 +271,13 @@ struct Call : std::enable_shared_from_this<Call> {
 	std::atomic<quint64> emptyPictures{0}; // pictures left with nothing by a lost packet (not decoded)
 	std::atomic<quint64> decoderResets{0};
 	std::atomic<quint64> audioInserts{0}, audioTrims{0}, audioLostSamples{0}; // AudioTimeline (decode thread)
+	std::atomic<quint64> audioGrows{0};       // silence put in for the picture (lip sync)
+	std::atomic<quint64> picturesSynced{0}, picturesLate{0}; // shown with their sound / after it
+	std::atomic<int> pictureNeedMs{0};
+	// --selftest: an unsteady network (jitter in ms, holds now and then) on what arrives (0 = off).
+	std::atomic<int> testJitterMs{0};
+	uint64_t testLast[2] = {}, testHoldEnd = 0, testNextHold = 0; // guarded by packetMutex
+	uint32_t testRandom = 1;
 	bool decoderResetThisStall = false; // control thread
 	uint64_t lastSenderRestart = 0;     // control thread: last "restartVideo" sent to the guest page
 	std::atomic<quint64> senderRestarts{0}, peerStarts{0};
@@ -250,6 +293,7 @@ struct Call : std::enable_shared_from_this<Call> {
 	void post(std::function<void(Call *)> f);
 	void setState(const std::string &text);
 	void push(Packet packet);
+	void testNetwork(Packet &packet, int jitter); // (packetMutex held)
 
 	// Control thread (VideoCall.cpp)
 	void start();

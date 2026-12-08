@@ -31,6 +31,7 @@ class SelfTest : public QObject {
 	Q_OBJECT
 
 public:
+	struct CallPulses; // (SelfTestCall.cpp)
 	SelfTest(Engine *engine, const QStringList &files, QObject *parent = nullptr);
 	void start();
 	// Renders a source (as it shows on Output) into an image, to check what is really drawn.
@@ -77,6 +78,7 @@ private:
 	// Video Call (SelfTestCall.cpp)
 	void addCallChecks();
 	void addCallAudioTimelineCheck();
+	void measureCallSync(const QString &name, bool unsteady);
 	void addTransitionOptionChecks(); // SelfTestInputs.cpp
 	void addTitleAnimationChecks();   // SelfTestTitle.cpp
 	void addListSwitchChecks();       // SelfTestListSwitch.cpp
@@ -146,6 +148,8 @@ private:
 	quint64 callFramesBefore = 0;
 	QString callProfile;
 	std::vector<int> callDelays;
+	VideoCall::Sync callSyncBefore;
+	std::shared_ptr<CallPulses> callPulses;
 	uint32_t callLagBefore = 0;
 	qint64 speedFrom = 0;
 	double speedBrightness = 0.0, speedDarkest = 0.0;

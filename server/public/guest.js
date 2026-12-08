@@ -177,6 +177,32 @@ function audioConstraints() {
 }
 
 // The test picture: 32 blocks along the top hold Date.now() (ms, low 32 bits), white = 1.
+let testTone = null;
+let pulseTimer = null;
+// Test only: the tone as a 200 ms beep at the start of each second of Date.now() (obsMix compares
+// when the beeps and the picture's clock reach it: lip sync), or steady again.
+function testPulses(on) {
+  if (!testTone) return;
+  const { audio, level } = testTone;
+  clearInterval(pulseTimer);
+  pulseTimer = null;
+  level.gain.cancelScheduledValues(0);
+  level.gain.setValueAtTime(on ? 0 : 0.25, audio.currentTime);
+  if (!on) return;
+  let last = 0;
+  const schedule = () => {
+    const wall = Date.now();
+    const next = Math.ceil(wall / 1000) * 1000;
+    if (next === last || next - wall < 40) return;
+    last = next;
+    const at = audio.currentTime + (next - wall) / 1000;
+    level.gain.setValueAtTime(0.25, at);
+    level.gain.setValueAtTime(0, at + 0.2);
+  };
+  schedule();
+  pulseTimer = setInterval(schedule, 100);
+}
+
 function testStream() {
   const canvas = document.createElement('canvas');
   canvas.width = 1280;
@@ -207,6 +233,7 @@ function testStream() {
   const out = audio.createMediaStreamDestination();
   tone.connect(level).connect(out);
   tone.start();
+  testTone = { audio, level };
   devices = { mics: [{ id: 'test', label: 'Test tone' }], cams: [{ id: 'test', label: 'Test picture' }] };
   return new MediaStream([...video.getVideoTracks(), ...out.stream.getAudioTracks()]);
 }
@@ -370,6 +397,8 @@ function onControl(m) {
   if (m.t === 'config') applyConfig(m);
   else if (m.t === 'tally') $('tally').className = m.state === 'program' ? 'program' : m.state === 'preview' ? 'preview' : '';
   else if (m.t === 'chat' && test && m.text === 'selftest:guest-mute') setMic(false); // the test guest mutes itself
+  else if (m.t === 'chat' && test && m.text === 'selftest:pulse') testPulses(true);
+  else if (m.t === 'chat' && test && m.text === 'selftest:tone') testPulses(false);
   else if (m.t === 'chat') addChat(`${m.from || 'Studio'}: ${m.text}`, false);
   else if (m.t === 'hangup') end(t('ended'));
   else if (m.t === 'restartVideo') restartVideo();
