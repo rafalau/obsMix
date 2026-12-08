@@ -6,6 +6,7 @@
 //   Destination:          Service [YouTube v]  Name [...]  URL [...]  Stream key [....] [Show]
 //   Picture & quality:    Output [...]  Resolution [...]  Video [6000 kbps]  Audio [160 kbps]
 #include "MainWindow.hpp"
+#include "AppWindow.hpp"
 
 #include "Engine.hpp"
 
@@ -27,6 +28,7 @@
 #include <algorithm>
 #include <iterator>
 #include <vector>
+#include <memory>
 
 namespace {
 
@@ -58,14 +60,24 @@ int serviceOf(const QString &url)
 
 } // namespace
 
-bool MainWindow::showStreamSettings(bool startAfter)
+void MainWindow::showStreamSettings(bool startAfter)
 {
-	QDialog dialog(this);
-	dialog.setWindowTitle(tr("Streaming Settings"));
-	dialog.setMinimumWidth(640);
-	auto *layout = new QVBoxLayout(&dialog);
+	if (QDialog *open = AppWindow::find(this, QStringLiteral("streamSettings"))) {
+		if (startAfter) { // the Stream button, with this window already open
+			open->setProperty("startAfter", true);
+			open->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->setText(tr("Start"));
+		}
+		AppWindow::show(open);
+		return;
+	}
+	auto *dialog = new QDialog(this);
+	dialog->setObjectName(QStringLiteral("streamSettings"));
+	dialog->setProperty("startAfter", startAfter);
+	dialog->setWindowTitle(tr("Streaming Settings"));
+	dialog->setMinimumWidth(640);
+	auto *layout = new QVBoxLayout(dialog);
 	layout->setSpacing(10);
-	auto *tabs = new QTabWidget(&dialog);
+	auto *tabs = new QTabWidget(dialog);
 	layout->addWidget(tabs);
 
 	struct Page {
@@ -76,7 +88,8 @@ bool MainWindow::showStreamSettings(bool startAfter)
 		QLineEdit *name, *server, *key;
 		QSpinBox *video;
 	};
-	std::vector<Page> pages;
+	auto shared = std::make_shared<std::vector<Page>>(); // read again when the window closes
+	std::vector<Page> &pages = *shared;
 	const QList<QSize> sizes{{0, 0},    {1920, 1080}, {1600, 900}, {1280, 720},
 				 {960, 540}, {854, 480},   {1080, 1920}, {720, 1280}}; // the last two stand up
 
@@ -184,9 +197,8 @@ bool MainWindow::showStreamSettings(bool startAfter)
 	}
 
 	// The switch, the fields, the status line and the tab's name follow what is set.
-	const bool live[StreamSettings::Count] = {engine->streaming(0), engine->streaming(1), engine->streaming(2)};
-	auto refresh = [tabs, &pages, live](int c) {
-		Page &p = pages[size_t(c)];
+	auto refresh = [this, tabs, shared](int c) {
+		const Page &p = (*shared)[size_t(c)];
 		const bool on = p.onOff->isChecked();
 		StreamSettings probe;
 		probe.server = p.server->text().trimmed();
@@ -196,7 +208,7 @@ bool MainWindow::showStreamSettings(bool startAfter)
 		p.fields->setVisible(on); // off: only the switch and why
 		const QString name = p.name->text().trimmed().isEmpty() ? tr("Stream %1").arg(c + 1) : p.name->text().trimmed();
 		QString text, colour = QStringLiteral("#A3ABBA");
-		if (live[c]) {
+		if (engine->streaming(c)) {
 			text = tr("Streaming now: changes apply the next time it starts.");
 			colour = QStringLiteral("#FF5A5A");
 		} else if (!on) {
@@ -216,42 +228,44 @@ bool MainWindow::showStreamSettings(bool startAfter)
 	for (int c = 0; c < StreamSettings::Count; c++) {
 		Page &p = pages[size_t(c)];
 		auto again = [refresh, c] { refresh(c); };
-		connect(p.onOff, &QPushButton::toggled, &dialog, again);
-		connect(p.name, &QLineEdit::textChanged, &dialog, again);
-		connect(p.server, &QLineEdit::textChanged, &dialog, again);
-		connect(p.key, &QLineEdit::textChanged, &dialog, again);
+		connect(p.onOff, &QPushButton::toggled, dialog, again);
+		connect(p.name, &QLineEdit::textChanged, dialog, again);
+		connect(p.server, &QLineEdit::textChanged, dialog, again);
+		connect(p.key, &QLineEdit::textChanged, dialog, again);
 		refresh(c);
 	}
 
-	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, dialog);
 	if (startAfter)
 		buttons->button(QDialogButtonBox::Ok)->setText(tr("Start"));
-	connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-	connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+	connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
+	connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
 	layout->addWidget(buttons);
-	if (dialog.exec() != QDialog::Accepted)
-		return false;
-
-	bool any = false;
-	for (int c = 0; c < StreamSettings::Count; c++) {
-		const Page &p = pages[size_t(c)];
-		StreamSettings updated;
-		updated.enabled = p.onOff->isChecked();
-		updated.name = p.name->text().trimmed();
-		updated.server = p.server->text().trimmed();
-		if (updated.server == QLatin1String("rtmp://"))
-			updated.server.clear();
-		updated.key = p.key->text().trimmed();
-		updated.output = p.output->currentData().toInt();
-		const QSize size = p.size->currentData().toSize();
-		updated.width = size.width();
-		updated.height = size.height();
-		updated.videoKbps = p.video->value();
-		updated.audioKbps = p.audio->currentData().toInt();
-		engine->setStreamSettings(c, updated);
-		any = any || (updated.enabled && updated.configured());
-	}
-	return any;
+	AppWindow::showDialog(dialog, [this, dialog, shared](bool accepted) {
+		if (!accepted)
+			return;
+		bool any = false;
+		for (int c = 0; c < StreamSettings::Count; c++) {
+			const Page &p = (*shared)[size_t(c)];
+			StreamSettings updated;
+			updated.enabled = p.onOff->isChecked();
+			updated.name = p.name->text().trimmed();
+			updated.server = p.server->text().trimmed();
+			if (updated.server == QLatin1String("rtmp://"))
+				updated.server.clear();
+			updated.key = p.key->text().trimmed();
+			updated.output = p.output->currentData().toInt();
+			const QSize size = p.size->currentData().toSize();
+			updated.width = size.width();
+			updated.height = size.height();
+			updated.videoKbps = p.video->value();
+			updated.audioKbps = p.audio->currentData().toInt();
+			engine->setStreamSettings(c, updated);
+			any = any || (updated.enabled && updated.configured());
+		}
+		if (any && dialog->property("startAfter").toBool() && !engine->streaming())
+			startStream();
+	});
 }
 
 // Stream Log (arrow next to Stream): what each stream did, with the time and why it stopped. Kept
@@ -259,9 +273,7 @@ bool MainWindow::showStreamSettings(bool startAfter)
 void MainWindow::showStreamLog()
 {
 	if (auto *open = findChild<QDialog *>(QStringLiteral("streamLog"))) {
-		open->show();
-		open->raise();
-		open->activateWindow();
+		AppWindow::show(open);
 		return;
 	}
 	auto *window = new QDialog(this);
@@ -284,5 +296,5 @@ void MainWindow::showStreamLog()
 	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, window);
 	connect(buttons, &QDialogButtonBox::rejected, window, &QDialog::close);
 	l->addWidget(buttons);
-	window->show();
+	AppWindow::show(window);
 }

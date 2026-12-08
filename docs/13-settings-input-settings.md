@@ -18,6 +18,23 @@ Referência: no programa de referência do usuário foram vistas as páginas do 
   - Todas as cores ficam só no `StyleSheet` de `PageDialog.cpp`.
 - `FormPage` monta as páginas no formato rótulo + campo.
 
+## Uma janela só, que não prende a principal (`AppWindow`, 2026-12-08)
+
+Pedido: a janela minimizada sumia, e as de configuração prendiam a principal ("às vezes preciso correr, cortar").
+
+- **Uma janela extra por vez**: abrir outra opção põe a nova no lugar da anterior, que fecha. A de OK/Cancel fecha como
+  Cancel (o que não teve OK se perde); Input Settings e Audio Settings já aplicam na hora.
+- A janela é independente (sem "dono" no sistema): botão na barra de tarefas, minimizar e maximizar, vai para trás ao
+  clicar na principal, que nunca fica bloqueada. Pedir a mesma janela de novo a traz de volta, mesmo minimizada.
+- Ficam ao lado, sem contar como a janela extra: Title Designer (pode ter trabalho não salvo) e List/Mixer/PTZ soltos.
+- Continuam prendendo: perguntas (fechar, parar transmissão), escolher arquivo ou cor, Open Preset, duração da transição.
+  As janelas de dentro do Settings e do Input Settings (ajustes de um Output, gatilho, atalho) prendem só a delas.
+- Atalhos: com uma janela de configuração em foco valem as teclas F e as combinações com Ctrl/Alt. As outras teclas são dela.
+- Janela nova: `AppWindow::show`, ou `AppWindow::showDialog` com `new` (nunca `exec()` na pilha, salvo perguntas). Ela
+  precisa fechar quando o input dela é fechado. O OK do Settings grava dispositivos, buses e pasta só se mudaram ali.
+- Selftest: `OBSMIX_SELFTEST_ONLY=windows`.
+- Em aberto: a interface parou 18 s e 12 s em duas rodadas desse teste, e não se repetiu em mais de 25; causa não achada.
+
 ## Settings (botão Settings no topo)
 
 - **Display**:

@@ -1,4 +1,5 @@
 #include "RaffleWindow.hpp"
+#include "AppWindow.hpp"
 
 #include "Engine.hpp"
 #include "RaffleSource.hpp"
@@ -44,14 +45,12 @@ void RaffleWindow::showFor(Engine *engine, Input *input, QWidget *parent)
 		return;
 	for (RaffleWindow *w : parent->findChildren<RaffleWindow *>()) {
 		if (w->inputId == input->id) {
-			w->show();
-			w->raise();
-			w->activateWindow();
+			AppWindow::show(w);
 			return;
 		}
 	}
 	auto *w = new RaffleWindow(engine, input, parent);
-	w->show();
+	AppWindow::show(w);
 }
 
 RaffleWindow::RaffleWindow(Engine *engine_, Input *in, QWidget *parent)

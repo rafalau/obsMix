@@ -1,4 +1,5 @@
 #include "CallManager.hpp"
+#include "AppWindow.hpp"
 
 #include "AudioEngine.hpp"
 #include "CallCameraPanel.hpp"
@@ -75,9 +76,7 @@ void CallManager::showFor(Engine *engine, Input *input, QWidget *parent)
 		w = new CallManager(engine, parent);
 	if (input)
 		w->select(input);
-	w->show();
-	w->raise();
-	w->activateWindow();
+	AppWindow::show(w);
 }
 
 CallManager::CallManager(Engine *engine_, QWidget *parent) : QWidget(parent, Qt::Window), engine(engine_)

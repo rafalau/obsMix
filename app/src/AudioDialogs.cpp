@@ -234,6 +234,14 @@ InputAudioDialog::InputAudioDialog(Engine *engine, Input *input, QWidget *parent
 	buses->addField(solo);
 	addPage(tr("Bus Mixer"), buses);
 
+	// The input can be closed while this window is open.
+	connect(engine, &Engine::inputAboutToBeRemoved, this, [this, input, meter](Input *removed) {
+		if (removed != input)
+			return;
+		meter->setLevelSource({});
+		reject();
+	});
+
 	// Changes apply right away: only Close.
 	footerLayout()->addStretch(1);
 	QPushButton *close = addFooterButton(tr("Close"));

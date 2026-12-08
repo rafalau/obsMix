@@ -931,6 +931,8 @@ QWidget *MainWindow::buildInputArea()
 	pl->addLayout(side);
 	sideStack = new QStackedWidget(mixerPanel);
 	mixer = new AudioMixer(engine, sideStack);
+	connect(mixer, &AudioMixer::inputSettingsRequested, this, &MainWindow::showInputAudio);
+	connect(mixer, &AudioMixer::outputSettingsRequested, this, [this] { showSettings(SettingsDialog::AudioOutputs); });
 	listPanel = new ListPanel(engine, sideStack);
 	sideStack->addWidget(mixer);     // SideMixer
 	sideStack->addWidget(listPanel); // SideList

@@ -228,6 +228,12 @@ void SelfTest::start()
 		next();
 		return;
 	}
+	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("windows")) {
+		addWindowChecks();
+		add(0, [this] { finish(); });
+		next();
+		return;
+	}
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("shortcuts")) {
 		addShortcutChecks();
 		add(0, [this] { finish(); });
@@ -775,6 +781,7 @@ void SelfTest::start()
 	addTransitionChecks();
 	addOutputInputChecks();
 	addRecordOutputChecks();
+	addWindowChecks();
 	addCleanFeedChecks();
 	addScriptChecks();
 	// 9k. A new input starts silent (Audio off, no Auto, the default buses - none unless set), and Add

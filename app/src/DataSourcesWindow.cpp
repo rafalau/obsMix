@@ -1,4 +1,5 @@
 #include "DataSourcesWindow.hpp"
+#include "AppWindow.hpp"
 
 #include "Icons.hpp"
 #include "PageDialog.hpp"
@@ -454,7 +455,5 @@ void DataSourcesWindow::showWindow(DataSources *sources, QWidget *parent)
 		window = new DataSourcesWindow(sources, parent);
 		window->setAttribute(Qt::WA_DeleteOnClose);
 	}
-	window->show();
-	window->raise();
-	window->activateWindow();
+	AppWindow::show(window);
 }

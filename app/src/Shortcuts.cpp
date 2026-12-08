@@ -1,4 +1,5 @@
 #include "Shortcuts.hpp"
+#include "AppWindow.hpp"
 
 #include "ApiFunctions.hpp"
 #include "Engine.hpp"
@@ -34,6 +35,15 @@ bool typing(QWidget *focus)
 	if (auto *combo = qobject_cast<QComboBox *>(focus))
 		return combo->isEditable();
 	return false;
+}
+
+// Keys a settings window uses itself (typing, ticking a box, moving in a list). Function keys and Ctrl / Alt
+// combinations are still shortcuts there.
+bool usedByDialogs(const QKeyEvent *key)
+{
+	if (key->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))
+		return false;
+	return key->key() < Qt::Key_F1 || key->key() > Qt::Key_F35;
 }
 
 // One of its keys is this one.
@@ -285,6 +295,8 @@ bool Shortcuts::eventFilter(QObject *watched, QEvent *event)
 	}
 	if (typing(QApplication::focusWidget()) || QApplication::activeModalWidget() ||
 	    qobject_cast<TitleDesigner *>(QApplication::activeWindow()))
+		return QObject::eventFilter(watched, event);
+	if (AppWindow::isDialog(QApplication::activeWindow()) && usedByDialogs(key))
 		return QObject::eventFilter(watched, event);
 	if (k == Qt::Key_Shift || k == Qt::Key_Control || k == Qt::Key_Alt || k == Qt::Key_Meta || k == Qt::Key_unknown)
 		return QObject::eventFilter(watched, event);

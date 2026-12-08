@@ -117,6 +117,7 @@ bool editTrigger(QWidget *parent, Engine *engine, const Input *owner, InputTrigg
 	});
 	QObject::connect(cancel, &QPushButton::clicked, &d, &QDialog::reject);
 	d.resize(760, 640);
+	d.setWindowModality(Qt::WindowModal); // only Input Settings waits for it, not the main window
 	if (d.exec() != QDialog::Accepted)
 		return false;
 	*t = read();

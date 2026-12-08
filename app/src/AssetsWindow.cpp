@@ -1,4 +1,5 @@
 #include "AssetsWindow.hpp"
+#include "AppWindow.hpp"
 
 #include "Engine.hpp"
 #include "Icons.hpp"
@@ -383,9 +384,7 @@ void AssetsWindow::showWindow(Engine *engine, QWidget *parent)
 		window = new AssetsWindow(engine, parent);
 		window->setAttribute(Qt::WA_DeleteOnClose);
 	}
-	window->show();
-	window->raise();
-	window->activateWindow();
+	AppWindow::show(window);
 }
 
 void AssetsWindow::refill()

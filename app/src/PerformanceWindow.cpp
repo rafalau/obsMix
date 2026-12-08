@@ -1,4 +1,5 @@
 #include "PerformanceWindow.hpp"
+#include "AppWindow.hpp"
 
 #include "Engine.hpp"
 #include "SystemStats.hpp"
@@ -77,9 +78,7 @@ void PerformanceWindow::showWindow(Engine *engine, const SystemStats *stats, QWi
 {
 	if (!openWindow)
 		openWindow = new PerformanceWindow(engine, stats, parent);
-	openWindow->show();
-	openWindow->raise();
-	openWindow->activateWindow();
+	AppWindow::show(openWindow);
 }
 
 PerformanceWindow::PerformanceWindow(Engine *engine_, const SystemStats *stats_, QWidget *parent)

@@ -135,6 +135,7 @@ bool editOutput(QWidget *parent, int number, OutputSettings *output, int *rtspPo
 	bool enabledValue = output->srt;
 	bool *enabled = &enabledValue;
 	PageDialog d(parent);
+	d.setWindowModality(Qt::WindowModal); // only Settings waits for it, not the main window
 	d.setWindowTitle(QObject::tr("Output Settings"));
 	d.resize(640, 520);
 	auto *page = new FormPage;
@@ -281,6 +282,7 @@ bool customiseLayout(QWidget *parent, Engine *engine, MultiviewSettings *mv)
 {
 	const int count = mv->layout == MultiviewSettings::Layout::Inputs8 ? 8 : 18;
 	PageDialog d(parent);
+	d.setWindowModality(Qt::WindowModal);
 	d.setWindowTitle(QObject::tr("Customise Layout"));
 	d.resize(560, 640);
 	auto *page = new FormPage;
@@ -452,6 +454,21 @@ QWidget *SettingsDialog::outputsPage()
 		});
 	}
 	grid->setColumnStretch(9, 1);
+	// The inputs in the lists follow what is added, closed and renamed while this window is open.
+	connect(engine, &Engine::inputsChanged, page, [fill, read, rows, fullscreens] {
+		auto again = [fill, read](QComboBox *box) {
+			OutputSettings::Source source;
+			int number = 1;
+			read(box, &source, &number);
+			const QSignalBlocker quiet(box);
+			box->clear();
+			fill(box, source, number, false);
+		};
+		for (QComboBox *box : *fullscreens)
+			again(box);
+		for (size_t i = 1; i < rows->size(); i++) // Output 1 is always the Program
+			again((*rows)[i].source);
+	});
 
 	QStringList statusLines;
 	for (const QString &t : {engine->srtStatusText(), engine->rtspStatusText()})

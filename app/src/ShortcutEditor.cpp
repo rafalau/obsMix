@@ -516,6 +516,7 @@ private:
 bool editShortcut(Engine *engine, Shortcuts *shortcuts, Shortcut &shortcut, bool adding, QWidget *parent)
 {
 	ShortcutEditor editor(engine, shortcuts, shortcut, adding, parent);
+	editor.setWindowModality(Qt::WindowModal); // only Settings waits for it, not the main window
 	if (editor.exec() != QDialog::Accepted)
 		return false;
 	shortcut = editor.result();

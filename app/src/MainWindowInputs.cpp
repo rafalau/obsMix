@@ -1,6 +1,7 @@
 // MainWindow: adding inputs (menu, files, drag & drop) and the input bar.
 
 #include "MainWindow.hpp"
+#include "AppWindow.hpp"
 #include "Shortcuts.hpp"
 #include "TitleSource.hpp"
 
@@ -87,16 +88,26 @@ void MainWindow::showAddInput(int page)
 {
 	if (inputsLocked)
 		return;
-	AddInputDialog dialog(engine, page, this);
-	if (dialog.exec() != QDialog::Accepted || !dialog.created())
+	if (QDialog *open = AppWindow::find(this, QStringLiteral("addInput"))) {
+		if (page >= 0)
+			static_cast<AddInputDialog *>(open)->setPage(page);
+		AppWindow::show(open);
 		return;
-	putInShownCategory(dialog.created());
-	// Opens a new List's items for editing.
-	if (dialog.created()->type == InputType::List)
-		editListItems(dialog.created());
-	// A new Raffle opens its window, where it is set up and drawn.
-	if (dialog.created()->type == InputType::Raffle)
-		RaffleWindow::showFor(engine, dialog.created(), this);
+	}
+	auto *dialog = new AddInputDialog(engine, page, this);
+	dialog->setObjectName(QStringLiteral("addInput"));
+	AppWindow::showDialog(dialog, [this, dialog](bool accepted) {
+		Input *made = accepted ? dialog->created() : nullptr;
+		if (!made)
+			return;
+		putInShownCategory(made);
+		// Opens a new List's items for editing.
+		if (made->type == InputType::List)
+			editListItems(made);
+		// A new Raffle opens its window, where it is set up and drawn.
+		if (made->type == InputType::Raffle)
+			RaffleWindow::showFor(engine, made, this);
+	});
 }
 
 // "Change": Add Input on the input's own type; what is made there replaces the input, which
@@ -106,6 +117,11 @@ void MainWindow::changeInput(Input *input)
 	if (inputsLocked)
 		return;
 	const int id = input->id;
+	const QString name = QStringLiteral("changeInput%1").arg(id);
+	if (QDialog *open = AppWindow::find(this, name)) {
+		AppWindow::show(open);
+		return;
+	}
 	// A capture keeps its device open: let it go first (OFFLINE) so its new resolution / frame rate can
 	// be read and opened; Cancel opens it again as it was.
 	const bool capture = input->type == InputType::Camera;
@@ -115,97 +131,88 @@ void MainWindow::changeInput(Input *input)
 					   tr("The device is let go so its resolution and frame rate can be read and set again. "
 					      "Cancel opens it again as it was.")))
 		return;
-	AddInputDialog dialog(engine, input->audioFile ? int(AddInputDialog::AudioFile) : AddInputDialog::pageFor(int(input->type)), this);
-	dialog.setChangeMode(engine->numberOf(input));
+	auto *dialog = new AddInputDialog(
+		engine, input->audioFile ? int(AddInputDialog::AudioFile) : AddInputDialog::pageFor(int(input->type)), this);
+	dialog->setObjectName(name);
+	dialog->setChangeMode(engine->numberOf(input));
 	if (capture) {
-		dialog.preferCamera(engine->cameraDeviceOf(input));
+		dialog->preferCamera(engine->cameraDeviceOf(input));
 		engine->releaseDevice(input, true);
 	}
-	const bool accepted = dialog.exec() == QDialog::Accepted && dialog.created();
-	if (!accepted) {
-		if (Input *old = engine->findInput(id))
-			engine->releaseDevice(old, false);
-		return;
-	}
-	Input *old = engine->findInput(id);
-	if (!old)
-		return; // removed meanwhile: the new input simply stays
-	Input *in = engine->replaceInput(old, dialog.created());
-	showNotice(tr("Changed: input %1").arg(engine->numberText(in)));
-	showInputSettings(in); // back where the operator was
+	AppWindow::showDialog(dialog, [this, dialog, id](bool accepted) {
+		Input *old = engine->findInput(id);
+		if (!accepted || !dialog->created()) {
+			if (old)
+				engine->releaseDevice(old, false);
+			return;
+		}
+		if (!old)
+			return; // removed meanwhile: the new input simply stays
+		Input *in = engine->replaceInput(old, dialog->created());
+		showNotice(tr("Changed: input %1").arg(engine->numberText(in)));
+		showInputSettings(in); // back where the operator was
+	});
 }
 
+void MainWindow::showInputAudio(Input *input)
+{
+	const QString name = QStringLiteral("inputAudio%1").arg(input->id);
+	if (QDialog *open = AppWindow::find(this, name)) {
+		AppWindow::show(open);
+		return;
+	}
+	auto *dialog = new InputAudioDialog(engine, input, this);
+	dialog->setObjectName(name);
+	AppWindow::showDialog(dialog, [this](bool) { mixer->refresh(); });
+}
+
+// Its buttons that open another window close it first.
 void MainWindow::showInputSettings(Input *input)
 {
 	if (!input)
 		return;
-	// The dialog is modal: actions that open another window close it first.
-	enum Next { None, Audio, List, Interact, TitleEdit, SlideShow, RaffleOpen, Clone, Change } next = None;
-	{
-		InputSettingsDialog dialog(engine, input, categoryNames, this);
-		connect(&dialog, &InputSettingsDialog::categoryChanged, this, &MainWindow::applyFilter);
-		connect(&dialog, &InputSettingsDialog::audioSettingsRequested, &dialog, [&dialog, &next] {
-			next = Audio;
-			dialog.accept();
-		});
-		connect(&dialog, &InputSettingsDialog::editListRequested, &dialog, [&dialog, &next] {
-			next = List;
-			dialog.accept();
-		});
-		connect(&dialog, &InputSettingsDialog::interactRequested, &dialog, [&dialog, &next] {
-			next = Interact;
-			dialog.accept();
-		});
-		connect(&dialog, &InputSettingsDialog::titleEditorRequested, &dialog, [&dialog, &next] {
-			next = TitleEdit;
-			dialog.accept();
-		});
-		connect(&dialog, &InputSettingsDialog::slideShowRequested, &dialog, [&dialog, &next] {
-			next = SlideShow;
-			dialog.accept();
-		});
-		connect(&dialog, &InputSettingsDialog::raffleRequested, &dialog, [&dialog, &next] {
-			next = RaffleOpen;
-			dialog.accept();
-		});
-		connect(&dialog, &InputSettingsDialog::changeRequested, &dialog, [&dialog, &next] {
-			next = Change;
-			dialog.accept();
-		});
-		connect(&dialog, &InputSettingsDialog::cloneRequested, &dialog, [&dialog, &next] {
-			next = Clone;
-			dialog.accept();
-		});
-		if (std::exchange(settingsOnPtz, false))
-			dialog.showPtzPage();
-		const int id = input->id;
-		dialog.exec();
-		if (!engine->findInput(id))
-			return;
+	const bool ptzPage = std::exchange(settingsOnPtz, false);
+	const int id = input->id;
+	const QString name = QStringLiteral("inputSettings%1").arg(id);
+	if (QDialog *open = AppWindow::find(this, name)) {
+		if (ptzPage)
+			static_cast<InputSettingsDialog *>(open)->showPtzPage();
+		AppWindow::show(open);
+		return;
 	}
-	if (next == Audio) {
-		InputAudioDialog audio(engine, input, this);
-		audio.exec();
-		mixer->refresh();
-	} else if (next == List) {
-		editListItems(input);
-	} else if (next == Interact) {
-		(new BrowserInteract(engine, input, this))->show();
-	} else if (next == TitleEdit) {
-		showTitleEditor(input);
-	} else if (next == Change) {
-		changeInput(input);
-	} else if (next == SlideShow) {
-		PhotosWindow::showFor(engine, input, this);
-	} else if (next == RaffleOpen) {
-		RaffleWindow::showFor(engine, input, this);
-	} else if (next == Clone && !inputsLocked) {
+	auto *dialog = new InputSettingsDialog(engine, input, categoryNames, this);
+	dialog->setObjectName(name);
+	connect(dialog, &InputSettingsDialog::categoryChanged, this, &MainWindow::applyFilter);
+	auto next = [this, dialog, id](auto signal, std::function<void(Input *)> action) {
+		connect(dialog, signal, this, [this, dialog, id, action] {
+			dialog->accept();
+			// After the click is over: the action may ask something or close the input.
+			QTimer::singleShot(0, this, [this, id, action] {
+				if (Input *in = engine->findInput(id))
+					action(in);
+			});
+		});
+	};
+	next(&InputSettingsDialog::audioSettingsRequested, [this](Input *in) { showInputAudio(in); });
+	next(&InputSettingsDialog::editListRequested, [this](Input *in) { editListItems(in); });
+	next(&InputSettingsDialog::interactRequested,
+	     [this](Input *in) { AppWindow::show(new BrowserInteract(engine, in, this)); });
+	next(&InputSettingsDialog::titleEditorRequested, [this](Input *in) { showTitleEditor(in); });
+	next(&InputSettingsDialog::slideShowRequested, [this](Input *in) { PhotosWindow::showFor(engine, in, this); });
+	next(&InputSettingsDialog::raffleRequested, [this](Input *in) { RaffleWindow::showFor(engine, in, this); });
+	next(&InputSettingsDialog::changeRequested, [this](Input *in) { changeInput(in); });
+	next(&InputSettingsDialog::cloneRequested, [this](Input *in) {
+		if (inputsLocked)
+			return;
 		// The copy is the target from here on: its settings open, so its layers are the ones edited.
-		if (Input *copy = engine->cloneInput(input)) {
+		if (Input *copy = engine->cloneInput(in)) {
 			showNotice(tr("Cloned: input %1").arg(engine->numberText(copy)));
 			showInputSettings(copy);
 		}
-	}
+	});
+	if (ptzPage)
+		dialog->showPtzPage();
+	AppWindow::showDialog(dialog);
 }
 
 void MainWindow::addPtzMenu(QMenu *menu, Input *input)
@@ -258,13 +265,12 @@ void MainWindow::showTitleEditor(Input *input)
 	// One editor per title: bring it forward if it is already open.
 	for (TitleEditor *open : findChildren<TitleEditor *>())
 		if (open->property("inputId").toInt() == input->id) {
-			open->raise();
-			open->activateWindow();
+			AppWindow::show(open);
 			return;
 		}
 	auto *editor = new TitleEditor(engine, input, this);
 	editor->setProperty("inputId", input->id);
-	editor->show();
+	AppWindow::show(editor);
 }
 
 void MainWindow::editListItems(Input *input)
@@ -277,10 +283,7 @@ void MainWindow::showSidePage(SidePage page)
 {
 	// A floating panel just comes to the front; a docked one shows in the panel right of the inputs.
 	if (floating(page)) {
-		QWidget *window = floatWindows[size_t(page)];
-		window->show();
-		window->raise();
-		window->activateWindow();
+		AppWindow::showBeside(floatWindows[size_t(page)]);
 		return;
 	}
 	sidePage = page;

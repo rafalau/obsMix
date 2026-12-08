@@ -223,6 +223,7 @@ target_sources(
     src/Placeholder.hpp
     src/PortraitSource.cpp
     src/CleanFeed.cpp
+    src/AppWindow.cpp
     src/OutputInput.cpp
     src/NumberText.cpp
     src/NumberText.hpp
@@ -238,6 +239,7 @@ target_sources(
     src/ScriptsPanel.hpp
     src/SelfTestScripts.cpp
     src/SelfTestOutput.cpp
+    src/SelfTestWindows.cpp
     src/Ptz.cpp
     src/PtzManager.cpp
     src/PtzView.cpp
@@ -266,6 +268,7 @@ target_sources(
     src/InputSettingsPtz.cpp
     src/PortraitSource.hpp
     src/CleanFeed.hpp
+    src/AppWindow.hpp
     src/OutputInput.hpp
     src/TitleAnim.cpp
     src/TitleAnim.hpp

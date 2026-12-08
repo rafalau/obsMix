@@ -1,4 +1,5 @@
 #include "PhotosWindow.hpp"
+#include "AppWindow.hpp"
 
 #include "Engine.hpp"
 
@@ -93,14 +94,12 @@ void PhotosWindow::showFor(Engine *engine, Input *input, QWidget *parent)
 		return;
 	for (PhotosWindow *w : parent->findChildren<PhotosWindow *>()) {
 		if (w->inputId == input->id) {
-			w->show();
-			w->raise();
-			w->activateWindow();
+			AppWindow::show(w);
 			return;
 		}
 	}
 	auto *w = new PhotosWindow(engine, input, parent);
-	w->show();
+	AppWindow::show(w);
 }
 
 PhotosWindow::PhotosWindow(Engine *engine_, Input *input, QWidget *parent)

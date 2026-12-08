@@ -1,6 +1,7 @@
 // Title Designer window (docs/14): the document, undo / redo, tools, layers, open / save. The
 // canvas is TitleCanvas.cpp, the properties and animation panels TitleDesignerPanels.cpp.
 #include "TitleDesigner.hpp"
+#include "AppWindow.hpp"
 
 #include "AddInputDialog.hpp"
 #include "SafeAreas.hpp"
@@ -268,9 +269,7 @@ void TitleDesigner::showWindow(QWidget *parent, const QString &file)
 		if (geometry.isEmpty() || !instance->restoreGeometry(geometry))
 			instance->resize(1500, 900);
 	}
-	instance->show();
-	instance->raise();
-	instance->activateWindow();
+	AppWindow::showBeside(instance);
 	if (!file.isEmpty() && instance->confirmDiscard())
 		instance->openFile(file);
 }

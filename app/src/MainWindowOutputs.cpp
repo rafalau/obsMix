@@ -1,6 +1,7 @@
 // MainWindow: transitions menu, recording/stream, fullscreen output and the floating mixer.
 
 #include "FrameWindow.hpp"
+#include "AppWindow.hpp"
 #include "MainWindow.hpp"
 #include "PtzPositions.hpp"
 
@@ -116,9 +117,7 @@ void MainWindow::showSlotMenu(int slot, QPushButton *anchor)
 		if (ok)
 			engine->setSlotDuration(slot, ms);
 	} else if (chosen == stinger) {
-		StingerSettings settings = current.stinger;
-		if (editStinger(&settings))
-			engine->setSlotStinger(slot, settings);
+		editStinger(slot, current.stinger);
 	} else {
 		engine->setSlotType(slot, chosen->data().toString());
 	}
@@ -126,53 +125,62 @@ void MainWindow::showSlotMenu(int slot, QPushButton *anchor)
 
 // The stinger of a transition button: its video (a logo or vignette over the picture, with alpha or not)
 // and the moment the picture underneath switches.
-bool MainWindow::editStinger(StingerSettings *settings)
+void MainWindow::editStinger(int slot, const StingerSettings &settings)
 {
-	QDialog dialog(this);
-	dialog.setWindowTitle(tr("Stinger"));
-	auto *l = new QVBoxLayout(&dialog);
+	const QString name = QStringLiteral("stinger%1").arg(slot);
+	if (QDialog *open = AppWindow::find(this, name)) {
+		AppWindow::show(open);
+		return;
+	}
+	auto *dialog = new QDialog(this);
+	dialog->setObjectName(name);
+	dialog->setWindowTitle(tr("Stinger %1").arg(slot + 1));
+	auto *l = new QVBoxLayout(dialog);
 	auto *info = new QLabel(tr("A video played over the picture; the picture underneath switches at the cut point "
 				   "(when the video covers the screen). WebM / MOV with alpha keep their transparency."),
-				&dialog);
+				dialog);
 	info->setWordWrap(true);
 	l->addWidget(info);
 	auto *grid = new QGridLayout;
-	auto *path = new QLineEdit(QDir::toNativeSeparators(settings->path), &dialog);
+	auto *path = new QLineEdit(QDir::toNativeSeparators(settings.path), dialog);
 	path->setMinimumWidth(420);
-	auto *browse = new QPushButton(tr("Browse"), &dialog);
-	auto *point = new QSpinBox(&dialog);
+	auto *browse = new QPushButton(tr("Browse"), dialog);
+	auto *point = new QSpinBox(dialog);
 	point->setRange(0, 60000);
 	point->setSingleStep(50);
 	point->setSuffix(tr(" ms"));
-	point->setValue(settings->pointMs);
-	grid->addWidget(new QLabel(tr("Video"), &dialog), 0, 0);
+	point->setValue(settings.pointMs);
+	grid->addWidget(new QLabel(tr("Video"), dialog), 0, 0);
 	grid->addWidget(path, 0, 1);
 	grid->addWidget(browse, 0, 2);
-	grid->addWidget(new QLabel(tr("Cut point"), &dialog), 1, 0);
+	grid->addWidget(new QLabel(tr("Cut point"), dialog), 1, 0);
 	grid->addWidget(point, 1, 1, Qt::AlignLeft);
 	l->addLayout(grid);
-	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, dialog);
 	l->addWidget(buttons);
-	connect(browse, &QPushButton::clicked, &dialog, [this, path] {
+	connect(browse, &QPushButton::clicked, dialog, [dialog, path] {
 		const QString start = path->text().isEmpty() ? QString() : QFileInfo(path->text()).absolutePath();
 		const QString file = QFileDialog::getOpenFileName(
-			this, tr("Stinger video"), start,
+			dialog, tr("Stinger video"), start,
 			tr("Videos (*.webm *.mov *.mp4 *.mkv *.avi *.m4v *.mxf);;All files (*)"));
 		if (!file.isEmpty())
 			path->setText(QDir::toNativeSeparators(file));
 	});
-	connect(buttons, &QDialogButtonBox::accepted, &dialog, [&dialog, path] {
+	connect(buttons, &QDialogButtonBox::accepted, dialog, [dialog, path] {
 		if (QFileInfo(QDir::fromNativeSeparators(path->text().trimmed())).isFile())
-			dialog.accept();
+			dialog->accept();
 		else
 			path->setFocus();
 	});
-	connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-	if (dialog.exec() != QDialog::Accepted)
-		return false;
-	settings->path = QDir::fromNativeSeparators(path->text().trimmed());
-	settings->pointMs = point->value();
-	return true;
+	connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+	AppWindow::showDialog(dialog, [this, slot, path, point](bool accepted) {
+		if (!accepted)
+			return;
+		StingerSettings updated = engine->slot(slot).stinger;
+		updated.path = QDir::fromNativeSeparators(path->text().trimmed());
+		updated.pointMs = point->value();
+		engine->setSlotStinger(slot, updated);
+	});
 }
 
 void MainWindow::onTBarMoved(int value)
@@ -220,10 +228,16 @@ void MainWindow::toggleStream()
 	bool ready = false;
 	for (int c = 0; c < StreamSettings::Count; c++)
 		ready = ready || (engine->streamSettings(c).enabled && engine->streamSettings(c).configured());
-	if (!ready && !showStreamSettings(true)) {
+	if (!ready) {
+		showStreamSettings(true); // its Start button goes on from here
 		refreshState();
 		return;
 	}
+	startStream();
+}
+
+void MainWindow::startStream()
+{
 	QString error;
 	if (!engine->startStreaming(&error))
 		showMessage(this, tr("Streaming"), error);
@@ -232,19 +246,24 @@ void MainWindow::toggleStream()
 
 void MainWindow::showRecordingSettings()
 {
-	RecordingSettings current = engine->recordingSettings();
-	QDialog dialog(this);
-	dialog.setWindowTitle(tr("Recording Settings"));
-	auto *form = new QFormLayout(&dialog);
+	if (QDialog *open = AppWindow::find(this, QStringLiteral("recordingSettings"))) {
+		AppWindow::show(open);
+		return;
+	}
+	const RecordingSettings current = engine->recordingSettings();
+	auto *dialog = new QDialog(this);
+	dialog->setObjectName(QStringLiteral("recordingSettings"));
+	dialog->setWindowTitle(tr("Recording Settings"));
+	auto *form = new QFormLayout(dialog);
 
 	// What each output shows is chosen in Settings > Outputs.
-	auto *output = new QComboBox(&dialog);
+	auto *output = new QComboBox(dialog);
 	for (int o = 1; o <= NetOutputSettings::Count; o++)
 		output->addItem(engine->outputLabel(o), o);
 	output->setCurrentIndex(std::max(0, output->findData(current.output)));
 	form->addRow(tr("Record"), output);
 
-	auto *folderRow = new QWidget(&dialog);
+	auto *folderRow = new QWidget(dialog);
 	auto *fl = new QHBoxLayout(folderRow);
 	fl->setContentsMargins(0, 0, 0, 0);
 	auto *folder = new QLineEdit(current.folder.isEmpty()
@@ -253,8 +272,8 @@ void MainWindow::showRecordingSettings()
 				     folderRow);
 	folder->setMinimumWidth(360);
 	auto *browse = new QPushButton(tr("Browse..."), folderRow);
-	connect(browse, &QPushButton::clicked, &dialog, [&dialog, folder] {
-		QString dir = QFileDialog::getExistingDirectory(&dialog, tr("Recording Folder"), folder->text());
+	connect(browse, &QPushButton::clicked, dialog, [dialog, folder] {
+		QString dir = QFileDialog::getExistingDirectory(dialog, tr("Recording Folder"), folder->text());
 		if (!dir.isEmpty())
 			folder->setText(QDir::toNativeSeparators(dir));
 	});
@@ -262,52 +281,59 @@ void MainWindow::showRecordingSettings()
 	fl->addWidget(browse);
 	form->addRow(tr("Folder"), folderRow);
 
-	auto *format = new QComboBox(&dialog);
+	auto *format = new QComboBox(dialog);
 	format->addItem(tr("MP4 (H.264 + AAC)"), QStringLiteral("mp4"));
 	format->addItem(tr("MKV (survives a power cut)"), QStringLiteral("mkv"));
 	format->addItem(tr("MOV"), QStringLiteral("mov"));
 	format->setCurrentIndex(std::max(0, format->findData(current.format)));
 	form->addRow(tr("Format"), format);
 
-	auto *video = new QSpinBox(&dialog);
+	auto *video = new QSpinBox(dialog);
 	video->setRange(1000, 100000);
 	video->setSingleStep(1000);
 	video->setSuffix(tr(" kbps"));
 	video->setValue(current.videoKbps);
 	form->addRow(tr("Video"), video);
 
-	auto *audio = new QComboBox(&dialog);
+	auto *audio = new QComboBox(dialog);
 	for (int kbps : {128, 160, 192, 256, 320})
 		audio->addItem(tr("%1 kbps").arg(kbps), kbps);
 	audio->setCurrentIndex(std::max(0, audio->findData(current.audioKbps)));
 	form->addRow(tr("Audio"), audio);
 
 	if (engine->recording())
-		form->addRow(new QLabel(tr("The recording now running goes on as it is; changes are for the next one."), &dialog));
+		form->addRow(new QLabel(tr("The recording now running goes on as it is; changes are for the next one."), dialog));
 
-	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-	connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-	connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, dialog);
+	connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
+	connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
 	form->addRow(buttons);
-	if (dialog.exec() != QDialog::Accepted)
-		return;
-
-	RecordingSettings updated;
-	updated.folder = QDir::fromNativeSeparators(folder->text().trimmed());
-	updated.format = format->currentData().toString();
-	updated.videoKbps = video->value();
-	updated.audioKbps = audio->currentData().toInt();
-	updated.output = output->currentData().toInt();
-	engine->setRecordingSettings(updated);
+	AppWindow::showDialog(dialog, [this, output, folder, format, video, audio](bool accepted) {
+		if (!accepted)
+			return;
+		RecordingSettings updated;
+		updated.folder = QDir::fromNativeSeparators(folder->text().trimmed());
+		updated.format = format->currentData().toString();
+		updated.videoKbps = video->value();
+		updated.audioKbps = audio->currentData().toInt();
+		updated.output = output->currentData().toInt();
+		engine->setRecordingSettings(updated);
+	});
 }
 
 // showStreamSettings: MainWindowStreamSettings.cpp
 
 void MainWindow::showSettings(int page)
 {
-	SettingsDialog dialog(engine, SettingsDialog::Page(page), this);
-	if (dialog.exec() == QDialog::Accepted) {
-		for (int d = 0; d < int(fullscreenWindows.size()); d++) {
+	if (QDialog *open = AppWindow::find(this, QStringLiteral("settings"))) {
+		static_cast<SettingsDialog *>(open)->setPage(page);
+		AppWindow::show(open);
+		return;
+	}
+	auto *dialog = new SettingsDialog(engine, SettingsDialog::Page(page), this);
+	dialog->setObjectName(QStringLiteral("settings"));
+	AppWindow::showDialog(dialog, [this](bool accepted) {
+		for (int d = 0; accepted && d < int(fullscreenWindows.size()); d++) {
 			if (!fullscreenWindows[size_t(d)])
 				continue;
 			if (fullscreenTarget(d))
@@ -315,8 +341,8 @@ void MainWindow::showSettings(int page)
 			else
 				hideFullscreen(d); // that Fullscreen was switched off (None)
 		}
-	}
-	mixer->refresh();
+		mixer->refresh();
+	});
 }
 
 void MainWindow::showPerformance()
@@ -701,6 +727,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
 		event->ignore();
 		return;
 	}
+	AppWindow::closeAll(this);
 	for (auto &window : fullscreenWindows)
 		delete window.data(); // kept hidden while obsMix runs; destroyed before libobs shuts down
 	// Remember the mixer layout, then bring a floating mixer home so it is destroyed with this

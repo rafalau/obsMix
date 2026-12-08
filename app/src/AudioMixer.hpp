@@ -154,13 +154,15 @@ public:
 	void removeInput(Input *input);
 	void refresh();
 
+signals:
+	void inputSettingsRequested(Input *input); // a strip's cog
+	void outputSettingsRequested();            // an output strip's cog
+
 private:
 	void rebuildOutputs();
 	void relayout();
 	void onConfigChanged();
 	void applyVisibility();
-	void showInputSettings(Input *input);
-	void showOutputSettings();
 	void showStats();
 
 	Engine *engine;

@@ -140,10 +140,20 @@ AddInputDialog::AddInputDialog(Engine *engine_, int page, QWidget *parent) : Pag
 	l->addStretch(1);
 	l->addWidget(new QLabel(tr("Number"), this));
 	number = new QComboBox(this);
-	const int count = int(engine->inputs().size());
-	for (int i = 1; i <= count + 1; i++)
-		number->addItem(QString::number(i), i);
-	number->setCurrentIndex(count);
+	// Inputs may come and go while this window is open: "last" stays last.
+	auto fillNumbers = [this] {
+		if (changeMode)
+			return;
+		const int chosen = number->currentIndex();
+		const bool last = chosen == number->count() - 1;
+		const int count = int(engine->inputs().size());
+		number->clear();
+		for (int i = 1; i <= count + 1; i++)
+			number->addItem(QString::number(i), i);
+		number->setCurrentIndex(last ? count : std::min(chosen, count));
+	};
+	fillNumbers();
+	connect(engine, &Engine::inputsChanged, this, fillNumbers);
 	l->addWidget(number);
 	l->addSpacing(16);
 	QPushButton *ok = addFooterButton(tr("OK"));
@@ -243,13 +253,13 @@ void AddInputDialog::accept()
 {
 	QString problem;
 	const int page = pages->currentIndex();
+	const int wanted = number->currentData().toInt(); // before the new input changes the numbers
 	Input *in = makers[page] ? makers[page](&problem) : nullptr;
 	if (!in) {
 		if (!problem.isEmpty())
 			showMessage(this, windowTitle(), problem);
 		return;
 	}
-	const int wanted = number->currentData().toInt();
 	if (!changeMode && wanted != engine->numberOf(in))
 		engine->moveInput(in, wanted);
 	input = in;

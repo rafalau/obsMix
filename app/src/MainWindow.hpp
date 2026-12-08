@@ -51,6 +51,8 @@ public:
 	void showNotice(const QString &text);
 	// Preset buttons (New, Open, Save, Save As, Last) work through this (MainWindowPreset.cpp).
 	void setProjectStore(ProjectStore *store);
+	void showInputSettings(Input *input); // Input Settings (the cog)
+	void showSettings(int page);         // Settings (SettingsDialog::Page)
 
 protected:
 	void closeEvent(QCloseEvent *event) override;
@@ -91,11 +93,10 @@ private:
 
 	void showAddInput(int page); // AddInputDialog::Page, -1 = the type used last
 	void editListItems(Input *input);
-	void showInputSettings(Input *input); // Input Settings (the cog)
+	void showInputAudio(Input *input);    // its Audio Settings
 	bool settingsOnPtz = false;           // the next Input Settings opens on its PTZ page
 	void addPtzMenu(class QMenu *menu, Input *input); // MainWindowInputs.cpp (docs/26)
 	void showTitleEditor(Input *input);   // Title Editor (right-click a Title)
-	void showSettings(int page);         // Settings (SettingsDialog::Page)
 
 	// The panel right of the inputs has two pages, picked by the List / Audio Mixer buttons.
 	enum SidePage { SideMixer = 0, SideList = 1, SidePtz = 2 };
@@ -129,12 +130,13 @@ private:
 	std::map<int, int> guestMessagesSeen; // input id -> messages already told
 	void confirmCloseInput(Input *input);
 	void showSlotMenu(int slot, QPushButton *anchor);
-	bool editStinger(struct StingerSettings *settings); // MainWindowOutputs.cpp
+	void editStinger(int slot, const struct StingerSettings &settings); // MainWindowOutputs.cpp
 	void renameCategory(int index);
 	void toggleRecord();
 	void toggleStream();
 	void showRecordingSettings();
-	bool showStreamSettings(bool startAfter);
+	void showStreamSettings(bool startAfter);
+	void startStream();
 	void showStreamLog(); // MainWindowStreamSettings.cpp
 	QTimer *streamBlink = nullptr; // the Stream button blinks orange while a stream reconnects
 	void showPerformance();

@@ -361,6 +361,7 @@ QWidget *InputSettingsDialog::colourKeyPage()
 		if (frame.isNull())
 			return;
 		PickColourDialog dialog(frame, this);
+		dialog.setWindowModality(Qt::WindowModal);
 		if (dialog.exec() != QDialog::Accepted || !dialog.picked.isValid() || dialog.picked.toHsv().hsvHue() < 0)
 			return; // cancelled, or a grey (no colour to key)
 		const QColor picked = dialog.picked;

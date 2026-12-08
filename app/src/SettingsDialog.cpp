@@ -198,7 +198,9 @@ QWidget *SettingsDialog::recordingPage()
 	note->setObjectName("hint");
 	l->addWidget(note);
 	l->addStretch(1);
-	applyChanges.push_back([this, folder] {
+	applyChanges.push_back([this, folder, opened = folder->text()] {
+		if (folder->text() == opened)
+			return;
 		RecordingSettings s = engine->recordingSettings();
 		s.folder = QDir::fromNativeSeparators(folder->text().trimmed());
 		engine->setRecordingSettings(s);
@@ -249,8 +251,9 @@ QWidget *SettingsDialog::audioOutputsPage()
 		const int current = combo->findData(audio->outputDevice(output));
 		combo->setCurrentIndex(current < 0 ? 0 : current);
 		combo->setMinimumWidth(400);
-		applyChanges.push_back([audio, combo, output] {
-			if (audio->outputDevice(output) != combo->currentData().toString())
+		// Only what was changed here: things go on being changed elsewhere while this window is open.
+		applyChanges.push_back([audio, combo, output, opened = combo->currentIndex()] {
+			if (combo->currentIndex() != opened)
 				audio->setOutputDevice(output, combo->currentData().toString());
 		});
 		return combo;
@@ -289,13 +292,12 @@ QWidget *SettingsDialog::audioOutputsPage()
 		grid->addWidget(on, row, 2, Qt::AlignCenter);
 		grid->addWidget(name, row, 3);
 		grid->addWidget(toMaster, row++, 4, Qt::AlignCenter);
-		applyChanges.push_back([audio, b, on, name, toMaster] {
-			const AudioEngine::Bus now = audio->bus(b);
-			if (now.enabled != on->isChecked())
+		applyChanges.push_back([audio, b, bus, on, name, toMaster] {
+			if (bus.enabled != on->isChecked())
 				audio->setBusEnabled(b, on->isChecked());
-			if (now.name != name->text().trimmed())
+			if (bus.name != name->text().trimmed())
 				audio->setBusName(b, name->text().trimmed());
-			if (now.toMaster != toMaster->isChecked())
+			if (bus.toMaster != toMaster->isChecked())
 				audio->setBusToMaster(b, toMaster->isChecked());
 		});
 	}

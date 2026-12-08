@@ -1,7 +1,6 @@
 #include "AudioMixer.hpp"
 
 #include "AudioDialogs.hpp"
-#include "SettingsDialog.hpp"
 #include "AudioEngine.hpp"
 #include "Engine.hpp"
 #include "FlowLayout.hpp"
@@ -570,7 +569,7 @@ void AudioMixer::rebuildOutputs()
 	busSignature.clear();
 	auto addStrip = [this](int bus) {
 		auto *strip = new OutputStrip(audio, bus, content);
-		connect(strip, &OutputStrip::settingsRequested, this, &AudioMixer::showOutputSettings);
+		connect(strip, &OutputStrip::settingsRequested, this, &AudioMixer::outputSettingsRequested);
 		connect(strip, &OutputStrip::statsRequested, this, &AudioMixer::showStats);
 		outputStrips.push_back(strip);
 	};
@@ -613,7 +612,7 @@ void AudioMixer::addInput(Input *input)
 	if (inputStrips.count(input))
 		return;
 	auto *strip = new InputStrip(engine, input, content);
-	connect(strip, &InputStrip::settingsRequested, this, &AudioMixer::showInputSettings);
+	connect(strip, &InputStrip::settingsRequested, this, &AudioMixer::inputSettingsRequested);
 	inputStrips[input] = strip;
 	order.push_back(input);
 	relayout();
@@ -653,21 +652,6 @@ void AudioMixer::refresh()
 		s->refresh();
 	for (auto &[input, strip] : inputStrips)
 		strip->refresh();
-}
-
-void AudioMixer::showInputSettings(Input *input)
-{
-	InputAudioDialog dialog(engine, input, this);
-	dialog.exec();
-	refresh();
-}
-
-void AudioMixer::showOutputSettings()
-{
-	// The output strips' cog opens Settings at the audio outputs.
-	SettingsDialog dialog(engine, SettingsDialog::AudioOutputs, this);
-	dialog.exec();
-	refresh();
 }
 
 void AudioMixer::showStats()
