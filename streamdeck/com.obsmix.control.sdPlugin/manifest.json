@@ -1,6 +1,6 @@
 {
   "Name": "obsMix",
-  "Version": "1.0.1.0",
+  "Version": "1.0.2.0",
   "Author": "obsMix",
   "Description": "Control obsMix from the Stream Deck. obsMix Shortcut: put it on a key and choose what it does in obsMix (Shortcuts > Add > Find), with the key's title and tally from obsMix. obsMix Function: the function, input and value set here.",
   "Category": "obsMix",

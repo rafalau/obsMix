@@ -58,7 +58,8 @@ QLabel#field { color: #8E99A4; font-size: 8pt; font-weight: 600; }
 QLabel#does { background: #23262E; border-radius: 8px; padding: 10px 14px; color: #A3ABBA; }
 QLineEdit, QComboBox { background: #16181D; border: 1px solid #565D6E; border-radius: 6px; padding: 6px 10px; min-height: 20px; }
 QLineEdit:focus, QComboBox:focus { border-color: #8B6CFF; }
-QComboBox::drop-down { border: none; width: 24px; }
+QComboBox::drop-down { border: none; width: 28px; }
+QComboBox::down-arrow { image: url(:/obsmix/chevron.svg); width: 12px; height: 12px; }
 QComboBox QAbstractItemView { background: #23262E; selection-background-color: #4B3A99; }
 QPushButton#primary { background: #8B6CFF; color: #FFFFFF; font-weight: 600; border-radius: 6px; padding: 8px 22px; }
 QPushButton#primary:hover { background: #A994FF; }

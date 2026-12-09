@@ -15,7 +15,6 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
-#include <QScrollBar>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -256,7 +255,7 @@ public:
 			sync();
 		});
 
-		// 2 obsMix does, 3 On: one action or several
+		// 2 obsMix does: a line for each action
 		bl->addSpacing(14);
 		actions = new ShortcutActions(engine, start.function.isEmpty() ? QVector<ShortcutAction>() : start.actions(), body);
 		bl->addWidget(actions);
@@ -284,7 +283,7 @@ public:
 		cards->addWidget(showName);
 		cards->addWidget(showPicture);
 		dl->addLayout(cards);
-		pictureHint = new QLabel(tr("Choose an input in step 3 for its picture."), deckSection);
+		pictureHint = new QLabel(tr("Choose an input in step 2 for its picture."), deckSection);
 		pictureHint->setObjectName(QStringLiteral("hint"));
 		dl->addWidget(pictureHint);
 		bl->addWidget(deckSection);
@@ -328,14 +327,15 @@ public:
 		connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
 		actions->onChange = [this] { sync(); };
 		actions->onAdded = [this, scroll] {
-			QTimer::singleShot(0, scroll, [this, scroll] { scroll->verticalScrollBar()->setValue(actions->y() - 10); });
+			QTimer::singleShot(0, scroll, [this, scroll] { scroll->ensureVisible(0, actions->geometry().bottom(), 0, 20); });
 		};
 		connect(showPicture, &QPushButton::toggled, this, [this] { sync(); });
 		sync();
 		// Tall enough for everything; a Stream Deck key has one section more. Never past the screen.
 		const int screenHeight = parent && parent->screen() ? parent->screen()->availableGeometry().height() - 60 : 900;
 		const int more = (int(rows.size()) - 1) * 92;
-		resize(820, std::min((hasDeck() ? 1020 : 900) + more, screenHeight));
+		const int actionLines = (int(actions->actions().size()) - 1) * 62;
+		resize(900, std::min((hasDeck() ? 760 : 620) + more + std::max(0, actionLines), screenHeight));
 		if (rows[0].card->empty())
 			QTimer::singleShot(0, rows[0].card, [card = rows[0].card] { card->listen(); }); // a new shortcut listens at once
 	}

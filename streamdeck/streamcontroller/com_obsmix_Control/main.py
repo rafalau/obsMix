@@ -84,7 +84,7 @@ def input_choices(state, saved, with_special=True):
 
 
 def run_api(base, params):
-    url = base + "?" + urllib.parse.urlencode(params)
+    url = base + "?" + urllib.parse.urlencode(params, quote_via=urllib.parse.quote)
     try:
         with urllib.request.urlopen(url, timeout=2) as r:
             return r.status == 200
@@ -98,7 +98,7 @@ def read_deck(base, press=None, label=None, timeout=1.5, released=False):
     the key let go) first when given."""
     url = base + "streamdeck"
     if press:
-        url += "?" + urllib.parse.urlencode({"release" if released else "press": press, "label": label or ""})
+        url += "?" + urllib.parse.urlencode({"release" if released else "press": press, "label": label or ""}, quote_via=urllib.parse.quote)
     try:
         with urllib.request.urlopen(url, timeout=timeout) as r:
             return json.loads(r.read()) if r.status == 200 else None

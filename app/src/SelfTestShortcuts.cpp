@@ -4,6 +4,7 @@
 
 #include "AudioEngine.hpp"
 #include "Engine.hpp"
+#include "FunctionPicker.hpp"
 #include "ShortcutEditor.hpp"
 #include "Shortcuts.hpp"
 
@@ -223,7 +224,17 @@ void SelfTest::addShortcutChecks()
 					}
 			};
 			click(QStringLiteral("+  Add another action"));
-			click(QStringLiteral("AudioOff"));
+			const QList<FunctionSelect *> selects = dialog ? dialog->findChildren<FunctionSelect *>() : QList<FunctionSelect *>();
+			if (!selects.isEmpty()) {
+				// As the operator does: opens the select, types, Enter.
+				selects.last()->showPopup();
+				auto *search = selects.last()->findChild<QLineEdit *>();
+				if (search) {
+					search->setText(QStringLiteral("audiooff"));
+					QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+					QApplication::sendEvent(search, &enter);
+				}
+			}
 			click(QStringLiteral("Save"));
 			if (dialog && dialog->isVisible())
 				dialog->close();

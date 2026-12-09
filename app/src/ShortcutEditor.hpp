@@ -1,7 +1,7 @@
 #pragma once
 
 // One shortcut, as a sentence: 1 when I use (the key, MIDI button or Stream Deck key; on press or on release),
-// 2 obsMix does (the function), 3 on (input, value), and more actions if wanted (ShortcutActions); for a Stream Deck key, what the key shows (docs/27).
+// 2 obsMix does: a line for each action, with its function, input and value (ShortcutActions); for a Stream Deck key, what the key shows (docs/27).
 
 class Engine;
 class QWidget;

@@ -2,10 +2,10 @@
 
 #include "ApiFunctions.hpp"
 
+#include <QComboBox>
 #include <QString>
 #include <QWidget>
 
-class QComboBox;
 class QLineEdit;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -24,6 +24,10 @@ public:
 
 signals:
 	void changed(const QString &function);
+	void picked(const QString &function); // clicked, or Enter
+
+protected:
+	bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
 	void filter(const QString &text);
@@ -31,6 +35,32 @@ private:
 
 	QLineEdit *search = nullptr;
 	QTreeWidget *tree = nullptr;
+	QString chosen;
+};
+
+// A select the mouse wheel does not change: over it, the window scrolls.
+class SelectBox : public QComboBox {
+public:
+	using QComboBox::QComboBox;
+
+protected:
+	void wheelEvent(QWheelEvent *e) override;
+};
+
+// The functions as a select: it opens the functions under it, with the search box ready to type in.
+class FunctionSelect : public SelectBox {
+	Q_OBJECT
+
+public:
+	explicit FunctionSelect(const QString &current, QWidget *parent = nullptr);
+	QString function() const { return chosen; }
+	void setFunction(const QString &name);
+	void showPopup() override;
+
+signals:
+	void changed(const QString &function);
+
+private:
 	QString chosen;
 };
 

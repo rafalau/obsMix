@@ -136,13 +136,18 @@ function apiBase(settings) {
 	return `http://${host}:${port}/api/`;
 }
 
+// Spaces as %20: obsMix keeps a + as it is (SetText takes +=10), so "Key 3" arrived as "Key+3".
+function query(params) {
+	return params.toString().replace(/\+/g, '%20');
+}
+
 async function runFunction(settings) {
 	const params = new URLSearchParams({ Function: settings.function || '' });
 	if (settings.input)
 		params.set('Input', settings.input);
 	if (settings.value)
 		params.set('Value', settings.value);
-	const url = `${apiBase(settings)}?${params}`;
+	const url = `${apiBase(settings)}?${query(params)}`;
 	try {
 		const res = await fetch(url, { signal: AbortSignal.timeout(2000) });
 		const text = await res.text();
@@ -235,7 +240,7 @@ async function readDeck(base, press, label, released) {
 		params.set('label', label);
 	}
 	try {
-		const res = await fetch(`${base}streamdeck?${params}`, { signal: AbortSignal.timeout(1500) });
+		const res = await fetch(`${base}streamdeck?${query(params)}`, { signal: AbortSignal.timeout(1500) });
 		return res.ok ? await res.json() : null;
 	} catch (e) {
 		return null;

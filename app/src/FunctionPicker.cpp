@@ -3,14 +3,20 @@
 #include "ApiFunctions.hpp"
 #include "Scripts.hpp"
 
-#include <QHeaderView>
-#include <QComboBox>
+#include <QApplication>
+#include <QFrame>
 #include <QHBoxLayout>
+#include <QHeaderView>
+#include <QKeyEvent>
 #include <QLineEdit>
+#include <QScreen>
 #include <QSignalBlocker>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+#include <QWheelEvent>
+
+#include <algorithm>
 
 FunctionPicker::FunctionPicker(const QString &current, QWidget *parent) : QWidget(parent)
 {
@@ -52,12 +58,24 @@ FunctionPicker::FunctionPicker(const QString &current, QWidget *parent) : QWidge
 	}
 	connect(search, &QLineEdit::textChanged, this, &FunctionPicker::filter);
 	connect(tree, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem *item) { select(item); });
-	// Enter in the search box takes the first function shown.
+	connect(tree, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem *item) {
+		if (!item->data(0, Qt::UserRole).toString().isEmpty())
+			emit picked(chosen);
+	});
+	search->installEventFilter(this);
+	tree->installEventFilter(this);
+	// Enter in the search box takes the function marked, or the first one shown.
 	connect(search, &QLineEdit::returnPressed, this, [this] {
+		QTreeWidgetItem *marked = tree->currentItem();
+		if (marked && marked->parent() && !marked->isHidden()) {
+			emit picked(chosen);
+			return;
+		}
 		for (int g = 0; g < tree->topLevelItemCount(); g++)
 			for (int i = 0; i < tree->topLevelItem(g)->childCount(); i++)
 				if (QTreeWidgetItem *it = tree->topLevelItem(g)->child(i); !it->isHidden()) {
 					tree->setCurrentItem(it);
+					emit picked(chosen);
 					return;
 				}
 	});
@@ -70,6 +88,23 @@ FunctionPicker::FunctionPicker(const QString &current, QWidget *parent) : QWidge
 			tree->scrollToItem(currentItem, QAbstractItemView::PositionAtCenter);
 		});
 	chosen = currentItem ? currentItem->data(0, Qt::UserRole).toString() : QString();
+}
+
+bool FunctionPicker::eventFilter(QObject *watched, QEvent *event)
+{
+	if (event->type() == QEvent::KeyPress) {
+		const int key = static_cast<QKeyEvent *>(event)->key();
+		// Down / Up from the search box walk the list.
+		if (watched == search && (key == Qt::Key_Down || key == Qt::Key_Up || key == Qt::Key_PageDown || key == Qt::Key_PageUp)) {
+			QApplication::sendEvent(tree, event);
+			return true;
+		}
+		if (watched == tree && (key == Qt::Key_Return || key == Qt::Key_Enter) && tree->currentItem() && tree->currentItem()->parent()) {
+			emit picked(chosen);
+			return true;
+		}
+	}
+	return QWidget::eventFilter(watched, event);
 }
 
 void FunctionPicker::filter(const QString &text)
@@ -120,6 +155,56 @@ void FunctionPicker::setFunction(const QString &name)
 				tree->scrollToItem(it, QAbstractItemView::PositionAtCenter);
 				return;
 			}
+}
+
+FunctionSelect::FunctionSelect(const QString &current, QWidget *parent) : SelectBox(parent)
+{
+	setPlaceholderText(tr("Choose a function"));
+	setFunction(current);
+}
+
+void FunctionSelect::setFunction(const QString &name)
+{
+	const bool other = name != chosen;
+	chosen = name;
+	clear();
+	if (!name.isEmpty())
+		addItem(name);
+	setCurrentIndex(name.isEmpty() ? -1 : 0);
+	if (other)
+		emit changed(chosen);
+}
+
+void FunctionSelect::showPopup()
+{
+	auto *popup = new QFrame(this, Qt::Popup);
+	popup->setObjectName(QStringLiteral("functionPopup"));
+	popup->setAttribute(Qt::WA_DeleteOnClose);
+	popup->setAttribute(Qt::WA_StyledBackground);
+	popup->setStyleSheet(QStringLiteral("QFrame#functionPopup { background: #23262E; border: 1px solid #8B6CFF; }"));
+	auto *l = new QVBoxLayout(popup);
+	l->setContentsMargins(8, 8, 8, 8);
+	auto *picker = new FunctionPicker(chosen, popup);
+	l->addWidget(picker);
+	connect(picker, &FunctionPicker::picked, this, [this, popup](const QString &name) {
+		popup->close();
+		setFunction(name);
+	});
+	// Under the select, or over it when there is no room; inside the screen.
+	const QRect area = screen()->availableGeometry();
+	const QSize size(std::min(std::max(width(), 640), area.width()), std::min(440, area.height()));
+	QPoint at = mapToGlobal(QPoint(0, height() + 2));
+	if (at.y() + size.height() > area.bottom())
+		at.setY(std::max(area.top(), mapToGlobal(QPoint(0, -2)).y() - size.height()));
+	at.setX(std::clamp(at.x(), area.left(), std::max(area.left(), area.right() - size.width())));
+	popup->setGeometry(QRect(at, size));
+	popup->show();
+	picker->setFocus();
+}
+
+void SelectBox::wheelEvent(QWheelEvent *e)
+{
+	e->ignore();
 }
 
 ValueEdit::ValueEdit(const QString &value, QWidget *parent) : QWidget(parent)

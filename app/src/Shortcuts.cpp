@@ -76,6 +76,8 @@ QVector<ShortcutTrigger> triggersFrom(const QJsonObject &o)
 	const QJsonObject d = o["streamDeck"].toObject();
 	deck.deckKey = d["key"].toString();
 	deck.deckLabel = d["label"].toString();
+	if (!deck.deckLabel.contains(QLatin1Char(' ')))
+		deck.deckLabel.replace(QLatin1Char('+'), QLatin1Char(' ')); // "Key+3+(Stream+Deck)", from the plugin up to 1.0.1
 	for (const ShortcutTrigger &t : {key, midi, deck})
 		if (!t.empty())
 			list.push_back(t);
