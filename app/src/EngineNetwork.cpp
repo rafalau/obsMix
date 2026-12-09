@@ -518,7 +518,7 @@ void Engine::applyNetOutputs()
 			const bool changed = !rt.srt || rebuilt || !rt.applied.srt ||
 					     rt.applied.srtSettings.toJson() != want.srtSettings.toJson();
 			if (!rt.srt)
-				rt.srt = std::make_unique<SrtOutput>();
+				rt.srt = std::make_unique<SrtOutput>(int(i) + 1);
 			if (changed)
 				rt.srt->configure(true, want.srtSettings, rt.video);
 		} else {

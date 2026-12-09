@@ -397,7 +397,9 @@ void runConnection(Receiver *r, const Config &c)
 		srt->r = r;
 		std::string error;
 		const int64_t timeout = c.srtOptions.mode == SrtLink::Mode::Listener ? 0 : OpenTimeoutNs;
-		if (!srt->link.open(c.srtOptions, [r] { return r->stop || r->restart; }, timeout, &error)) {
+		SrtLink::Options options = c.srtOptions;
+		options.label = name;
+		if (!srt->link.open(options, [r] { return r->stop || r->restart; }, timeout, &error)) {
 			if (!r->stop && !r->restart)
 				blog(LOG_WARNING, "[obsMix SRT] '%s': could not connect (%s)", name, error.c_str());
 			avformat_free_context(fmt);
