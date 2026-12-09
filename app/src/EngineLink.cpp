@@ -27,7 +27,7 @@ constexpr qint64 ForgetMs = 30000; // not asked for this long: the feed stops (t
 
 int Engine::linkPort(int output, int audio)
 {
-	return 9700 + (std::clamp(output, 1, NetOutputSettings::Count) - 1) * AudioEngine::MixCount +
+	return 29700 + (std::clamp(output, 1, NetOutputSettings::Count) - 1) * AudioEngine::MixCount +
 	       std::clamp(audio, 0, AudioEngine::MixCount - 1);
 }
 

@@ -13,11 +13,11 @@ Manager.
     Quality (2,5 / 4 / 6 / 8 Mbps);
   - se o outro não aparecer, dá para digitar o endereço dele e apertar **Find**.
 - **Achar os outros** (`Link.cpp`, `LinkManager`): cada obsMix se anuncia a cada 2 s por broadcast UDP na porta
-  **9799**, em cada rede IPv4 (`Engine::linkInfo`: id, nome do computador, porta da API, o que cada Output mostra,
+  **29799**, em cada rede IPv4 (`Engine::linkInfo`: id, nome do computador, porta da API, o que cada Output mostra,
   buses ligados). A rede do ZeroTier carrega broadcast como uma rede local. Nada vai para a internet.
 - **O feed** (`EngineLink.cpp`): o input é um SRT Caller com as configurações `obsmix_link`. A cada 4 s ele pede
   `GET /api/link?output=&audio=&kbps=` ao outro obsMix. Isso liga lá um SRT Listener só para aquele Output + som,
-  na porta `9700 + (output−1)·8 + som`, com **latência 800 ms**. Se ninguém pedir por 30 s, o feed para.
+  na porta `29700 + (output−1)·8 + som` (29700–29731, longe das portas 9000+ usadas à mão no SRT), com **latência 800 ms**. Se ninguém pedir por 30 s, o feed para.
   - O Output é renderizado enquanto é pedido (`linkUsers`, como os retornos da Video Call).
   - Trocar o formato ou o que o Output mostra recria o feed sozinho.
   - Se o outro obsMix mudar de endereço, o input acha de novo pelo id e chama o novo.
@@ -36,7 +36,7 @@ Manager.
   própria API (numa porta de teste, 18088) o Output 1 com o Bus G e recebe em 1920x1080 com o som do Bus G a
   −18 dB, latência 800 ms, 0 perdidos. A janela de conexões e o LINK verde foram vistos na tela.
 - **Não testado**: duas máquinas de verdade pelo ZeroTier (o broadcast passar pela rede deles); se o firewall do
-  Windows pedir licença para a porta 9799; Linux.
+  Windows pedir licença para a porta 29799; Linux.
 
 ## Firewall do Windows (2026-12-09, primeiro teste real)
 
@@ -44,7 +44,7 @@ Manager.
 - O ping passava, mas a API do outro lado (TCP 8088) não respondia: o firewall do Windows de lá bloqueava a entrada
   do obsMix. A rede do ZeroTier costuma ficar como "Pública", e a permissão dada no aviso do Windows vale só para a
   Privada.
-- O pedido do feed (HTTP) e o SRT (UDP 9700+) entram no obsMix que envia, então o firewall dele precisa deixar
+- O pedido do feed (HTTP) e o SRT (UDP 29700+) entram no obsMix que envia, então o firewall dele precisa deixar
   entrar.
 - Correção: o instalador cria a regra "obsMix" (entrada permitida, todos os tipos de rede), e o desinstalador a
   remove.
