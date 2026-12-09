@@ -2,7 +2,6 @@
 #include "AppWindow.hpp"
 
 #include "Engine.hpp"
-#include "SrtLink.hpp"
 #include "SystemStats.hpp"
 
 #include <obs.h>
@@ -226,30 +225,6 @@ void PerformanceWindow::refresh()
 	html += row(tr("Recording disk"), dFree < 0 ? QStringLiteral("—") : tr("%1 free of %2").arg(bytesText(dFree), bytesText(dTotal)),
 		    bar(dTotal > 0 ? 100.0 * double(dTotal - dFree) / double(dTotal) : -1));
 	html += row(QString(), QStringLiteral("<span style='color:#A8B0BA'>%1</span>").arg(engine->recordingSettings().folder.toHtmlEscaped()));
-
-	// SRT: each connection, as libsrt sees it (SrtLink::Report). Lost packets that were resent in time do no harm;
-	// "too late" ones are a broken picture on the other side (sending) or here (receiving).
-	const std::vector<SrtLink::Report> links = SrtLink::reports();
-	if (!links.empty()) {
-		html += section(tr("SRT network"));
-		const QString grey = QStringLiteral("<span style='color:#A8B0BA'>%1</span>");
-		for (const SrtLink::Report &l : links) {
-			const QString who = QString::fromStdString(l.label).toHtmlEscaped() + QStringLiteral(" · ") +
-					    (l.sending ? tr("sending") : tr("receiving"));
-			html += row(who, QStringLiteral("%1 Mbps · %2").arg(l.mbps, 0, 'f', 1).arg(l.sending ? tr("%n packets sent", "", int(std::min<int64_t>(l.packets, INT32_MAX)))
-														 : tr("%n packets received", "", int(std::min<int64_t>(l.packets, INT32_MAX)))),
-				    tr("round trip %1 ms · latency %2 ms").arg(std::lround(l.rttMs)).arg(l.latencyMs));
-			const QString lostText = tr("%1 lost, %2 resent").arg(l.lost).arg(l.resent);
-			const QString lateText = l.tooLateRecent > 0
-							 ? QStringLiteral("<span style='color:#FF5050; font-weight:600'>%1</span>")
-								   .arg(tr("%1 too late in the last 10 s: the picture breaks").arg(l.tooLateRecent))
-						 : l.tooLate > 0 ? QStringLiteral("<span style='color:#FFB020'>%1</span>").arg(tr("%1 too late since it connected").arg(l.tooLate))
-								 : QStringLiteral("<span style='color:#4ADE80'>%1</span>").arg(tr("nothing arrived too late"));
-			html += row(QString(), lostText + (l.lostRecent ? tr(" (%1 in the last 10 s)").arg(l.lostRecent) : QString()), lateText);
-		}
-		html += row(QString(), grey.arg(tr("Lost packets are resent; only the ones too late break the picture. Many too late: raise the "
-						   "Latency (both sides) or lower the bitrate.")));
-	}
 
 	// Inputs.
 	html += section(tr("Inputs"));

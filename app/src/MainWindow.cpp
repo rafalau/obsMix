@@ -6,7 +6,6 @@
 #include "SafeAreas.hpp"
 #include "Toast.hpp"
 #include "Scopes.hpp"
-#include "SrtLink.hpp"
 
 #include "AddInputDialog.hpp"
 #include "AssetsWindow.hpp"
@@ -1350,13 +1349,7 @@ void MainWindow::updateStatus()
 	const Engine::SrtState srt = engine->srtState();
 	srtIndicator->setVisible(srt != Engine::SrtState::Off);
 	if (srt != Engine::SrtState::Off) {
-		// Red: a packet of an SRT arrived too late in the last 10 s (a broken picture); Performance tells which.
-		bool late = false;
-		for (const SrtLink::Report &l : SrtLink::reports())
-			late = late || l.tooLateRecent > 0;
-		const QString colour = late ? QStringLiteral("#D92D20")
-					    : srt == Engine::SrtState::Connected ? QStringLiteral("#2EA043")
-										 : QStringLiteral("#F08C00");
+		const QString colour = srt == Engine::SrtState::Connected ? QStringLiteral("#2EA043") : QStringLiteral("#F08C00");
 		const QString style = QStringLiteral("background: %1; color: #FFFFFF; border: none; padding: 0 8px; font-weight: 600;")
 					      .arg(colour);
 		if (srtIndicator->styleSheet() != style)
