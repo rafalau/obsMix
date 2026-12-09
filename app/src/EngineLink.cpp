@@ -1,6 +1,7 @@
 // obsMix Link (docs/42): another obsMix receives one of our Outputs, with the Master or a bus, over SRT.
-// The receiver asks /api/link every few seconds (Link.cpp); each Output + sound asked for is an SRT listener
-// on its own port, rendered and encoded while someone keeps asking for it.
+// The receiver asks by UDP every few seconds (Link.cpp); each receiver + Output + sound is an SRT Rendezvous
+// to it, rendered and encoded while it keeps asking. Rendezvous: both sides start the connection, so each
+// Windows firewall lets the other side's answer in (a Caller / Listener pair needs one side open to the network).
 #include "Engine.hpp"
 #include "ApiServer.hpp"
 #include "AudioEngine.hpp"
@@ -23,9 +24,15 @@ namespace {
 
 constexpr qint64 ForgetMs = 30000; // not asked for this long: the feed stops (the receiver asks every 4 s)
 
+QString soundName(int audio)
+{
+	return audio ? QStringLiteral("Bus %1").arg(QChar('A' + audio - 1)) : QStringLiteral("Master");
+}
+
 } // namespace
 
-int Engine::linkPort(int output, int audio)
+// 29700-29731 on the sender, 29740-29771 on the receiver: far from the 9000s used by hand for SRT.
+int Engine::linkSenderPort(int output, int audio)
 {
 	return 29700 + (std::clamp(output, 1, NetOutputSettings::Count) - 1) * AudioEngine::MixCount +
 	       std::clamp(audio, 0, AudioEngine::MixCount - 1);
@@ -35,26 +42,32 @@ int Engine::linkUsers(int index) const
 {
 	int n = 0;
 	for (const auto &[key, want] : linkWants)
-		n += key.first == index + 1 ? 1 : 0;
+		n += want.output == index + 1 ? 1 : 0;
 	return n;
 }
 
-QByteArray Engine::linkFeed(int output, int audio, int kbps)
+void Engine::linkFeed(const QString &receiver, const QString &host, int output, int audio, int kbps)
 {
-	QJsonObject answer;
-	if (output < 1 || output > NetOutputSettings::Count || audio < 0 || audio >= AudioEngine::MixCount) {
-		answer["error"] = QStringLiteral("no such output or sound");
-		return QJsonDocument(answer).toJson(QJsonDocument::Compact);
-	}
+	if (receiver.isEmpty() || host.isEmpty() || output < 1 || output > NetOutputSettings::Count || audio < 0 ||
+	    audio >= AudioEngine::MixCount)
+		return;
 	kbps = std::clamp(kbps, 1000, 20000);
-	LinkWant &want = linkWants[{output, audio}];
-	const bool changed = want.lastMs == 0 || want.kbps != kbps;
+	const QString key = QStringLiteral("%1|%2|%3").arg(receiver).arg(output).arg(audio);
+	// The same obsMix by another network (local and ZeroTier): stay on the address in use while it still asks.
+	const auto old = linkWants.find(key);
+	if (old != linkWants.end() && old->second.host != host && QDateTime::currentMSecsSinceEpoch() - old->second.lastMs < 10000)
+		return;
+	LinkWant &want = linkWants[key];
+	const bool changed = want.lastMs == 0 || want.kbps != kbps || want.host != host;
 	want.lastMs = QDateTime::currentMSecsSinceEpoch();
+	want.host = host;
+	want.output = output;
+	want.audio = audio;
 	want.kbps = kbps;
 	if (changed) {
-		blog(LOG_INFO, "[obsMix Link] Output %d with %s asked for (%d kbps): SRT listener on port %d", output,
-		     audio ? QStringLiteral("Bus %1").arg(QChar('A' + audio - 1)).toUtf8().constData() : "the Master", kbps,
-		     linkPort(output, audio));
+		blog(LOG_INFO, "[obsMix Link] Output %d with the %s asked for by %s (%d kbps): SRT rendezvous %d -> %d", output,
+		     soundName(audio).toUtf8().constData(), host.toUtf8().constData(), kbps, linkSenderPort(output, audio),
+		     linkReceiverPort(output, audio));
 		applyNetOutputs();
 	}
 	if (!linkTimer) {
@@ -62,9 +75,6 @@ QByteArray Engine::linkFeed(int output, int audio, int kbps)
 		connect(linkTimer, &QTimer::timeout, this, &Engine::expireLinkWants);
 		linkTimer->start(5000);
 	}
-	answer["port"] = linkPort(output, audio);
-	answer["latency"] = LinkLatencyMs;
-	return QJsonDocument(answer).toJson(QJsonDocument::Compact);
 }
 
 void Engine::expireLinkWants()
@@ -73,7 +83,8 @@ void Engine::expireLinkWants()
 	bool changed = false;
 	for (auto it = linkWants.begin(); it != linkWants.end();) {
 		if (now - it->second.lastMs > ForgetMs) {
-			blog(LOG_INFO, "[obsMix Link] Output %d (sound %d) no longer asked for: stopped", it->first.first, it->first.second);
+			blog(LOG_INFO, "[obsMix Link] Output %d (%s) no longer asked for by %s: stopped", it->second.output,
+			     soundName(it->second.audio).toUtf8().constData(), it->second.host.toUtf8().constData());
 			it = linkWants.erase(it);
 			changed = true;
 		} else {
@@ -90,26 +101,28 @@ void Engine::syncLinkFeeds(int index, OutputRuntime &rt, bool rebuilt)
 	if (rebuilt)
 		rt.links.clear(); // they encoded the video that went
 	for (auto it = rt.links.begin(); it != rt.links.end();)
-		it = linkWants.count({index + 1, it->first}) ? std::next(it) : rt.links.erase(it);
+		it = linkWants.count(it->first) ? std::next(it) : rt.links.erase(it);
 	if (!rt.video)
 		return;
 	for (const auto &[key, want] : linkWants) {
-		if (key.first != index + 1)
+		if (want.output != index + 1)
 			continue;
-		OutputRuntime::LinkFeed &feed = rt.links[key.second];
-		if (feed.srt && feed.kbps == want.kbps)
+		OutputRuntime::LinkFeed &feed = rt.links[key];
+		if (feed.srt && feed.kbps == want.kbps && feed.host == want.host)
 			continue;
 		SrtSettings s;
-		s.mode = SrtSettings::Mode::Listener;
-		s.port = linkPort(key.first, key.second);
+		s.mode = SrtSettings::Mode::Rendezvous;
+		s.host = want.host;
+		s.port = linkReceiverPort(want.output, want.audio);
+		s.localPort = linkSenderPort(want.output, want.audio);
 		s.latencyMs = LinkLatencyMs;
 		s.videoKbps = want.kbps;
-		s.audioMix = key.second;
-		const QString sound = key.second ? QStringLiteral("Bus %1").arg(QChar('A' + key.second - 1)) : QStringLiteral("Master");
+		s.audioMix = want.audio;
 		feed.srt.reset();
-		feed.srt = std::make_unique<SrtOutput>(QStringLiteral("Link Output %1 %2").arg(key.first).arg(sound));
+		feed.srt = std::make_unique<SrtOutput>(QStringLiteral("Link Output %1 %2").arg(want.output).arg(soundName(want.audio)));
 		feed.srt->configure(true, s, rt.video);
 		feed.kbps = want.kbps;
+		feed.host = want.host;
 	}
 }
 
@@ -162,11 +175,7 @@ QByteArray Engine::linkInfo() const
 
 Input *Engine::addLinkInput(const LinkTarget &t)
 {
-	SrtSettings s;
-	s.mode = SrtSettings::Mode::Caller;
-	s.host = t.host;
-	s.port = linkPort(t.output, t.audio);
-	s.latencyMs = LinkLatencyMs;
+	SrtSettings s = linkInputSrt(t.host, t.output, t.audio);
 	const QString sound = t.audio ? tr(" - Bus %1").arg(QChar('A' + t.audio - 1)) : QString();
 	Input *in = addSrtInput(s, tr("%1 - Output %2%3").arg(t.name).arg(t.output).arg(sound));
 	if (!in)
@@ -185,4 +194,15 @@ Input *Engine::addLinkInput(const LinkTarget &t)
 	obs_source_update(in->source, settings);
 	emit inputsChanged();
 	return in;
+}
+
+SrtSettings Engine::linkInputSrt(const QString &host, int output, int audio)
+{
+	SrtSettings s;
+	s.mode = SrtSettings::Mode::Rendezvous;
+	s.host = host;
+	s.port = linkSenderPort(output, audio);
+	s.localPort = linkReceiverPort(output, audio);
+	s.latencyMs = LinkLatencyMs;
+	return s;
 }

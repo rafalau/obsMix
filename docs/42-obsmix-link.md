@@ -48,3 +48,21 @@ Manager.
   entrar.
 - Correção: o instalador cria a regra "obsMix" (entrada permitida, todos os tipos de rede), e o desinstalador a
   remove.
+
+## Rendezvous em vez de Caller/Listener (2026-12-09, mesma noite)
+
+- Liberar o firewall de cada máquina na mão não é o que se quer. Por isso o Link passou a funcionar **sem mexer no
+  firewall**:
+  - **SRT em Rendezvous**: os dois lados disparam a conexão ao mesmo tempo, e o firewall de cada um deixa entrar a
+    resposta ao que ele mesmo mandou. O envio usa a porta 29700 + (output−1)·8 + som e o recebimento a mesma + 40
+    (29740…). Os dois sentidos entre as mesmas duas máquinas, e o selftest numa máquina só, nunca dividem porta.
+    `SrtSettings::localPort` / `SrtLink::Options::localPort` dão a porta local quando é diferente da remota.
+  - **O pedido do feed vai por UDP** (porta 29799, pacote `linkwant`), e não mais pela API HTTP (`/api/link` saiu;
+    `/api/link/info` ficou para o Find). Ele vai na hora, como resposta a cada anúncio do outro (o firewall de lá
+    aceita a resposta ao broadcast dele), e a cada 4 s.
+  - Os anúncios também vão por unicast a cada obsMix conhecido.
+- Com várias redes na mesma máquina (local e ZeroTier), o mesmo obsMix aparece por dois endereços. Cada lado fica
+  no endereço em uso enquanto ele responde; sem isso, o envio era refeito o tempo todo.
+- Inputs criados pela versão anterior (Caller) passam sozinhos para Rendezvous.
+- Testado: selftest `link` (Rendezvous na mesma máquina, 1080p + Bus G, 0 perdidos) e `output`.
+- **Não testado** ainda entre duas máquinas.

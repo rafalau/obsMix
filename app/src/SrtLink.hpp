@@ -24,6 +24,7 @@ public:
 		Mode mode = Mode::Caller;
 		std::string host; // caller / rendezvous: the other side
 		int port = 9001;
+		int localPort = 0;  // rendezvous: the port on this side (0 = port)
 		int latencyMs = 200;
 		std::string passphrase; // empty = not encrypted
 		int keyLength = 32;     // bytes

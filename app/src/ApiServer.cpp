@@ -119,17 +119,9 @@ private:
 			    });
 			return;
 		}
-		// obsMix Link (docs/42): another obsMix asks for one of our Outputs, or who we are.
+		// obsMix Link (docs/42): who this obsMix is (Add Input > obsMix > Find).
 		if (path.compare(QLatin1String("/api/link/info"), Qt::CaseInsensitive) == 0) {
 			ask([] { return QByteArray("LINKINFO"); }, [respond](const QByteArray &json) { respond(200, "application/json", json); });
-			return;
-		}
-		if (path.compare(QLatin1String("/api/link"), Qt::CaseInsensitive) == 0) {
-			const QUrlQuery q(url);
-			const QByteArray request = "LINK" + q.queryItemValue(QStringLiteral("output")).toUtf8() + ',' +
-						   q.queryItemValue(QStringLiteral("audio")).toUtf8() + ',' +
-						   q.queryItemValue(QStringLiteral("kbps")).toUtf8();
-			ask([request] { return request; }, [respond](const QByteArray &json) { respond(200, "application/json", json); });
 			return;
 		}
 		if (!url.path().startsWith(QLatin1String("/api"), Qt::CaseInsensitive)) {
@@ -297,10 +289,6 @@ QByteArray answer(Engine *engine, const QByteArray &request)
 		return SlidesWeb::stateJson(engine);
 	if (request == "LINKINFO")
 		return engine->linkInfo();
-	if (request.startsWith("LINK")) {
-		const QList<QByteArray> n = request.mid(4).split(',');
-		return engine->linkFeed(n.value(0).toInt(), n.value(1).toInt(), n.value(2).isEmpty() ? 4000 : n.value(2).toInt());
-	}
 	if (request.startsWith("SLIDEFILE")) {
 		const int nl = request.indexOf('\n');
 		return SlidesWeb::pictureFile(engine, QString::fromUtf8(request.mid(nl + 1)), request.mid(9, nl - 9).toInt()).toUtf8();

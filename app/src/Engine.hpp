@@ -339,6 +339,7 @@ struct SrtSettings {
 	Mode mode = Mode::Caller;
 	QString host;            // Caller / Rendezvous: the other side (Listener: ignored)
 	int port = 9001;
+	int localPort = 0;       // Rendezvous: the port on this side when not the same (obsMix Link)
 	int latencyMs = 200;     // the same on both sides; at least 4x the ping
 	QString passphrase;      // empty = not encrypted
 	int keyLength = 32;      // 16 / 24 / 32 bytes (128 / 192 / 256 bit)
@@ -627,12 +628,17 @@ public:
 		int audio = 0;          // 0 Master, 1-7 bus A-G
 		int kbps = 4000;
 	};
-	static int linkPort(int output, int audio); // the sender's SRT port for that Output + sound
+	// SRT Rendezvous ports of an Output + sound: the sender's side and the receiver's (two blocks, so both
+	// directions between two obsMix, and the selftest on one machine, never share a port).
+	static int linkSenderPort(int output, int audio);
+	static int linkReceiverPort(int output, int audio) { return linkSenderPort(output, audio) + 40; }
 	static constexpr int LinkLatencyMs = 800;
-	QByteArray linkFeed(int output, int audio, int kbps); // /api/link: starts / keeps the feed, JSON with its port
+	// Another obsMix (`receiver` id, at `host`) asks for an Output + sound: starts or keeps the feed (Link.cpp).
+	void linkFeed(const QString &receiver, const QString &host, int output, int audio, int kbps);
 	QByteArray linkInfo() const;                         // /api/link/info and the announcement: who this obsMix is
 	bool linkFeedsWaiting() const { return !linkWants.empty(); } // another obsMix asked for a feed
 	Input *addLinkInput(const LinkTarget &target);
+	static SrtSettings linkInputSrt(const QString &host, int output, int audio); // the receiving input's SRT
 	// Blank: a transparent input named "Blank", a canvas to build on with its Layers (docs/16).
 	Input *addBlankInput();
 	Input *addOutputInput(); // the Program as an input (docs/39)
@@ -1137,12 +1143,13 @@ private:
 	// The Program without some overlays (docs/21): one per output, then one per Fullscreen.
 	std::array<OBSSourceAutoRelease, NetOutputSettings::Count + NetOutputSettings::FullscreenCount> cleanFeeds;
 	void loadNetOutputs();
-	// obsMix Link: the feeds asked for, (output, audio) -> when last asked and the bitrate (EngineLink.cpp).
+	// obsMix Link: the feeds asked for, "receiver|output|audio" -> where to and when last asked (EngineLink.cpp).
 	struct LinkWant {
+		QString host;
+		int output = 1, audio = 0, kbps = 4000;
 		qint64 lastMs = 0;
-		int kbps = 4000;
 	};
-	std::map<std::pair<int, int>, LinkWant> linkWants;
+	std::map<QString, LinkWant> linkWants;
 	QTimer *linkTimer = nullptr;
 	int linkUsers(int index) const;
 	void syncLinkFeeds(int index, OutputRuntime &rt, bool rebuilt);

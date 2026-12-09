@@ -9,6 +9,8 @@ Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Upd
 - **obsMix Link** (Add Input > obsMix): um obsMix recebe um Output de outro obsMix da mesma rede (ZeroTier ou rede
   local), com o Master ou um bus, por SRT com 800 ms de latência, sem digitar IP nem porta. Os dois precisam desta
   versão.
+- O Link funciona sem liberar nada no firewall do Windows (SRT Rendezvous; portas 29700–29799, longe das 9000+
+  usadas à mão).
 - **LINK** em cima (verde / laranja / vermelho) e janela **SRT Connections** (clique em LINK ou SRT): cada conexão
   SRT com Mbps, ping, pacotes perdidos, reenviados, atrasados (imagem quebrada) e gráfico dos últimos 2 minutos.
 - **Saída SRT**: Audio Source por saída (Master ou um bus ligado).

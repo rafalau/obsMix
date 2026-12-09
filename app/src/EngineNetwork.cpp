@@ -59,6 +59,7 @@ SrtLink::Options SrtSettings::linkOptions() const
 	o.mode = mode == Mode::Listener ? SrtLink::Mode::Listener : mode == Mode::Rendezvous ? SrtLink::Mode::Rendezvous : SrtLink::Mode::Caller;
 	o.host = host.trimmed().toStdString();
 	o.port = port;
+	o.localPort = localPort;
 	o.latencyMs = latencyMs;
 	o.passphrase = passphrase.toStdString();
 	o.keyLength = keyLength;
@@ -84,6 +85,7 @@ QJsonObject SrtSettings::toJson() const
 	return QJsonObject{{"mode", modeName(mode)},
 			   {"host", host},
 			   {"port", port},
+			   {"localPort", localPort},
 			   {"latencyMs", latencyMs},
 			   {"passphrase", passphrase},
 			   {"keyLength", keyLength},
@@ -104,6 +106,7 @@ SrtSettings SrtSettings::fromJson(const QJsonObject &o)
 						       : Mode::Caller;
 	s.host = o["host"].toString();
 	s.port = std::clamp(o["port"].toInt(s.port), 1, 65535);
+	s.localPort = std::clamp(o["localPort"].toInt(0), 0, 65535);
 	s.latencyMs = std::clamp(o["latencyMs"].toInt(s.latencyMs), 20, 8000);
 	s.passphrase = o["passphrase"].toString();
 	const int key = o["keyLength"].toInt(32);

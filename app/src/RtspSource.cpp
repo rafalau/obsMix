@@ -44,7 +44,7 @@ struct Config {
 		const SrtLink::Options &a = srtOptions, &b = o.srtOptions;
 		return host == o.host && path == o.path && user == o.user && password == o.password && protocol == o.protocol &&
 		       decoder == o.decoder && port == o.port && lowDelay == o.lowDelay && audio == o.audio && srt == o.srt &&
-		       a.mode == b.mode && a.host == b.host && a.port == b.port && a.latencyMs == b.latencyMs &&
+		       a.mode == b.mode && a.host == b.host && a.port == b.port && a.localPort == b.localPort && a.latencyMs == b.latencyMs &&
 		       a.passphrase == b.passphrase && a.keyLength == b.keyLength && a.streamId == b.streamId;
 	}
 };

@@ -1,9 +1,9 @@
 // --selftest: obsMix Link (docs/42). One machine plays both obsMix: this one finds itself on the network, asks its
-// own API (on a test port, beside a running obsMix) for Output 1 with Bus G, receives it over SRT and hears Bus G.
+// own Output 1 with Bus G by UDP, receives it over SRT Rendezvous (another port pair on the same machine) and
+// hears Bus G.
 
 #include "SelfTest.hpp"
 
-#include "ApiServer.hpp"
 #include "AudioEngine.hpp"
 #include "Engine.hpp"
 #include "Link.hpp"
@@ -20,14 +20,12 @@
 void SelfTest::addLinkChecks()
 {
 	struct State {
-		std::unique_ptr<ApiServer> api;
 		Input *music = nullptr, *received = nullptr;
 		bool busWas = false, foundSelf = false;
 		std::atomic<float> peak{0.0f};
 		std::atomic<size_t> samples{0};
 	};
 	constexpr int BusG = AudioEngine::BusCount - 1;
-	constexpr quint16 TestHttp = 18088, TestTcp = 18099;
 	auto st = std::make_shared<State>();
 	auto heard = [](void *param, obs_source_t *, const audio_data *audio, bool) {
 		auto *s = static_cast<State *>(param);
@@ -42,7 +40,6 @@ void SelfTest::addLinkChecks()
 		if (files.isEmpty())
 			return;
 		qputenv("OBSMIX_LINK_SELF", "1");
-		st->api = std::make_unique<ApiServer>(engine, nullptr, TestHttp, TestTcp);
 		AudioEngine *mixer = engine->audio();
 		st->busWas = mixer->bus(BusG).enabled;
 		mixer->setBusEnabled(BusG, true);
@@ -59,14 +56,17 @@ void SelfTest::addLinkChecks()
 	add(3000, [this, st, heard, BusG] {
 		// Found on the network: its own announcement came back (the broadcast of the local network).
 		const QString ownId = QJsonDocument::fromJson(engine->linkInfo()).object()["id"].toString();
+		QString at = QStringLiteral("127.0.0.1");
 		if (LinkManager *m = LinkManager::instance())
 			for (const LinkManager::Peer &p : m->peers())
-				st->foundSelf = st->foundSelf || (p.id == ownId && p.buses.size() >= 1);
+				if (p.id == ownId && p.buses.size() >= 1) {
+					st->foundSelf = true;
+					at = p.host; // as the input would: where it was found
+				}
 		Engine::LinkTarget t;
 		t.id = ownId;
 		t.name = QStringLiteral("selftest");
-		t.host = QStringLiteral("127.0.0.1");
-		t.api = TestHttp;
+		t.host = at;
 		t.output = 1;
 		t.audio = BusG + 1;
 		t.kbps = 2500;
@@ -115,7 +115,6 @@ void SelfTest::addLinkChecks()
 		if (st->music)
 			engine->removeInput(st->music);
 		engine->audio()->setBusEnabled(BusG, st->busWas);
-		st->api.reset();
 		qunsetenv("OBSMIX_LINK_SELF");
 	});
 }

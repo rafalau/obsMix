@@ -23,12 +23,13 @@ struct OutputRuntime {
 	std::unique_ptr<SrtOutput> srt;
 	std::unique_ptr<RtspOutput> rtsp; // its stream on NetOutputs::rtspServer
 	int callUsers = 0; // Video Call guests watching it (EngineCall.cpp): rendered for them too
-	// obsMix Link (EngineLink.cpp): another obsMix receives this output; one SRT listener per sound asked for.
+	// obsMix Link (EngineLink.cpp): other obsMix receive this output; one SRT per receiver and sound.
 	struct LinkFeed {
 		int kbps = 0;
+		QString host;
 		std::unique_ptr<SrtOutput> srt;
 	};
-	std::map<int, LinkFeed> links; // audio mix -> feed
+	std::map<QString, LinkFeed> links; // Engine::linkWants' key -> feed
 
 	void stop();
 };

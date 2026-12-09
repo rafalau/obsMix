@@ -78,6 +78,9 @@ void LinkManager::announce()
 			if (e.ip().protocol() == QAbstractSocket::IPv4Protocol && !e.broadcast().isNull())
 				socket->writeDatagram(packet, e.broadcast(), Port);
 	}
+	// And to each obsMix known: its firewall lets in what answers this.
+	for (const QString &host : knownHosts())
+		socket->writeDatagram(packet, QHostAddress(host), Port);
 	// Forget the ones gone quiet.
 	const qint64 now = QDateTime::currentMSecsSinceEpoch();
 	bool changed = false;
@@ -103,20 +106,79 @@ void LinkManager::read()
 		QHostAddress from;
 		socket->readDatagram(data.data(), data.size(), &from);
 		const QJsonObject o = QJsonDocument::fromJson(data).object();
-		if (o["obsmix"].toString() != QLatin1String("link") || o["id"].toString().isEmpty())
-			continue;
-		if (o["id"].toString() == ownId && !self)
+		const QString kind = o["obsmix"].toString(), id = o["id"].toString();
+		if (id.isEmpty() || (id == ownId && !self))
 			continue;
 		bool ok = false;
 		const QHostAddress v4(from.toIPv4Address(&ok));
-		const Peer p = peerFrom(o, ok ? v4.toString() : from.toString());
+		const QString host = ok ? v4.toString() : from.toString();
+		if (kind == QLatin1String("linkwant")) {
+			// Another obsMix asks for our Outputs (its input calls back by Rendezvous).
+			if (o["to"].toString() != ownId)
+				continue;
+			askers.insert(host, QDateTime::currentMSecsSinceEpoch());
+			for (const QJsonValue &v : o["wants"].toArray()) {
+				const QJsonObject w = v.toObject();
+				engine->linkFeed(id, host, w["output"].toInt(), w["audio"].toInt(), w["kbps"].toInt(4000));
+			}
+			continue;
+		}
+		if (kind != QLatin1String("link"))
+			continue;
+		const Peer p = peerFrom(o, host);
 		const auto it = found.constFind(p.id);
+		// The same obsMix heard by another network (local and ZeroTier): keep the address in use while it is heard.
+		if (it != found.constEnd() && it->host != p.host && p.seenMs - it->seenMs < 6000)
+			continue;
 		changed = changed || it == found.constEnd() || it->host != p.host || it->name != p.name || it->outputs != p.outputs ||
 			  it->buses != p.buses;
 		found.insert(p.id, p);
+		askFeeds(p.id, host); // at once: the answer to its announcement passes its firewall
 	}
 	if (changed)
 		emit peersChanged();
+}
+
+QStringList LinkManager::knownHosts() const
+{
+	QStringList hosts;
+	for (const Peer &p : found)
+		hosts << p.host;
+	const qint64 now = QDateTime::currentMSecsSinceEpoch();
+	for (auto it = askers.constBegin(); it != askers.constEnd(); ++it)
+		if (now - it.value() < 60000)
+			hosts << it.key();
+	for (const auto &owned : engine->inputs())
+		if (isLink(owned.get())) {
+			OBSDataAutoRelease s = obs_source_get_settings(owned->source);
+			OBSDataAutoRelease link = obs_data_get_obj(s, "obsmix_link");
+			hosts << QString::fromUtf8(obs_data_get_string(link, "host"));
+		}
+	hosts.removeDuplicates();
+	hosts.removeAll(QString());
+	return hosts;
+}
+
+// Only the inputs that call that obsMix at that address (its answers come from where the request went).
+void LinkManager::askFeeds(const QString &peerId, const QString &host)
+{
+	QJsonArray wants;
+	for (const auto &owned : engine->inputs()) {
+		if (!isLink(owned.get()))
+			continue;
+		OBSDataAutoRelease s = obs_source_get_settings(owned->source);
+		OBSDataAutoRelease link = obs_data_get_obj(s, "obsmix_link");
+		if (QString::fromUtf8(obs_data_get_string(link, "id")) != peerId ||
+		    QString::fromUtf8(obs_data_get_string(link, "host")) != host)
+			continue;
+		wants.append(QJsonObject{{"output", int(obs_data_get_int(link, "output"))},
+					 {"audio", int(obs_data_get_int(link, "audio"))},
+					 {"kbps", int(obs_data_get_int(link, "kbps"))}});
+	}
+	if (wants.isEmpty())
+		return;
+	const QJsonObject o{{"obsmix", "linkwant"}, {"v", 2}, {"id", ownId}, {"to", peerId}, {"wants", wants}};
+	socket->writeDatagram(QJsonDocument(o).toJson(QJsonDocument::Compact), QHostAddress(host), Port);
 }
 
 std::vector<LinkManager::Peer> LinkManager::peers() const
@@ -154,9 +216,11 @@ bool LinkManager::isLink(const Input *input)
 	return link != nullptr;
 }
 
-// Each link input asks its feed again (starting it, or keeping it alive), at the address its obsMix has now.
+// Each link input asks its feed again (starting it, or keeping it alive), at the address its obsMix has now; its
+// SRT is set as the Link wants it (inputs made by an older obsMix were Callers).
 void LinkManager::keepFeeds()
 {
+	QHash<QString, QString> peers; // id -> host to ask
 	for (const auto &owned : engine->inputs()) {
 		Input *in = owned.get();
 		if (!isLink(in))
@@ -165,32 +229,33 @@ void LinkManager::keepFeeds()
 		OBSDataAutoRelease link = obs_data_get_obj(s, "obsmix_link");
 		const QString id = QString::fromUtf8(obs_data_get_string(link, "id"));
 		QString host = QString::fromUtf8(obs_data_get_string(link, "host"));
-		int api = int(obs_data_get_int(link, "api"));
+		const int output = int(obs_data_get_int(link, "output")), audio = int(obs_data_get_int(link, "audio"));
 		const auto peer = found.constFind(id);
-		if (peer != found.constEnd() && (peer->host != host || peer->api != api)) {
+		if (peer != found.constEnd() && peer->host != host) {
 			blog(LOG_INFO, "[obsMix Link] '%s' is now at %s", in->name.toUtf8().constData(), peer->host.toUtf8().constData());
 			host = peer->host;
-			api = peer->api;
 			obs_data_set_string(link, "host", host.toUtf8().constData());
-			obs_data_set_int(link, "api", api);
-			OBSDataAutoRelease json = obs_data_get_obj(s, "obsmix_srt");
-			SrtSettings srt = SrtSettings::fromJson(QJsonDocument::fromJson(QByteArray(obs_data_get_json(json))).object());
-			srt.host = host;
+			obs_data_set_int(link, "api", peer->api);
+		}
+		OBSDataAutoRelease json = obs_data_get_obj(s, "obsmix_srt");
+		const QJsonObject now = QJsonDocument::fromJson(QByteArray(obs_data_get_json(json))).object();
+		SrtSettings srt = SrtSettings::fromJson(now);
+		const SrtSettings want = Engine::linkInputSrt(host, output, audio);
+		if (srt.mode != want.mode || srt.host != want.host || srt.port != want.port || srt.localPort != want.localPort ||
+		    srt.latencyMs != want.latencyMs) {
+			srt.mode = want.mode;
+			srt.host = want.host;
+			srt.port = want.port;
+			srt.localPort = want.localPort;
+			srt.latencyMs = want.latencyMs;
 			OBSDataAutoRelease newJson = obs_data_create_from_json(QJsonDocument(srt.toJson()).toJson(QJsonDocument::Compact).constData());
 			OBSDataAutoRelease update = obs_data_create();
 			obs_data_set_obj(update, "obsmix_link", link);
 			obs_data_set_obj(update, "obsmix_srt", newJson);
-			obs_source_update(in->source, update); // the SRT input calls the new address
+			obs_source_update(in->source, update); // the SRT input calls the new address / the new way
 		}
-		QUrl url(QStringLiteral("http://%1:%2/api/link").arg(host).arg(api));
-		QUrlQuery q;
-		q.addQueryItem(QStringLiteral("output"), QString::number(obs_data_get_int(link, "output")));
-		q.addQueryItem(QStringLiteral("audio"), QString::number(obs_data_get_int(link, "audio")));
-		q.addQueryItem(QStringLiteral("kbps"), QString::number(obs_data_get_int(link, "kbps")));
-		url.setQuery(q);
-		QNetworkRequest request(url);
-		request.setTransferTimeout(3500);
-		QNetworkReply *reply = http->get(request);
-		connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+		peers.insert(id, host);
 	}
+	for (auto it = peers.constBegin(); it != peers.constEnd(); ++it)
+		askFeeds(it.key(), it.value());
 }

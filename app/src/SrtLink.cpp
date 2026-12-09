@@ -197,7 +197,8 @@ bool SrtLink::open(const Options &o, const std::function<bool()> &cancelled, int
 
 	sockaddr_storage local = {}, remote = {};
 	int localLength = 0, remoteLength = 0;
-	if (!resolve(std::string(), o.port, &local, &localLength)) {
+	const int localPort = o.mode == Mode::Rendezvous && o.localPort > 0 ? o.localPort : o.port;
+	if (!resolve(std::string(), localPort, &local, &localLength)) {
 		*error = "bad port";
 		return false;
 	}

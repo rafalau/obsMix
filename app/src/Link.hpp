@@ -18,10 +18,15 @@ struct Input;
 // - Each obsMix announces itself every 2 s by UDP broadcast on port 29799 (Engine::linkInfo: id, name, API port,
 //   its Outputs, the buses that are on), on every IPv4 network; a ZeroTier network carries broadcasts like a
 //   local one. Nothing goes to the internet.
-// - Every link input (an SRT caller input with "obsmix_link" settings) asks the other side's /api/link every 4 s:
-//   that starts the feed there and keeps it alive; when the other obsMix moved to another address (found again by
-//   its id), the input follows it.
-// All on the UI thread: small packets and asynchronous HTTP, nothing waits.
+// - Every link input (an SRT Rendezvous input with "obsmix_link" settings) asks the other obsMix for its feed by
+//   UDP: at once as an answer to each of its announcements, and every 4 s. That starts the feed there (an SRT
+//   Rendezvous back to this one) and keeps it alive; when the other obsMix moved to another address (found again
+//   by its id), the input follows it.
+// Why not HTTP and a Caller / Listener: the Windows firewall of one side often blocks what comes in from the
+// network (ZeroTier networks are "Public"). Answers to what a side sent itself pass, so every packet here is
+// either sent to both sides at once (Rendezvous) or an answer: the announcements also go by unicast to every
+// obsMix known, and requests go back to where announcements came from.
+// All on the UI thread: small packets, nothing waits.
 class LinkManager : public QObject {
 	Q_OBJECT
 
@@ -53,6 +58,8 @@ private:
 	void announce();
 	void read();
 	void keepFeeds();
+	void askFeeds(const QString &peerId, const QString &host); // the link inputs of that obsMix ask for their feeds
+	QStringList knownHosts() const;
 
 	static inline LinkManager *current = nullptr;
 	Engine *engine;
@@ -60,5 +67,6 @@ private:
 	QNetworkAccessManager *http = nullptr;
 	QTimer *announceTimer = nullptr, *feedTimer = nullptr;
 	QHash<QString, Peer> found;
+	QHash<QString, qint64> askers; // host -> last time it asked for a feed (it hears our announcements by unicast)
 	QString ownId;
 };
