@@ -76,11 +76,18 @@ Name: "{group}\{cm:UninstallProgram,obsMix}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\obsMix"; Filename: "{app}\bin\64bit\obsmix.exe"; WorkingDir: "{app}\bin\64bit"; Tasks: desktopicon
 
 [Run]
+; obsMix receives on the network (API 8088/8099, obsMix Link 9799 and its SRT, NDI, SRT inputs, Video Call): allow it
+; in the Windows firewall on every network type (a ZeroTier network is often "Public"), once, without a prompt.
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""obsMix"""; Flags: runhidden
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""obsMix"" dir=in action=allow program=""{app}\bin\64bit\obsmix.exe"" enable=yes profile=any"; Flags: runhidden
 Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "{cm:Runtime}"; Flags: waituntilterminated
 Filename: "msiexec.exe"; Parameters: "/i ""{tmp}\libreoffice.msi"" /qn /norestart"; StatusMsg: "{cm:Office}"; Flags: waituntilterminated; Tasks: libreoffice; Check: OfficeDownloaded
 Filename: "{app}\bin\64bit\obsmix.exe"; WorkingDir: "{app}\bin\64bit"; Description: "{cm:Launch}"; Flags: postinstall nowait skipifsilent unchecked; Check: not Relaunch
 ; An update started from obsMix (/RELAUNCH, silent): obsMix opens again by itself, as the operator, not as admin.
 Filename: "{app}\bin\64bit\obsmix.exe"; WorkingDir: "{app}\bin\64bit"; Flags: postinstall nowait runasoriginaluser; Check: Relaunch
+
+[UninstallRun]
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""obsMix"""; Flags: runhidden; RunOnceId: "obsMixFirewall"
 
 [Code]
 var

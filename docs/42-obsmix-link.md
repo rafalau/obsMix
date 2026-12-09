@@ -37,3 +37,14 @@ Manager.
   −18 dB, latência 800 ms, 0 perdidos. A janela de conexões e o LINK verde foram vistos na tela.
 - **Não testado**: duas máquinas de verdade pelo ZeroTier (o broadcast passar pela rede deles); se o firewall do
   Windows pedir licença para a porta 9799; Linux.
+
+## Firewall do Windows (2026-12-09, primeiro teste real)
+
+- No primeiro teste entre duas máquinas pelo ZeroTier, um lado recebia e o outro não.
+- O ping passava, mas a API do outro lado (TCP 8088) não respondia: o firewall do Windows de lá bloqueava a entrada
+  do obsMix. A rede do ZeroTier costuma ficar como "Pública", e a permissão dada no aviso do Windows vale só para a
+  Privada.
+- O pedido do feed (HTTP) e o SRT (UDP 9700+) entram no obsMix que envia, então o firewall dele precisa deixar
+  entrar.
+- Correção: o instalador cria a regra "obsMix" (entrada permitida, todos os tipos de rede), e o desinstalador a
+  remove.
