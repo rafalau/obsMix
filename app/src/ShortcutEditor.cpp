@@ -1,16 +1,13 @@
 #include "ShortcutEditor.hpp"
 
-#include "ApiFunctions.hpp"
 #include "Engine.hpp"
-#include "FunctionPicker.hpp"
+#include "ShortcutActions.hpp"
 #include "Shortcuts.hpp"
 #include "ShortcutsLook.hpp"
 #include "Widgets.hpp"
 
 #include <QButtonGroup>
-#include <QComboBox>
 #include <QDialog>
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -18,6 +15,7 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -190,7 +188,7 @@ public:
 		auto *heading = new QLabel(windowTitle(), header);
 		heading->setObjectName(QStringLiteral("title"));
 		hl->addWidget(heading);
-		auto *sub = new QLabel(tr("A key, a MIDI button or a Stream Deck key runs a function of obsMix."), header);
+		auto *sub = new QLabel(tr("A key, a MIDI button or a Stream Deck key runs one or more functions of obsMix."), header);
 		sub->setObjectName(QStringLiteral("subtitle"));
 		hl->addWidget(sub);
 		root->addWidget(header);
@@ -258,58 +256,15 @@ public:
 			sync();
 		});
 
-		// 2 obsMix does
+		// 2 obsMix does, 3 On: one action or several
 		bl->addSpacing(14);
-		bl->addWidget(stepHeading(2, tr("obsMix does"), body));
-		auto *chips = new QHBoxLayout;
-		chips->setSpacing(8);
-		for (const char *name : {"Cut", "Fade", "PreviewInput", "OverlayInput1", "AudioOn", "AudioOff", "StartStopRecording"}) {
-			auto *chip = button(QLatin1String(name), "chip", body);
-			chip->setCheckable(true);
-			chips->addWidget(chip);
-			quick.push_back(chip);
-			connect(chip, &QPushButton::clicked, this, [this, chip] { function->setFunction(chip->text()); });
-		}
-		chips->addStretch();
-		bl->addLayout(chips);
-		function = new FunctionPicker(start.function, body);
-		function->setMinimumHeight(180);
-		function->setMaximumHeight(210);
-		bl->addWidget(function);
-		does = new QLabel(body);
-		does->setObjectName(QStringLiteral("does"));
-		does->setWordWrap(true);
-		does->setTextFormat(Qt::RichText);
-		bl->addWidget(does);
-
-		// 3 On
-		bl->addSpacing(14);
-		bl->addWidget(stepHeading(3, tr("On"), body));
-		grid = new QGridLayout;
-		grid->setHorizontalSpacing(12);
-		grid->setVerticalSpacing(4);
-		inputLabelWidget = fieldLabel(tr("Input"), body);
-		grid->addWidget(inputLabelWidget, 0, 0);
-		input = new QComboBox(body);
-		input->addItem(tr("(none)"), QString());
-		input->addItem(tr("Preview"), QStringLiteral("0"));
-		input->addItem(tr("Output"), QStringLiteral("-1"));
-		for (const auto &in : engine->inputs())
-			input->addItem(QStringLiteral("%1 · %2").arg(engine->numberText(in.get())).arg(in->name), in->key);
-		input->setCurrentIndex(std::max(0, input->findData(start.input)));
-		grid->addWidget(input, 1, 0);
-		valueLabel = fieldLabel(tr("Value"), body);
-		grid->addWidget(valueLabel, 0, 1);
-		value = new ValueEdit(start.value, body);
-		grid->addWidget(value, 1, 1);
-		grid->addWidget(fieldLabel(tr("Note (optional)"), body), 0, 2);
+		actions = new ShortcutActions(engine, start.function.isEmpty() ? QVector<ShortcutAction>() : start.actions(), body);
+		bl->addWidget(actions);
+		bl->addSpacing(6);
+		bl->addWidget(fieldLabel(tr("Note (optional)"), body));
 		description = new QLineEdit(start.description, body);
 		description->setPlaceholderText(tr("To find it in the list"));
-		grid->addWidget(description, 1, 2);
-		grid->setColumnStretch(0, 3);
-		grid->setColumnStretch(1, 2);
-		grid->setColumnStretch(2, 3);
-		bl->addLayout(grid);
+		bl->addWidget(description);
 
 		// The Stream Deck key shows
 		deckSection = new QWidget(body);
@@ -352,8 +307,8 @@ public:
 
 		connect(test, &QPushButton::clicked, this, [this] {
 			QString error;
-			if (function->function().isEmpty())
-				showMessage(this, windowTitle(), tr("Choose what obsMix does (step 2)."));
+			if (const QString missing = actions->problem(); !missing.isEmpty())
+				showMessage(this, windowTitle(), missing);
 			else if (!this->shortcuts->run(result(), &error))
 				showMessage(this, windowTitle(), error);
 		});
@@ -364,19 +319,17 @@ public:
 				showMessage(this, windowTitle(), tr("Click the box in step 1, then press a key, a MIDI button or a Stream Deck key."));
 				return;
 			}
-			if (function->function().isEmpty()) {
-				showMessage(this, windowTitle(), tr("Choose what obsMix does (step 2)."));
-				return;
-			}
-			if (ApiFunctions::usage(function->function()).script && value->value().isEmpty()) {
-				showMessage(this, windowTitle(), tr("Choose the script (step 3)."));
+			if (const QString missing = actions->problem(); !missing.isEmpty()) {
+				showMessage(this, windowTitle(), missing);
 				return;
 			}
 			accept();
 		});
 		connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
-		connect(function, &FunctionPicker::changed, this, [this] { sync(); });
-		connect(input, &QComboBox::currentIndexChanged, this, [this] { sync(); });
+		actions->onChange = [this] { sync(); };
+		actions->onAdded = [this, scroll] {
+			QTimer::singleShot(0, scroll, [this, scroll] { scroll->verticalScrollBar()->setValue(actions->y() - 10); });
+		};
 		connect(showPicture, &QPushButton::toggled, this, [this] { sync(); });
 		sync();
 		// Tall enough for everything; a Stream Deck key has one section more. Never past the screen.
@@ -392,10 +345,7 @@ public:
 		Shortcut s;
 		s.setTriggers(triggers());
 		s.onRelease = onRelease;
-		s.function = function->function();
-		const ApiFunctions::Usage u = ApiFunctions::usage(s.function);
-		s.input = u.input == ApiFunctions::Usage::InputUse::None ? QString() : input->currentData().toString();
-		s.value = u.value.isEmpty() ? QString() : value->value();
+		s.setActions(actions->actions());
 		s.description = description->text().trimmed();
 		s.deckPicture = hasDeck() && showPicture->isChecked();
 		return s;
@@ -455,7 +405,7 @@ private:
 		return std::any_of(rows.begin(), rows.end(), [](const Row &r) { return r.card->deck(); });
 	}
 
-	// What is shown follows the choices: press / release, the function's words, its Input and Value, the deck.
+	// What is shown follows the choices: press / release, the deck.
 	void sync()
 	{
 		const bool has = !triggers().isEmpty();
@@ -467,26 +417,12 @@ private:
 		release->setChecked(onRelease);
 		whenHint->setText(onRelease ? tr("Runs when you let go. Hold to talk: AudioOn on press, AudioOff on release (two shortcuts).")
 					    : tr("Runs as soon as you press it."));
-		const QString name = function->function();
-		const ApiFunctions::Usage u = ApiFunctions::usage(name);
-		does->setText(name.isEmpty() ? tr("Search above or pick one of the common ones.")
-					     : QStringLiteral("<span style='color:#FFFFFF; font-weight:600'>%1</span>&nbsp;&nbsp;%2")
-						       .arg(name.toHtmlEscaped(), u.text.toHtmlEscaped()));
-		for (QPushButton *chip : quick)
-			chip->setChecked(chip->text() == name);
-		const bool usesInput = u.input != ApiFunctions::Usage::InputUse::None;
-		inputLabelWidget->setVisible(usesInput);
-		input->setVisible(usesInput);
-		valueLabel->setVisible(!u.value.isEmpty());
-		value->setVisible(!u.value.isEmpty());
-		value->setUsage(u);
-		valueLabel->setText((u.script ? tr("Script") : tr("Value")).toUpper());
-		grid->setColumnStretch(0, usesInput ? 3 : 0); // no gap where a hidden field was
-		grid->setColumnStretch(1, u.value.isEmpty() ? 0 : 2);
 		deckSection->setVisible(hasDeck());
-		const QString in = input->currentData().toString();
-		pictureHint->setVisible(showPicture->isChecked() && (!usesInput || in.isEmpty() || in == QLatin1String("0") ||
-								     in == QLatin1String("-1")));
+		const QVector<ShortcutAction> all = actions->actions();
+		const bool hasInput = std::any_of(all.begin(), all.end(), [](const ShortcutAction &a) {
+			return !a.input.isEmpty() && a.input != QLatin1String("0") && a.input != QLatin1String("-1");
+		});
+		pictureHint->setVisible(showPicture->isChecked() && !hasInput);
 	}
 
 	Shortcuts *shortcuts;
@@ -497,13 +433,7 @@ private:
 	QWidget *whenRow = nullptr;
 	QPushButton *press = nullptr, *release = nullptr;
 	QLabel *whenHint = nullptr;
-	QVector<QPushButton *> quick;
-	FunctionPicker *function = nullptr;
-	QLabel *does = nullptr;
-	QGridLayout *grid = nullptr;
-	QLabel *inputLabelWidget = nullptr, *valueLabel = nullptr;
-	QComboBox *input = nullptr;
-	ValueEdit *value = nullptr;
+	ShortcutActions *actions = nullptr;
 	QLineEdit *description = nullptr;
 	QWidget *deckSection = nullptr;
 	QPushButton *showName = nullptr, *showPicture = nullptr;

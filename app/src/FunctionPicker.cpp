@@ -21,6 +21,7 @@ FunctionPicker::FunctionPicker(const QString &current, QWidget *parent) : QWidge
 	search->setPlaceholderText(tr("Type to search: master, bus, overlay, volume, cut..."));
 	search->setClearButtonEnabled(true);
 	l->addWidget(search);
+	setFocusProxy(search);
 	tree = new QTreeWidget(this);
 	tree->setColumnCount(2);
 	tree->setHeaderLabels({tr("Function"), tr("What it does")});

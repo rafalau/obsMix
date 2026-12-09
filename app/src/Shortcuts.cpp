@@ -107,6 +107,25 @@ void Shortcut::setTriggers(const QVector<ShortcutTrigger> &all)
 	also = all.mid(1);
 }
 
+QVector<ShortcutAction> Shortcut::actions() const
+{
+	return QVector<ShortcutAction>{*this} + then;
+}
+
+void Shortcut::setActions(const QVector<ShortcutAction> &all)
+{
+	static_cast<ShortcutAction &>(*this) = all.value(0);
+	then = all.mid(1);
+}
+
+QString Shortcut::functionText() const
+{
+	QStringList names;
+	for (const ShortcutAction &a : actions())
+		names << a.function;
+	return names.join(QStringLiteral(" + "));
+}
+
 Shortcuts::Shortcuts(Engine *engine, QObject *parent) : QObject(parent), engine(engine)
 {
 	current = this;
@@ -175,18 +194,19 @@ void Shortcuts::onMidi(const MidiInput::Message &m)
 			continue;
 		}
 		// A fader / knob on a volume, with no Value: its position is the value (0-100, SetFader 0-255).
-		const bool isLevel = s.function.compare(QLatin1String("SetVolume"), Qt::CaseInsensitive) == 0 ||
-				   s.function.compare(QLatin1String("SetMasterVolume"), Qt::CaseInsensitive) == 0 ||
-				   s.function.compare(QLatin1String("SetFader"), Qt::CaseInsensitive) == 0;
-		if (isLevel && s.value.isEmpty()) {
-			Shortcut level = s;
-			const int top = s.function.compare(QLatin1String("SetFader"), Qt::CaseInsensitive) == 0 ? 255 : 100;
-			level.value = QString::number((m.value * top + 63) / 127);
-			run(level, nullptr, false);
-		} else if (!s.onRelease && before < 64 && m.value >= 64) {
-			run(s); // a control change used as a button: pressed on the way up...
-		} else if (s.onRelease && before >= 64 && m.value < 64) {
-			run(s); // ...released on the way down
+		// Else it is a button: pressed on the way up, released on the way down.
+		const bool asButton = s.onRelease ? before >= 64 && m.value < 64 : before < 64 && m.value >= 64;
+		const QString trigger = triggerText(s);
+		for (ShortcutAction a : s.actions()) {
+			const bool isFader = a.function.compare(QLatin1String("SetFader"), Qt::CaseInsensitive) == 0;
+			const bool isLevel = isFader || a.function.compare(QLatin1String("SetVolume"), Qt::CaseInsensitive) == 0 ||
+					     a.function.compare(QLatin1String("SetMasterVolume"), Qt::CaseInsensitive) == 0;
+			if (isLevel && a.value.isEmpty()) {
+				a.value = QString::number((m.value * (isFader ? 255 : 100) + 63) / 127);
+				runAction(trigger, a, nullptr, false);
+			} else if (asButton) {
+				runAction(trigger, a);
+			}
 		}
 	}
 }
@@ -215,9 +235,14 @@ QJsonArray Shortcuts::toJson() const
 	QJsonArray array;
 	for (const Shortcut &s : items) {
 		QJsonObject o = triggerJson(s); // the first key where it always was: an older obsMix still reads it
-		o["function"] = s.function;
+		o["function"] = s.function; // the first action too
 		o["input"] = s.input;
 		o["value"] = s.value;
+		QJsonArray then;
+		for (const ShortcutAction &a : s.then)
+			then.append(QJsonObject{{"function", a.function}, {"input", a.input}, {"value", a.value}});
+		if (!then.isEmpty())
+			o["then"] = then;
 		o["description"] = s.description;
 		QJsonArray also;
 		for (const ShortcutTrigger &t : s.also)
@@ -246,6 +271,9 @@ void Shortcuts::fromJson(const QJsonArray &array)
 		s.function = o["function"].toString();
 		s.input = o["input"].toString();
 		s.value = o["value"].toString();
+		for (const QJsonValue &a : o["then"].toArray())
+			if (!a["function"].toString().isEmpty())
+				s.then.push_back({a["function"].toString(), a["input"].toString(), a["value"].toString()});
 		s.description = o["description"].toString();
 		s.deckPicture = o["deckPicture"].toBool() || o["streamDeck"]["picture"].toBool(); // the second: older projects
 		s.onRelease = o["release"].toBool();
@@ -255,19 +283,34 @@ void Shortcuts::fromJson(const QJsonArray &array)
 	setList(list);
 }
 
-bool Shortcuts::run(const Shortcut &shortcut, QString *error, bool log)
+bool Shortcuts::run(const Shortcut &shortcut, QString *error)
+{
+	const QString trigger = triggerText(shortcut);
+	const QVector<ShortcutAction> all = shortcut.actions();
+	QStringList errors;
+	for (const ShortcutAction &a : all) {
+		QString why;
+		if (!runAction(trigger, a, &why))
+			errors << (all.size() > 1 ? QStringLiteral("%1: %2").arg(a.function, why) : why);
+	}
+	if (error)
+		*error = errors.join(QLatin1Char('\n'));
+	return errors.isEmpty();
+}
+
+bool Shortcuts::runAction(const QString &trigger, const ShortcutAction &action, QString *error, bool log)
 {
 	QMap<QString, QString> params;
-	if (!shortcut.input.isEmpty())
-		params.insert(QStringLiteral("Input"), shortcut.input);
-	if (!shortcut.value.isEmpty())
-		params.insert(QStringLiteral("Value"), shortcut.value);
-	const ApiFunctions::Result result = ApiFunctions::run(engine, shortcut.function, params);
+	if (!action.input.isEmpty())
+		params.insert(QStringLiteral("Input"), action.input);
+	if (!action.value.isEmpty())
+		params.insert(QStringLiteral("Value"), action.value);
+	const ApiFunctions::Result result = ApiFunctions::run(engine, action.function, params);
 	if (!result.ok && error)
 		*error = result.text;
 	if (log || !result.ok) // a fader moving runs it many times a second
-		blog(result.ok ? LOG_INFO : LOG_WARNING, "[obsMix shortcut] %s %s: %s", triggerText(shortcut).toUtf8().constData(),
-		     shortcut.function.toUtf8().constData(), result.text.toUtf8().constData());
+		blog(result.ok ? LOG_INFO : LOG_WARNING, "[obsMix shortcut] %s %s: %s", trigger.toUtf8().constData(),
+		     action.function.toUtf8().constData(), result.text.toUtf8().constData());
 	return result.ok;
 }
 
@@ -331,7 +374,8 @@ void Shortcuts::deckPressed(const QString &key, const QString &label, bool relea
 QByteArray Shortcuts::deckState() const
 {
 	// Each Stream Deck key with a shortcut: its title (the Description, else the function and the
-	// input) and its tally (an input of its own: red on air, green in Preview).
+	// input) and its tally (an input of its own: red on air, green in Preview). With several actions, the
+	// first one that has an input of its own gives them.
 	QJsonObject keys;
 	QVector<DeckPictures::Wanted> wanted;
 	for (const Shortcut &s : items) {
@@ -342,18 +386,27 @@ QByteArray Shortcuts::deckState() const
 		if (deckKeys.isEmpty())
 			continue;
 		Input *in = nullptr;
-		if (!s.input.isEmpty() && s.input != QLatin1String("0") && s.input != QLatin1String("-1"))
+		QString function = s.function;
+		for (const ShortcutAction &a : s.actions()) {
 			for (const auto &candidate : engine->inputs())
-				if (candidate->key == s.input)
+				if (!a.input.isEmpty() && candidate->key == a.input)
 					in = candidate.get();
+			if (in) {
+				function = a.function;
+				break;
+			}
+		}
 		bool live = in && engine->program() == in;
 		for (int i = 0; in && i < Engine::OverlayCount && !live; i++)
 			live = engine->overlay(i) == in;
 		const bool preview = in && engine->preview() == in;
 		const QString tally = live ? QStringLiteral("program") : preview ? QStringLiteral("preview") : QString();
 		QString title = s.description;
-		if (title.isEmpty())
-			title = in ? QStringLiteral("%1\n%2").arg(s.function, in->name) : s.function;
+		if (title.isEmpty()) {
+			title = in ? QStringLiteral("%1\n%2").arg(function, in->name) : function;
+			if (!s.then.isEmpty())
+				title += QStringLiteral("\n+%1").arg(s.then.size());
+		}
 		QJsonObject key{{"title", title}, {"tally", tally}};
 		if (s.deckPicture && in) {
 			// The picture (JPEG, base64; the tally is its border) and a number that changes with each one,

@@ -192,6 +192,51 @@ void SelfTest::addShortcutChecks()
 		const bool old = shortcuts->list().size() == 1 && shortcuts->list()[0].triggers().size() == 2 && shortcuts->list()[0].deckPicture;
 		check(QStringLiteral("atalhos: varias teclas no mesmo atalho"), did == QLatin1String("111") && bothShown && old,
 		      QStringLiteral("deck, F9, other deck key: %1; both keys show it %2; older project %3").arg(did).arg(bothShown).arg(old));
+
+		// Several actions on one key: a preview, the Bus B to the Master and its volume; one that fails in the middle
+		// does not stop the others. Back with the project, and the editor gives them back as they were, in order,
+		// after one more is added in it.
+		const AudioEngine::Bus bus = engine->audio()->bus(1);
+		engine->audio()->setBusToMaster(1, false);
+		Shortcut several = deckDown;
+		several.then = {{QStringLiteral("PreviewInput"), QStringLiteral("selftest no such input"), QString()},
+				{QStringLiteral("BusXSendToMasterOn"), QString(), QStringLiteral("B")},
+				{QStringLiteral("SetBusBVolume"), QString(), QStringLiteral("37")}};
+		shortcuts->setList({several});
+		shortcuts->fromJson(shortcuts->toJson());
+		const bool readBack = shortcuts->list().size() == 1 && shortcuts->list()[0].functionText() == several.functionText();
+		engine->setPreview(a);
+		shortcuts->deckPressed(deckDown.deckKey, QString());
+		const bool allRan = engine->preview() == b && engine->audio()->bus(1).toMaster && std::abs(engine->audio()->bus(1).fader - 0.37f) < 0.01f;
+		const bool counted = shortcuts->deckState().contains("selftest key B\\n+3");
+		engine->audio()->setBusToMaster(1, bus.toMaster);
+		engine->audio()->setBusFader(1, bus.fader);
+		Shortcut edited = shortcuts->list().value(0);
+		edited.then.removeFirst();
+		QTimer::singleShot(400, shortcuts, [] {
+			QWidget *dialog = QApplication::activeModalWidget();
+			auto click = [dialog](const QString &text) {
+				for (QPushButton *button : dialog ? dialog->findChildren<QPushButton *>() : QList<QPushButton *>())
+					if (button->text() == text && button->isVisible()) {
+						button->click();
+						return;
+					}
+			};
+			click(QStringLiteral("+  Add another action"));
+			click(QStringLiteral("AudioOff"));
+			click(QStringLiteral("Save"));
+			if (dialog && dialog->isVisible())
+				dialog->close();
+		});
+		const bool savedInEditor = editShortcut(engine, shortcuts, edited, false, window);
+		const bool appended = savedInEditor && edited.input == b->key && edited.then.size() == 3 && edited.then[1].value == QLatin1String("37") &&
+				      edited.functionText() == QLatin1String("PreviewInput + BusXSendToMasterOn + SetBusBVolume + AudioOff");
+		check(QStringLiteral("atalhos: varias acoes na mesma tecla, em ordem, e mais uma pelo editor"), readBack && allRan && counted && appended,
+		      QStringLiteral("read back %1; all ran past the one that fails %2; key title counts them %3; editor: %4")
+			      .arg(readBack)
+			      .arg(allRan)
+			      .arg(counted)
+			      .arg(edited.functionText()));
 		shortcuts->setList(saved);
 		engine->removeInput(a);
 		engine->removeInput(b);

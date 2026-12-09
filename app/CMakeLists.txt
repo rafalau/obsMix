@@ -214,6 +214,7 @@ target_sources(
     src/LayerLayouts.cpp
     src/LevelMeter.cpp
     src/ShortcutsWindow.cpp
+    src/ShortcutActions.cpp
     src/ShortcutEditor.cpp
     src/ShortcutsLook.cpp
     src/DeckPictures.cpp
@@ -290,6 +291,7 @@ target_sources(
     src/LayerLayouts.hpp
     src/LevelMeter.hpp
     src/ShortcutsWindow.hpp
+    src/ShortcutActions.hpp
     src/ShortcutEditor.hpp
     src/ShortcutsLook.hpp
     src/Midi.hpp

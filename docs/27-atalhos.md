@@ -173,6 +173,20 @@ Plugin atualizado no Stream Deck e o app reiniciado: "Plugin connected".
 - Testado (Stream Deck simulado, só lendo um obsMix com 11 ocultas): as 11 na lista; oculta no Preview verde; o input no
   ar e o do overlay vermelhos. Não testado: oculta em overlay, apertar a tecla física.
 
+## Várias ações na mesma tecla (2026-12-08)
+
+Pedido: definir a tecla, escolher a função e ir somando outras ("cut input X, bus X no Master, mute mic 1").
+
+- No editor, **+ Add another action** depois da função e do input. Com mais de uma, o passo 2 mostra a lista numerada:
+  clicar numa para editar, **Up** / **Down** para a ordem, **Remove**. Cada ação tem a sua função, Input e Value.
+- Ao usar a tecla, todas rodam na ordem; uma que falha não impede as outras (vai para o log). Try it now roda todas.
+- Com um fader MIDI, as funções de volume sem Value seguem o fader; as outras rodam como botão.
+- Tecla do Stream Deck: nome, tally e imagem vêm da primeira ação que tem um input próprio; "+2" diz quantas há a mais
+  (a Note, se houver, é o nome).
+- No preset: `"then": [{function, input, value}]` no atalho; os atalhos antigos abrem iguais.
+- Código: `Shortcut::actions()`, `ShortcutActions.*`. Selftest (grupo `shortcuts`): quatro ações numa tecla do Stream
+  Deck com uma que falha no meio, volta do JSON, e mais uma somada pelo editor. Não testado: com tecla e fader de verdade.
+
 ## Stream Deck no Linux: StreamController (2026-11-29)
 
 O programa da Elgato não existe no Linux. Lá o Stream Deck roda no **StreamController** (Flathub,

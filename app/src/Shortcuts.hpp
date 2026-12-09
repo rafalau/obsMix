@@ -36,14 +36,23 @@ struct ShortcutTrigger {
 	bool sameAs(const ShortcutTrigger &o) const; // the same key / control / Stream Deck key
 };
 
-struct Shortcut : ShortcutTrigger {
+// What it does: a function with its Input and Value.
+struct ShortcutAction {
+	QString function;
+	QString input; // the input's key (UUID), "0" = Preview, "-1" = Program, empty = none
+	QString value;
+};
+
+struct Shortcut : ShortcutTrigger, ShortcutAction {
 	// More keys that do the same (a Stream Deck key and one of the keyboard...). Press / release is the shortcut's.
 	QVector<ShortcutTrigger> also;
 	QVector<ShortcutTrigger> triggers() const; // the first one and `also`, none empty
 	void setTriggers(const QVector<ShortcutTrigger> &all);
-	QString function;
-	QString input; // the input's key (UUID), "0" = Preview, "-1" = Program, empty = none
-	QString value;
+	// More functions that run after the first one, in order, with the same key (cut, bus to the Master, mute).
+	QVector<ShortcutAction> then;
+	QVector<ShortcutAction> actions() const; // the first one and `then`
+	void setActions(const QVector<ShortcutAction> &all);
+	QString functionText() const; // "Cut + AudioOff"
 	QString description; // optional, the operator's own note ("Lance - leilão")
 	// Runs when the key / button is let go instead of when it is pressed (hold to talk: AudioOn on
 	// press and AudioOff on release, two shortcuts on the same key).
@@ -64,8 +73,8 @@ public:
 	void setList(const QVector<Shortcut> &list);
 	QJsonArray toJson() const;
 	void fromJson(const QJsonArray &array);
-	// Runs one now (the key, or Test in the editor); false + why when the function failed.
-	bool run(const Shortcut &shortcut, QString *error = nullptr, bool log = true);
+	// Runs all its actions now (the key, or Test in the editor); one that fails does not stop the others: false + why.
+	bool run(const Shortcut &shortcut, QString *error = nullptr);
 	MidiInput *midi() { return &midiInput; }
 	// Learn: the next MIDI button / fader moved is handed to `learned` instead of running anything.
 	void setLearning(bool on);
@@ -91,6 +100,7 @@ protected:
 
 private:
 	void onMidi(const MidiInput::Message &m);
+	bool runAction(const QString &trigger, const ShortcutAction &action, QString *error = nullptr, bool log = true);
 
 	Engine *engine;
 	std::unique_ptr<DeckPictures> pictures = std::make_unique<DeckPictures>();

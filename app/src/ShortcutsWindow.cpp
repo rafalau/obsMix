@@ -175,7 +175,7 @@ private:
 				return;
 			const Shortcut &s = list[row];
 			if (!confirmDestructive(this, tr("Shortcuts"),
-						tr("Remove %1 (%2)?").arg(Shortcuts::triggerText(s), s.function), tr("Remove")))
+						tr("Remove %1 (%2)?").arg(Shortcuts::triggerText(s), s.functionText()), tr("Remove")))
 				return;
 			list.removeAt(row);
 			shortcuts->setList(list);
@@ -192,21 +192,31 @@ private:
 		int shown = 0;
 		for (int i = 0; i < list.size(); i++) {
 			const Shortcut &s = list[i];
-			const QString in = inputLabel(engine, s.input);
-			const QString note = s.value.isEmpty() ? s.description
-							       : s.description.isEmpty() ? s.value : s.value + QStringLiteral(" · ") + s.description;
+			// A line for each action, the same in the three columns; the note with the first.
+			QStringList functions, inputs, notes;
+			for (const ShortcutAction &a : s.actions()) {
+				functions << a.function;
+				inputs << inputLabel(engine, a.input);
+				const bool first = notes.isEmpty();
+				notes << (!first || s.description.isEmpty() ? a.value
+					  : a.value.isEmpty() ? s.description : a.value + QStringLiteral(" · ") + s.description);
+			}
+			const QString function = functions.join(QLatin1Char('\n')), in = inputs.join(QLatin1Char('\n')),
+				      note = notes.join(QLatin1Char('\n'));
 			QString keys = Shortcuts::triggerText(s);
 			for (const ShortcutTrigger &t : s.triggers())
 				keys += QLatin1Char(' ') + lookOf(t).kind;
-			const QString hay = (keys + QLatin1Char(' ') + s.function +
+			const QString hay = (keys + QLatin1Char(' ') + function +
 					     QLatin1Char(' ') + in + QLatin1Char(' ') + note)
 						    .toLower();
 			if (!std::all_of(words.begin(), words.end(), [&](const QString &w) { return hay.contains(w); }))
 				continue;
-			auto *item = new QTreeWidgetItem(tree, {QString(), s.function, in, note, QString()});
+			auto *item = new QTreeWidgetItem(tree, {QString(), function, in, note, QString()});
 			item->setData(0, Qt::UserRole, i);
 			const int lines = std::max<int>(1, int(s.triggers().size()));
-			item->setSizeHint(0, QSize(0, RowHeight + (lines - 1) * (RowHeight - 12 + RowGap)));
+			const int keysHeight = RowHeight + (lines - 1) * (RowHeight - 12 + RowGap);
+			const int actionsHeight = int(functions.size()) * tree->fontMetrics().lineSpacing() + 18;
+			item->setSizeHint(0, QSize(0, std::max(keysHeight, actionsHeight)));
 			QFont bold = item->font(1);
 			bold.setBold(true);
 			item->setFont(1, bold);
@@ -258,7 +268,7 @@ private:
 			if (taken.isEmpty())
 				continue;
 			if (!confirmDestructive(this, tr("Shortcuts"),
-						tr("%1 is already %2. Replace it?").arg(taken.join(QStringLiteral(" / ")), list[i].function), tr("Replace")))
+						tr("%1 is already %2. Replace it?").arg(taken.join(QStringLiteral(" / ")), list[i].functionText()), tr("Replace")))
 				return;
 			if (!left.isEmpty()) {
 				list[i].setTriggers(left);
