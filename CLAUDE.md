@@ -101,7 +101,8 @@ obsMix é uma **mesa de corte de vídeo ao vivo** própria — open source (GPL-
 | `app/src/TransitionEffects.*`, `ShaderTransitions.*`, `EngineTransitions.cpp`, `SelfTestTransitions.cpp` | efeitos de transição: catálogo (OBS: Fade, Cut, Wipe com 29 desenhos, Slide/Swipe 4 direções, Fade to Black, Stinger com vídeo e ponto de corte; próprios por shader: Zoom, Cross Zoom, Fly, Fly Rotate, Merge, Cube, Cube Zoom), menu de cada botão, API `Function=<efeito>&Duration=` e `Stinger1..4` (docs/36) |
 | `app/src/OutputInput.*`, `SelfTestOutput.cpp` | input Output: o PGM como input (setinha do Add Input > Output), cópia da textura principal uma vez por quadro; no ar segura a última imagem (docs/39) |
 | `app/src/Scripts.*`, `ScriptRun.*`, `ScriptsPanel.*`, `ScriptEditor.*`, `ScriptComplete.*` (sugestões), `NumberText.*`, `SelfTestScripts.cpp`, `third_party/quickjs` | scripts em JavaScript (Settings > Scripting): cada um na sua thread, chamadas à API feitas na thread da interface, salvos no preset; Test roda sem fazer nada (`ApiFunctions::check`) e diz o erro e a linha; API ScriptStart/ScriptStop/ScriptStopAll/ScriptStartDynamic; `SetText` com `+=10`/`-=10` mantém o formato do número; `OBSMIX_SELFTEST_ONLY=scripts` (docs/40) |
-| `docs/` | uma doc por etapa (02–40; **31 = levantamento para Linux/Debian**, ainda não testado) |
+| `app/src/SelfTestFormats.cpp`, `scripts/make-format-samples.py` | formatos de vídeo: um vídeo curto de cada, tocado no teste (`OBSMIX_SELFTEST_ONLY=formats`, pasta em `OBSMIX_SELFTEST_FORMATS`); HDR, vídeo de celular em pé, `.ts` (docs/41) |
+| `docs/` | uma doc por etapa (02–41; **31 = levantamento para Linux/Debian**, ainda não testado) |
 | `INSTALL-LINUX.md`, `scripts/linux-setup.sh` | instalar e terminar o porte no Linux (instruções para o agente de IA; script de montagem) |
 
 ## Compilar e rodar (Windows)

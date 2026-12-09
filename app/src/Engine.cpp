@@ -253,6 +253,10 @@ bool Engine::start(QString *error, const Progress &progress)
 
 	report(6, tr("Starting video on %1...").arg(gpu.isEmpty() ? tr("GPU") : gpu));
 	int videoResult = obs_reset_video(&ovi);
+	// How bright white is (nits) when an HDR video (phones record in it) is brought to the output's SDR; libobs
+	// has none of its own and divided by zero: the video was black.
+	if (videoResult == OBS_VIDEO_SUCCESS)
+		obs_set_video_levels(300.0f, 1000.0f);
 	if (videoResult != OBS_VIDEO_SUCCESS) {
 		*error = tr("Could not start video (code %1).").arg(videoResult);
 		return false;

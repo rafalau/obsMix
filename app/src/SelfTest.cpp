@@ -228,6 +228,12 @@ void SelfTest::start()
 		next();
 		return;
 	}
+	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("formats")) {
+		addFormatChecks();
+		add(0, [this] { finish(); });
+		next();
+		return;
+	}
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("windows")) {
 		addWindowChecks();
 		add(0, [this] { finish(); });
@@ -762,6 +768,7 @@ void SelfTest::start()
 	// 9n. Automatically Play / Restart / Pause with Transition (SelfTestInputs.cpp).
 	addTransitionOptionChecks();
 	// 9n2. Shortcuts (SelfTestShortcuts.cpp).
+	addFormatChecks();
 	addShortcutChecks();
 	addTriggerChecks();
 	// 9o. Title animations (SelfTestTitle.cpp).

@@ -1,0 +1,95 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Wed, 9 Dec 2026 00:11:47 -0300
+Subject: [PATCH] media-playback: TS / PS files start on their first key
+ picture, positions from the file's start
+
+They have no index: the seek to the start skipped the first key picture and
+nothing was shown until the next one. The start is read from the first byte and
+a seek from 3 s before the position. Their clock may start anywhere: the
+position is counted from there.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ shared/media-playback/media-playback/media.c | 27 +++++++++++++++++---
+ shared/media-playback/media-playback/media.h |  1 +
+ 2 files changed, 25 insertions(+), 3 deletions(-)
+
+diff --git a/shared/media-playback/media-playback/media.c b/shared/media-playback/media-playback/media.c
+index 3f8fc22c0..b2a73da46 100644
+--- a/shared/media-playback/media-playback/media.c
++++ b/shared/media-playback/media-playback/media.c
+@@ -542,6 +542,17 @@ static void mp_media_calc_next_ns(mp_media_t *m)
+ 	m->next_pts_ns = min_next_ns;
+ }
+ 
++/* obsMix: a TS / PS file has no index: a seek lands on any picture before the position, and nothing can be
++ * shown until the next key one (from the start it skipped the first key picture: seconds of black). */
++static inline bool no_index(const mp_media_t *m)
++{
++	return m->is_local_file && (m->fmt->iformat->flags & AVFMT_TS_DISCONT) != 0;
++}
++
++/* how far before the position such a file is read from, to find a key picture (the frames up to the position
++ * are decoded and dropped: skip_until_ns) */
++#define NO_INDEX_MARGIN_US 3000000LL
++
+ static void seek_to(mp_media_t *m, int64_t pos)
+ {
+ 	AVStream *stream = m->fmt->streams[0];
+@@ -558,7 +569,13 @@ static void seek_to(mp_media_t *m, int64_t pos)
+ 				      : seek_pos;
+ 
+ 	if (m->is_local_file) {
+-		int ret = av_seek_frame(m->fmt, 0, seek_target, seek_flags);
++		int ret;
++		if (no_index(m) && pos - NO_INDEX_MARGIN_US <= m->file_start)
++			ret = av_seek_frame(m->fmt, -1, 0, AVSEEK_FLAG_BYTE);
++		else if (no_index(m))
++			ret = av_seek_frame(m->fmt, -1, pos - NO_INDEX_MARGIN_US, AVSEEK_FLAG_BACKWARD);
++		else
++			ret = av_seek_frame(m->fmt, 0, seek_target, seek_flags);
+ 		if (ret < 0) {
+ 			blog(LOG_WARNING, "MP: Failed to seek: %s", av_err2str(ret));
+ 		}
+@@ -738,6 +755,7 @@ static bool init_avformat(mp_media_t *m)
+ 		return false;
+ 	}
+ 
++	m->file_start = no_index(m) && m->fmt->start_time != AV_NOPTS_VALUE ? m->fmt->start_time : 0;
+ 	m->reconnecting = false;
+ 	m->has_video = mp_decode_init(m, AVMEDIA_TYPE_VIDEO, m->hw);
+ 	m->has_audio = mp_decode_init(m, AVMEDIA_TYPE_AUDIO, m->hw);
+@@ -845,7 +863,9 @@ static inline bool mp_media_thread(mp_media_t *m)
+ 		if (seek) {
+ 			m->seek_next_ts = true;
+ 			/* obsMix: frame times are scaled by the speed (decode.c), so is the target */
+-			m->skip_until_ns = m->is_local_file && seek_pos > 0 ? seek_pos * 1000 * 100 / m->speed : 0;
++			const bool from_start = seek_pos <= 0;
++			seek_pos += m->file_start;
++			m->skip_until_ns = m->is_local_file && !from_start ? seek_pos * 1000 * 100 / m->speed : 0;
+ 			seek_to(m, seek_pos);
+ 			continue;
+ 		}
+@@ -1097,7 +1117,8 @@ int64_t mp_media_get_current_time(mp_media_t *m)
+ 	const int64_t skip_until = m->skip_until_ns;
+ 	if (skip_until > base)
+ 		base = skip_until;
+-	return base * (int64_t)m->speed / 100000000LL;
++	const int64_t time = base * (int64_t)m->speed / 100000000LL - m->file_start / 1000;
++	return time > 0 ? time : 0;
+ }
+ 
+ int64_t mp_media_get_frames(mp_media_t *m)
+diff --git a/shared/media-playback/media-playback/media.h b/shared/media-playback/media-playback/media.h
+index e70d1a62a..59f5227c3 100644
+--- a/shared/media-playback/media-playback/media.h
++++ b/shared/media-playback/media-playback/media.h
+@@ -42,6 +42,7 @@ struct mp_media {
+ 	AVFormatContext *fmt;
+ 
+ 	mp_video_cb v_preload_cb;
++	int64_t file_start; /* obsMix: where a TS / PS file's clock starts (us); positions are from there */
+ 	mp_video_cb v_seek_cb;
+ 	mp_stop_cb stop_cb;
+ 	mp_video_cb v_cb;

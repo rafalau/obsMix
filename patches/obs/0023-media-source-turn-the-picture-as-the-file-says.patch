@@ -1,0 +1,117 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Wed, 9 Dec 2026 00:11:47 -0300
+Subject: [PATCH] media source: turn the picture as the file says
+
+A phone held upright records lying down, with a display matrix. Each frame
+carries its quarter turns, applied by libobs with the frame itself, so a source
+that goes from one file to another turns with the picture.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ libobs/obs-source.c                           |  3 +++
+ libobs/obs.h                                  |  5 +++++
+ shared/media-playback/media-playback/decode.c | 19 ++++++++++++++++++-
+ shared/media-playback/media-playback/decode.h |  1 +
+ shared/media-playback/media-playback/media.c  |  1 +
+ 5 files changed, 28 insertions(+), 1 deletion(-)
+
+diff --git a/libobs/obs-source.c b/libobs/obs-source.c
+index 136b53a0e..82a3265c1 100644
+--- a/libobs/obs-source.c
++++ b/libobs/obs-source.c
+@@ -2122,6 +2122,9 @@ bool set_async_texture_size(struct obs_source *source, const struct obs_source_f
+ {
+ 	enum convert_type cur = get_convert_type(frame->format, frame->full_range, frame->trc);
+ 
++	if (frame->flags & OBS_SOURCE_FRAME_ROTATION)
++		source->async_rotation = 90 * OBS_SOURCE_FRAME_TURNS(frame->flags);
++
+ 	if (source->async_width == frame->width && source->async_height == frame->height &&
+ 	    source->async_format == frame->format && source->async_full_range == frame->full_range &&
+ 	    source->async_trc == frame->trc)
+diff --git a/libobs/obs.h b/libobs/obs.h
+index d55108968..27691cc72 100644
+--- a/libobs/obs.h
++++ b/libobs/obs.h
+@@ -266,6 +266,11 @@ struct obs_source_cea_708 {
+ };
+ 
+ #define OBS_SOURCE_FRAME_LINEAR_ALPHA (1 << 0)
++/* obsMix: the frame says how it is turned (quarter turns counterclockwise), so a source that goes from one
++ * file to another turns with the picture, not before it. Without ROTATION: obs_source_set_async_rotation's. */
++#define OBS_SOURCE_FRAME_ROTATION (1 << 1)
++#define OBS_SOURCE_FRAME_TURNS_SHIFT 2
++#define OBS_SOURCE_FRAME_TURNS(flags) (((flags) >> OBS_SOURCE_FRAME_TURNS_SHIFT) & 3)
+ 
+ /**
+  * Source asynchronous video output structure.  Used with
+diff --git a/shared/media-playback/media-playback/decode.c b/shared/media-playback/media-playback/decode.c
+index 0b7bf2ffc..c5787c0d2 100644
+--- a/shared/media-playback/media-playback/decode.c
++++ b/shared/media-playback/media-playback/decode.c
+@@ -20,6 +20,8 @@
+ #include "media.h"
+ #include <libavutil/mastering_display_metadata.h>
+ #include <libavutil/cpu.h>
++#include <libavutil/display.h>
++#include <math.h>
+ #include <util/threading.h>
+ 
+ enum AVHWDeviceType hw_priority[] = {
+@@ -161,6 +163,19 @@ static uint16_t get_max_luminance(const AVStream *stream)
+ 	return max_luminance;
+ }
+ 
++/* obsMix: a phone held upright records lying down and says in the file how to turn it */
++static int get_turns(const AVStream *stream)
++{
++	const AVPacketSideData *const sd = av_packet_side_data_get(stream->codecpar->coded_side_data,
++								   stream->codecpar->nb_coded_side_data,
++								   AV_PKT_DATA_DISPLAYMATRIX);
++	if (!sd || sd->size < 9 * sizeof(int32_t))
++		return 0;
++
++	const double degrees = av_display_rotation_get((const int32_t *)sd->data);
++	return isnan(degrees) ? 0 : (int)(lround(degrees / 90.) & 3);
++}
++
+ bool mp_decode_init(mp_media_t *m, enum AVMediaType type, bool hw)
+ {
+ 	struct mp_decode *d = type == AVMEDIA_TYPE_VIDEO ? &m->v : &m->a;
+@@ -183,8 +198,10 @@ bool mp_decode_init(mp_media_t *m, enum AVMediaType type, bool hw)
+ 	stream = d->stream = m->fmt->streams[ret];
+ 	id = stream->codecpar->codec_id;
+ 
+-	if (type == AVMEDIA_TYPE_VIDEO)
++	if (type == AVMEDIA_TYPE_VIDEO) {
+ 		d->max_luminance = get_max_luminance(stream);
++		d->turns = get_turns(stream);
++	}
+ 
+ 	if (id == AV_CODEC_ID_VP8 || id == AV_CODEC_ID_VP9) {
+ 		AVDictionaryEntry *tag = NULL;
+diff --git a/shared/media-playback/media-playback/decode.h b/shared/media-playback/media-playback/decode.h
+index 02b1acbd5..afc69afde 100644
+--- a/shared/media-playback/media-playback/decode.h
++++ b/shared/media-playback/media-playback/decode.h
+@@ -46,6 +46,7 @@ struct mp_decode {
+ 	AVCodecContext *decoder;
+ 	AVBufferRef *hw_ctx;
+ 	const AVCodec *codec;
++	int turns; /* obsMix: quarter turns counterclockwise to show the picture upright */
+ 
+ 	int64_t last_duration;
+ 	int64_t frame_pts;
+diff --git a/shared/media-playback/media-playback/media.c b/shared/media-playback/media-playback/media.c
+index d7134e49b..3f8fc22c0 100644
+--- a/shared/media-playback/media-playback/media.c
++++ b/shared/media-playback/media-playback/media.c
+@@ -482,6 +482,7 @@ void mp_media_next_video(mp_media_t *m, bool preload)
+ 	frame->max_luminance = d->max_luminance;
+ 	frame->flip = flip;
+ 	frame->flags = m->is_linear_alpha ? OBS_SOURCE_FRAME_LINEAR_ALPHA : 0;
++	frame->flags |= OBS_SOURCE_FRAME_ROTATION | (d->turns << OBS_SOURCE_FRAME_TURNS_SHIFT);
+ 	switch (f->color_trc) {
+ 	case AVCOL_TRC_BT709:
+ 	case AVCOL_TRC_GAMMA22:

@@ -219,6 +219,7 @@ target_sources(
     src/DeckPictures.cpp
     src/DeckPictures.hpp
     src/Midi.cpp
+    src/SelfTestFormats.cpp
     src/SelfTestShortcuts.cpp
     src/Placeholder.cpp
     src/Placeholder.hpp
