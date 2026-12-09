@@ -25,7 +25,7 @@ QString tr(const char *text)
 
 } // namespace
 
-SrtOutput::SrtOutput()
+SrtOutput::SrtOutput(QString name_) : name(std::move(name_))
 {
 	thread = std::thread(&SrtOutput::run, this);
 }
@@ -151,7 +151,7 @@ void SrtOutput::run()
 			OBSDataAutoRelease srtJson = obs_data_create_from_json(
 				QJsonDocument(current.toJson()).toJson(QJsonDocument::Compact).constData());
 			obs_data_set_obj(os, "obsmix_srt", srtJson); // SrtSender's own connection (Linux)
-			output = obs_output_create(SrtSender::OutputId, "SRT Output", os, nullptr);
+			output = obs_output_create(SrtSender::OutputId, name.toUtf8().constData(), os, nullptr);
 			if (!video || !audio || !output) {
 				drop();
 				setStatus(Engine::SrtState::Off, tr("SRT output could not be created"));

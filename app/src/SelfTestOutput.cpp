@@ -4,6 +4,7 @@
 #include "SelfTest.hpp"
 
 #include "Engine.hpp"
+#include "SrtLink.hpp"
 
 #include <QDir>
 #include <QFile>
@@ -354,7 +355,20 @@ void SelfTest::addSrtAudioChecks()
 		st->samples = 0;
 	};
 	add(4000, reset);
-	add(2500, [st, send] {
+	add(2500, [this, st, send] {
+		// The network report (Performance > SRT network): both ends, what went, the round trip, the pace.
+		const SrtLink::Report *out = nullptr, *in = nullptr;
+		const std::vector<SrtLink::Report> links = SrtLink::reports();
+		for (const SrtLink::Report &l : links)
+			(l.sending ? out : in) = &l;
+		check(QStringLiteral("SRT: relatorio da rede (enviados, recebidos, ping)"),
+		      out && in && out->packets > 500 && in->packets > 500 && in->latencyMs == 120 && out->rttMs >= 0 &&
+			      out->rttMs < 50 && out->tooLate == 0 && in->tooLate == 0,
+		      out && in ? QStringLiteral("%1: %2 sent, %3 Mbps; %4: %5 received, lost %6, too late %7, latency %8, rtt %9 ms")
+					  .arg(QString::fromStdString(out->label)).arg(out->packets).arg(out->mbps, 0, 'f', 1)
+					  .arg(QString::fromStdString(in->label)).arg(in->packets).arg(in->lost).arg(in->tooLate).arg(in->latencyMs)
+					  .arg(out->rttMs, 0, 'f', 1)
+				: QStringLiteral("%1 connections listed").arg(links.size()));
 		st->bus = st->peak;
 		st->busSamples = st->samples;
 		send(0);

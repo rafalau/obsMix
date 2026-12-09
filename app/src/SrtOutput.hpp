@@ -16,7 +16,7 @@
 // away, a listener listens again and a caller calls again.
 class SrtOutput {
 public:
-	SrtOutput();
+	explicit SrtOutput(QString name); // in the log and the network report: "Output 1", "Link Output 1 Bus A"
 	~SrtOutput(); // stops and waits for the thread (at most a few seconds)
 
 	// Thread-safe. A new configuration restarts the connection.
@@ -34,6 +34,7 @@ private:
 	void run();
 	static void onStop(void *data, struct calldata *params);
 
+	QString name;
 	std::thread thread;
 	mutable std::mutex mutex;
 	std::condition_variable wake;

@@ -19,12 +19,14 @@ class ApiServer : public QObject {
 	Q_OBJECT
 
 public:
-	explicit ApiServer(Engine *engine, QObject *parent = nullptr);
+	// Ports 0: the ones in Settings (the selftest gives its own, beside a running obsMix).
+	explicit ApiServer(Engine *engine, QObject *parent = nullptr, quint16 httpPort = 0, quint16 tcpPort = 0);
 	~ApiServer() override;
 
 	static ApiServer *instance() { return current; } // the running one (Settings), or null
 	// What it listens on, for the log / Settings ("HTTP 8088, TCP 8099", "busy", "off").
 	QString status() const { return statusText; }
+	quint16 httpPort() const { return listeningHttp; } // 0 while off
 	// Settings changed (api/enabled, ports): listen again with them.
 	void reconfigure();
 
@@ -36,6 +38,8 @@ private:
 	void pushChanges(); // tally / activators to the TCP subscribers
 
 	Engine *engine;
+	quint16 fixedHttp = 0, fixedTcp = 0;
+	quint16 listeningHttp = 0;
 	QThread *thread = nullptr;
 	class Worker;
 	Worker *worker = nullptr;

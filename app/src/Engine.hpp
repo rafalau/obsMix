@@ -46,6 +46,7 @@ enum class AudioInputKind { Device, System, Application };
 class QTimer;
 class Engine;
 class NetOutputs;
+struct OutputRuntime;
 struct CallReturns;
 class DataSource;
 class DataSources;
@@ -616,6 +617,22 @@ public:
 	// when asked). Connecting, waiting for a caller and reconnecting happen on the player's thread.
 	static bool streamReceiving(const Input *input); // an SRT input connected, picture / sound arriving
 	Input *addSrtInput(const SrtSettings &settings, const QString &name = {});
+	// obsMix Link (EngineLink.cpp, docs/42): one obsMix receives an Output of another (with the Master or a
+	// bus) over SRT, latency 800 ms. The sender opens a listener per Output + sound asked for (/api/link);
+	// the receiver's input is an SRT caller that keeps asking (Link.cpp), so the feed lives while it is used.
+	struct LinkTarget {
+		QString id, name, host; // the other obsMix: its id, name, address (ZeroTier / local network)
+		int api = 8088;         // its HTTP API port
+		int output = 1;         // 1-4
+		int audio = 0;          // 0 Master, 1-7 bus A-G
+		int kbps = 4000;
+	};
+	static int linkPort(int output, int audio); // the sender's SRT port for that Output + sound
+	static constexpr int LinkLatencyMs = 800;
+	QByteArray linkFeed(int output, int audio, int kbps); // /api/link: starts / keeps the feed, JSON with its port
+	QByteArray linkInfo() const;                         // /api/link/info and the announcement: who this obsMix is
+	bool linkFeedsWaiting() const { return !linkWants.empty(); } // another obsMix asked for a feed
+	Input *addLinkInput(const LinkTarget &target);
 	// Blank: a transparent input named "Blank", a canvas to build on with its Layers (docs/16).
 	Input *addBlankInput();
 	Input *addOutputInput(); // the Program as an input (docs/39)
@@ -1120,6 +1137,16 @@ private:
 	// The Program without some overlays (docs/21): one per output, then one per Fullscreen.
 	std::array<OBSSourceAutoRelease, NetOutputSettings::Count + NetOutputSettings::FullscreenCount> cleanFeeds;
 	void loadNetOutputs();
+	// obsMix Link: the feeds asked for, (output, audio) -> when last asked and the bitrate (EngineLink.cpp).
+	struct LinkWant {
+		qint64 lastMs = 0;
+		int kbps = 4000;
+	};
+	std::map<std::pair<int, int>, LinkWant> linkWants;
+	QTimer *linkTimer = nullptr;
+	int linkUsers(int index) const;
+	void syncLinkFeeds(int index, OutputRuntime &rt, bool rebuilt);
+	void expireLinkWants();
 	void applyNetOutputs();
 	void stopNetOutputs(); // before the video format changes or libobs shuts down
 	void syncOutputSources(); // Preview / inputs / MultiView tiles follow the switcher

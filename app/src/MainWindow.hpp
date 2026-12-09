@@ -214,6 +214,7 @@ private:
 	QPushButton *fullscreenButton = nullptr;
 	QPushButton *fullscreenArrow = nullptr;
 	QPushButton *srtIndicator = nullptr; // "SRT" while the Output goes out over SRT
+	QPushButton *linkIndicator = nullptr; // "LINK" while another obsMix is received / sent to (docs/42)
 	QLabel *status = nullptr;
 	std::array<QPointer<QWidget>, 2> fullscreenWindows; // Fullscreen 1 and 2
 	bool fullscreenOn() const;

@@ -352,6 +352,7 @@ MultiviewSettings MultiviewSettings::fromJson(const QJsonObject &o)
 
 void OutputRuntime::stop()
 {
+	links.clear();
 	ndi.reset();
 	omt.reset();
 	srt.reset(); // waits for its thread: our SRT output stops at once
@@ -466,7 +467,7 @@ void Engine::applyNetOutputs()
 			want.inputNumber = rt.applied.inputNumber;
 			want.overlays = rt.applied.overlays;
 		}
-		if (!want.ndi && !want.omt && !want.srt && !want.rtsp && !rt.callUsers && !streamed && !recorded) {
+		if (!want.ndi && !want.omt && !want.srt && !want.rtsp && !rt.callUsers && !linkUsers(i) && !streamed && !recorded) {
 			dropCallEncoders(i);
 			rt.stop(); // nothing sent: no view rendered either
 			continue;
@@ -518,7 +519,7 @@ void Engine::applyNetOutputs()
 			const bool changed = !rt.srt || rebuilt || !rt.applied.srt ||
 					     rt.applied.srtSettings.toJson() != want.srtSettings.toJson();
 			if (!rt.srt)
-				rt.srt = std::make_unique<SrtOutput>();
+				rt.srt = std::make_unique<SrtOutput>(QStringLiteral("Output %1").arg(i + 1));
 			if (changed)
 				rt.srt->configure(true, want.srtSettings, rt.video);
 		} else {
@@ -534,6 +535,7 @@ void Engine::applyNetOutputs()
 		} else {
 			rt.rtsp.reset();
 		}
+		syncLinkFeeds(i, rt, rebuilt);
 		rt.applied = want;
 	}
 	syncOutputSources();

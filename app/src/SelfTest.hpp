@@ -128,6 +128,7 @@ private:
 	void addWindowChecks();           // SelfTestWindows.cpp: the extra windows (docs/13)
 	void addFormatChecks();           // SelfTestFormats.cpp: one clip of each video format (docs/41)
 	void addSrtAudioChecks();         // SelfTestOutput.cpp: SRT with a bus instead of Master (docs/20)
+	void addLinkChecks();             // SelfTestLink.cpp: obsMix Link, an obsMix receiving another (docs/42)
 	void addCleanFeedChecks();        // SelfTestOutput.cpp: an output without overlays (docs/21)
 	void addOutputInputChecks();      // SelfTestOutput.cpp (docs/39)
 	Input *captionIn = nullptr, *captionList = nullptr;

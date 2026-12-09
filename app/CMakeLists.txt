@@ -34,6 +34,10 @@ target_sources(
     src/EnginePhotos.cpp
     src/EngineRaffle.cpp
     src/EngineNetwork.cpp
+    src/EngineLink.cpp
+    src/Link.cpp
+    src/SrtStatsWindow.cpp
+    src/AddInputLink.cpp
     src/SrtOutput.cpp
     src/RtspOutput.cpp
     src/InputTriggers.cpp
@@ -127,6 +131,8 @@ target_sources(
     src/SystemStats.cpp
     src/SystemStats.hpp
     src/Version.hpp
+    src/Link.hpp
+    src/SrtStatsWindow.hpp
     src/PerformanceWindow.hpp
     src/VideoProxy.cpp
     src/VideoProxy.hpp
@@ -242,6 +248,7 @@ target_sources(
     src/ScriptsPanel.hpp
     src/SelfTestScripts.cpp
     src/SelfTestOutput.cpp
+    src/SelfTestLink.cpp
     src/SelfTestWindows.cpp
     src/Ptz.cpp
     src/PtzManager.cpp

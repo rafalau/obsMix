@@ -2,6 +2,7 @@
 
 #ifdef OBSMIX_OWN_SRT // other systems: SRT inputs stay on OBS's media source (Engine.cpp sourceIdFor)
 
+#include <util/base.h>
 #include <util/platform.h>
 
 #ifdef _WIN32
@@ -17,6 +18,7 @@
 
 #include <srt/srt.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstring>
 #include <mutex>
@@ -43,6 +45,7 @@ struct Api {
 	decltype(&srt_getlasterror) lastError = nullptr;
 	decltype(&srt_getlasterror_str) lastErrorText = nullptr;
 	decltype(&srt_setloglevel) setLogLevel = nullptr;
+	decltype(&srt_bstats) bstats = nullptr;
 };
 
 const Api &api()
@@ -94,6 +97,7 @@ const Api &api()
 		get(a.lastError, "srt_getlasterror");
 		get(a.lastErrorText, "srt_getlasterror_str");
 		get(a.setLogLevel, "srt_setloglevel");
+		get(a.bstats, "srt_bstats");
 		if (!ok) {
 			a.why = "libsrt is missing functions";
 			return;
@@ -121,6 +125,10 @@ bool resolve(const std::string &host, int port, sockaddr_storage *out, int *leng
 	return true;
 }
 
+// The connections open now, for the network report.
+std::mutex registryMutex;
+std::vector<SrtLink *> registry;
+
 std::string lastErrorText()
 {
 	const char *text = api().lastErrorText();
@@ -146,6 +154,16 @@ void SrtLink::close()
 {
 	if (!api().loaded)
 		return;
+	if (listed) {
+		std::lock_guard<std::mutex> lock(registryMutex);
+		registry.erase(std::remove(registry.begin(), registry.end(), this), registry.end());
+		listed = false;
+		const Report &r = report;
+		if (socket >= 0 && r.packets > 0)
+			blog(LOG_INFO, "[obsMix SRT] '%s' closed after %lld s: %lld packets %s, %lld lost, %lld resent, %lld too late",
+			     r.label.c_str(), (long long)r.seconds, (long long)r.packets, r.sending ? "sent" : "received",
+			     (long long)r.lost, (long long)r.resent, (long long)r.tooLate);
+	}
 	if (socket >= 0)
 		api().close(socket);
 	if (listener >= 0)
@@ -260,13 +278,89 @@ bool SrtLink::open(const Options &o, const std::function<bool()> &cancelled, int
 	setInt(socket, SRTO_RCVTIMEO, 100);
 	setInt(socket, SRTO_SNDSYN, 1);
 	setInt(socket, SRTO_SNDTIMEO, 200); // stopping waits for at most this
+	{
+		std::lock_guard<std::mutex> lock(registryMutex);
+		report = Report{};
+		report.label = o.label;
+		report.sending = o.sending;
+		registry.push_back(this);
+		listed = true;
+	}
+	connectedAt = os_gettime_ns();
+	nextMeasure = connectedAt + 1000000000ULL;
+	nextLog = connectedAt + 10000000000ULL;
+	loggedLost = loggedLate = loggedResent = loggedPackets = received = 0;
+	marks.clear();
 	return true;
+}
+
+void SrtLink::measure()
+{
+	const uint64_t now = os_gettime_ns();
+	if (now < nextMeasure || socket < 0)
+		return;
+	nextMeasure = now + 1000000000ULL;
+	SRT_TRACEBSTATS s = {};
+	if (api().bstats(socket, &s, 1) != 0) // 1: the "last second" counters start again
+		return;
+	Report r;
+	r.sending = report.sending;
+	r.latencyMs = r.sending ? s.msSndTsbPdDelay : s.msRcvTsbPdDelay;
+	r.rttMs = s.msRTT;
+	r.mbps = r.sending ? s.mbpsSendRate : s.mbpsRecvRate;
+	r.packets = r.sending ? s.pktSentUniqueTotal : s.pktRecvUniqueTotal;
+	r.lost = r.sending ? s.pktSndLossTotal : s.pktRcvLossTotal;
+	received += s.pktRcvRetrans; // libsrt keeps no total of these
+	r.resent = r.sending ? s.pktRetransTotal : received;
+	r.tooLate = r.sending ? s.pktSndDropTotal : s.pktRcvDropTotal;
+	r.seconds = int64_t((now - connectedAt) / 1000000000ULL);
+	const Mark previous = marks.empty() ? Mark{now, r.lost, r.tooLate} : marks.back();
+	marks.push_back({now, r.lost, r.tooLate});
+	while (marks.size() > 1 && now - marks.front().at > 10500000000ULL)
+		marks.erase(marks.begin());
+	r.lostRecent = r.lost - marks.front().lost;
+	r.tooLateRecent = r.tooLate - marks.front().late;
+	{
+		std::lock_guard<std::mutex> lock(registryMutex);
+		r.label = report.label;
+		r.history = std::move(report.history);
+		const uint8_t level = r.tooLate > previous.late ? 2 : r.lost > previous.lost ? 1 : 0;
+		r.history.push_back({float(r.mbps), level});
+		if (r.history.size() > 120)
+			r.history.erase(r.history.begin());
+		report = r; // r is still logged below
+	}
+	// In the log only when something was lost, every 10 s at most: after the show, when it broke can be found.
+	if (now >= nextLog) {
+		nextLog = now + 10000000000ULL;
+		if (r.lost > loggedLost || r.tooLate > loggedLate)
+			blog(LOG_INFO,
+			     "[obsMix SRT] '%s' last 10 s: %lld packets %s, %lld lost, %lld resent, %lld too late (broken picture); "
+			     "round trip %.0f ms, latency %d ms, %.1f Mbps",
+			     r.label.c_str(), (long long)(r.packets - loggedPackets), r.sending ? "sent" : "received",
+			     (long long)(r.lost - loggedLost), (long long)(r.resent - loggedResent), (long long)(r.tooLate - loggedLate),
+			     r.rttMs, r.latencyMs, r.mbps);
+		loggedLost = r.lost;
+		loggedLate = r.tooLate;
+		loggedResent = r.resent;
+		loggedPackets = r.packets;
+	}
+}
+
+std::vector<SrtLink::Report> SrtLink::reports()
+{
+	std::vector<Report> out;
+	std::lock_guard<std::mutex> lock(registryMutex);
+	for (const SrtLink *l : registry)
+		out.push_back(l->report);
+	return out;
 }
 
 bool SrtLink::write(const uint8_t *data, int size)
 {
 	if (socket < 0)
 		return false;
+	measure();
 	if (api().sendmsg(socket, reinterpret_cast<const char *>(data), size, -1, 1) >= 0)
 		return true;
 	return api().lastError(nullptr) == SRT_EASYNCSND; // full for a moment: this one is dropped, not the link
@@ -276,6 +370,7 @@ int SrtLink::read(uint8_t *buffer, int size)
 {
 	if (socket < 0)
 		return -1;
+	measure();
 	const int n = api().recvmsg(socket, reinterpret_cast<char *>(buffer), size);
 	if (n >= 0)
 		return n;
@@ -299,6 +394,10 @@ bool SrtLink::open(const Options &, const std::function<bool()> &, int64_t, std:
 {
 	*error = "not on this system";
 	return false;
+}
+std::vector<SrtLink::Report> SrtLink::reports()
+{
+	return {};
 }
 int SrtLink::read(uint8_t *, int)
 {

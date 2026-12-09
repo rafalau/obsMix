@@ -134,3 +134,18 @@ mixer. Cada uma das 4 saídas tem a sua escolha. NDI, OMT e RTSP continuam com o
 - Testado: selftest, grupo `output` (6 de 6), com a verificação nova "SRT: leva o som do bus escolhido, nao so o Master":
   um vídeo só no Bus G chega a -18 dB com Bus G e em silêncio com Master. O campo foi visto na tela. **Não testado**: o
   selftest completo, trocar a escolha pela janela, um receptor de fora com um bus.
+
+## Rede do SRT: o que cada conexão mede (2026-12-09)
+
+- Cada conexão SRT (saídas, entradas e o obsMix Link, docs/42) lê as estatísticas da libsrt uma vez por segundo,
+  na própria thread (`SrtLink::reports()`): Mbps, pacotes enviados/recebidos, ping, latência combinada, perdidos,
+  reenviados e **too late** (os que não chegaram a tempo e viram imagem quebrada), mais os últimos 2 minutos.
+- Na tela: a janela **SRT Connections** (botões SRT / LINK em cima), a seção SRT network da janela Performance e o
+  botão SRT vermelho quando a saída teve too late nos últimos 10 s.
+- No log: a cada 10 s em que houve perda, `[obsMix SRT] '<nome>' last 10 s: ... lost, ... resent, ... too late`, e o
+  total quando fecha.
+- O que se viu numa conexão real pela rede virtual (ZeroTier) com Latency 200: dezenas de pacotes perdidos por
+  minuto, todos reenviados a tempo, e 176 / 198 too late em 9 minutos. Subir a latência para 800 dá folga.
+- Um envio espaçado do quadro-chave (`SRTO_MAXBW`) foi experimentado na mesma noite e desfeito a pedido: numa
+  conexão o envio caiu para ~1 Mbps sem perda (o lado de lá não consumia). No laboratório, com latência 800, não se
+  repetiu, e a causa não foi provada.

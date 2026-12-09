@@ -6,6 +6,9 @@
 #include "SafeAreas.hpp"
 #include "Toast.hpp"
 #include "Scopes.hpp"
+#include "Link.hpp"
+#include "SrtLink.hpp"
+#include "SrtStatsWindow.hpp"
 
 #include "AddInputDialog.hpp"
 #include "AssetsWindow.hpp"
@@ -325,8 +328,16 @@ QWidget *MainWindow::buildTopBar()
 	srtIndicator = barButton(QStringLiteral("SRT"), right);
 	srtIndicator->setMinimumWidth(0);
 	srtIndicator->setVisible(false);
-	connect(srtIndicator, &QPushButton::clicked, this, [this] { showSettings(SettingsDialog::Outputs); });
+	connect(srtIndicator, &QPushButton::clicked, this, [this] { SrtStatsWindow::showWindow(this); });
 	rl->addWidget(srtIndicator);
+	// "LINK" while this obsMix receives another one or sends to one (obsMix Link, docs/42): green all well, orange
+	// connecting or losing packets (resent in time), red down or a broken picture in the last 10 s.
+	new LinkManager(engine, this);
+	linkIndicator = barButton(QStringLiteral("LINK"), right);
+	linkIndicator->setMinimumWidth(0);
+	linkIndicator->setVisible(false);
+	connect(linkIndicator, &QPushButton::clicked, this, [this] { SrtStatsWindow::showWindow(this); });
+	rl->addWidget(linkIndicator);
 	auto *pause = barButton(tr("Pause Inputs"), right);
 	connect(pause, &QPushButton::clicked, engine, &Engine::pauseAll);
 	rl->addWidget(pause);
@@ -1349,11 +1360,39 @@ void MainWindow::updateStatus()
 	const Engine::SrtState srt = engine->srtState();
 	srtIndicator->setVisible(srt != Engine::SrtState::Off);
 	if (srt != Engine::SrtState::Off) {
-		const QString colour = srt == Engine::SrtState::Connected ? QStringLiteral("#2EA043") : QStringLiteral("#F08C00");
+		// Red: a packet of an SRT output arrived too late in the last 10 s (a broken picture).
+		const bool late = SrtStatsWindow::level({QStringLiteral("Output ")}) == 2;
+		const QString colour = late ? QStringLiteral("#D92D20")
+					    : srt == Engine::SrtState::Connected ? QStringLiteral("#2EA043")
+										 : QStringLiteral("#F08C00");
 		const QString style = QStringLiteral("background: %1; color: #FFFFFF; border: none; padding: 0 8px; font-weight: 600;")
 					      .arg(colour);
 		if (srtIndicator->styleSheet() != style)
 			srtIndicator->setStyleSheet(style);
+	}
+	// LINK: the worst of the links received (down = red) and the feeds sent.
+	int linkLevel = -1;
+	for (const auto &in : engine->inputs())
+		if (LinkManager::isLink(in.get()))
+			linkLevel = std::max(linkLevel, Engine::streamReceiving(in.get()) ? 0 : 2);
+	bool feeding = false;
+	for (const SrtLink::Report &r : SrtLink::reports())
+		feeding = feeding || QString::fromStdString(r.label).startsWith(QLatin1String("Link "));
+	if (feeding || engine->linkFeedsWaiting())
+		linkLevel = std::max(linkLevel, feeding ? 0 : 1);
+	if (linkLevel >= 0) {
+		QStringList names{QStringLiteral("Link ")};
+		for (const auto &in : engine->inputs())
+			if (LinkManager::isLink(in.get()))
+				names << in->name;
+		linkLevel = std::max(linkLevel, SrtStatsWindow::level(names));
+	}
+	linkIndicator->setVisible(linkLevel >= 0);
+	if (linkLevel >= 0) {
+		const QString colour = linkLevel == 0 ? QStringLiteral("#2EA043") : linkLevel == 1 ? QStringLiteral("#F08C00") : QStringLiteral("#D92D20");
+		const QString style = QStringLiteral("background: %1; color: #FFFFFF; border: none; padding: 0 8px; font-weight: 600;").arg(colour);
+		if (linkIndicator->styleSheet() != style)
+			linkIndicator->setStyleSheet(style);
 	}
 	const double fps = obs_get_active_fps();
 	const double renderMs = double(obs_get_average_frame_time_ns()) / 1000000.0;

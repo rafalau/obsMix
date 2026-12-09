@@ -119,6 +119,19 @@ private:
 			    });
 			return;
 		}
+		// obsMix Link (docs/42): another obsMix asks for one of our Outputs, or who we are.
+		if (path.compare(QLatin1String("/api/link/info"), Qt::CaseInsensitive) == 0) {
+			ask([] { return QByteArray("LINKINFO"); }, [respond](const QByteArray &json) { respond(200, "application/json", json); });
+			return;
+		}
+		if (path.compare(QLatin1String("/api/link"), Qt::CaseInsensitive) == 0) {
+			const QUrlQuery q(url);
+			const QByteArray request = "LINK" + q.queryItemValue(QStringLiteral("output")).toUtf8() + ',' +
+						   q.queryItemValue(QStringLiteral("audio")).toUtf8() + ',' +
+						   q.queryItemValue(QStringLiteral("kbps")).toUtf8();
+			ask([request] { return request; }, [respond](const QByteArray &json) { respond(200, "application/json", json); });
+			return;
+		}
 		if (!url.path().startsWith(QLatin1String("/api"), Qt::CaseInsensitive)) {
 			respond(404, "text/plain", "Not found");
 			return;
@@ -282,6 +295,12 @@ QByteArray answer(Engine *engine, const QByteArray &request)
 		return ApiFunctions::tally(engine).toUtf8();
 	if (request == "SLIDES")
 		return SlidesWeb::stateJson(engine);
+	if (request == "LINKINFO")
+		return engine->linkInfo();
+	if (request.startsWith("LINK")) {
+		const QList<QByteArray> n = request.mid(4).split(',');
+		return engine->linkFeed(n.value(0).toInt(), n.value(1).toInt(), n.value(2).isEmpty() ? 4000 : n.value(2).toInt());
+	}
 	if (request.startsWith("SLIDEFILE")) {
 		const int nl = request.indexOf('\n');
 		return SlidesWeb::pictureFile(engine, QString::fromUtf8(request.mid(nl + 1)), request.mid(9, nl - 9).toInt()).toUtf8();
@@ -322,7 +341,8 @@ QByteArray answer(Engine *engine, const QByteArray &request)
 
 } // namespace
 
-ApiServer::ApiServer(Engine *engine_, QObject *parent) : QObject(parent), engine(engine_)
+ApiServer::ApiServer(Engine *engine_, QObject *parent, quint16 httpPort, quint16 tcpPort)
+	: QObject(parent), engine(engine_), fixedHttp(httpPort), fixedTcp(tcpPort)
 {
 	current = this;
 	connect(engine, &Engine::stateChanged, this, &ApiServer::pushChanges);
@@ -349,12 +369,12 @@ void ApiServer::start()
 	lastTally.clear();
 	lastActs.clear();
 	QSettings s;
-	if (!s.value(QStringLiteral("api/enabled"), true).toBool()) {
+	if (!fixedHttp && !s.value(QStringLiteral("api/enabled"), true).toBool()) {
 		statusText = tr("off");
 		return;
 	}
-	const quint16 httpPort = quint16(s.value(QStringLiteral("api/httpPort"), 8088).toUInt());
-	const quint16 tcpPort = quint16(s.value(QStringLiteral("api/tcpPort"), 8099).toUInt());
+	const quint16 httpPort = fixedHttp ? fixedHttp : quint16(s.value(QStringLiteral("api/httpPort"), 8088).toUInt());
+	const quint16 tcpPort = fixedTcp ? fixedTcp : quint16(s.value(QStringLiteral("api/tcpPort"), 8099).toUInt());
 
 	// The worker asks the UI thread (this object's) and gets the answer back on its own thread.
 	std::weak_ptr<bool> weakAlive = alive;
@@ -381,6 +401,7 @@ void ApiServer::start()
 	QMetaObject::invokeMethod(w, [w, httpPort, tcpPort, &status] { status = w->listen(httpPort, tcpPort); },
 				  Qt::BlockingQueuedConnection);
 	statusText = status;
+	listeningHttp = status.startsWith(QStringLiteral("HTTP %1 busy").arg(httpPort)) ? 0 : httpPort;
 	blog(LOG_INFO, "[obsMix API] %s", statusText.toUtf8().constData());
 }
 
@@ -397,6 +418,7 @@ void ApiServer::stop()
 	}
 	thread = nullptr;
 	worker = nullptr;
+	listeningHttp = 0;
 	statusText = tr("off");
 }
 

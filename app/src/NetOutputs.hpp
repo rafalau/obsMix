@@ -7,6 +7,7 @@
 #include "SrtOutput.hpp"
 
 #include <array>
+#include <map>
 #include <memory>
 
 // What runs for each of the 4 outputs (EngineNetwork.cpp, docs/21): a libobs view when it shows
@@ -22,6 +23,12 @@ struct OutputRuntime {
 	std::unique_ptr<SrtOutput> srt;
 	std::unique_ptr<RtspOutput> rtsp; // its stream on NetOutputs::rtspServer
 	int callUsers = 0; // Video Call guests watching it (EngineCall.cpp): rendered for them too
+	// obsMix Link (EngineLink.cpp): another obsMix receives this output; one SRT listener per sound asked for.
+	struct LinkFeed {
+		int kbps = 0;
+		std::unique_ptr<SrtOutput> srt;
+	};
+	std::map<int, LinkFeed> links; // audio mix -> feed
 
 	void stop();
 };

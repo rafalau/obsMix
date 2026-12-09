@@ -244,8 +244,12 @@ bool senderStart(void *data)
 	OBSDataAutoRelease srt = obs_data_get_obj(settings, "obsmix_srt");
 	const char *json = srt ? obs_data_get_json(srt) : nullptr;
 	s->own = json && SrtLink::available();
-	if (s->own)
-		s->options = SrtSettings::fromJson(QJsonDocument::fromJson(QByteArray(json)).object()).linkOptions();
+	if (s->own) {
+		const SrtSettings settings = SrtSettings::fromJson(QJsonDocument::fromJson(QByteArray(json)).object());
+		s->options = settings.linkOptions();
+		s->options.label = obs_output_get_name(s->output);
+		s->options.sending = true;
+	}
 	s->stopping = false;
 	s->capturing = false;
 	s->signalled = false;

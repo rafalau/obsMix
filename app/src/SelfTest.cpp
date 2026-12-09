@@ -283,6 +283,12 @@ void SelfTest::start()
 		next();
 		return;
 	}
+	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("link")) {
+		addLinkChecks();
+		add(0, [this] { finish(); });
+		next();
+		return;
+	}
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("caption")) {
 		addCaptionChecks();
 		addLayoutChecks();
@@ -795,7 +801,8 @@ void SelfTest::start()
 	addAssetReloadChecks();
 	addCaptionChecks();
 	addLayoutChecks();
-	addBackgroundChecks();
+	addSrtAudioChecks();
+	addLinkChecks();
 	addTransitionChecks();
 	addOutputInputChecks();
 	addRecordOutputChecks();
