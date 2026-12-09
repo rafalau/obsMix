@@ -28,3 +28,17 @@ Testado (2026-12-07, cópia do projeto em sandbox): HideInput no input 3 → XML
 `/api?Hidden=1` testado (2026-12-07, Linux, projeto real com 5 escondidos): `/api` igual ao de antes (5 inputs, 1–5);
 com `Hidden=1`, os mesmos mais H1–H5. O obsMix Tittle Operator lista os escondidos nas escolhas de input. Não testado:
 H em `<overlays>`/`<preview>`/`<active>` e uma List escondida. O `--selftest` não foi rodado.
+
+## Adicionar na aba Hidden e trocar de aba mais leve (1.0 beta 4)
+
+- **Adicionar com a aba Hidden aberta**: o que é adicionado (Add Input, arquivo arrastado do Explorer, Blank,
+  Output) entra escondido (`putInShownCategory`). Antes ia para os inputs normais e parecia que nada tinha
+  acontecido.
+- **Trocar de aba**: cada miniatura que voltava a aparecer chamava `obs_display_update_color_space`, que espera a
+  thread de vídeo. Com muitos inputs, isso somava uma travada.
+  - Agora `ObsDisplay::resizeDisplay` não faz nada quando o tamanho é o mesmo; o ajuste de cor só acontece ao trocar
+    de monitor (`QWindow::screenChanged`).
+  - `applyFilter` muda só as miniaturas que mudam, esconde antes de mostrar e desenha tudo de uma vez
+    (`setUpdatesEnabled`).
+- Testado: compila. **Não testado no app** (publicado na beta 4 para o usuário testar pela atualização) e não
+  medido.

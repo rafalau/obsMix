@@ -315,9 +315,12 @@ void MainWindow::updateSideTabs()
 // A new input lands in the coloured tab that is open (TODAS: no category), not only under TODAS.
 void MainWindow::putInShownCategory(Input *input)
 {
-	if (!input || activeCategory < 0)
+	if (!input || activeCategory == -1)
 		return;
-	input->category = activeCategory;
+	if (activeCategory == HiddenCategory) // added while Hidden Inputs is open: it goes there
+		setInputHidden(input, true);
+	else
+		input->category = activeCategory;
 	applyFilter();
 }
 
@@ -478,6 +481,10 @@ void MainWindow::applyFilter()
 	// Every word must be in the name, or the text is the input's number.
 	const QStringList words = text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
 	int shown = 0, inTab = 0;
+	// One repaint and one layout for the whole change, not one per tile; the ones leaving go first.
+	if (inputContainer)
+		inputContainer->setUpdatesEnabled(false);
+	std::vector<std::pair<InputTile *, bool>> changes;
 	for (auto &[input, tile] : tiles) {
 		// The Hidden Inputs tab shows only those; every other tab, none of them.
 		bool visible = activeCategory == HiddenCategory ? input->hidden
@@ -489,14 +496,20 @@ void MainWindow::applyFilter()
 			visible = byName || engine->numberText(input).compare(text, Qt::CaseInsensitive) == 0;
 		}
 		shown += visible;
-		tile->setVisible(visible);
+		if (tile->isHidden() == visible) // shown / hidden by hand, whatever its parent is
+			changes.emplace_back(tile, visible);
 	}
+	std::stable_partition(changes.begin(), changes.end(), [](const auto &c) { return !c.second; });
+	for (const auto &[tile, visible] : changes)
+		tile->setVisible(visible);
 	if (searchCount) {
 		searchCount->setText(words.isEmpty() ? QString() : shown ? tr("%1 of %2").arg(shown).arg(inTab) : tr("No input found"));
 		searchCount->setStyleSheet(shown ? QStringLiteral("background: transparent; color: #B9A8FF; font-weight: 600; padding-left: 8px;")
 						 : QStringLiteral("background: transparent; color: #F87171; font-weight: 600; padding-left: 8px;"));
 	}
 	flow->invalidate();
+	if (inputContainer)
+		inputContainer->setUpdatesEnabled(true);
 }
 
 void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)

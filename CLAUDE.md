@@ -71,7 +71,7 @@ obsMix é uma **mesa de corte de vídeo ao vivo** própria — open source (GPL-
 | `app/src/SelfTest.*` | `--selftest`: verificações automáticas (docs/09) |
 | `app/src/EngineDevices.cpp`, `Placeholder.*` | câmera/placa/áudio desconectado: OFFLINE na entrada (imagem de fundo), reconecta sozinho quando volta (docs/09) |
 | `app/src/ShutdownWatchdog.*` | fechar sempre solta câmeras/placas/microfones: dispositivos saem primeiro e, se fechar passar de 12 s, o processo termina (docs/09) |
-| `app/src/PerformanceWindow.*`, `EngineSnapshot.cpp`, `Version.hpp` | relatório completo de consumo (barras coloridas), foto do Output em JPG (câmera), versão do app (`OBSMIX_VERSION`, hoje "1.0 beta 3") (docs/05) |
+| `app/src/PerformanceWindow.*`, `EngineSnapshot.cpp`, `Version.hpp` | relatório completo de consumo (barras coloridas), foto do Output em JPG (câmera), versão do app (`OBSMIX_VERSION`, hoje "1.0 beta 4") (docs/05) |
 | `app/src/SystemStats.*` | CPU/GPU/memória do obsMix e do sistema na barra de status, lidos como o Gerenciador de Tarefas, em thread própria (docs/09) |
 | `app/src/MainWindow*.cpp` | janela principal: montagem/atualização · entradas · saídas/transições/fullscreen/mixer solto · `MainWindowMonitorBar.cpp`: embaixo do Preview/PGM transporte só para mídia, ações PTZ (zoom analógico, Save/Update Position) para PTZ; menu do botão direito da List com filtro digitável |
 | `app/src/AudioEngine.*` | mixer de áudio (fonte composta `obsmix_audio_mixer` no canal 10; saídas por dispositivo) |

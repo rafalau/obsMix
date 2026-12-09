@@ -2,6 +2,14 @@
 
 Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Updates).
 
+## 1.0 beta 4 (build 4) — 2026-12-09
+
+- **Hidden Inputs**: com a aba Hidden aberta, o que você adiciona (Add Input, arrastar arquivo do Explorer, Blank,
+  Output) entra direto nela.
+- **Trocar de aba mais leve**: com muitos inputs, ir e voltar da aba Hidden (ou de qualquer aba) dava uma travadinha;
+  as miniaturas que voltam a aparecer não refazem mais o ajuste de cor da tela uma por uma, e a troca é desenhada de
+  uma vez.
+
 ## 1.0 beta 3 (build 3) — 2026-12-09
 
 - **obsMix Link**: o input recebido tem a página **obsMix Link** no ⚙ — troque o Output, o som e a qualidade quando

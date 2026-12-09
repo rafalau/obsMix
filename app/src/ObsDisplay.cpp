@@ -45,6 +45,11 @@ ObsDisplay::ObsDisplay(Mode mode_, QWidget *parent) : QWidget(parent), mode(mode
 	setAttribute(Qt::WA_DontCreateNativeAncestors);
 	setAttribute(Qt::WA_NativeWindow);
 
+	// Another monitor (its colours, HDR or not): the picture follows it.
+	connect(windowHandle(), &QWindow::screenChanged, this, [this] {
+		if (display)
+			obs_display_update_color_space(display);
+	});
 	connect(windowHandle(), &QWindow::visibleChanged, this, [this](bool visible) {
 		if (!visible)
 			return;
@@ -184,11 +189,12 @@ void ObsDisplay::resizeDisplay()
 {
 	if (!display)
 		return;
+	// The same size (a tile shown again on another tab): nothing to do. Each call here waits for the graphics
+	// thread, so 40 tiles shown at once each asking held the interface for a moment (docs/38).
 	const QSize size = renderSize();
 	if (size == lastRenderSize)
-		obs_display_update_color_space(display); // the same picture size: only the window follows
-	else
-		obs_display_resize(display, size.width(), size.height());
+		return;
+	obs_display_resize(display, size.width(), size.height());
 	lastRenderSize = size;
 }
 
