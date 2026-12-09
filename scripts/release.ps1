@@ -6,7 +6,7 @@
 # synced folder (scripts\release.local.json, not in git: the folder and the two shared links):
 #   <folder>\obsMix_latest_setup.exe, <folder>\obsMix-CHANGELOG.md, <folder>\build_updates\obsmix-version.json
 # Every file is rewritten in place (same file, new content): its shared link stays the same.
-param([switch]$SkipInstaller)
+param([switch]$SkipInstaller, [string]$AppExe = '')
 $ErrorActionPreference = 'Stop'
 
 $repo = Split-Path -Parent $PSScriptRoot
@@ -66,7 +66,7 @@ $rundirBin = Join-Path $repo 'obs-studio\build_x64\rundir\RelWithDebInfo\bin\64b
 if ($manifestUrl) { [IO.File]::WriteAllText("$rundirBin\update-url.txt", $manifestUrl) }
 $fileVersion = $version -replace '\s+', '-'
 $setup = Join-Path $repo "obs-studio\build_x64\installer\obsMix-$fileVersion-setup.exe"
-if (-not $SkipInstaller) { & "$PSScriptRoot\windows-installer.ps1" -UpdateUrl $manifestUrl | Out-Host }
+if (-not $SkipInstaller) { & "$PSScriptRoot\windows-installer.ps1" -UpdateUrl $manifestUrl -AppExe $AppExe | Out-Host }
 if (-not (Test-Path $setup)) { throw "No installer at $setup" }
 $sha = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
 

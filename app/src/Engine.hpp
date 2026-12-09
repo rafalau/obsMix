@@ -638,6 +638,7 @@ public:
 	QByteArray linkInfo() const;                         // /api/link/info and the announcement: who this obsMix is
 	bool linkFeedsWaiting() const { return !linkWants.empty(); } // another obsMix asked for a feed
 	Input *addLinkInput(const LinkTarget &target);
+	static QString linkInputName(const QString &from, int output, int audio); // "<obsMix> - Output N[ - Bus X]"
 	static SrtSettings linkInputSrt(const QString &host, int output, int audio); // the receiving input's SRT
 	// Blank: a transparent input named "Blank", a canvas to build on with its Layers (docs/16).
 	Input *addBlankInput();

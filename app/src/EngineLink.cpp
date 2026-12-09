@@ -176,8 +176,7 @@ QByteArray Engine::linkInfo() const
 Input *Engine::addLinkInput(const LinkTarget &t)
 {
 	SrtSettings s = linkInputSrt(t.host, t.output, t.audio);
-	const QString sound = t.audio ? tr(" - Bus %1").arg(QChar('A' + t.audio - 1)) : QString();
-	Input *in = addSrtInput(s, tr("%1 - Output %2%3").arg(t.name).arg(t.output).arg(sound));
+	Input *in = addSrtInput(s, linkInputName(t.name, t.output, t.audio));
 	if (!in)
 		return nullptr;
 	// What Link.cpp keeps asking for (and where the other obsMix is now).
@@ -194,6 +193,12 @@ Input *Engine::addLinkInput(const LinkTarget &t)
 	obs_source_update(in->source, settings);
 	emit inputsChanged();
 	return in;
+}
+
+QString Engine::linkInputName(const QString &from, int output, int audio)
+{
+	const QString sound = audio ? tr(" - Bus %1").arg(QChar('A' + audio - 1)) : QString();
+	return tr("%1 - Output %2%3").arg(from).arg(output).arg(sound);
 }
 
 SrtSettings Engine::linkInputSrt(const QString &host, int output, int audio)

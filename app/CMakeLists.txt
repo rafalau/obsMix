@@ -40,6 +40,7 @@ target_sources(
     src/Updater.cpp
     src/UpdateWindow.cpp
     src/AddInputLink.cpp
+    src/InputSettingsLink.cpp
     src/SrtOutput.cpp
     src/RtspOutput.cpp
     src/InputTriggers.cpp

@@ -69,3 +69,9 @@ O manifesto (`obsmix-version.json`) segue o formato dos outros apps do usuário,
   - a espera pelo mutex e o reabrir;
   - o download do LibreOffice durante a instalação;
   - links do Dropbox de verdade.
+
+## Publicar com o obsMix aberto
+
+`.\scripts\release.ps1 -AppExe obs-studio\build_x64\obsmix\RelWithDebInfo\obsmix.exe` publica com o
+`obsmix.exe` compilado pelo MSBuild sem trocar o do rundir, que está em uso. O resto vem do rundir. Serve só quando
+a mudança é só no `obsmix.exe`.

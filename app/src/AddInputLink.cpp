@@ -45,9 +45,6 @@ QWidget *AddInputDialog::linkPage()
 	auto *output = new QComboBox(w);
 	auto *audio = new QComboBox(w);
 	auto *quality = new QComboBox(w);
-	for (int kbps : {2500, 4000, 6000, 8000})
-		quality->addItem(tr("%1 Mbps").arg(kbps / 1000.0), kbps);
-	quality->setCurrentIndex(1);
 	int row = 0;
 	grid->addWidget(new QLabel(tr("Address"), w), row, 0, Qt::AlignRight);
 	grid->addWidget(address, row, 1);
@@ -71,20 +68,14 @@ QWidget *AddInputDialog::linkPage()
 		return {};
 	};
 	// The Outputs and sounds of the obsMix picked.
-	auto showChoices = [current, output, audio] {
+	auto showChoices = [current, output, audio, quality] {
 		const LinkManager::Peer p = current();
 		const int wasOutput = output->currentData().toInt(), wasAudio = audio->currentData().toInt();
-		output->clear();
-		audio->clear();
-		if (p.id.isEmpty())
-			return;
-		for (int i = 0; i < 4; i++)
-			output->addItem(tr("Output %1 - %2").arg(i + 1).arg(p.outputs.value(i)), i + 1);
-		audio->addItem(tr("Master"), 0);
-		for (int b : p.buses)
-			audio->addItem(tr("Bus %1").arg(QChar('A' + b - 1)), b);
+		const int wasKbps = quality->currentData().toInt();
+		LinkManager::fillChoices(p, output, audio, quality);
 		output->setCurrentIndex(std::max(0, output->findData(wasOutput)));
 		audio->setCurrentIndex(std::max(0, audio->findData(wasAudio)));
+		quality->setCurrentIndex(std::max(0, quality->findData(wasKbps ? wasKbps : 4000)));
 	};
 	auto fill = [found, none, manager, showChoices] {
 		const QString chosen = found->currentItem() ? found->currentItem()->data(Qt::UserRole).toString() : QString();

@@ -8,6 +8,7 @@
 #include <vector>
 
 class Engine;
+class QComboBox;
 class QNetworkAccessManager;
 class QTimer;
 class QUdpSocket;
@@ -48,6 +49,10 @@ public:
 	void ask(const QString &host, int api = 8088);
 	// An input receiving another obsMix (it has "obsmix_link" settings).
 	static bool isLink(const Input *input);
+	// The Output, Sound and Quality lists of an obsMix (Add Input > obsMix and the input's settings): every bus,
+	// the ones off over there marked.
+	static void fillChoices(const Peer &peer, QComboBox *output, QComboBox *audio, QComboBox *quality);
+	void refresh() { keepFeeds(); } // a link input changed: follow it and ask now
 
 	static constexpr quint16 Port = 29799; // far from the 9000s used by hand for SRT
 

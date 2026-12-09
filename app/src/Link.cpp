@@ -1,6 +1,8 @@
 #include "Link.hpp"
 #include "Engine.hpp"
+#include "AudioEngine.hpp"
 
+#include <QComboBox>
 #include <QDateTime>
 #include <QHostAddress>
 #include <QJsonArray>
@@ -205,6 +207,25 @@ void LinkManager::ask(const QString &host, int api)
 		self->found.insert(p.id, p);
 		emit self->peersChanged();
 	});
+}
+
+void LinkManager::fillChoices(const Peer &peer, QComboBox *output, QComboBox *audio, QComboBox *quality)
+{
+	output->clear();
+	audio->clear();
+	quality->clear();
+	for (int i = 0; i < NetOutputSettings::Count; i++) {
+		const QString shows = peer.outputs.value(i);
+		output->addItem(shows.isEmpty() ? tr("Output %1").arg(i + 1) : tr("Output %1 - %2").arg(i + 1).arg(shows), i + 1);
+	}
+	audio->addItem(tr("Master"), 0);
+	for (int b = 1; b <= AudioEngine::BusCount; b++) {
+		const bool on = peer.id.isEmpty() || std::find(peer.buses.begin(), peer.buses.end(), b) != peer.buses.end();
+		audio->addItem(on ? tr("Bus %1").arg(QChar('A' + b - 1)) : tr("Bus %1 (off over there)").arg(QChar('A' + b - 1)), b);
+	}
+	for (int kbps : {2500, 4000, 6000, 8000})
+		quality->addItem(tr("%1 Mbps").arg(kbps / 1000.0), kbps);
+	quality->setCurrentIndex(1);
 }
 
 bool LinkManager::isLink(const Input *input)

@@ -2,6 +2,13 @@
 
 Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Updates).
 
+## 1.0 beta 3 (build 3) — 2026-12-09
+
+- **obsMix Link**: o input recebido tem a página **obsMix Link** no ⚙ — troque o Output, o som e a qualidade quando
+  quiser; o outro obsMix passa a mandar o novo em poucos segundos.
+- **obsMix Link**: a lista de som mostra todos os buses (A a G); os desligados no outro obsMix aparecem marcados
+  (chegam mudos até serem ligados lá). Antes só aparecia Master quando o outro não tinha bus ligado.
+
 ## 1.0 beta 2 (build 2) — 2026-12-09
 
 - **Atualização pelo próprio obsMix**: quando sai versão nova aparece UPDATE em cima; baixa enquanto você trabalha

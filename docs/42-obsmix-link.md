@@ -66,3 +66,13 @@ Manager.
 - Inputs criados pela versão anterior (Caller) passam sozinhos para Rendezvous.
 - Testado: selftest `link` (Rendezvous na mesma máquina, 1080p + Bus G, 0 perdidos) e `output`.
 - **Não testado** ainda entre duas máquinas.
+
+## Trocar depois e todos os buses (1.0 beta 3)
+
+- O input recebido tem a página **obsMix Link** no ⚙ (`InputSettingsLink.cpp`): Output, Sound e Quality mudam a
+  qualquer hora. O input é renomeado ("<obsMix> - Output N - Bus X"), o SRT dele segue, e o pedido novo vai na
+  hora. O feed antigo do outro lado para sozinho em 30 s.
+- Sound mostra sempre Master e os buses A–G (`LinkManager::fillChoices`). No primeiro teste real só aparecia
+  Master, porque a lista vinha só dos buses ligados no outro obsMix. Agora os desligados lá aparecem como
+  "(off over there)" e chegam mudos até serem ligados.
+- Testado: compila; não testado no app (publicado para o teste de atualização do usuário).

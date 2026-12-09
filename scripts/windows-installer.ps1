@@ -5,7 +5,7 @@
 # Needs: a RelWithDebInfo build (see CLAUDE.md), Inno Setup 6 (winget install JRSoftware.InnoSetup),
 #   Poppler (winget install oschwartz10612.Poppler). LibreOffice's MSI is downloaded once by winget.
 # Output: obs-studio\build_x64\installer\obsMix-<version>-setup.exe and com.obsmix.control.streamDeckPlugin
-param([string]$Config = 'RelWithDebInfo', [string]$UpdateUrl = '')
+param([string]$Config = 'RelWithDebInfo', [string]$UpdateUrl = '', [string]$AppExe = '')
 $ErrorActionPreference = 'Stop'
 
 $repo = Split-Path -Parent $PSScriptRoot
@@ -31,6 +31,8 @@ if (-not $poppler) { throw 'Poppler not found: winget install oschwartz10612.Pop
 robocopy $poppler.DirectoryName "$stage\bin\64bit\poppler" /E /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy poppler failed ($LASTEXITCODE)" }
 
+# 2a. -AppExe: an obsmix.exe built while the one in rundir is open (it cannot be replaced there).
+if ($AppExe) { Copy-Item $AppExe "$stage\bin\64bit\obsmix.exe" -Force }
 # 2b. Where this copy looks for updates.
 if ($UpdateUrl) { [IO.File]::WriteAllText("$stage\bin\64bit\update-url.txt", $UpdateUrl) }
 

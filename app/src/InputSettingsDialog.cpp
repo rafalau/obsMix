@@ -1,4 +1,5 @@
 #include "InputSettingsDialog.hpp"
+#include "Link.hpp"
 
 #include <QGuiApplication>
 #include <QScreen>
@@ -154,6 +155,8 @@ InputSettingsDialog::InputSettingsDialog(Engine *engine_, Input *input_, const Q
 	addPage(tr("Triggers"), triggersPage());
 	if (input->type == InputType::Camera)
 		addPage(tr("Camera"), cameraPage());
+	if (LinkManager::isLink(input))
+		addPage(tr("obsMix Link"), linkPage());
 	if (hasPtzPage(input)) {
 		ptzPageIndex = addPage(tr("PTZ"), ptzPage()); // PTZ Control and PTZ Picture tabs
 		// A larger window for a PTZ camera (its picture is the point of the page), within the screen.
