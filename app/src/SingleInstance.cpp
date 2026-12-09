@@ -38,6 +38,10 @@ bool SingleInstance::claim(const QStringList &args)
 	lock->setStaleLockTime(0); // a crashed obsMix leaves it behind: Qt checks its process is gone
 	if (lock->tryLock(0)) {
 		qAddPostRoutine([] { lock->unlock(); }); // a normal exit leaves no lock behind
+#ifdef _WIN32
+		// The installer of an update waits until this is gone (obsMix closed: its files are free).
+		CreateMutexW(nullptr, FALSE, L"obsMixRunning");
+#endif
 		return true;
 	}
 	delete lock;

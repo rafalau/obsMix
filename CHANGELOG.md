@@ -1,0 +1,26 @@
+# obsMix — o que mudou
+
+Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Updates).
+
+## 1.0 beta 2 (build 2) — 2026-12-09
+
+- **Atualização pelo próprio obsMix**: quando sai versão nova aparece UPDATE em cima; baixa enquanto você trabalha
+  e instala quando você mandar (o obsMix fecha e abre de novo com o seu projeto). Nunca durante gravação/stream.
+- **obsMix Link** (Add Input > obsMix): um obsMix recebe um Output de outro obsMix da mesma rede (ZeroTier ou rede
+  local), com o Master ou um bus, por SRT com 800 ms de latência, sem digitar IP nem porta. Os dois precisam desta
+  versão.
+- **LINK** em cima (verde / laranja / vermelho) e janela **SRT Connections** (clique em LINK ou SRT): cada conexão
+  SRT com Mbps, ping, pacotes perdidos, reenviados, atrasados (imagem quebrada) e gráfico dos últimos 2 minutos.
+- **Saída SRT**: Audio Source por saída (Master ou um bus ligado).
+- **Atalhos**: várias ações na mesma tecla, em ordem; cada ação numa linha com seletores (função com busca, input,
+  valor).
+- **Stream Deck** (plugin 1.0.2): inputs escondidos (H1, H2...) na lista e no tally, funções HideInput/ShowInput;
+  espaços chegam certos.
+- **Vídeos**: HDR de celular não fica mais preto, vídeo em pé fica em pé e com som, .ts/.m2ts mostram a imagem desde o
+  começo.
+- **Layers**: mais 27 layouts prontos (2, 3, 6, 7 e 9 janelas).
+- O instalador ficou bem menor: o LibreOffice (para PowerPoint) é baixado na instalação só se você marcar.
+
+## 1.0 beta (build 1) — 2026-12-08
+
+- Primeira versão distribuída.

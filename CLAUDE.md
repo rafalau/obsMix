@@ -34,6 +34,7 @@ obsMix é uma **mesa de corte de vídeo ao vivo** própria — open source (GPL-
 
 ### 4. Fluxo de trabalho
 - Trabalhar em etapas; ao fim de cada mudança: compilar, **testar de verdade no app**, atualizar o `docs/` da etapa e **commitar** (o usuário espera commit ao fim de cada mudança). Identidade: `rafalau <rafa.lau@me.com>`.
+- O app já é distribuído: ao fim de um conjunto de mudanças, subir `OBSMIX_VERSION`/`OBSMIX_BUILD`, escrever no `CHANGELOG.md` e publicar com `.\scripts\release.ps1` (docs/43).
 - Commits do OBS e do obsMix são separados (dois repositórios).
 - Dizer com clareza o que foi testado e o que não foi.
 
@@ -70,7 +71,7 @@ obsMix é uma **mesa de corte de vídeo ao vivo** própria — open source (GPL-
 | `app/src/SelfTest.*` | `--selftest`: verificações automáticas (docs/09) |
 | `app/src/EngineDevices.cpp`, `Placeholder.*` | câmera/placa/áudio desconectado: OFFLINE na entrada (imagem de fundo), reconecta sozinho quando volta (docs/09) |
 | `app/src/ShutdownWatchdog.*` | fechar sempre solta câmeras/placas/microfones: dispositivos saem primeiro e, se fechar passar de 12 s, o processo termina (docs/09) |
-| `app/src/PerformanceWindow.*`, `EngineSnapshot.cpp`, `Version.hpp` | relatório completo de consumo (barras coloridas), foto do Output em JPG (câmera), versão do app (`OBSMIX_VERSION`, hoje "1.0 beta") (docs/05) |
+| `app/src/PerformanceWindow.*`, `EngineSnapshot.cpp`, `Version.hpp` | relatório completo de consumo (barras coloridas), foto do Output em JPG (câmera), versão do app (`OBSMIX_VERSION`, hoje "1.0 beta 2") (docs/05) |
 | `app/src/SystemStats.*` | CPU/GPU/memória do obsMix e do sistema na barra de status, lidos como o Gerenciador de Tarefas, em thread própria (docs/09) |
 | `app/src/MainWindow*.cpp` | janela principal: montagem/atualização · entradas · saídas/transições/fullscreen/mixer solto · `MainWindowMonitorBar.cpp`: embaixo do Preview/PGM transporte só para mídia, ações PTZ (zoom analógico, Save/Update Position) para PTZ; menu do botão direito da List com filtro digitável |
 | `app/src/AudioEngine.*` | mixer de áudio (fonte composta `obsmix_audio_mixer` no canal 10; saídas por dispositivo) |
@@ -102,8 +103,9 @@ obsMix é uma **mesa de corte de vídeo ao vivo** própria — open source (GPL-
 | `app/src/OutputInput.*`, `SelfTestOutput.cpp` | input Output: o PGM como input (setinha do Add Input > Output), cópia da textura principal uma vez por quadro; no ar segura a última imagem (docs/39) |
 | `app/src/Scripts.*`, `ScriptRun.*`, `ScriptsPanel.*`, `ScriptEditor.*`, `ScriptComplete.*` (sugestões), `NumberText.*`, `SelfTestScripts.cpp`, `third_party/quickjs` | scripts em JavaScript (Settings > Scripting): cada um na sua thread, chamadas à API feitas na thread da interface, salvos no preset; Test roda sem fazer nada (`ApiFunctions::check`) e diz o erro e a linha; API ScriptStart/ScriptStop/ScriptStopAll/ScriptStartDynamic; `SetText` com `+=10`/`-=10` mantém o formato do número; `OBSMIX_SELFTEST_ONLY=scripts` (docs/40) |
 | `app/src/Link.*`, `EngineLink.cpp`, `AddInputLink.cpp`, `SrtStatsWindow.*`, `SelfTestLink.cpp` | obsMix Link: obsMix na mesma rede (ZeroTier/local) se acham por broadcast UDP 9799; Add Input > obsMix recebe um Output + Master/bus do outro por SRT (latência 800), feed ligado pelo `/api/link` enquanto pedido; LINK em cima (verde/laranja/vermelho) e janela SRT Connections com a rede de cada SRT (`SrtLink::reports`); `OBSMIX_SELFTEST_ONLY=link` (docs/42) |
+| `app/src/Updater.*`, `UpdateWindow.*`, `Version.hpp`, `CHANGELOG.md`, `scripts/release.ps1` | versões e atualização: `OBSMIX_VERSION`/`OBSMIX_BUILD` sobem a cada publicação; manifesto no Dropbox (endereço em `update-url.txt` do instalador, links em `scripts/release.local.json` fora do git); UPDATE em cima, download em thread com SHA-256, instala em silêncio e reabre (docs/43) |
 | `app/src/SelfTestFormats.cpp`, `scripts/make-format-samples.py` | formatos de vídeo: um vídeo curto de cada, tocado no teste (`OBSMIX_SELFTEST_ONLY=formats`, pasta em `OBSMIX_SELFTEST_FORMATS`); HDR, vídeo de celular em pé, `.ts` (docs/41) |
-| `docs/` | uma doc por etapa (02–42; **31 = levantamento para Linux/Debian**, ainda não testado) |
+| `docs/` | uma doc por etapa (02–43; **31 = levantamento para Linux/Debian**, ainda não testado) |
 | `INSTALL-LINUX.md`, `scripts/linux-setup.sh` | instalar e terminar o porte no Linux (instruções para o agente de IA; script de montagem) |
 
 ## Compilar e rodar (Windows)

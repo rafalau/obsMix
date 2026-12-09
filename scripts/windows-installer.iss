@@ -46,6 +46,10 @@ en.Runtime=Installing the Visual C++ runtime...
 ptbr.Runtime=Instalando o runtime do Visual C++...
 en.Office=Installing LibreOffice (a few minutes)...
 ptbr.Office=Instalando o LibreOffice (alguns minutos)...
+en.OfficeFailed=LibreOffice could not be downloaded (%1). obsMix is installed without it; PDF still works in the PowerPoint input.
+ptbr.OfficeFailed=Não foi possível baixar o LibreOffice (%1). O obsMix será instalado sem ele; PDF continua funcionando na entrada PowerPoint.
+en.StillOpen=obsMix is still open. Close it and run the update again.
+ptbr.StillOpen=O obsMix ainda está aberto. Feche-o e rode a atualização de novo.
 en.Launch=Open obsMix
 ptbr.Launch=Abrir o obsMix
 
@@ -63,7 +67,6 @@ Type: filesandordirs; Name: "{app}\data"
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Deps}\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
-Source: "{#Deps}\libreoffice.msi"; DestDir: "{tmp}"; Flags: deleteafterinstall nocompression; Tasks: libreoffice
 Source: "{#Repo}\streamdeck\com.obsmix.control.sdPlugin\*"; DestDir: "{userappdata}\Elgato\StreamDeck\Plugins\com.obsmix.control.sdPlugin"; Excludes: "*.log"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: streamdeck
 
 [Icons]
@@ -74,10 +77,76 @@ Name: "{autodesktop}\obsMix"; Filename: "{app}\bin\64bit\obsmix.exe"; WorkingDir
 
 [Run]
 Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "{cm:Runtime}"; Flags: waituntilterminated
-Filename: "msiexec.exe"; Parameters: "/i ""{tmp}\libreoffice.msi"" /qn /norestart"; StatusMsg: "{cm:Office}"; Flags: waituntilterminated; Tasks: libreoffice
-Filename: "{app}\bin\64bit\obsmix.exe"; WorkingDir: "{app}\bin\64bit"; Description: "{cm:Launch}"; Flags: postinstall nowait skipifsilent unchecked
+Filename: "msiexec.exe"; Parameters: "/i ""{tmp}\libreoffice.msi"" /qn /norestart"; StatusMsg: "{cm:Office}"; Flags: waituntilterminated; Tasks: libreoffice; Check: OfficeDownloaded
+Filename: "{app}\bin\64bit\obsmix.exe"; WorkingDir: "{app}\bin\64bit"; Description: "{cm:Launch}"; Flags: postinstall nowait skipifsilent unchecked; Check: not Relaunch
+; An update started from obsMix (/RELAUNCH, silent): obsMix opens again by itself, as the operator, not as admin.
+Filename: "{app}\bin\64bit\obsmix.exe"; WorkingDir: "{app}\bin\64bit"; Flags: postinstall nowait runasoriginaluser; Check: Relaunch
 
 [Code]
+var
+  DownloadPage: TDownloadWizardPage;
+  OfficeReady: Boolean;
+
+function Relaunch: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/RELAUNCH') = 0 then
+      Result := True;
+end;
+
+function OfficeDownloaded: Boolean;
+begin
+  Result := OfficeReady;
+end;
+
+// An update started from obsMix: wait until that obsMix has closed (its files are in use until then).
+function InitializeSetup: Boolean;
+var
+  Waited: Integer;
+begin
+  Result := True;
+  if not Relaunch then
+    Exit;
+  Waited := 0;
+  while CheckForMutexes('obsMixRunning') and (Waited < 120000) do begin
+    Sleep(500);
+    Waited := Waited + 500;
+  end;
+  if CheckForMutexes('obsMixRunning') then begin
+    SuppressibleMsgBox(CustomMessage('StillOpen'), mbError, MB_OK, IDOK);
+    Result := False;
+  end;
+end;
+
+procedure InitializeWizard;
+begin
+  DownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), SetupMessage(msgPreparingDesc), nil);
+end;
+
+// LibreOffice is downloaded only when its task is chosen (it would make every installer ~360 MB bigger).
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if (CurPageID <> wpReady) or not WizardIsTaskSelected('libreoffice') then
+    Exit;
+  DownloadPage.Clear;
+  DownloadPage.Add('{#OfficeUrl}', 'libreoffice.msi', '');
+  DownloadPage.Show;
+  try
+    try
+      DownloadPage.Download;
+      OfficeReady := True;
+    except
+      SuppressibleMsgBox(FmtMessage(CustomMessage('OfficeFailed'), [GetExceptionMessage]), mbError, MB_OK, IDOK);
+    end;
+  finally
+    DownloadPage.Hide;
+  end;
+end;
+
 function OfficeInstalled: Boolean;
 begin
   Result := FileExists(ExpandConstant('{commonpf64}\LibreOffice\program\soffice.exe'));

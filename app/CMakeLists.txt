@@ -37,6 +37,8 @@ target_sources(
     src/EngineLink.cpp
     src/Link.cpp
     src/SrtStatsWindow.cpp
+    src/Updater.cpp
+    src/UpdateWindow.cpp
     src/AddInputLink.cpp
     src/SrtOutput.cpp
     src/RtspOutput.cpp
@@ -133,6 +135,8 @@ target_sources(
     src/Version.hpp
     src/Link.hpp
     src/SrtStatsWindow.hpp
+    src/Updater.hpp
+    src/UpdateWindow.hpp
     src/PerformanceWindow.hpp
     src/VideoProxy.cpp
     src/VideoProxy.hpp

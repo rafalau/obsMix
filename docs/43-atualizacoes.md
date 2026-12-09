@@ -1,0 +1,71 @@
+# 43 — Versões e atualização pelo próprio obsMix
+
+Pedido do usuário (2026-12-09): o obsMix já é distribuído, e mandar instalador a cada mudança fica difícil. Agora
+cada versão nova sobe a versão do beta e o app se atualiza sozinho.
+
+## Versão
+
+- `app/src/Version.hpp`:
+  - `OBSMIX_VERSION` é o texto mostrado ("1.0 beta 2");
+  - `OBSMIX_BUILD` é o número que o atualizador compara.
+  - Toda publicação sobe os dois.
+- `CHANGELOG.md` (raiz): o que mudou em cada versão, a mais nova em cima, no formato
+  `## <versão> (build N) — AAAA-MM-DD` seguido da lista.
+
+## Publicar uma versão (Windows)
+
+1. Subir `OBSMIX_VERSION`/`OBSMIX_BUILD`, escrever a entrada no `CHANGELOG.md` e compilar.
+2. Rodar `.\scripts\release.ps1`. Ele:
+   - gera o instalador (`windows-installer.ps1 -UpdateUrl <manifest>`; o endereço vai em `bin\64bit\update-url.txt`);
+   - grava na pasta sincronizada `obsMix_latest_setup.exe`, `obsMix-CHANGELOG.md` e
+     `build_updates\obsmix-version.json`.
+3. A pasta e os dois links compartilhados ficam em `scripts/release.local.json`, que **não vai para o git** (são
+   dados do usuário):
+   ```json
+   { "folder": "<pasta sincronizada>", "manifestUrl": "<link do obsmix-version.json>", "setupUrl": "<link do obsMix_latest_setup.exe>" }
+   ```
+4. Os arquivos são regravados **no mesmo arquivo** (abre, zera, escreve), e não apagados e criados de novo. Assim o
+   link compartilhado continua o mesmo; os links só se criam uma vez.
+
+O manifesto (`obsmix-version.json`) segue o formato dos outros apps do usuário, com `build` e `history` a mais:
+
+```json
+{ "version": "1.0 beta 2", "build": 2, "date": "2026-12-09", "changelog": "...",
+  "windows": { "url": "...dl=1", "sha256": "...", "version": "1.0 beta 2" },
+  "history": [ { "version": "1.0 beta 2", "build": 2, "date": "2026-12-09", "notes": "- ..." } ] }
+```
+
+## No app (`Updater.*`, `UpdateWindow.*`)
+
+- **Quando confere**: o endereço do manifesto vem do `update-url.txt` ao lado do `obsmix.exe`, ou de
+  `update/url` no registro. Sem ele, o app nunca pergunta (cópias de desenvolvimento). O app confere 20 s depois
+  de abrir e a cada 6 h: um pedido pequeno, assíncrono.
+- **UPDATE**: aparece em cima, azul, quando `build` do manifesto é maior que `OBSMIX_BUILD`. Clicar nele (ou em
+  ? > Check for Updates...) abre a janela com o que mudou desde a versão instalada.
+- **Download**: numa thread própria, gravando e calculando o SHA-256 enquanto chega. O arquivo vai para
+  `%TEMP%\obsMix-update`. Se o SHA não bater, o arquivo é apagado e o app pede para baixar de novo.
+- **Install now**:
+  - não deixa enquanto grava ou transmite;
+  - pergunta antes;
+  - abre o instalador com `/SILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH` (o Windows pede permissão) e fecha o
+    obsMix sem a pergunta de fechar. O projeto já está salvo pelo autosave.
+- **No instalador** (`windows-installer.iss`):
+  - com `/RELAUNCH`, espera até 2 min o obsMix fechar (mutex `obsMixRunning`, criado pelo `SingleInstance`);
+  - instala com as mesmas opções da vez anterior;
+  - no fim abre o obsMix de novo, como o usuário e não como administrador.
+- **LibreOffice**: não vai mais dentro do instalador (eram +360 MB). Se a opção estiver marcada, é baixado durante
+  a instalação, do arquivo permanente da Document Foundation (a versão é a do winget na hora do build).
+- **Linux**: ainda não. O manifesto só tem `windows`, e lá o app diz "No update for this system yet."
+
+## Testado (2026-12-09)
+
+- Com um servidor local servindo um manifesto build 3 e um "instalador" de 60 MB:
+  - UPDATE apareceu em cima;
+  - a janela mostrou o que mudou;
+  - Download baixou e conferiu o SHA-256.
+- O instalador novo compila no Inno Setup.
+- **Não testado**:
+  - o "Install now" até o fim (pede a permissão do Windows: falta testar com o usuário);
+  - a espera pelo mutex e o reabrir;
+  - o download do LibreOffice durante a instalação;
+  - links do Dropbox de verdade.

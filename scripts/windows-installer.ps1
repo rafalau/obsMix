@@ -1,10 +1,11 @@
 # Builds the obsMix Windows installer (one setup .exe with everything it needs):
 #   obsMix + libobs + OBS plugins (no debug symbols), Visual C++ runtime, poppler (PowerPoint input),
-#   LibreOffice (optional task), Stream Deck plugin (optional task).
+#   LibreOffice (optional task, downloaded while installing), Stream Deck plugin (optional task).
+#   -UpdateUrl: the address of the update manifest (docs/43), written next to obsmix.exe as update-url.txt.
 # Needs: a RelWithDebInfo build (see CLAUDE.md), Inno Setup 6 (winget install JRSoftware.InnoSetup),
 #   Poppler (winget install oschwartz10612.Poppler). LibreOffice's MSI is downloaded once by winget.
 # Output: obs-studio\build_x64\installer\obsMix-<version>-setup.exe and com.obsmix.control.streamDeckPlugin
-param([string]$Config = 'RelWithDebInfo')
+param([string]$Config = 'RelWithDebInfo', [string]$UpdateUrl = '')
 $ErrorActionPreference = 'Stop'
 
 $repo = Split-Path -Parent $PSScriptRoot
@@ -30,24 +31,23 @@ if (-not $poppler) { throw 'Poppler not found: winget install oschwartz10612.Pop
 robocopy $poppler.DirectoryName "$stage\bin\64bit\poppler" /E /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy poppler failed ($LASTEXITCODE)" }
 
-# 3. Visual C++ runtime and LibreOffice MSI.
+# 2b. Where this copy looks for updates.
+if ($UpdateUrl) { [IO.File]::WriteAllText("$stage\bin\64bit\update-url.txt", $UpdateUrl) }
+
+# 3. Visual C++ runtime; LibreOffice's address (the installer downloads it only when its task is chosen). The
+#    archive keeps every version for good, so an old installer still finds it.
 New-Item -ItemType Directory -Force $deps | Out-Null
 $redist = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio\2022\*\VC\Redist\MSVC\v143\vc_redist.x64.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $redist) { throw 'vc_redist.x64.exe not found (Visual Studio 2022)' }
 Copy-Item $redist.FullName "$deps\vc_redist.x64.exe" -Force
-if (-not (Test-Path "$deps\libreoffice.msi")) {
-	$dl = Join-Path $deps 'lo'
-	winget download --id TheDocumentFoundation.LibreOffice -e --accept-package-agreements --accept-source-agreements -d $dl | Out-Null
-	$msi = Get-ChildItem "$dl\*.msi" | Select-Object -First 1
-	if (-not $msi) { throw 'LibreOffice MSI download failed' }
-	Move-Item $msi.FullName "$deps\libreoffice.msi" -Force
-	Remove-Item -Recurse -Force $dl
-}
+$office = ((winget show --id TheDocumentFoundation.LibreOffice -e --accept-source-agreements) -match '^Version:' | Select-Object -First 1) -replace '^Version:\s*', ''
+if ($office -notmatch '^\d+(\.\d+){3}$') { throw "LibreOffice version not found by winget ($office)" }
+$officeUrl = "https://downloadarchive.documentfoundation.org/libreoffice/old/$office/win/x86_64/LibreOffice_${office}_Win_x86-64.msi"
 
 # 4. The setup .exe.
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 not found: winget install JRSoftware.InnoSetup' }
-& $iscc /Q "/DStage=$stage" "/DDeps=$deps" "/DOut=$work" "/DRepo=$repo" "/DVersion=$version" "/DFileVersion=$fileVersion" "$PSScriptRoot\windows-installer.iss"
+& $iscc /Q "/DStage=$stage" "/DDeps=$deps" "/DOut=$work" "/DRepo=$repo" "/DVersion=$version" "/DFileVersion=$fileVersion" "/DOfficeUrl=$officeUrl" "$PSScriptRoot\windows-installer.iss"
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
 # 5. The Stream Deck plugin on its own (double-click installs it in the Stream Deck app): a zip with the
 #    plugin folder inside, named .streamDeckPlugin. Each name written with "/" (Windows PowerShell 5.1's

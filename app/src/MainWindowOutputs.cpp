@@ -1,5 +1,7 @@
 // MainWindow: transitions menu, recording/stream, fullscreen output and the floating mixer.
 
+#include "UpdateWindow.hpp"
+#include "Updater.hpp"
 #include "FrameWindow.hpp"
 #include "AppWindow.hpp"
 #include "MainWindow.hpp"
@@ -706,6 +708,18 @@ void MainWindow::showFullscreenMenu(QPushButton *anchor)
 		window->setSource(engine->fullscreenSource(d));
 }
 
+void MainWindow::showUpdates(bool checkNow)
+{
+	UpdateWindow::showWindow(
+		this, Updater::instance(), [this] { return engine->recording() || engine->streaming(); },
+		[this] {
+			closingForUpdate = true;
+			if (!close())
+				closingForUpdate = false; // the Title Designer kept it open (unsaved work)
+		},
+		checkNow);
+}
+
 void MainWindow::showBigPreview(Input *input)
 {
 	// One preview inside this window (not a window per click, which went behind).
@@ -718,7 +732,8 @@ void MainWindow::closeEvent(QCloseEvent *event)
 	const QString question = engine->recording() || engine->streaming()
 					 ? tr("Recording or streaming is still on. Close obsMix anyway?")
 					 : tr("Close obsMix?");
-	if (!confirmDestructive(this, QStringLiteral("obsMix"), question, tr("Close"))) {
+	// An update closes it with the operator's yes already given (UpdateWindow).
+	if (!closingForUpdate && !confirmDestructive(this, QStringLiteral("obsMix"), question, tr("Close"))) {
 		event->ignore();
 		return;
 	}

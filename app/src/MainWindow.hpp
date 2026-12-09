@@ -215,6 +215,9 @@ private:
 	QPushButton *fullscreenArrow = nullptr;
 	QPushButton *srtIndicator = nullptr; // "SRT" while the Output goes out over SRT
 	QPushButton *linkIndicator = nullptr; // "LINK" while another obsMix is received / sent to (docs/42)
+	QPushButton *updateIndicator = nullptr; // "UPDATE" when a newer obsMix is out (docs/43)
+	bool closingForUpdate = false;           // the installer runs: close without asking
+	void showUpdates(bool checkNow);
 	QLabel *status = nullptr;
 	std::array<QPointer<QWidget>, 2> fullscreenWindows; // Fullscreen 1 and 2
 	bool fullscreenOn() const;

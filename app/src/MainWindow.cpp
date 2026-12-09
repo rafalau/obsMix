@@ -9,6 +9,8 @@
 #include "Link.hpp"
 #include "SrtLink.hpp"
 #include "SrtStatsWindow.hpp"
+#include "UpdateWindow.hpp"
+#include "Updater.hpp"
 
 #include "AddInputDialog.hpp"
 #include "AssetsWindow.hpp"
@@ -338,6 +340,15 @@ QWidget *MainWindow::buildTopBar()
 	linkIndicator->setVisible(false);
 	connect(linkIndicator, &QPushButton::clicked, this, [this] { SrtStatsWindow::showWindow(this); });
 	rl->addWidget(linkIndicator);
+	// "UPDATE" when a newer obsMix is out (docs/43): nothing happens until the operator chooses.
+	auto *updater = new Updater(this);
+	updateIndicator = barButton(tr("UPDATE"), right);
+	updateIndicator->setMinimumWidth(0);
+	updateIndicator->setVisible(false);
+	updateIndicator->setStyleSheet(QStringLiteral("background: #1F6FEB; color: #FFFFFF; border: none; padding: 0 8px; font-weight: 600;"));
+	connect(updateIndicator, &QPushButton::clicked, this, [this] { showUpdates(false); });
+	connect(updater, &Updater::checked, this, [this, updater] { updateIndicator->setVisible(updater->available()); });
+	rl->addWidget(updateIndicator);
 	auto *pause = barButton(tr("Pause Inputs"), right);
 	connect(pause, &QPushButton::clicked, engine, &Engine::pauseAll);
 	rl->addWidget(pause);
@@ -346,10 +357,16 @@ QWidget *MainWindow::buildTopBar()
 	rl->addWidget(settingsButton);
 	auto *help = barButton(QStringLiteral("?"), right);
 	help->setMinimumWidth(30);
-	connect(help, &QPushButton::clicked, this, [this] {
-		QMessageBox::about(this, QStringLiteral("obsMix"),
-				   tr("obsMix — live production switcher built on libobs (OBS Studio).\n"
-				      "Free software, GPL-2.0 licence."));
+	connect(help, &QPushButton::clicked, this, [this, help] {
+		QMenu menu(this);
+		menu.addAction(tr("Check for Updates..."), this, [this] { showUpdates(true); });
+		menu.addAction(tr("About obsMix"), this, [this] {
+			QMessageBox::about(this, QStringLiteral("obsMix"),
+					   tr("obsMix %1 — live production switcher built on libobs (OBS Studio).\n"
+					      "Free software, GPL-2.0 licence.")
+						   .arg(QStringLiteral(OBSMIX_VERSION)));
+		});
+		menu.exec(help->mapToGlobal(QPoint(0, help->height())));
 	});
 	rl->addWidget(help);
 

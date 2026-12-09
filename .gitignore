@@ -24,3 +24,6 @@ desktop.ini
 
 # Stream Deck plugin log (written next to the plugin when it runs)
 obsmix-plugin.log
+
+# Release target (synced folder, shared links): scripts/release.ps1, docs/43
+/scripts/release.local.json
