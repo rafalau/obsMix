@@ -1,0 +1,61 @@
+#include "DeckServer.hpp"
+
+#include "Canvas.hpp"
+
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QUrl>
+#include <QUrlQuery>
+
+DeckServer::DeckServer(Canvas *canvas_, QObject *parent) : QObject(parent), canvas(canvas_), server(new QTcpServer(this))
+{
+	connect(server, &QTcpServer::newConnection, this, &DeckServer::accept);
+	// Another Controller already has the port (two open): this one goes without Stream Deck keys.
+	server->listen(QHostAddress::Any, DefaultPort);
+}
+
+bool DeckServer::listening() const
+{
+	return server->isListening();
+}
+
+quint16 DeckServer::port() const
+{
+	return server->serverPort();
+}
+
+void DeckServer::accept()
+{
+	while (QTcpSocket *s = server->nextPendingConnection()) {
+		connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
+		connect(s, &QTcpSocket::readyRead, this, [this, s] {
+			const QByteArray head = s->peek(8192);
+			if (!head.contains("\r\n\r\n")) {
+				if (head.size() >= 8192)
+					s->abort();
+				return; // the rest of the request has not come yet
+			}
+			s->readAll();
+			const QList<QByteArray> line = head.left(head.indexOf("\r\n")).split(' ');
+			const QUrl url(QString::fromLatin1(line.value(1)));
+			QByteArray status = "200 OK", body;
+			if (line.value(0) != "GET" || !url.path().startsWith(QLatin1String("/deck"))) {
+				status = "404 Not Found";
+				body = "Not found";
+			}
+			else {
+				const QUrlQuery q(url);
+				const QString press = q.queryItemValue(QStringLiteral("press"), QUrl::FullyDecoded);
+				if (!press.isEmpty())
+					canvas->deckPress(press, q.queryItemValue(QStringLiteral("action"), QUrl::FullyDecoded));
+				body = QJsonDocument(QJsonObject{{QStringLiteral("page"), page}, {QStringLiteral("widgets"), canvas->deckWidgets()}})
+					       .toJson(QJsonDocument::Compact);
+			}
+			s->write("HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: " +
+				 QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+			s->disconnectFromHost();
+		});
+	}
+}

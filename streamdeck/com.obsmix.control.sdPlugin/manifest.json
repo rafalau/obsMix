@@ -1,8 +1,8 @@
 {
   "Name": "obsMix",
-  "Version": "1.0.2.0",
+  "Version": "1.1.0.0",
   "Author": "obsMix",
-  "Description": "Control obsMix from the Stream Deck. obsMix Shortcut: put it on a key and choose what it does in obsMix (Shortcuts > Add > Find), with the key's title and tally from obsMix. obsMix Function: the function, input and value set here.",
+  "Description": "Control obsMix from the Stream Deck. obsMix Shortcut: put it on a key and choose what it does in obsMix (Shortcuts > Add > Find), with the key's title and tally from obsMix. obsMix Function: the function, input and value set here. obsMix Controller: a widget of the obsMix Controller page (button, timer, score, lists...), with its name and tally.",
   "Category": "obsMix",
   "CategoryIcon": "imgs/category",
   "Icon": "imgs/plugin",
@@ -53,6 +53,20 @@
           "Image": "imgs/key",
           "TitleAlignment": "bottom",
           "FontSize": 12
+        }
+      ]
+    },
+    {
+      "UUID": "com.obsmix.control.controller",
+      "Name": "obsMix Controller",
+      "Icon": "imgs/action",
+      "PropertyInspectorPath": "ui/controller.html",
+      "SupportedInMultiActions": true,
+      "States": [
+        {
+          "Image": "imgs/key",
+          "TitleAlignment": "middle",
+          "FontSize": 11
         }
       ]
     }

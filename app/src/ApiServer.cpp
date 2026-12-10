@@ -124,6 +124,11 @@ private:
 			ask([] { return QByteArray("LINKINFO"); }, [respond](const QByteArray &json) { respond(200, "application/json", json); });
 			return;
 		}
+		// The functions by group with what each needs (the obsMix Controller's menus, controller/).
+		if (path.compare(QLatin1String("/api/functions"), Qt::CaseInsensitive) == 0) {
+			ask([] { return QByteArray("FUNCTIONS"); }, [respond](const QByteArray &json) { respond(200, "application/json", json); });
+			return;
+		}
 		if (!url.path().startsWith(QLatin1String("/api"), Qt::CaseInsensitive)) {
 			respond(404, "text/plain", "Not found");
 			return;
@@ -289,6 +294,8 @@ QByteArray answer(Engine *engine, const QByteArray &request)
 		return SlidesWeb::stateJson(engine);
 	if (request == "LINKINFO")
 		return engine->linkInfo();
+	if (request == "FUNCTIONS")
+		return ApiFunctions::functionsJson();
 	if (request.startsWith("SLIDEFILE")) {
 		const int nl = request.indexOf('\n');
 		return SlidesWeb::pictureFile(engine, QString::fromUtf8(request.mid(nl + 1)), request.mid(9, nl - 9).toInt()).toUtf8();

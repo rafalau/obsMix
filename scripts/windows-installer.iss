@@ -72,6 +72,7 @@ Source: "{#Repo}\streamdeck\com.obsmix.control.sdPlugin\*"; DestDir: "{userappda
 [Icons]
 ; libobs finds its effects relative to the working directory: always start in bin\64bit.
 Name: "{group}\obsMix"; Filename: "{app}\bin\64bit\obsmix.exe"; WorkingDir: "{app}\bin\64bit"
+Name: "{group}\obsMix Controller"; Filename: "{app}\bin\64bit\obsmix-controller.exe"; WorkingDir: "{app}\bin\64bit"
 Name: "{group}\{cm:UninstallProgram,obsMix}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\obsMix"; Filename: "{app}\bin\64bit\obsmix.exe"; WorkingDir: "{app}\bin\64bit"; Tasks: desktopicon
 
@@ -80,6 +81,9 @@ Name: "{autodesktop}\obsMix"; Filename: "{app}\bin\64bit\obsmix.exe"; WorkingDir
 ; in the Windows firewall on every network type (a ZeroTier network is often "Public"), once, without a prompt.
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""obsMix"""; Flags: runhidden
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""obsMix"" dir=in action=allow program=""{app}\bin\64bit\obsmix.exe"" enable=yes profile=any"; Flags: runhidden
+; obsMix Controller: its returns receive NDI / SRT (docs/44).
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""obsMix Controller"""; Flags: runhidden
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""obsMix Controller"" dir=in action=allow program=""{app}\bin\64bit\obsmix-controller.exe"" enable=yes profile=any"; Flags: runhidden
 Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "{cm:Runtime}"; Flags: waituntilterminated
 Filename: "msiexec.exe"; Parameters: "/i ""{tmp}\libreoffice.msi"" /qn /norestart"; StatusMsg: "{cm:Office}"; Flags: waituntilterminated; Tasks: libreoffice; Check: OfficeDownloaded
 Filename: "{app}\bin\64bit\obsmix.exe"; WorkingDir: "{app}\bin\64bit"; Description: "{cm:Launch}"; Flags: postinstall nowait skipifsilent unchecked; Check: not Relaunch
@@ -88,6 +92,7 @@ Filename: "{app}\bin\64bit\obsmix.exe"; WorkingDir: "{app}\bin\64bit"; Flags: po
 
 [UninstallRun]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""obsMix"""; Flags: runhidden; RunOnceId: "obsMixFirewall"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""obsMix Controller"""; Flags: runhidden; RunOnceId: "obsMixControllerFirewall"
 
 [Code]
 var

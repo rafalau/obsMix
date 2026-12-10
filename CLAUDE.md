@@ -105,7 +105,8 @@ obsMix é uma **mesa de corte de vídeo ao vivo** própria — open source (GPL-
 | `app/src/Link.*`, `EngineLink.cpp`, `AddInputLink.cpp`, `SrtStatsWindow.*`, `SelfTestLink.cpp` | obsMix Link: obsMix na mesma rede (ZeroTier/local) se acham por broadcast UDP 29799; Add Input > obsMix recebe um Output + Master/bus do outro por SRT (latência 800), feed ligado pelo `/api/link` enquanto pedido; LINK em cima (verde/laranja/vermelho) e janela SRT Connections com a rede de cada SRT (`SrtLink::reports`); `OBSMIX_SELFTEST_ONLY=link` (docs/42) |
 | `app/src/Updater.*`, `UpdateWindow.*`, `Version.hpp`, `CHANGELOG.md`, `scripts/release.ps1` | versões e atualização: `OBSMIX_VERSION`/`OBSMIX_BUILD` sobem a cada publicação; manifesto no Dropbox (endereço em `update-url.txt` do instalador, links em `scripts/release.local.json` fora do git); UPDATE em cima, download em thread com SHA-256, instala em silêncio e reabre (docs/43) |
 | `app/src/SelfTestFormats.cpp`, `scripts/make-format-samples.py` | formatos de vídeo: um vídeo curto de cada, tocado no teste (`OBSMIX_SELFTEST_ONLY=formats`, pasta em `OBSMIX_SELFTEST_FORMATS`); HDR, vídeo de celular em pé, `.ts` (docs/41) |
-| `docs/` | uma doc por etapa (02–43; **31 = levantamento para Linux/Debian**, ainda não testado) |
+| `app/controller/`, `NdiLoad.*`, `ApiFunctions::functionsJson` | obsMix Controller: programa à parte (sem libobs) com página de widgets que controla o obsMix pela API, sempre sincronizado (`/api` a cada 250 ms, `/api/functions`); retornos NDI/SRT/RTSP (`Receiver`, thread própria, reaproveita `NdiLoad`/`SrtLink`); Stream Deck pela porta 8098 e ação "obsMix Controller" do plugin (docs/44) |
+| `docs/` | uma doc por etapa (02–44; **31 = levantamento para Linux/Debian**, ainda não testado) |
 | `INSTALL-LINUX.md`, `scripts/linux-setup.sh` | instalar e terminar o porte no Linux (instruções para o agente de IA; script de montagem) |
 
 ## Compilar e rodar (Windows)

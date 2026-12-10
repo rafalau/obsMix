@@ -8,8 +8,11 @@
 //   Input=, Value= as http://<host>:<port>/api/?Function=...). A key with an input shows a tally: red
 //   while the input is on air (Output or an Overlay), green while it is in Preview.
 //
+// - obsMix Controller: the key presses a widget of the obsMix Controller page (docs/44) through the
+//   Controller's own small server (http://<host>:8098/deck); title and tally come from the widget.
+//
 // Settings of a Function key: { function, input, value, host, port, tally }; of a Shortcut key:
-// { host, port }.
+// { host, port }; of a Controller key: { host, port, widget, action }.
 
 'use strict';
 
@@ -189,6 +192,7 @@ async function readState(base) {
 // --- keys ---------------------------------------------------------------------------------------
 
 const ShortcutAction = 'com.obsmix.control.shortcut';
+const ControllerAction = 'com.obsmix.control.controller';
 const keys = new Map(); // context -> { settings, shown, shortcut, id, label, title }
 const devices = new Map(); // device id -> { name, columns }
 let send = null;
@@ -247,6 +251,46 @@ async function readDeck(base, press, label, released) {
 	}
 }
 
+// --- obsMix Controller ---------------------------------------------------------------------------
+
+function deckBase(settings) {
+	const host = (settings.host || '127.0.0.1').trim();
+	const port = parseInt(settings.port, 10) || 8098;
+	return `http://${host}:${port}/deck`;
+}
+
+async function readController(base, press, action) {
+	const params = new URLSearchParams();
+	if (press) {
+		params.set('press', press);
+		if (action)
+			params.set('action', action);
+	}
+	try {
+		const res = await fetch(`${base}?${query(params)}`, { signal: AbortSignal.timeout(1500) });
+		return res.ok ? await res.json() : null;
+	} catch (e) {
+		return null;
+	}
+}
+
+// Each Controller key: its widget's name (and the action, when it is not the widget's first) and tally.
+function showController(base, state) {
+	for (const [context, key] of keys) {
+		if (!key.controller || deckBase(key.settings) !== base)
+			continue;
+		const w = state ? state.widgets.find((x) => x.id === key.settings.widget) : null;
+		if (!w) {
+			setTitle(context, '');
+			setTally(context, 'logo');
+			continue;
+		}
+		const a = w.actions.find((x) => x.id === key.settings.action);
+		setTitle(context, a && w.actions[0].id !== a.id ? `${w.name}\n${a.name}` : w.name);
+		setTally(context, w.tally || 'idle');
+	}
+}
+
 function sendJson(obj) {
 	if (send)
 		send(JSON.stringify(obj));
@@ -286,6 +330,12 @@ async function pollTally() {
 }
 
 async function pollOnce() {
+	const controllerBases = new Set();
+	for (const key of keys.values())
+		if (key.controller)
+			controllerBases.add(deckBase(key.settings));
+	for (const base of controllerBases)
+		showController(base, await readController(base));
 	const deckBases = new Set();
 	for (const key of keys.values())
 		if (key.shortcut)
@@ -294,7 +344,7 @@ async function pollOnce() {
 		showDeck(base, await readDeck(base));
 	const byBase = new Map();
 	for (const [context, key] of keys) {
-		if (key.shortcut || !key.settings.input || key.settings.tally === false)
+		if (key.shortcut || key.controller || !key.settings.input || key.settings.tally === false)
 			continue;
 		const base = apiBase(key.settings);
 		if (!byBase.has(base))
@@ -325,6 +375,15 @@ async function pollOnce() {
 	}
 }
 
+async function sendWidgets(context, settings) {
+	const state = await readController(deckBase(settings));
+	sendJson({
+		event: 'sendToPropertyInspector',
+		context,
+		payload: { widgets: state ? state.widgets : [], page: state ? state.page : '', connected: !!state },
+	});
+}
+
 async function sendInputs(context, settings) {
 	const state = await readState(apiBase(settings));
 	sendJson({
@@ -350,8 +409,9 @@ function onMessage(text) {
 	case 'willAppear': {
 		const shortcut = msg.action === ShortcutAction;
 		const where = shortcut ? deckKey(msg.device, payload && payload.coordinates) : {};
-		keys.set(context, { settings: (payload && payload.settings) || {}, shown: null, shortcut, id: where.id, label: where.label, title: null });
-		setTally(context, shortcut ? 'logo' : 'idle'); // until obsMix says what the key shows
+		const controller = msg.action === ControllerAction;
+		keys.set(context, { settings: (payload && payload.settings) || {}, shown: null, shortcut, controller, id: where.id, label: where.label, title: null });
+		setTally(context, shortcut || controller ? 'logo' : 'idle'); // until obsMix says what the key shows
 		break;
 	}
 	case 'willDisappear':
@@ -377,6 +437,20 @@ function onMessage(text) {
 	}
 	case 'keyDown': {
 		const key = keys.get(context);
+		if (key && key.controller) {
+			const base = deckBase(key.settings);
+			if (!key.settings.widget) {
+				sendJson({ event: 'showAlert', context });
+				break;
+			}
+			readController(base, key.settings.widget, key.settings.action).then((state) => {
+				if (!state || !state.widgets.find((x) => x.id === key.settings.widget))
+					sendJson({ event: 'showAlert', context });
+				else
+					showController(base, state);
+			});
+			break;
+		}
 		if (key && key.shortcut) {
 			const base = apiBase(key.settings);
 			readDeck(base, key.id, key.label).then((state) => {
@@ -400,14 +474,17 @@ function onMessage(text) {
 	}
 	case 'propertyInspectorDidAppear':
 		if (keys.has(context))
-			sendInputs(context, keys.get(context).settings);
+			(keys.get(context).controller ? sendWidgets : sendInputs)(context, keys.get(context).settings);
 		break;
 	case 'didReceiveGlobalSettings':
 		break;
 	case 'sendToPlugin':
 		// The settings page asks for the inputs again (host / port changed, or Refresh).
-		if (payload && payload.refresh)
-			sendInputs(context, payload.settings || (keys.get(context) || {}).settings || {});
+		if (payload && payload.refresh) {
+			const key = keys.get(context);
+			const settings = payload.settings || (key || {}).settings || {};
+			(key && key.controller ? sendWidgets : sendInputs)(context, settings);
+		}
 		break;
 	default:
 		break;

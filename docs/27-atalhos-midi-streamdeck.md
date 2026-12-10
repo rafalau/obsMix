@@ -135,3 +135,9 @@ Preview), em vez do título. Salvo no preset (`"streamDeck": {"picture": true}`)
 - **Testado**: selftest `atalhos: varias teclas no mesmo atalho` (duas teclas de Stream Deck e F9, salvo e lido,
   projeto antigo); editor, lista e a pergunta de troca vistos na tela, com uma tecla simulada. **Não testado**: com o
   Stream Deck e o controlador MIDI de verdade.
+
+
+## Ação "obsMix Controller" (2026-12-10)
+
+O plugin (1.1) tem uma terceira ação: aperta um widget do obsMix Controller (docs/44) pela porta 8098 dele.
+Na tecla se escolhe o widget e o que ela faz; título e tally vêm do Controller.

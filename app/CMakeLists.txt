@@ -196,6 +196,8 @@ target_sources(
     src/MediaProbe.cpp
     src/MediaProbe.hpp
     src/Ndi.cpp
+    src/NdiLoad.cpp
+    src/NdiLoad.hpp
     src/Ndi.hpp
     src/SelfTest.cpp
     src/SelfTest.hpp
@@ -423,3 +425,4 @@ endif()
 install(DIRECTORY titles DESTINATION "${OBS_EXECUTABLE_DESTINATION}")
 
 set_target_properties_obs(obsmix PROPERTIES FOLDER "obsMix" OUTPUT_NAME obsmix)
+include(controller/controller.cmake)

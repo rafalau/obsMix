@@ -51,5 +51,8 @@ struct Usage {
 	bool script = false; // the Value is the name of a script: chosen from the list
 };
 Usage usage(const QString &function);
+// GET /api/functions: [{"group": "...", "functions": [{"name", "input": "none|optional|required", "value", "text"}]}]
+// (the obsMix Controller builds its menus from it).
+QByteArray functionsJson();
 
 } // namespace ApiFunctions

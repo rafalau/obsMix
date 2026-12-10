@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>obsMix Controller</title>
+<style>
+	body { background: #2D2D2D; color: #D8D8D8; font: 9pt "Segoe UI", Arial, sans-serif; margin: 0; padding: 8px 12px; }
+	.row { display: flex; align-items: center; margin: 6px 0; }
+	.row label { width: 82px; flex: none; color: #969696; }
+	.row input[type=text], .row select { flex: 1; background: #3D3D3D; color: #D8D8D8; border: 1px solid #555; border-radius: 3px; padding: 4px 6px; font: inherit; min-width: 0; }
+	.note { color: #969696; margin: 2px 0 6px 0; font-size: 8pt; line-height: 1.4; }
+	.status { margin-left: 82px; font-size: 8pt; }
+	.ok { color: #5EC26A; } .bad { color: #E06464; }
+	button { background: #3D3D3D; color: #D8D8D8; border: 1px solid #555; border-radius: 3px; padding: 3px 10px; font: inherit; margin-left: 82px; }
+</style>
+</head>
+<body>
+	<div class="note">The key presses a widget of the obsMix Controller page (a button, the timer, the score, a list...).
+		Its name and tally (red on air, green in Preview) come from the Controller.</div>
+	<div class="row"><label>Widget</label><select id="widget"></select></div>
+	<div class="row"><label>Does</label><select id="action"></select></div>
+	<div class="row"><label>Controller</label><input type="text" id="host" placeholder="127.0.0.1" style="flex:2" /><input type="text" id="port" placeholder="8098" style="flex:1; margin-left:6px" /></div>
+	<div class="status" id="status"></div>
+	<div class="row"><button id="refresh">Refresh</button></div>
+<script>
+let socket = null, uuid = '', action = '', settings = {}, widgets = [];
+const $ = (id) => document.getElementById(id);
+
+function fillActions() {
+	const w = widgets.find((x) => x.id === $('widget').value);
+	$('action').innerHTML = '';
+	for (const a of (w ? w.actions : [])) {
+		const o = document.createElement('option');
+		o.value = a.id;
+		o.textContent = a.name;
+		$('action').appendChild(o);
+	}
+	if (settings.action && w && w.actions.find((a) => a.id === settings.action))
+		$('action').value = settings.action;
+}
+
+function fillWidgets() {
+	$('widget').innerHTML = '';
+	const known = widgets.find((x) => x.id === settings.widget);
+	if (settings.widget && !known) {
+		const o = document.createElement('option');
+		o.value = settings.widget;
+		o.textContent = '(not on the page now)';
+		$('widget').appendChild(o);
+	}
+	for (const w of widgets) {
+		const o = document.createElement('option');
+		o.value = w.id;
+		o.textContent = `${w.name}  (${w.kind})`;
+		$('widget').appendChild(o);
+	}
+	if (settings.widget)
+		$('widget').value = settings.widget;
+	fillActions();
+}
+
+function save(refresh) {
+	settings = { host: $('host').value.trim(), port: $('port').value.trim(), widget: $('widget').value, action: $('action').value };
+	if (!socket)
+		return;
+	socket.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings }));
+	if (refresh)
+		socket.send(JSON.stringify({ event: 'sendToPlugin', action, context: uuid, payload: { refresh: true, settings } }));
+}
+$('widget').addEventListener('change', () => { fillActions(); save(false); });
+$('action').addEventListener('change', () => save(false));
+$('host').addEventListener('change', () => save(true));
+$('port').addEventListener('change', () => save(true));
+$('refresh').addEventListener('click', () => save(true));
+
+// Called by the Stream Deck app.
+function connectElgatoStreamDeckSocket(port, propertyInspectorUUID, registerEvent, info, actionInfo) {
+	uuid = propertyInspectorUUID;
+	const ai = JSON.parse(actionInfo);
+	action = ai.action;
+	settings = (ai.payload && ai.payload.settings) || {};
+	$('host').value = settings.host || '';
+	$('port').value = settings.port || '';
+	socket = new WebSocket(`ws://127.0.0.1:${port}`);
+	socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }));
+	socket.onmessage = (e) => {
+		const msg = JSON.parse(e.data);
+		if (msg.event !== 'sendToPropertyInspector' || !msg.payload)
+			return;
+		widgets = msg.payload.widgets || [];
+		fillWidgets();
+		if (!settings.widget && widgets.length)
+			save(false); // a new key: the first widget, so it does something at once
+		$('status').className = 'status ' + (msg.payload.connected ? 'ok' : 'bad');
+		$('status').textContent = msg.payload.connected ? `Connected to the Controller (page ${msg.payload.page})`
+			: 'obsMix Controller not found (is it open?)';
+	};
+}
+</script>
+</body>
+</html>

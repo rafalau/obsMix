@@ -15,6 +15,8 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QSettings>
@@ -1265,6 +1267,27 @@ Usage usage(const QString &function)
 	if (f.startsWith(QLatin1String("ptz")))
 		return {U::Required, QString(), QObject::tr("PTZ camera")};
 	return {U::Optional, QObject::tr("(if the function uses one)"), QString()};
+}
+
+QByteArray functionsJson()
+{
+	QJsonArray groups;
+	for (const auto &[group, names] : functionGroups()) {
+		QJsonArray functions;
+		for (const QString &name : names) {
+			const Usage u = usage(name);
+			functions.append(QJsonObject{
+				{QStringLiteral("name"), name},
+				{QStringLiteral("input"), u.input == Usage::InputUse::None       ? QStringLiteral("none")
+							  : u.input == Usage::InputUse::Optional ? QStringLiteral("optional")
+												 : QStringLiteral("required")},
+				{QStringLiteral("value"), u.value},
+				{QStringLiteral("text"), u.text},
+			});
+		}
+		groups.append(QJsonObject{{QStringLiteral("group"), group}, {QStringLiteral("functions"), functions}});
+	}
+	return QJsonDocument(groups).toJson(QJsonDocument::Compact);
 }
 
 } // namespace ApiFunctions
