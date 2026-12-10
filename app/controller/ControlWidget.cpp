@@ -1,6 +1,7 @@
 #include "ControlWidget.hpp"
 
 #include "Connection.hpp"
+#include "Icons.hpp"
 #include "Controls.hpp"
 #include "PageDialog.hpp"
 #include "Theme.hpp"
@@ -47,6 +48,11 @@ namespace {
 
 constexpr int Grip = 14; // the resize corner
 
+// Edit mode: small buttons in the top right corner of every widget (properties, duplicate, delete).
+constexpr int ToolSize = 22, ToolGap = 3, ToolMargin = 2;
+enum class Tool { None, Properties, Duplicate, Delete };
+constexpr Tool Tools[] = {Tool::Properties, Tool::Duplicate, Tool::Delete};
+
 class Cover : public QWidget {
 public:
 	explicit Cover(ControlWidget *owner) : QWidget(owner), w(owner)
@@ -57,6 +63,18 @@ public:
 	}
 
 protected:
+	QRect toolRect(int i) const
+	{
+		const int x = width() - ToolMargin - (3 - i) * ToolSize - (2 - i) * ToolGap;
+		return {x, ToolMargin, ToolSize, ToolSize};
+	}
+	Tool toolAt(const QPointF &pos) const
+	{
+		for (int i = 0; i < 3; i++)
+			if (toolRect(i).contains(pos.toPoint()))
+				return Tools[i];
+		return Tool::None;
+	}
 	void paintEvent(QPaintEvent *) override
 	{
 		QPainter p(this);
@@ -65,9 +83,37 @@ protected:
 		p.setBrush(QColor(0x8B, 0x6C, 0xFF));
 		const QPointF c(width() - 2, height() - 2);
 		p.drawPolygon(QPolygonF{c, c - QPointF(Grip - 2, 0), c - QPointF(0, Grip - 2)});
+		for (int i = 0; i < 3; i++) {
+			const Tool t = Tools[i];
+			const QRect r = toolRect(i);
+			const bool over = t == hover;
+			p.setBrush(over ? (t == Tool::Delete ? QColor(0xD9, 0x30, 0x30) : QColor(0x8B, 0x6C, 0xFF)) : QColor(0x1B, 0x1E, 0x26, 230));
+			p.drawRoundedRect(r, 4, 4);
+			const Icons::Glyph g = t == Tool::Properties ? Icons::Glyph::Gear : t == Tool::Duplicate ? Icons::Glyph::Copy : Icons::Glyph::Close;
+			const QPixmap pix = Icons::icon(g).pixmap(QSize(14, 14), devicePixelRatioF());
+			p.drawPixmap(QRect(r.center() - QPoint(6, 6), QSize(14, 14)), pix);
+		}
+	}
+	void leaveEvent(QEvent *) override
+	{
+		hover = Tool::None;
+		update();
 	}
 	void mousePressEvent(QMouseEvent *e) override
 	{
+		const Tool t = e->button() == Qt::LeftButton ? toolAt(e->position()) : Tool::None;
+		if (t == Tool::Properties) {
+			emit w->propertiesRequested(w);
+			return;
+		}
+		if (t == Tool::Duplicate) {
+			emit w->duplicateRequested(w);
+			return;
+		}
+		if (t == Tool::Delete) {
+			emit w->removeRequested(w);
+			return;
+		}
 		if (e->button() == Qt::LeftButton) {
 			const bool corner = e->position().x() > width() - Grip && e->position().y() > height() - Grip;
 			emit w->moveRequested(w, e->globalPosition().toPoint(), corner);
@@ -81,8 +127,13 @@ protected:
 			emit w->dragMoved(e->globalPosition().toPoint()); // held: the press keeps the mouse here
 			return;
 		}
+		const Tool t = toolAt(e->position());
+		if (t != hover) {
+			hover = t;
+			update();
+		}
 		const bool corner = e->position().x() > width() - Grip && e->position().y() > height() - Grip;
-		setCursor(corner ? Qt::SizeFDiagCursor : Qt::SizeAllCursor);
+		setCursor(t != Tool::None ? Qt::PointingHandCursor : corner ? Qt::SizeFDiagCursor : Qt::SizeAllCursor);
 	}
 	void mouseReleaseEvent(QMouseEvent *e) override
 	{
@@ -91,12 +142,13 @@ protected:
 	}
 	void mouseDoubleClickEvent(QMouseEvent *e) override
 	{
-		if (e->button() == Qt::LeftButton)
+		if (e->button() == Qt::LeftButton && toolAt(e->position()) == Tool::None)
 			emit w->propertiesRequested(w);
 	}
 
 private:
 	ControlWidget *w;
+	Tool hover = Tool::None;
 };
 
 } // namespace

@@ -1,4 +1,4 @@
-# 44 — obsMix Controller
+﻿# 44 — obsMix Controller
 
 Programa à parte (`obsmix-controller.exe`, ao lado do `obsmix.exe`) para montar uma página de controles do obsMix
 com widgets e operar por ela, em outro computador da rede ou na mesma máquina. Não usa a libobs: fala com o obsMix só
@@ -37,7 +37,7 @@ Nenhum retorno vem pronto: o operador adiciona os que quiser (Add Widget > Retur
 | Volume | volume e Audio on/off do Master ou de um input |
 | T-Bar | fader de transição (SetFader) |
 
-Edit (cadeado em cima): arrastar move, o canto redimensiona (grade de 10), duplo clique abre as propriedades, botão
+Edit (cadeado em cima): no canto de cada widget, engrenagem (propriedades), duplicar e X (apagar); arrastar move, o canto redimensiona (grade de 10), duplo clique abre as propriedades, botão
 direito duplica/remove; Delete e Ctrl+D. A página salva sozinha (`last.obsmixctl` em AppData, `QSaveFile` em thread)
 e também como arquivo `.obsmixctl` (JSON) por New/Open/Save/Save As.
 

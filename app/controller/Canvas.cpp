@@ -38,6 +38,8 @@ ControlWidget *Canvas::adopt(ControlWidget *w)
 	widgets.emplace_back(w);
 	connect(w, &ControlWidget::changed, this, &Canvas::changed);
 	connect(w, &ControlWidget::propertiesRequested, this, &Canvas::showProperties);
+	connect(w, &ControlWidget::duplicateRequested, this, &Canvas::duplicate);
+	connect(w, &ControlWidget::removeRequested, this, &Canvas::remove);
 	connect(w, &ControlWidget::moveRequested, this, [this](ControlWidget *target, const QPoint &globalStart, bool resize) {
 		select(target);
 		target->raise();

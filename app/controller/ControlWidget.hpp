@@ -76,6 +76,8 @@ signals:
 	void dragMoved(const QPoint &globalPos);
 	void dragEnded();
 	void propertiesRequested(ControlWidget *w);
+	void duplicateRequested(ControlWidget *w);
+	void removeRequested(ControlWidget *w);
 	void menuRequested(ControlWidget *w, const QPoint &globalPos);
 	void changed(); // something saved changed (the page is saved again)
 
