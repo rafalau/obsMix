@@ -39,6 +39,7 @@ int main(int argc, char **argv)
 	const QStringList args = QApplication::arguments();
 	if (args.size() > 1 && args.last().endsWith(QLatin1String(".obsmixctl"), Qt::CaseInsensitive))
 		window.openPage(args.last());
+	window.placeWindow();
 	window.show();
 	return app.exec();
 }

@@ -22,8 +22,12 @@ public:
 	static QString defaultPath();
 	bool openPage(const QString &path);
 
+	// Where the window was last time, if that is still on a monitor; else centred on the main one.
+	void placeWindow();
+
 protected:
 	void keyPressEvent(QKeyEvent *event) override;
+	void closeEvent(QCloseEvent *event) override;
 
 private:
 	void setEditing(bool on);

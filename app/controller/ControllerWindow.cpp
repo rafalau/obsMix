@@ -1,4 +1,4 @@
-#include "ControllerWindow.hpp"
+﻿#include "ControllerWindow.hpp"
 
 #include "Canvas.hpp"
 #include "Connection.hpp"
@@ -8,7 +8,10 @@
 #include "Version.hpp"
 #include "Widgets.hpp"
 
+#include <QCloseEvent>
 #include <QDir>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -296,4 +299,29 @@ void ControllerWindow::keyPressEvent(QKeyEvent *event)
 		}
 	}
 	QMainWindow::keyPressEvent(event);
+}
+
+void ControllerWindow::placeWindow()
+{
+	const QByteArray saved = QSettings().value(QStringLiteral("window")).toByteArray();
+	if (!saved.isEmpty() && restoreGeometry(saved)) {
+		// Kept only if most of the title bar is on a monitor there now (one may have been unplugged).
+		const QRect bar(frameGeometry().topLeft(), QSize(frameGeometry().width(), 40));
+		for (const QScreen *screen : QGuiApplication::screens()) {
+			const QRect seen = screen->availableGeometry().intersected(bar);
+			if (seen.width() >= std::min(200, bar.width()) && seen.height() >= 20)
+				return;
+		}
+	}
+	showNormal();
+	const QRect area = QGuiApplication::primaryScreen()->availableGeometry();
+	const QSize size = QSize(1280, 800).boundedTo(area.size() * 0.9);
+	resize(size);
+	move(area.center() - QPoint(size.width() / 2, size.height() / 2));
+}
+
+void ControllerWindow::closeEvent(QCloseEvent *event)
+{
+	QSettings().setValue(QStringLiteral("window"), saveGeometry());
+	QMainWindow::closeEvent(event);
 }
