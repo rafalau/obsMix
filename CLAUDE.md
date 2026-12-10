@@ -24,7 +24,7 @@ obsMix é uma **mesa de corte de vídeo ao vivo** própria — open source (GPL-
 - Cada coisa no seu módulo; `Engine` (motor) não conhece widgets; widgets não chamam libobs para ações de mídia.
 - Nada de polling rápido sem necessidade; timers da interface ≥ 33 ms, exceto o `markTimer` (15 ms, barato).
 - Código novo pequeno e legível, no arquivo do assunto (ver Estrutura); arquivo passando de ~900 linhas → dividir.
-- Depois de mexer no motor: rodar `obsmix.exe --selftest <vídeo1> <vídeo2> [foto]` (tem que dar tudo PASS — hoje 187 no Windows (2026-12-08) com o servidor RTSP de teste rodando (`scripts/rtsp-test-server.py`, `OBSMIX_SELFTEST_RTSP`; sem ele, SKIP RTSP) (o de MIDI só onde há porta MIDI de loopback) (rodam sempre em 1080p29,97, qualquer que seja o formato escolhido; use vídeos de mais de 20 s com áudio calmo ou tom puro fora de 440 Hz: música alta com batida faz o detector de estalos acusar falso, e 440 Hz é a "voz" do teste de Video Call), NDI incluso quando o runtime NDI está instalado); ao criar função de mídia nova, acrescentar a verificação dela no `SelfTest.cpp`.
+- Depois de mexer no motor: rodar `obsmix.exe --selftest <vídeo1> <vídeo2> [foto]` (tem que dar tudo PASS — hoje 193 no Windows (2026-12-10) com o servidor RTSP de teste rodando (`scripts/rtsp-test-server.py`, `OBSMIX_SELFTEST_RTSP`; sem ele, SKIP RTSP) (o de MIDI só onde há porta MIDI de loopback) (rodam sempre em 1080p29,97, qualquer que seja o formato escolhido; use vídeos de mais de 20 s com áudio calmo ou tom puro fora de 440 Hz: música alta com batida faz o detector de estalos acusar falso, e 440 Hz é a "voz" do teste de Video Call), NDI incluso quando o runtime NDI está instalado); ao criar função de mídia nova, acrescentar a verificação dela no `SelfTest.cpp`.
 - Compilar sem warnings (o OBS trata vários como erro).
 
 ### 3. A base OBS precisa continuar fácil de atualizar
@@ -54,7 +54,7 @@ obsMix é uma **mesa de corte de vídeo ao vivo** própria — open source (GPL-
 | `app/src/Engine.cpp/.hpp` | motor: início/fim da libobs, entradas, Preview/Program, transições, overlays, FTB |
 | `app/src/EngineMedia.cpp` | transporte de mídia com fades (play/pause/seek/scrub/restart), Mark In/Out |
 | `app/src/EngineSpeed.cpp` | velocidade de Video/List (Show/Hide PlayBack Speed): muda ao vivo, sem reabrir nem piscar (docs/24) |
-| `app/src/EngineList.cpp` | entrada List; o próximo vídeo fica aberto antes no player (patch 0008) e entra sem tela preta, som em ~120 ms (docs/07) |
+| `app/src/EngineList.cpp`, `SelfTestListMotion.cpp` | entrada List; o próximo vídeo fica aberto antes no player (patch 0008); um item fora da ordem (Previous, pulo) é aberto antes enquanto o atual toca e troca quando o 1º quadro fica pronto (`next_file_ready`, patches 0025/0026): nunca tela preta, som em ~120 ms; `OBSMIX_SELFTEST_ONLY=listmotion` mede no Program (docs/07) |
 | `app/src/EngineOutputs.cpp` | gravação, transmissão (3 canais, cada um com saída 1–4, resolução e bitrate próprios; NVENC), estatísticas de quadros perdidos; `PortraitSource.*`: streaming em pé (corta as laterais) |
 | `app/src/StillImage.*` | fonte de imagem `obsmix_still` (decodifica fora da thread de vídeo; envia à GPU na thread de vídeo, uma por quadro, docs/37) |
 | `app/src/Ndi.*`, `NetClock.hpp`, `app/third_party/ndi/` | entrada NDI (`obsmix_ndi`): runtime NDI carregado em tempo de execução, descoberta, recepção em thread própria, tally; `NetClock`: tempo do remetente → relógio local para áudio e vídeo (NDI e OMT), sem encher o buffer de áudio da libobs (docs/10) |

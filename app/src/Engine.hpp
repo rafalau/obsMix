@@ -312,6 +312,11 @@ struct Input {
 	int listLoadedIndex = -1;
 	QString listPreparedNext; // the video the player has open ahead (next_file): switched to with no gap
 	uint64_t listPlayAt = 0;  // while switching to it: the instant it starts (system clock, ns)
+	// An item that was not open ahead (Previous, a jump): opened first as the next file while the
+	// current one plays on, switched to once its first picture is ready (next_file_ready) or after
+	// ListOpenWaitMs - so the picture never goes empty and the new video runs from its first frame.
+	int listPendingIndex = -1;
+	uint64_t listPendingSince = 0; // when it was asked (os_gettime_ns), for the log
 	qint64 listLoadedAtMs = 0;
 	bool listAutoNext = true;    // play the next item when one ends (default: on)
 	bool listAutoFirst = false;  // jump to the first item before going to Output
@@ -323,6 +328,7 @@ struct Input {
 	QTimer *listTimer = nullptr;
 	std::unique_ptr<std::pair<Engine *, int>> listContext;
 	OBSSignal mediaEnded; // declared after source: disconnects before the source goes away
+	OBSSignal nextReady;  // next_file_ready (same)
 	// Photos input: `source` is an OBS transition between still images of the folder.
 	std::unique_ptr<PhotosState> photos;
 
@@ -1092,6 +1098,10 @@ private:
 	bool scrubEndResume = false;
 	qint64 scrubFadeLeftMs(const Input *input) const;
 	static void onMediaEnded(void *param, calldata_t *data);
+	static void onNextFileReady(void *param, calldata_t *data);
+	bool openListItemFirst(Input *input, int index); // true: the switch waits for the file (listPendingIndex)
+	void finishPendingListItem(Input *input);
+	static constexpr int ListOpenWaitMs = 600; // as the reference program waits for a new item's picture
 	static void onVideoEnded(void *param, calldata_t *data); // OnCompletion of a Video
 	static void onSpeedReopened(void *param, calldata_t *data);
 	void finishSpeedChange(Input *input);

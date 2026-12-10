@@ -333,6 +333,7 @@ target_sources(
     src/SelfTestCall.cpp
     src/SelfTestInputs.cpp
     src/SelfTestListSwitch.cpp
+    src/SelfTestListMotion.cpp
     src/SelfTestListFreeze.cpp
     src/SelfTestTitle.cpp
     src/VideoCall.hpp

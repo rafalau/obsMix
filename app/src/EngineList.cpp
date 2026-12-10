@@ -148,6 +148,8 @@ Input *Engine::addListInput(const QString &name, const QStringList &files, bool 
 	input->listContext = std::make_unique<std::pair<Engine *, int>>(this, input->id);
 	input->mediaEnded.Connect(obs_source_get_signal_handler(input->source), "media_ended", onMediaEnded,
 				  input->listContext.get());
+	input->nextReady.Connect(obs_source_get_signal_handler(input->source), "next_file_ready", onNextFileReady,
+				 input->listContext.get());
 	probeListDurations(input);
 	emit listChanged(input);
 	emit stateChanged();
@@ -165,6 +167,8 @@ void Engine::onMediaEnded(void *param, calldata_t *)
 			Input *in = engine->findInput(id);
 			if (!in || listOnImage(in) || in->atMarkOut)
 				return; // (stopped at Mark Out already: that was this item's end)
+			if (in->listPendingIndex >= 0)
+				return; // another item is being opened: it takes over in a moment
 			if (!listItemReady(in)) {
 				// The file that was replaced (or a change still on its way): not this item's end.
 				blog(LOG_INFO, "[obsMix List] '%s': end of the previous file ignored (item %d)",
@@ -172,6 +176,24 @@ void Engine::onMediaEnded(void *param, calldata_t *)
 				return;
 			}
 			engine->listItemEnded(in, "media ended");
+		},
+		Qt::QueuedConnection);
+}
+
+void Engine::onNextFileReady(void *param, calldata_t *data)
+{
+	auto *context = static_cast<std::pair<Engine *, int> *>(param);
+	Engine *engine = context->first;
+	const int id = context->second;
+	const QString path = QString::fromUtf8(calldata_string(data, "path"));
+	QMetaObject::invokeMethod(
+		engine,
+		[engine, id, path] {
+			Input *in = engine->findInput(id);
+			if (!in || in->listPendingIndex < 0 || in->listPendingIndex >= int(in->list.size()) ||
+			    in->list[size_t(in->listPendingIndex)].path != path)
+				return; // the file opened ahead as usual (the next item), not one being waited for
+			engine->finishPendingListItem(in);
 		},
 		Qt::QueuedConnection);
 }
@@ -243,6 +265,7 @@ void Engine::setListItems(Input *input, std::vector<ListItem> items)
 {
 	if (!input || input->type != InputType::List)
 		return;
+	input->listPendingIndex = -1; // the indexes change
 	// No items, or all of them off: the List stays (black) until items are added / switched on.
 	if (items.empty()) {
 		clearList(input);
@@ -284,6 +307,7 @@ void Engine::setListItems(Input *input, std::vector<ListItem> items)
 
 void Engine::clearList(Input *input)
 {
+	input->listPendingIndex = -1;
 	if (input->listTimer)
 		input->listTimer->stop();
 	input->list.clear();
@@ -501,6 +525,14 @@ void Engine::listGoTo(Input *input, int index, bool play)
 	if (!input || input->type != InputType::List || index < 0 || index >= int(input->list.size()))
 		return;
 
+	if (input->listPendingIndex >= 0) {
+		if (input->listPendingIndex == index && play)
+			return; // already on its way (a second press)
+		input->listPendingIndex = -1; // another choice replaces it
+	}
+	if (play && openListItemFirst(input, index))
+		return;
+
 	if (input->listTimer)
 		input->listTimer->stop();
 	// The next item, already open in the player: it takes over at once, its sound from the first
@@ -560,6 +592,46 @@ void Engine::listGoTo(Input *input, int index, bool play)
 			emit listChanged(in);
 		},
 		play ? SeekSettleMs : 0, !prepared, otherFile);
+}
+
+bool Engine::openListItemFirst(Input *input, int index)
+{
+	// Only a video that is not open ahead already, not the file playing now (Loop: a seek), and only
+	// when the switch can be timed (see timedStartsOk: else the prepared switch is not used either).
+	const QString &path = input->list[size_t(index)].path;
+	if (isImageFile(path) || path == input->listPreparedNext || !timedStartsOk())
+		return false;
+	OBSDataAutoRelease media = obs_source_get_settings(input->source);
+	if (QString::fromUtf8(obs_data_get_string(media, "local_file")) == path)
+		return false;
+	// Opened as the next file: the player decodes its first picture while the current video plays on.
+	input->listPendingIndex = index;
+	input->listPendingSince = os_gettime_ns();
+	input->listPreparedNext = path;
+	const qint64 start = input->list[size_t(index)].markIn;
+	obs_data_set_string(media, "next_file", path.toUtf8().constData());
+	obs_data_set_int(media, "next_start_ms", start > 0 ? start : 0);
+	obs_source_update(input->source, media);
+	blog(LOG_INFO, "[obsMix List] '%s': opening item %d before switching to it", input->name.toUtf8().constData(), index + 1);
+	QTimer::singleShot(ListOpenWaitMs, this, [this, id = input->id, index, since = input->listPendingSince] {
+		Input *in = findInput(id);
+		if (in && in->listPendingIndex == index && in->listPendingSince == since) { // this wait, not a later one
+			blog(LOG_WARNING, "[obsMix List] '%s': item %d not ready after %d ms, switching anyway",
+			     in->name.toUtf8().constData(), index + 1, ListOpenWaitMs);
+			finishPendingListItem(in);
+		}
+	});
+	return true;
+}
+
+void Engine::finishPendingListItem(Input *input)
+{
+	const int index = input->listPendingIndex;
+	input->listPendingIndex = -1;
+	blog(LOG_INFO, "[obsMix List] '%s': item %d ready after %llu ms", input->name.toUtf8().constData(), index + 1,
+	     (unsigned long long)((os_gettime_ns() - input->listPendingSince) / 1000000ULL));
+	if (index >= 0 && index < int(input->list.size()))
+		listGoTo(input, index, true); // now the prepared switch
 }
 
 void Engine::listNext(Input *input)

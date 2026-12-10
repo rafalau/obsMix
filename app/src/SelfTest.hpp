@@ -84,6 +84,8 @@ private:
 	void addTitleAnimationChecks();   // SelfTestTitle.cpp
 	void addListSwitchChecks();       // SelfTestListSwitch.cpp
 	void addListFreezeChecks();       // SelfTestListFreeze.cpp
+	void addListMotionChecks();       // SelfTestListMotion.cpp: Next / Previous / jump on air, read on the Program
+	Input *motionList = nullptr;
 	void startFreezeSampler(Input *input);
 	qint64 stopFreezeSampler();
 	Input *freezeList = nullptr;

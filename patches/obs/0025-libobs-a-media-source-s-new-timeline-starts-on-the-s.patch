@@ -1,0 +1,141 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Thu, 10 Dec 2026 18:56:33 -0300
+Subject: [PATCH] libobs: a media source's new timeline starts on the system
+ clock
+
+obs_source_resync_async_media(): the media source calls it when it starts another file (or the
+same file again) whose frames and sound are stamped on the system clock.
+
+- Video: libobs kept its own async clock across a forward jump under MAX_TS_VAR, so each List item
+  change left the picture one frame later for good (measured: 100 ms -> 350 ms after 12 changes).
+  Now the clock is set to the system clock at the next frame shown.
+- Audio: a block arriving within TS_SMOOTHING_THRESHOLD of where the previous file's sound ended
+  was glued onto it and corrected later with a jump in the waveform (a click after about 1 in 4
+  List test runs). Now the first block of the new timeline is placed at its own time.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ libobs/obs-internal.h                  |  2 ++
+ libobs/obs-source.c                    | 26 ++++++++++++++++++++++++++
+ libobs/obs.h                           | 12 ++++++++++++
+ plugins/obs-ffmpeg/obs-ffmpeg-source.c |  5 +++++
+ 4 files changed, 45 insertions(+)
+
+diff --git a/libobs/obs-internal.h b/libobs/obs-internal.h
+index 19332b71d..42147b7eb 100644
+--- a/libobs/obs-internal.h
++++ b/libobs/obs-internal.h
+@@ -854,6 +854,8 @@ struct obs_source {
+ 	uint64_t next_audio_sys_ts_min;
+ 	uint64_t last_frame_ts;
+ 	uint64_t last_sys_timestamp;
++	volatile bool async_resync; /* obsMix: obs_source_resync_async_media (video) */
++	volatile bool audio_resync; /* obsMix: obs_source_resync_async_media (audio) */
+ 	bool async_rendered;
+ 
+ 	/* audio */
+diff --git a/libobs/obs-source.c b/libobs/obs-source.c
+index 82a3265c1..dffba3cfe 100644
+--- a/libobs/obs-source.c
++++ b/libobs/obs-source.c
+@@ -1602,6 +1602,12 @@ static void source_output_audio_data(obs_source_t *source, const struct audio_da
+ 		using_direct_ts = true;
+ 	}
+ 
++	/* obsMix: a new timeline (obs_source_resync_async_media): this block goes at its own time, not
++	 * glued to where the previous one ended */
++	const bool resync = os_atomic_set_bool(&source->audio_resync, false);
++	if (resync)
++		source->next_audio_ts_min = 0;
++
+ 	if (!source->timing_set) {
+ 		reset_audio_timing(source, in.timestamp, os_time);
+ 
+@@ -1629,6 +1635,9 @@ static void source_output_audio_data(obs_source_t *source, const struct audio_da
+ 
+ 	pthread_mutex_lock(&source->audio_buf_mutex);
+ 
++	if (resync)
++		source->next_audio_sys_ts_min = 0; /* (obsMix) placed, not pushed back */
++
+ 	if (source->next_audio_sys_ts_min == in.timestamp) {
+ 		push_back = true;
+ 
+@@ -4121,6 +4130,14 @@ void remove_async_frame(obs_source_t *source, struct obs_source_frame *frame)
+ 
+ /* #define DEBUG_ASYNC_FRAMES 1 */
+ 
++void obs_source_resync_async_media(obs_source_t *source)
++{
++	if (!obs_source_valid(source, "obs_source_resync_async_media"))
++		return;
++	os_atomic_set_bool(&source->async_resync, true);
++	os_atomic_set_bool(&source->audio_resync, true);
++}
++
+ static bool ready_async_frame(obs_source_t *source, uint64_t sys_time)
+ {
+ 	struct obs_source_frame *next_frame = source->async_frames.array[0];
+@@ -4149,6 +4166,15 @@ static bool ready_async_frame(obs_source_t *source, uint64_t sys_time)
+ 	     (unsigned long)source->async_frames.num);
+ #endif
+ 
++	/* obsMix: a new timeline on the system clock (obs_source_resync_async_media): the clock is the
++	 * system's from here on - each frame shows at its own time, never later. Taken at the new
++	 * timeline's first frame: frames of the previous file still queued (stamped on another clock)
++	 * go the usual way first, else the clock went back to theirs and held the new picture ~1 s. */
++	if (os_atomic_load_bool(&source->async_resync) && uint64_diff(frame_time, sys_time) < MAX_TS_VAR) {
++		os_atomic_set_bool(&source->async_resync, false);
++		source->last_frame_ts = sys_time - sys_offset;
++	}
++
+ 	/* account for timestamp invalidation */
+ 	if (frame_out_of_bounds(source, frame_time)) {
+ #if DEBUG_ASYNC_FRAMES
+diff --git a/libobs/obs.h b/libobs/obs.h
+index 27691cc72..9518c4462 100644
+--- a/libobs/obs.h
++++ b/libobs/obs.h
+@@ -1452,6 +1452,18 @@ EXPORT void obs_source_show_preloaded_video(obs_source_t *source);
+  * desired for non-YUV video formats.
+  */
+ EXPORT void obs_source_set_video_frame(obs_source_t *source, const struct obs_source_frame *frame);
++
++/**
++ * obsMix: the source starts a new timeline on the system clock (a media source switching file):
++ * - video: its async clock is set to the system clock at the next frame shown. libobs otherwise
++ *   keeps its own clock across a forward jump under MAX_TS_VAR, and each such jump left the picture
++ *   that much later for good (one frame more queued at every List item change, behind the sound);
++ * - audio: the next block is placed at its own time. libobs otherwise glued a block that came
++ *   within TS_SMOOTHING_THRESHOLD of where the previous file's sound ended onto it, and fixed the
++ *   time later with a jump in the waveform (a click right after a List item change).
++ * Call it before the new timeline's first frame / block can arrive.
++ */
++EXPORT void obs_source_resync_async_media(obs_source_t *source);
+ EXPORT void obs_source_set_video_frame2(obs_source_t *source, const struct obs_source_frame2 *frame);
+ 
+ /** Outputs audio data (always asynchronous) */
+diff --git a/plugins/obs-ffmpeg/obs-ffmpeg-source.c b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+index 1d813fbcd..c90c1b11f 100644
+--- a/plugins/obs-ffmpeg/obs-ffmpeg-source.c
++++ b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+@@ -581,6 +581,8 @@ static void ffmpeg_source_start(struct ffmpeg_source *s)
+ 	if (!s->media)
+ 		return;
+ 
++	if (s->is_local_file)
++		obs_source_resync_async_media(s->source); /* obsMix: a new timeline (see the promotion) */
+ 	media_playback_play(s->media, s->is_looping, s->reconnecting);
+ 	if (s->start_ms > 0 && s->is_local_file)
+ 		media_playback_seek(s->media, s->start_ms);
+@@ -769,6 +771,9 @@ static void ffmpeg_source_update(void *data, obs_data_t *settings)
+ 		s->next_input = NULL;
+ 		media_playback_set_looping(s->media, is_looping);
+ 		os_atomic_set_bool(&s->media_slot->live, true);
++		/* its frames and sound are stamped on the system clock from its start: libobs places them at
++		 * that time (before it plays, so its first frame and block are already taken this way) */
++		obs_source_resync_async_media(s->source);
+ 		/* the caller may pick the instant it starts (its audio mixer opens there); else it just
+ 		 * plays on (its own timestamps, as a normal unpause) */
+ 		const int64_t at = obs_data_get_int(settings, "next_play_at");

@@ -405,3 +405,44 @@ amostra. Esse degrau era o estalo; a volta já tinha fade.
   as entradas do Title usam a mesma lista, sem coluna de tempo.
 - Testado: menu aberto no Preview com a List do projeto do usuário (gancho temporário, já removido), foto da janela
   do menu. Não testado: clique real num item e o filtro digitado.
+
+## Next, Previous e pulo no ar sem tela preta nem vídeo parado (2026-12-10)
+
+Pedido: "se avança o vídeo fica ok; se volta, pisca uma tela preta rápida; às vezes o vídeo inicia pausado por
+alguns milissegundos. Soltou, tem que rodar. Avançou, voltou, não pode ter tela preta."
+
+**Como o programa de referência faz** (lido no programa dele):
+- cada item da List tem o seu próprio player; o próximo da lista fica aberto antes;
+- um item que não estava aberto (voltar, pular) é aberto **enquanto o atual continua na tela e tocando**; a imagem
+  troca só quando o player novo tem o 1º quadro pronto (até ~600 ms), e o player antigo é fechado depois disso;
+- o vídeo novo já começa tocando (o antigo é silenciado), nunca passa por uma imagem vazia.
+
+**O que acontecia no obsMix** (medido no Program, quadro a quadro, `OBSMIX_SELFTEST_ONLY=listmotion`):
+- Next (item aberto antes): sem preto, ~100 ms;
+- Previous e pulo (item não aberto antes): **1 a 3 quadros pretos** a cada troca. O player do OBS limpava a imagem
+  ao abrir o arquivo novo, e só depois decodificava o 1º quadro. O som ficava 200–270 ms em silêncio.
+
+**Correção**, igual à da referência:
+- `EngineList.cpp` (`openListItemFirst`): no ar ou tocando, um item que não está aberto é aberto primeiro como o
+  "próximo arquivo" do player, enquanto o atual continua. Quando o 1º quadro dele fica pronto, o player avisa
+  (`next_file_ready`) e a troca acontece pelo caminho do Next, já sem preto e com o som na hora. Se não ficar pronto
+  em 600 ms (`ListOpenWaitMs`), troca assim mesmo e registra no log.
+- Player do OBS (patch "media source: never an empty frame between List items"): o sinal `next_file_ready`, e um
+  arquivo novo de uma List (sem "limpar no fim") não limpa mais a imagem ao começar: a última imagem fica até o 1º
+  quadro novo substituí-la.
+- libobs (patch "libobs: a media source's new timeline starts on the system clock", `obs_source_resync_async_media`):
+  a cada troca de arquivo, a libobs mantinha o próprio relógio da imagem, e cada troca deixava a imagem **um quadro
+  mais atrasada**, para sempre (medido: 100 → 350 ms depois de 12 trocas). E o som do arquivo novo, chegando perto
+  de onde o anterior terminou, era colado nele e corrigido depois com um salto (estalo em ~1 de cada 4 testes). Agora
+  a imagem e o som do arquivo novo entram na hora deles. O relógio da imagem só é acertado no 1º quadro do arquivo
+  novo: acertado antes, os quadros do arquivo anterior ainda na fila o puxavam de volta e a imagem nova esperava ~1 s
+  (visto em 2 de 22 rodadas, corrigido).
+
+**Medido** (3 vídeos de teste de 40 s, cada um com uma cor; 12 trocas por rodada: Next, Previous e pulos):
+- antes: 15 quadros pretos por rodada, silêncio de até 272 ms;
+- depois, em 10 rodadas seguidas: **0 quadros pretos**, imagem nova em 45–200 ms depois do comando, no máximo
+  2 quadros iguais seguidos depois dela (o vídeo já entra andando), silêncio de até 122 ms (o fade curto), 0 estalos.
+  Exceção ainda aberta: na **primeira** troca depois de dar Play na List, às vezes 3 quadros iguais (100 ms) em vez
+  de 2 (3 de ~30 rodadas; aparecia também antes do acerto do relógio).
+- Selftest completo: 193 PASS, 0 FAIL (2 SKIP: pasta de formatos e porta MIDI).
+- Não testado: com os vídeos do usuário no Dropbox e com a carga de um show (chamadas, NVENC, chroma).

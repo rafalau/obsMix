@@ -1,0 +1,116 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Thu, 10 Dec 2026 18:56:33 -0300
+Subject: [PATCH] media source: never an empty frame between List items; tell
+ when the next file is ready
+
+- A new local file started with clear_on_media_end off (a List) no longer blanks the picture: the
+  last frame stays until the new file's first frame replaces it. Before, going back or jumping to
+  an item that was not open ahead showed 1-3 black frames.
+- Signal next_file_ready(path): the file opened ahead (next_file) has its first picture decoded.
+  The app opens an item picked out of order this way first, while the current one plays on, and
+  switches when it is ready - the same switch as Next, with no gap.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ plugins/obs-ffmpeg/obs-ffmpeg-source.c | 37 +++++++++++++++++++++++---
+ 1 file changed, 34 insertions(+), 3 deletions(-)
+
+diff --git a/plugins/obs-ffmpeg/obs-ffmpeg-source.c b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+index c90c1b11f..b90e86e00 100644
+--- a/plugins/obs-ffmpeg/obs-ffmpeg-source.c
++++ b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+@@ -36,6 +36,9 @@ struct media_slot {
+ 	/* obsMix: held around each callback, so once `live` is cleared under it no frame or sound of
+ 	 * that media reaches the source any more (the media may still be closing on the reaper) */
+ 	pthread_mutex_t mutex;
++	/* obsMix: a next file's path, and whether its first frame is decoded (next_file_ready sent) */
++	char *path;
++	volatile bool ready;
+ };
+ 
+ /* obsMix: a media that is closed on a worker thread ("reaper") instead of the video thread.
+@@ -57,6 +60,7 @@ static void free_slot(struct media_slot *slot)
+ 	if (!slot)
+ 		return;
+ 	pthread_mutex_destroy(&slot->mutex);
++	bfree(slot->path);
+ 	bfree(slot);
+ }
+ 
+@@ -414,22 +418,43 @@ static void slot_frame(void *opaque, struct obs_source_frame *f)
+ 	pthread_mutex_unlock(&slot->mutex);
+ }
+ 
++/* obsMix: a next file has its first picture decoded: the app may switch to it now and it shows at
++ * once (a List picking an item that was not the next one opens it this way first, as the reference
++ * program does, instead of reopening the player and showing nothing meanwhile). Called without the
++ * slot's mutex; sent once. */
++static void slot_ready(struct media_slot *slot)
++{
++	if (!slot->path || os_atomic_set_bool(&slot->ready, true))
++		return;
++	struct calldata cd;
++	uint8_t stack[256];
++	calldata_init_fixed(&cd, stack, sizeof(stack));
++	calldata_set_string(&cd, "path", slot->path);
++	signal_handler_signal(obs_source_get_signal_handler(slot->s->source), "next_file_ready", &cd);
++}
++
+ static void slot_preload_frame(void *opaque, struct obs_source_frame *f)
+ {
+ 	struct media_slot *slot = opaque;
+ 	pthread_mutex_lock(&slot->mutex);
+-	if (os_atomic_load_bool(&slot->live))
++	const bool live = os_atomic_load_bool(&slot->live);
++	if (live)
+ 		preload_frame(slot->s, f);
+ 	pthread_mutex_unlock(&slot->mutex);
++	if (!live)
++		slot_ready(slot);
+ }
+ 
+ static void slot_seek_frame(void *opaque, struct obs_source_frame *f)
+ {
+ 	struct media_slot *slot = opaque;
+ 	pthread_mutex_lock(&slot->mutex);
+-	if (os_atomic_load_bool(&slot->live))
++	const bool live = os_atomic_load_bool(&slot->live);
++	if (live)
+ 		seek_frame(slot->s, f);
+ 	pthread_mutex_unlock(&slot->mutex);
++	if (!live)
++		slot_ready(slot);
+ }
+ 
+ static void slot_audio(void *opaque, struct obs_source_audio *a)
+@@ -505,6 +530,7 @@ static void open_next_media(struct ffmpeg_source *s, const char *path, int64_t s
+ {
+ 	retire_next_media(s);
+ 	s->next_slot = new_slot(s);
++	s->next_slot->path = bstrdup(path);
+ 	struct mp_media_info info = {
+ 		.opaque = s->next_slot,
+ 		.v_cb = slot_frame,
+@@ -588,8 +614,10 @@ static void ffmpeg_source_start(struct ffmpeg_source *s)
+ 		media_playback_seek(s->media, s->start_ms);
+ 	if (s->is_local_file && media_playback_has_video(s->media) && (s->is_clear_on_media_end || s->is_looping))
+ 		obs_source_show_preloaded_video(s->source);
+-	else
++	else if (!s->is_local_file || s->is_clear_on_media_end)
+ 		obs_source_output_video(s->source, NULL);
++	/* obsMix: else (a local file, clear_on_media_end off: a List) the last picture stays until the
++	 * new file's first frame replaces it - never an empty frame in between */
+ 	set_media_state(s, OBS_MEDIA_STATE_PLAYING);
+ 	obs_source_media_started(s->source);
+ }
+@@ -949,6 +977,9 @@ static void *ffmpeg_source_create(obs_data_t *settings, obs_source_t *source)
+ 	s->stop_hotkey = obs_hotkey_register_source(source, "MediaSource.Stop", obs_module_text("Stop"),
+ 						    ffmpeg_source_stop_hotkey, s);
+ 
++	/* obsMix: the next file's first picture is ready (setting "next_file") */
++	signal_handler_add(obs_source_get_signal_handler(source), "void next_file_ready(string path)");
++
+ 	proc_handler_t *ph = obs_source_get_proc_handler(source);
+ 	proc_handler_add(ph, "void restart()", restart_proc, s);
+ 	proc_handler_add(ph, "void preload_first_frame()", preload_first_frame_proc, s);
