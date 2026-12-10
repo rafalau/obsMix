@@ -2,6 +2,14 @@
 
 Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Updates).
 
+## 1.0 beta 5 (build 5) — 2026-12-10
+
+- **List no ar sem tela preta**: voltar (Previous) ou clicar num vídeo fora da ordem não pisca mais preto; o vídeo
+  novo é aberto antes, enquanto o atual continua tocando, e entra já andando (como o Next). O som entra junto, sem
+  estalo.
+- **Fullscreen**: dar OK em Settings (por exemplo depois de ligar NDI/SRT) não liga mais o Fullscreen sozinho.
+- **Botão Fullscreen** em cima ocupa todo o espaço, com a setinha da mesma altura.
+
 ## 1.0 beta 4 (build 4) — 2026-12-09
 
 - **Hidden Inputs**: com a aba Hidden aberta, o que você adiciona (Add Input, arrastar arquivo do Explorer, Blank,
