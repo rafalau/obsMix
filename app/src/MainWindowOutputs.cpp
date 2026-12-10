@@ -336,7 +336,9 @@ void MainWindow::showSettings(int page)
 	dialog->setObjectName(QStringLiteral("settings"));
 	AppWindow::showDialog(dialog, [this](bool accepted) {
 		for (int d = 0; accepted && d < int(fullscreenWindows.size()); d++) {
-			if (!fullscreenWindows[size_t(d)])
+			// Only a Fullscreen that is showing: a closed one is kept hidden (to open again quickly), and
+			// placing it showed it again - OK in Settings switched Fullscreen on by itself.
+			if (!fullscreenWindows[size_t(d)] || !fullscreenWindows[size_t(d)]->isVisible())
 				continue;
 			if (fullscreenTarget(d))
 				placeFullscreen(d); // the monitor may have changed

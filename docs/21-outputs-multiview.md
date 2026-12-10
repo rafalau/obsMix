@@ -228,3 +228,13 @@ O canal 1 continua com as chaves antigas do registro (`stream/...`); os outros u
   servidor derrubado → laranja piscando (amostras alternando), "connection lost", "still reconnecting"; servidor
   de volta → "reconnected" e vermelho; confirmação ao parar (Cancelar mantém no ar); Stream Log com as linhas.
   Não testado: YouTube de verdade caindo; chave recusada (precisa de um servidor real).
+
+## OK em Settings ligava o Fullscreen sozinho (2026-12-10)
+
+- Relatado: ligar NDI e SRT na linha do Output em Settings e dar OK abria o Fullscreen.
+- Causa: não era o NDI nem o SRT. Ao dar OK, o obsMix recoloca as janelas de Fullscreen no monitor escolhido (ele pode
+  ter mudado). Um Fullscreen desligado continua guardado, escondido (abrir de novo assim é mais rápido), e recolocá-lo
+  o mostrava de novo. Acontecia com qualquer OK, desde que o Fullscreen tivesse sido ligado alguma vez.
+- Correção (`MainWindowOutputs.cpp`, `showSettings`): só é recolocado o Fullscreen que está aparecendo.
+- Testado no projeto do usuário: Fullscreen ligado e desligado pela API, Settings, OK sem mudar nada. Antes: o
+  Fullscreen 1 abriu no segundo monitor. Depois: continua desligado; e com o Fullscreen ligado, o OK o mantém ligado.
