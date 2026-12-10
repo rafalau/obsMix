@@ -310,7 +310,10 @@ QWidget *MainWindow::buildTopBar()
 	screens->setIcon(Icons::icon(Icons::Glyph::CaretDown));
 	screens->setIconSize(QSize(14, 14));
 	screens->setMinimumWidth(0);
-	screens->setFixedWidth(16);
+	screens->setFixedWidth(24);
+	// Same height as the Fullscreen button (a push button keeps its own height otherwise).
+	screens->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+	fullscreenButton->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Expanding);
 	screens->setStyleSheet("padding: 0;");
 	connect(screens, &QPushButton::clicked, this, [this, screens] { showFullscreenMenu(screens); });
 	fullscreenArrow = screens;
@@ -321,8 +324,7 @@ QWidget *MainWindow::buildTopBar()
 		fullscreenArrow->setStyleSheet(on ? lit + QStringLiteral(" padding: 0;") : QStringLiteral("padding: 0;"));
 	});
 	ml->addWidget(fullscreenButton, 1);
-	ml->addWidget(screens);
-	ml->addSpacing(MasterMeterGap + MasterMeterWidth - ml->spacing()); // over the Master's meter: Fullscreen as wide as the buttons
+	ml->addWidget(screens); // the two fill the whole space over the transitions and the Master's meter
 	auto [right, rl] = section();
 	rl->addStretch();
 	// "SRT" while the Output is sent over SRT: orange waiting / connecting, green connected. On the
