@@ -196,10 +196,10 @@ protected:
 		QComboBox *fieldBox = Pickers::field(connection, inputBox, target.field, page);
 		page->addRow(tr("Write on title:"), inputBox);
 		page->addRow(tr("Field:"), fieldBox);
-		page->addSpacing();
-		page->addWide(new QLabel(tr("<b>When the countdown ends</b>"), page));
+		FormPage *ends = addPropertiesPage(tr("When it ends"));
+		ends->addWide(pageIntro(tr("What obsMix does when the countdown reaches zero, in order."), ends));
 		auto read = std::make_shared<std::function<QVector<ControllerAction>()>>();
-		page->addWide(Actions::editor(connection, onEnd, read.get(), page));
+		ends->addWide(Actions::editor(connection, onEnd, read.get(), ends));
 		apply.push_back([this, modeBox, mins, secs, withHours, inputBox, fieldBox, read] {
 			mode = Mode(modeBox->currentIndex());
 			seconds = mins->value() * 60 + secs->value();

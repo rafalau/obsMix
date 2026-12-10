@@ -65,7 +65,9 @@ public:
 	bool headerShown() const { return showHeader; }
 
 	// Properties window: the common rows (name, colour) then the widget's own; `apply` runs on OK.
-	void buildProperties(FormPage *page, ApplyList &apply);
+	// More pages (left menu of the Properties window) asked by the widget: title + page.
+	using PageList = QVector<QPair<QString, FormPage *>>;
+	void buildProperties(FormPage *page, ApplyList &apply, PageList &more);
 
 	void setEditing(bool on);
 	bool editing() const { return editMode; }
@@ -113,10 +115,14 @@ private:
 	int tallyShown = -1;
 
 protected:
+	// A page of its own in the Properties window (e.g. a Button's "When pressed"), while it is being built.
+	FormPage *addPropertiesPage(const QString &title);
+	QColor customColour() const { return colour; } // invalid: the default look
 	// For widgets that colour more than the header (a Button): 2 on air, 1 Preview, 0 neither.
 	int tallyNow() const { return tallyShown; }
 	virtual void tallyChanged() {}
 
 private:
 	QColor headerColourShown;
+	PageList *pagesBeingBuilt = nullptr;
 };

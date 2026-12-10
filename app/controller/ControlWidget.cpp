@@ -361,8 +361,17 @@ void ControlWidget::load(const QJsonObject &o)
 	applyLook();
 }
 
-void ControlWidget::buildProperties(FormPage *page, ApplyList &apply)
+FormPage *ControlWidget::addPropertiesPage(const QString &title)
 {
+	auto *page = new FormPage;
+	if (pagesBeingBuilt)
+		pagesBeingBuilt->append({title, page});
+	return page;
+}
+
+void ControlWidget::buildProperties(FormPage *page, ApplyList &apply, PageList &more)
+{
+	pagesBeingBuilt = &more;
 	auto *nameEdit = new QLineEdit(name, page);
 	page->addRow(tr("Name:"), nameEdit, true);
 
@@ -403,6 +412,7 @@ void ControlWidget::buildProperties(FormPage *page, ApplyList &apply)
 		tallyShown = -1;
 	});
 	ownProperties(page, apply);
+	pagesBeingBuilt = nullptr;
 	apply.push_back([this] {
 		refresh();
 		tallyShown = -1;

@@ -4,7 +4,10 @@
 #include "Icons.hpp"
 #include "PageDialog.hpp"
 
+#include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QListWidget>
+#include <QScreen>
 #include <QJsonObject>
 #include <QMenu>
 #include <QMouseEvent>
@@ -153,26 +156,49 @@ void Canvas::select(ControlWidget *w)
 		w->setSelected(true);
 }
 
+namespace {
+// The Properties window: the obsMix look; the left menu only when there is more than one page.
+class PropertiesDialog : public PageDialog {
+public:
+	using PageDialog::PageDialog;
+	int exec() override
+	{
+		menu->setVisible(menu->count() > 1);
+		return PageDialog::exec();
+	}
+};
+} // namespace
+
 void Canvas::showProperties(ControlWidget *w)
 {
 	if (!w)
 		return;
-	PageDialog dialog(window());
+	PropertiesDialog dialog(window());
 	dialog.setWindowTitle(tr("%1 Properties").arg(ControlWidget::kindName(w->kind())));
-	auto *page = new FormPage(&dialog);
+	auto *page = new FormPage;
 	ApplyList apply;
-	w->buildProperties(page, apply);
-	auto *scroll = new QScrollArea(&dialog);
-	scroll->setWidgetResizable(true);
-	scroll->setWidget(page);
-	dialog.addPage(ControlWidget::kindName(w->kind()), scroll);
+	ControlWidget::PageList more;
+	w->buildProperties(page, apply, more);
+	auto scrolled = [&dialog](QWidget *content) {
+		auto *scroll = new QScrollArea(&dialog);
+		scroll->setWidgetResizable(true);
+		scroll->setFrameShape(QFrame::NoFrame);
+		scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff); // the page fits the width, never scrolls sideways
+		scroll->setWidget(content);
+		return scroll;
+	};
+	dialog.addPage(more.isEmpty() ? ControlWidget::kindName(w->kind()) : tr("General"), scrolled(page));
+	for (const auto &p : more)
+		dialog.addPage(p.first, scrolled(p.second));
 	dialog.footerLayout()->addStretch(1);
 	QPushButton *ok = dialog.addFooterButton(tr("OK"));
 	QPushButton *cancel = dialog.addFooterButton(tr("Cancel"));
 	ok->setDefault(true);
 	connect(ok, &QPushButton::clicked, &dialog, &QDialog::accept);
 	connect(cancel, &QPushButton::clicked, &dialog, &QDialog::reject);
-	dialog.resize(900, 620);
+	// Roomy, but always inside the screen.
+	const QRect area = (window()->screen() ? window()->screen() : QGuiApplication::primaryScreen())->availableGeometry();
+	dialog.resize(QSize(1040, 760).boundedTo(area.size() * 0.92));
 	QPointer<ControlWidget> guard(w);
 	if (dialog.exec() == QDialog::Accepted && guard)
 		for (const auto &f : apply)

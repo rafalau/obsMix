@@ -4,6 +4,8 @@
 #include "Icons.hpp"
 
 #include <QComboBox>
+#include <QFrame>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -147,6 +149,14 @@ QString pickedFunction(const QComboBox *box)
 
 } // namespace Pickers
 
+QLabel *pageIntro(const QString &text, QWidget *parent)
+{
+	auto *label = new QLabel(text, parent);
+	label->setWordWrap(true);
+	label->setStyleSheet(QStringLiteral("color: #A3ABBA; padding-bottom: 6px;"));
+	return label;
+}
+
 // ---- Actions
 
 QJsonObject ControllerAction::save() const
@@ -221,10 +231,26 @@ namespace {
 
 struct Row {
 	QWidget *widget;
+	QLabel *number;
 	QComboBox *function, *input, *field;
 	QLineEdit *value;
 	QSpinBox *delay;
 };
+
+// A small grey caption over a field, and the field under it.
+QWidget *captioned(const QString &caption, QWidget *field, QWidget *parent)
+{
+	auto *box = new QWidget(parent);
+	box->setStyleSheet(QStringLiteral("background: transparent;"));
+	auto *v = new QVBoxLayout(box);
+	v->setContentsMargins(0, 0, 0, 0);
+	v->setSpacing(4);
+	auto *label = new QLabel(caption, box);
+	label->setStyleSheet(QStringLiteral("color: #A3ABBA; font-size: 9pt; font-weight: 600;"));
+	v->addWidget(label);
+	v->addWidget(field);
+	return box;
+}
 
 } // namespace
 
@@ -233,49 +259,76 @@ QWidget *editor(Connection *c, const QVector<ControllerAction> &actions, std::fu
 	auto *box = new QWidget(parent);
 	auto *v = new QVBoxLayout(box);
 	v->setContentsMargins(0, 0, 0, 0);
-	v->setSpacing(8);
+	v->setSpacing(10);
 	auto rows = std::make_shared<std::vector<Row>>();
 	auto *list = new QVBoxLayout;
-	list->setSpacing(8);
+	list->setSpacing(10);
 	v->addLayout(list);
+	auto renumber = [rows] {
+		for (size_t i = 0; i < rows->size(); i++)
+			(*rows)[i].number->setText(QString::number(i + 1));
+	};
 
-	auto addRow = [c, box, list, rows](const ControllerAction &a) {
+	// One card per action: number, function and delete on top; Input / Field and Value / Wait in two
+	// columns, each with its caption above; what the function does underneath.
+	auto addRow = [c, box, list, rows, renumber](const ControllerAction &a) {
 		Row r;
-		r.widget = new QWidget(box);
+		r.widget = new QFrame(box);
 		r.widget->setObjectName(QStringLiteral("actionRow"));
-		r.widget->setStyleSheet(QStringLiteral("QWidget#actionRow { background: #2C3039; border-radius: 8px; }"));
+		r.widget->setStyleSheet(QStringLiteral("QFrame#actionRow { background: #2C3039; border-radius: 8px; }"
+						       "QFrame#actionRow QLabel { background: transparent; }"));
 		auto *g = new QVBoxLayout(r.widget);
-		g->setContentsMargins(10, 8, 10, 8);
+		g->setContentsMargins(14, 12, 14, 12);
+		g->setSpacing(10);
+
 		auto *top = new QHBoxLayout;
+		top->setSpacing(10);
+		r.number = new QLabel(r.widget);
+		r.number->setFixedSize(26, 26);
+		r.number->setAlignment(Qt::AlignCenter);
+		r.number->setStyleSheet(QStringLiteral("QLabel { background: #8B6CFF; color: #FFFFFF; border-radius: 13px; font-weight: 700; }"));
 		r.function = Pickers::function(c, a.function, r.widget);
-		r.input = Pickers::input(c, a.input, false, true, r.widget);
+		r.function->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+		r.function->setMinimumWidth(120);
 		auto *remove = new QPushButton(r.widget);
 		remove->setIcon(Icons::icon(Icons::Glyph::Trash));
-		remove->setFixedWidth(34);
-		top->addWidget(new QLabel(QObject::tr("Function"), r.widget));
-		top->addWidget(r.function, 1);
-		top->addWidget(new QLabel(QObject::tr("Input"), r.widget));
-		top->addWidget(r.input, 1);
-		top->addWidget(remove);
-		auto *bottom = new QHBoxLayout;
-		r.value = new QLineEdit(a.value, r.widget);
+		remove->setFixedSize(40, 40);
+		remove->setStyleSheet(QStringLiteral("QPushButton { min-width: 0; padding: 0; }"
+						     "QPushButton:hover { background: #D93030; }"));
+		top->addWidget(r.number, 0, Qt::AlignBottom | Qt::AlignHCenter);
+		top->addWidget(captioned(QObject::tr("Function"), r.function, r.widget), 1);
+		top->addWidget(remove, 0, Qt::AlignBottom);
+		g->addLayout(top);
+
+		r.input = Pickers::input(c, a.input, false, true, r.widget);
 		r.field = Pickers::field(c, r.input, a.field, r.widget);
-		r.field->setMinimumWidth(140);
+		r.value = new QLineEdit(a.value, r.widget);
 		r.delay = new QSpinBox(r.widget);
 		r.delay->setRange(0, 600000);
 		r.delay->setSingleStep(100);
 		r.delay->setSuffix(QObject::tr(" ms"));
 		r.delay->setValue(a.delayMs);
-		bottom->addWidget(new QLabel(QObject::tr("Value"), r.widget));
-		bottom->addWidget(r.value, 1);
-		bottom->addWidget(new QLabel(QObject::tr("Field"), r.widget));
-		bottom->addWidget(r.field, 1);
-		bottom->addWidget(new QLabel(QObject::tr("Wait before"), r.widget));
-		bottom->addWidget(r.delay);
-		g->addLayout(top);
-		g->addLayout(bottom);
-		// What the function needs, in one line (from obsMix).
+		for (QWidget *f : {static_cast<QWidget *>(r.input), static_cast<QWidget *>(r.field), static_cast<QWidget *>(r.value),
+				   static_cast<QWidget *>(r.delay)}) {
+			f->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+			f->setMinimumWidth(100);
+		}
+		auto *grid = new QGridLayout;
+		grid->setHorizontalSpacing(12);
+		grid->setVerticalSpacing(10);
+		grid->setContentsMargins(36, 0, 44, 0); // under the function, between the number and the delete button
+		grid->addWidget(captioned(QObject::tr("Input"), r.input, r.widget), 0, 0);
+		grid->addWidget(captioned(QObject::tr("Title field"), r.field, r.widget), 0, 1);
+		grid->addWidget(captioned(QObject::tr("Value"), r.value, r.widget), 1, 0);
+		grid->addWidget(captioned(QObject::tr("Wait before"), r.delay, r.widget), 1, 1);
+		grid->setColumnStretch(0, 1);
+		grid->setColumnStretch(1, 1);
+		g->addLayout(grid);
+
+		// What the function needs, from obsMix; wraps instead of widening the window.
 		auto *hint = new QLabel(r.widget);
+		hint->setWordWrap(true);
+		hint->setContentsMargins(36, 0, 0, 0);
 		hint->setStyleSheet(QStringLiteral("color: #A3ABBA; font-size: 9pt;"));
 		g->addWidget(hint);
 		auto explain = [c, hint, fn = r.function] {
@@ -295,14 +348,16 @@ QWidget *editor(Connection *c, const QVector<ControllerAction> &actions, std::fu
 		QObject::connect(r.function, &QComboBox::currentTextChanged, hint, explain);
 		list->addWidget(r.widget);
 		rows->push_back(r);
+		renumber();
 		QWidget *rowWidget = r.widget;
-		QObject::connect(remove, &QPushButton::clicked, box, [rows, rowWidget] {
+		QObject::connect(remove, &QPushButton::clicked, box, [rows, rowWidget, renumber] {
 			for (auto it = rows->begin(); it != rows->end(); ++it)
 				if (it->widget == rowWidget) {
 					rows->erase(it);
 					break;
 				}
 			rowWidget->deleteLater();
+			renumber();
 		});
 	};
 	for (const ControllerAction &a : actions)

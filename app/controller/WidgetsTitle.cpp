@@ -106,10 +106,10 @@ protected:
 		QComboBox *tallyBox = Pickers::input(connection, tally, false, true, page);
 		page->addRow(tr("Light with:"), tallyBox);
 		page->addNote(tr("Green while this input is in Preview, red while it is on air."));
-		page->addSpacing();
-		page->addWide(new QLabel(tr("<b>When pressed</b>"), page));
+		FormPage *pressed = addPropertiesPage(tr("When pressed"));
+		pressed->addWide(pageIntro(tr("What obsMix does when this button is pressed, in order (a wait counts from the action before)."), pressed));
 		auto read = std::make_shared<std::function<QVector<ControllerAction>()>>();
-		page->addWide(Actions::editor(connection, actions, read.get(), page));
+		pressed->addWide(Actions::editor(connection, actions, read.get(), pressed));
 		apply.push_back([this, tallyBox, read] {
 			tally = Pickers::pickedInput(tallyBox);
 			actions = (*read)();
@@ -122,12 +122,15 @@ protected:
 			return;
 		button->setText(caption());
 		const int t = tallyNow();
-		const QString bg = t == 2 ? Theme::ProgramGreen.name() : t == 1 ? Theme::PreviewOrange.name() : QStringLiteral("#3F4553");
-		button->setStyleSheet(QStringLiteral("QPushButton#bigButton { background: %1; color: #FFFFFF; border: none; border-radius: 6px;"
+		// On air / Preview win; else the colour chosen in Properties; else the default slate.
+		const QColor own = customColour();
+		const QColor bg = t == 2 ? Theme::ProgramGreen : t == 1 ? Theme::PreviewOrange : own.isValid() ? own : QColor(0x3F, 0x45, 0x53);
+		const QString text = bg.lightnessF() > 0.62 ? QStringLiteral("#15171C") : QStringLiteral("#FFFFFF"); // readable on light colours
+		button->setStyleSheet(QStringLiteral("QPushButton#bigButton { background: %1; color: %2; border: none; border-radius: 6px;"
 						     " font-size: 12pt; font-weight: 700; }"
 						     "QPushButton#bigButton:hover { border: 2px solid #8B6CFF; }"
-						     "QPushButton#bigButton:pressed { background: #8B6CFF; }")
-					      .arg(bg));
+						     "QPushButton#bigButton:pressed { background: #8B6CFF; color: #FFFFFF; }")
+					      .arg(bg.name(), text));
 	}
 
 private:

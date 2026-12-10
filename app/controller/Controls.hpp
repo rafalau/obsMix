@@ -1,5 +1,7 @@
 #pragma once
 
+class QLabel;
+
 #include "ControlWidget.hpp"
 
 #include <QJsonArray>
@@ -35,6 +37,9 @@ struct ControllerAction {
 	QJsonObject save() const;
 	static ControllerAction load(const QJsonValue &v);
 };
+
+// A grey line at the top of a Properties page saying what the page is for.
+QLabel *pageIntro(const QString &text, QWidget *parent);
 
 namespace Actions {
 void run(Connection *c, const QVector<ControllerAction> &actions);
