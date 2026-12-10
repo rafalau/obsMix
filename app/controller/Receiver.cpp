@@ -9,6 +9,7 @@ extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/imgutils.h>
+#include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
 }
 
@@ -22,6 +23,63 @@ namespace {
 constexpr int64_t OpenTimeoutNs = 5'000'000'000;
 constexpr int64_t NoSignalNs = 3'000'000'000; // no picture for this long: connect again
 constexpr int MaxFps = 30;                    // pictures handed to the widget (enough for a monitor)
+
+// Every n-th picture, n from the feed's frame rate (60 → every 2nd): an even cadence, never the uneven
+// one of dropping by the clock.
+int pictureStep(double fps)
+{
+	return fps > MaxFps + 1 ? int(fps / MaxFps + 0.5) : 1;
+}
+
+// Scales a picture down to the widget's size (libswscale: fast, on the receive thread).
+struct Scaler {
+	SwsContext *sws = nullptr;
+	~Scaler() { sws_freeContext(sws); }
+	QImage scale(const uint8_t *const data[], const int linesize[], int w, int h, AVPixelFormat format, const QSize &box)
+	{
+		const QSize out = QSize(w, h).scaled(box, Qt::KeepAspectRatio).expandedTo(QSize(16, 16));
+		sws = sws_getCachedContext(sws, w, h, format, out.width(), out.height(), AV_PIX_FMT_BGRA, SWS_BILINEAR, nullptr,
+					   nullptr, nullptr);
+		if (!sws)
+			return {};
+		QImage image(out, QImage::Format_RGB32);
+		uint8_t *dst[4] = {image.bits(), nullptr, nullptr, nullptr};
+		int stride[4] = {int(image.bytesPerLine()), 0, 0, 0};
+		sws_scale(sws, data, linesize, 0, h, dst, stride);
+		return image;
+	}
+};
+
+// Any sound → 48 kHz stereo float (libswresample), for the speaker.
+struct Resampler {
+	SwrContext *swr = nullptr;
+	int inRate = 0, inChannels = 0, inFormat = -1;
+	std::vector<float> out;
+	~Resampler() { swr_free(&swr); }
+	// Returns the frames written to `out`.
+	int convert(const uint8_t *const *in, int frames, int rate, int channels, AVSampleFormat format)
+	{
+		if (!swr || rate != inRate || channels != inChannels || format != inFormat) {
+			swr_free(&swr);
+			AVChannelLayout inLayout, outLayout = AV_CHANNEL_LAYOUT_STEREO;
+			av_channel_layout_default(&inLayout, channels);
+			if (swr_alloc_set_opts2(&swr, &outLayout, AV_SAMPLE_FMT_FLT, 48000, &inLayout, format, rate, 0, nullptr) < 0 ||
+			    swr_init(swr) < 0) {
+				swr_free(&swr);
+				return 0;
+			}
+			inRate = rate;
+			inChannels = channels;
+			inFormat = format;
+		}
+		const int room = int(swr_get_out_samples(swr, frames)) + 32;
+		if (int(out.size()) < room * 2)
+			out.resize(size_t(room) * 2);
+		uint8_t *dst = reinterpret_cast<uint8_t *>(out.data());
+		const int n = swr_convert(swr, &dst, room, in, frames);
+		return std::max(n, 0);
+	}
+};
 
 // ---- NDI runtime and discovery (shared by every Return widget)
 
@@ -119,7 +177,10 @@ int interruptCallback(void *opaque)
 
 } // namespace
 
-Receiver::Receiver(PictureFn onPicture_, StatusFn onStatus_) : onPicture(std::move(onPicture_)), onStatus(std::move(onStatus_)) {}
+Receiver::Receiver(PictureFn onPicture_, StatusFn onStatus_, AudioFn onAudio_)
+	: onPicture(std::move(onPicture_)), onStatus(std::move(onStatus_)), onAudio(std::move(onAudio_))
+{
+}
 
 Receiver::~Receiver()
 {
@@ -269,10 +330,23 @@ void Receiver::runFfmpeg(const Config &c)
 		return;
 	}
 	dec->flags |= AV_CODEC_FLAG_LOW_DELAY;
+	// The sound, decoded only while it is on.
+	const int audioStream = av_find_best_stream(fmt, AVMEDIA_TYPE_AUDIO, -1, stream, nullptr, 0);
+	const AVCodec *audioCodec = audioStream >= 0 ? avcodec_find_decoder(fmt->streams[audioStream]->codecpar->codec_id) : nullptr;
+	AVCodecContext *audioDec = audioCodec ? avcodec_alloc_context3(audioCodec) : nullptr;
+	if (audioDec && (avcodec_parameters_to_context(audioDec, fmt->streams[audioStream]->codecpar) < 0 ||
+			 avcodec_open2(audioDec, audioCodec, nullptr) < 0))
+		avcodec_free_context(&audioDec);
+	AVRational rate = fmt->streams[stream]->avg_frame_rate;
+	if (rate.num <= 0 || rate.den <= 0)
+		rate = fmt->streams[stream]->r_frame_rate;
+	const int step = rate.num > 0 && rate.den > 0 ? pictureStep(av_q2d(rate)) : 1;
 	AVPacket *pkt = av_packet_alloc();
 	AVFrame *frame = av_frame_alloc();
-	SwsContext *sws = nullptr;
-	int64_t lastShown = 0;
+	Scaler scaler;
+	Resampler resampler;
+	bool shown = false;
+	int64_t count = 0;
 	while (!stopping) {
 		interrupt.deadline = int64_t(os_gettime_ns()) + NoSignalNs;
 		if (srt)
@@ -284,6 +358,17 @@ void Receiver::runFfmpeg(const Config &c)
 			failure = QString::fromUtf8(text);
 			break;
 		}
+		if (pkt->stream_index == audioStream && audioDec && audioOn) {
+			avcodec_send_packet(audioDec, pkt);
+			av_packet_unref(pkt);
+			while (avcodec_receive_frame(audioDec, frame) == 0) {
+				const int n = resampler.convert(frame->extended_data, frame->nb_samples, frame->sample_rate,
+								frame->ch_layout.nb_channels, AVSampleFormat(frame->format));
+				if (n > 0)
+					onAudio(resampler.out.data(), n);
+			}
+			continue;
+		}
 		if (pkt->stream_index != stream) {
 			av_packet_unref(pkt);
 			continue;
@@ -291,27 +376,18 @@ void Receiver::runFfmpeg(const Config &c)
 		avcodec_send_packet(dec, pkt);
 		av_packet_unref(pkt);
 		while (avcodec_receive_frame(dec, frame) == 0) {
-			const int64_t now = int64_t(os_gettime_ns());
-			if (now - lastShown < 1'000'000'000 / MaxFps)
+			if (count++ % step)
 				continue; // a monitor: never more than 30 pictures a second
-			if (!lastShown)
+			if (!shown)
 				onStatus(QString()); // the first picture: the state text goes
-			lastShown = now;
-			const QSize box = wanted();
-			QSize out = QSize(frame->width, frame->height).scaled(box, Qt::KeepAspectRatio);
-			out = out.expandedTo(QSize(16, 16));
-			sws = sws_getCachedContext(sws, frame->width, frame->height, AVPixelFormat(frame->format), out.width(), out.height(),
-						   AV_PIX_FMT_BGRA, SWS_BILINEAR, nullptr, nullptr, nullptr);
-			if (!sws)
-				continue;
-			QImage image(out, QImage::Format_ARGB32);
-			uint8_t *dst[4] = {image.bits(), nullptr, nullptr, nullptr};
-			int stride[4] = {int(image.bytesPerLine()), 0, 0, 0};
-			sws_scale(sws, frame->data, frame->linesize, 0, frame->height, dst, stride);
-			onPicture(image);
+			shown = true;
+			const QImage image = scaler.scale(frame->data, frame->linesize, frame->width, frame->height,
+							  AVPixelFormat(frame->format), wanted());
+			if (!image.isNull())
+				onPicture(image);
 		}
 	}
-	sws_freeContext(sws);
+	avcodec_free_context(&audioDec);
 	av_frame_free(&frame);
 	av_packet_free(&pkt);
 	avcodec_free_context(&dec);
@@ -335,7 +411,7 @@ void Receiver::runNdi(const Config &c)
 	source.p_ndi_name = name.constData();
 	NDIlib_recv_create_v3_t create{};
 	create.source_to_connect_to = source;
-	create.color_format = NDIlib_recv_color_format_BGRX_BGRA;
+	create.color_format = NDIlib_recv_color_format_UYVY_BGRA; // UYVY: the cheapest for the runtime to give
 	create.bandwidth = c.lowQuality ? NDIlib_recv_bandwidth_lowest : NDIlib_recv_bandwidth_highest;
 	create.allow_video_fields = false;
 	create.p_ndi_recv_name = "obsMix Controller";
@@ -343,11 +419,15 @@ void Receiver::runNdi(const Config &c)
 	if (!recv)
 		return;
 	int64_t lastPicture = int64_t(os_gettime_ns());
-	int64_t lastShown = 0;
+	int64_t count = 0;
 	bool shown = false;
+	Scaler scaler;
+	Resampler resampler;
 	while (!stopping) {
 		NDIlib_video_frame_v2_t video{};
-		const NDIlib_frame_type_e type = ndi->recv_capture_v2(recv, &video, nullptr, nullptr, 100);
+		NDIlib_audio_frame_v3_t audio{};
+		// Without an audio frame to fill, the runtime drops the sound itself (nothing decoded).
+		const NDIlib_frame_type_e type = ndi->recv_capture_v3(recv, &video, audioOn ? &audio : nullptr, nullptr, 100);
 		const int64_t now = int64_t(os_gettime_ns());
 		if (type == NDIlib_frame_type_video) {
 			lastPicture = now;
@@ -355,13 +435,29 @@ void Receiver::runNdi(const Config &c)
 				onStatus(QString());
 				shown = true;
 			}
-			if (now - lastShown >= 1'000'000'000 / MaxFps) {
-				lastShown = now;
-				const QImage frame(video.p_data, video.xres, video.yres, video.line_stride_in_bytes, QImage::Format_RGB32);
-				const QSize out = QSize(video.xres, video.yres).scaled(wanted(), Qt::KeepAspectRatio);
-				onPicture(frame.scaled(out, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)); // a copy: the frame is freed next
+			const double fps = video.frame_rate_D > 0 ? double(video.frame_rate_N) / video.frame_rate_D : 30.0;
+			if (count++ % pictureStep(fps) == 0) {
+				const bool uyvy = video.FourCC == NDIlib_FourCC_video_type_UYVY || video.FourCC == NDIlib_FourCC_video_type_UYVA;
+				const uint8_t *data[4] = {video.p_data, nullptr, nullptr, nullptr};
+				const int lines[4] = {video.line_stride_in_bytes, 0, 0, 0};
+				const QImage image = scaler.scale(data, lines, video.xres, video.yres,
+								  uyvy ? AV_PIX_FMT_UYVY422 : AV_PIX_FMT_BGRA, wanted());
+				if (!image.isNull())
+					onPicture(image);
 			}
 			ndi->recv_free_video_v2(recv, &video);
+		}
+		else if (type == NDIlib_frame_type_audio) {
+			if (audio.FourCC == NDIlib_FourCC_audio_type_FLTP && audio.no_channels > 0) {
+				const uint8_t *planes[16] = {};
+				const int channels = std::min(audio.no_channels, 16);
+				for (int ch = 0; ch < channels; ch++)
+					planes[ch] = audio.p_data + size_t(ch) * size_t(audio.channel_stride_in_bytes);
+				const int n = resampler.convert(planes, audio.no_samples, audio.sample_rate, channels, AV_SAMPLE_FMT_FLTP);
+				if (n > 0)
+					onAudio(resampler.out.data(), n);
+			}
+			ndi->recv_free_audio_v3(recv, &audio);
 		}
 		else if (type == NDIlib_frame_type_error)
 			break;

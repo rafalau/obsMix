@@ -19,6 +19,10 @@ target_sources(
     controller/ControlWidget.hpp
     controller/Controls.cpp
     controller/Controls.hpp
+    controller/AudioOut.cpp
+    controller/AudioOut.hpp
+    controller/NetFinder.cpp
+    controller/NetFinder.hpp
     controller/Receiver.cpp
     controller/Receiver.hpp
     controller/State.cpp
@@ -29,6 +33,8 @@ target_sources(
     controller/WidgetsTitle.cpp
     src/FlowLayout.cpp
     src/NdiLoad.cpp
+    src/Onvif.cpp
+    src/Onvif.hpp
     src/NdiLoad.hpp
     src/SrtLink.cpp
     src/SrtLink.hpp
@@ -52,9 +58,10 @@ set_target_properties(obsmix-controller PROPERTIES AUTOMOC ON AUTOUIC OFF AUTORC
 # controller/obs-shim: blog() and os_gettime_ns() without libobs (no libobs DLLs to load or copy).
 target_include_directories(obsmix-controller PRIVATE controller/obs-shim src third_party/ndi)
 # The returns (docs/44): FFmpeg for SRT / RTSP (libsrt comes with FFmpeg's DLLs); the NDI runtime is loaded at run time.
-find_package(FFmpeg REQUIRED COMPONENTS avformat avcodec avutil swscale)
-target_link_libraries(obsmix-controller PRIVATE Qt6::Widgets Qt6::Svg Qt6::Network FFmpeg::avformat FFmpeg::avcodec
-                                                FFmpeg::avutil FFmpeg::swscale)
+find_package(FFmpeg REQUIRED COMPONENTS avformat avcodec avutil swscale swresample)
+find_package(Qt6 REQUIRED COMPONENTS Multimedia)
+target_link_libraries(obsmix-controller PRIVATE Qt6::Widgets Qt6::Svg Qt6::Network Qt6::Multimedia FFmpeg::avformat FFmpeg::avcodec
+                                                FFmpeg::avutil FFmpeg::swscale FFmpeg::swresample)
 if(OS_WINDOWS)
   target_link_libraries(obsmix-controller PRIVATE ws2_32)
 endif()
@@ -67,3 +74,15 @@ set_target_properties(
              OUTPUT_NAME obsmix-controller
              RUNTIME_OUTPUT_DIRECTORY "${OBS_OUTPUT_DIR}/$<CONFIG>/${OBS_EXECUTABLE_DESTINATION}")
 install(TARGETS obsmix-controller RUNTIME DESTINATION "${OBS_EXECUTABLE_DESTINATION}" COMPONENT Runtime)
+
+# The returns' sound (QAudioSink): Qt Multimedia and its Windows plugin next to the exe (obsMix itself does not use them).
+if(OS_WINDOWS)
+  add_custom_command(
+    TARGET obsmix-controller
+    POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::Multimedia>" "$<TARGET_FILE_DIR:obsmix-controller>"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:obsmix-controller>/multimedia"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE_DIR:Qt6::Multimedia>/../plugins/multimedia/windowsmediaplugin.dll"
+            "$<TARGET_FILE_DIR:obsmix-controller>/multimedia"
+    VERBATIM)
+endif()

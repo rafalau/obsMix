@@ -1,5 +1,8 @@
-﻿// Return: obsMix's Output (or any feed) watched here over NDI, SRT or RTSP (Receiver).
+// Return: obsMix's Output (or any feed) watched here over NDI, SRT or RTSP (Receiver).
+#include "AudioOut.hpp"
 #include "Connection.hpp"
+#include "Icons.hpp"
+#include "NetFinder.hpp"
 #include "Controls.hpp"
 #include "PageDialog.hpp"
 #include "Receiver.hpp"
@@ -9,6 +12,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPainter>
 #include <QPushButton>
 #include <QSpinBox>
@@ -16,6 +20,7 @@
 #include <QTimer>
 
 #include <memory>
+#include <mutex>
 
 namespace {
 
@@ -63,13 +68,45 @@ public:
 		screen = new Screen(this);
 		bodyLayout()->setContentsMargins(2, 2, 2, 2);
 		bodyLayout()->addWidget(screen, 1);
+		// The sound: always off when the page opens; on only for an operator who needs to hear it.
+		sound = new QPushButton(this);
+		sound->setCheckable(true);
+		sound->setFocusPolicy(Qt::NoFocus);
+		connect(sound, &QPushButton::toggled, this, &ReturnWidget::setSound);
+		auto *bar = new QHBoxLayout;
+		bar->setContentsMargins(4, 2, 4, 2);
+		bar->addStretch(1);
+		bar->addWidget(sound);
+		bodyLayout()->addLayout(bar);
+		showSound();
+		audio = new AudioOut(this);
+		// Pictures: only the newest is kept; the interface is called again only once it took the last one
+		// (never a queue of old pictures behind a busy moment).
 		receiver = std::make_unique<Receiver>(
-			[this](const QImage &image) { QMetaObject::invokeMethod(this, [this, image] { screen->setPicture(image); }, Qt::QueuedConnection); },
-			[this](const QString &text) { QMetaObject::invokeMethod(this, [this, text] { screen->setStatus(text); }, Qt::QueuedConnection); });
+			[this](const QImage &image) {
+				{
+					std::lock_guard<std::mutex> l(pictureLock);
+					latest = image;
+				}
+				if (!picturePending.exchange(true))
+					QMetaObject::invokeMethod(this, [this] { takePicture(); }, Qt::QueuedConnection);
+			},
+			[this](const QString &text) { QMetaObject::invokeMethod(this, [this, text] { screen->setStatus(text); }, Qt::QueuedConnection); },
+			[this](const float *samples, int frames) { audio->push(samples, frames); });
 		setCaption(tr("Return"));
 		screen->setStatus(tr("Choose the feed in Edit > Properties"));
 	}
-	~ReturnWidget() override { receiver.reset(); } // its thread ends before the widget goes
+	~ReturnWidget() override
+	{
+		receiver.reset(); // its thread ends before the widget goes
+		audio->stop();
+	}
+	QVector<DeckAction> deckActions() const override { return {{QStringLiteral("sound"), tr("Sound on / off")}}; }
+	void deckPress(const QString &action) override
+	{
+		if (action == QLatin1String("sound"))
+			sound->toggle();
+	}
 	QSize defaultSize() const override { return {480, 300}; }
 
 protected:
@@ -182,10 +219,47 @@ protected:
 
 		// RTSP
 		auto *rtspPage = new FormPage(stack);
+		// Found on the network: obsMix Outputs served over RTSP (always listening) and, after Search cameras,
+		// ONVIF cameras. Picking one fills the address; any address can be typed too.
+		auto *found = new QListWidget(rtspPage);
+		found->setFixedHeight(130);
+		found->setMinimumWidth(280);
 		auto *url = new QLineEdit(config.url, rtspPage);
 		url->setPlaceholderText(QStringLiteral("rtsp://<IP>:8554/output1"));
+		auto *searchCameras = new QPushButton(tr("Search cameras"), rtspPage);
+		auto fill = [found, searchCameras, url] {
+			NetFinder *finder = NetFinder::instance();
+			QSignalBlocker block(found);
+			found->clear();
+			const QVector<NetFinder::Feed> feeds = finder->rtspFeeds();
+			for (const NetFinder::Feed &f : feeds) {
+				auto *item = new QListWidgetItem(f.label, found);
+				item->setData(Qt::UserRole, f.url);
+				if (f.url == url->text().trimmed())
+					found->setCurrentItem(item);
+			}
+			if (feeds.isEmpty()) {
+				auto *item = new QListWidgetItem(finder->searching() ? tr("Searching...") : tr("Nothing found yet"), found);
+				item->setFlags(Qt::NoItemFlags);
+			}
+			searchCameras->setEnabled(!finder->searching());
+			searchCameras->setText(finder->searching() ? tr("Searching...") : tr("Search cameras"));
+		};
+		fill();
+		connect(NetFinder::instance(), &NetFinder::feedsChanged, found, fill);
+		connect(searchCameras, &QPushButton::clicked, found, [] { NetFinder::instance()->searchCameras(); });
+		connect(found, &QListWidget::currentItemChanged, url, [url](QListWidgetItem *item) {
+			if (item && !item->data(Qt::UserRole).toString().isEmpty())
+				url->setText(item->data(Qt::UserRole).toString());
+		});
+		rtspPage->addRow(tr("On the network:"), found);
+		auto *searchRow = new QHBoxLayout;
+		searchRow->addWidget(searchCameras);
+		searchRow->addStretch(1);
+		rtspPage->addRow(QString(), searchRow);
 		rtspPage->addRow(tr("Address:"), url);
-		rtspPage->addNote(tr("obsMix's RTSP output: rtsp://<obsMix IP>:8554/output1 (to output4)."));
+		rtspPage->addNote(tr("obsMix computers on the network show here the Outputs they send over RTSP (Settings > Outputs). "
+				     "Search cameras looks for IP cameras (ONVIF)."));
 		stack->addWidget(rtspPage);
 
 		stack->setCurrentIndex(kind->currentIndex());
@@ -206,7 +280,43 @@ protected:
 	}
 
 private:
+	void takePicture()
+	{
+		QImage image;
+		{
+			std::lock_guard<std::mutex> l(pictureLock);
+			image.swap(latest);
+		}
+		picturePending = false;
+		if (!image.isNull())
+			screen->setPicture(image);
+	}
+	void setSound(bool on)
+	{
+		if (on && !audio->start()) {
+			QSignalBlocker block(sound);
+			sound->setChecked(false);
+			on = false;
+		}
+		if (!on)
+			audio->stop();
+		receiver->setAudio(on);
+		showSound();
+	}
+	void showSound()
+	{
+		const bool on = sound->isChecked();
+		sound->setIcon(Icons::icon(on ? Icons::Glyph::Speaker : Icons::Glyph::SpeakerMuted));
+		sound->setText(on ? tr("Sound on") : tr("Sound off"));
+		sound->setStyleSheet(on ? QStringLiteral("QPushButton { background: #1E7D3A; color: white; }") : QString());
+	}
+
 	Screen *screen;
+	QPushButton *sound;
+	AudioOut *audio;
+	std::mutex pictureLock;
+	QImage latest;
+	std::atomic<bool> picturePending{false};
 	std::unique_ptr<Receiver> receiver;
 	Receiver::Config config;
 };

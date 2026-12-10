@@ -31,12 +31,15 @@ public:
 	// Called on the receive thread: a new picture, or the state in words ("Connecting...", "No signal").
 	using PictureFn = std::function<void(const QImage &picture)>;
 	using StatusFn = std::function<void(const QString &status)>;
+	// Called on the receive thread while the sound is on: 48 kHz stereo float, interleaved.
+	using AudioFn = std::function<void(const float *samples, int frames)>;
 
-	Receiver(PictureFn onPicture, StatusFn onStatus);
+	Receiver(PictureFn onPicture, StatusFn onStatus, AudioFn onAudio);
 	~Receiver();
 	void start(const Config &config);
 	void stop();
 	void setSize(const QSize &size); // the size pictures are scaled to (any thread)
+	void setAudio(bool on) { audioOn = on; } // off by default: only decoded while someone listens
 
 	// NDI sources on the network now (found on a thread of its own; empty at first).
 	static QStringList ndiSources();
@@ -50,6 +53,8 @@ private:
 
 	PictureFn onPicture;
 	StatusFn onStatus;
+	AudioFn onAudio;
+	std::atomic<bool> audioOn{false};
 	std::thread worker;
 	std::atomic<bool> stopping{false};
 	mutable std::mutex sizeMutex;

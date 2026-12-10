@@ -43,16 +43,31 @@ e também como arquivo `.obsmixctl` (JSON) por New/Open/Save/Save As.
 
 ## Retornos (NDI, SRT, RTSP)
 
-`Receiver` recebe e decodifica numa thread própria, entrega no máximo 30 imagens por segundo já no tamanho do widget
-(a interface só desenha) e reconecta sozinho quando o sinal cai (sem imagem por 3 s → conecta de novo, 1 s entre
-tentativas). Reaproveita o que o obsMix já tem:
+`Receiver` recebe e decodifica numa thread própria e reconecta sozinho quando o sinal cai (sem imagem por 3 s →
+conecta de novo, 1 s entre tentativas). Imagem:
+
+- no máximo 30 por segundo, tirando quadros **por contagem** (60 → um sim, um não), nunca pelo relógio: ritmo
+  regular. Medido com NDI 1080p60 de teste: 30,1 imagens/s, intervalo 33 ms (máx. 38 ms);
+- reduzida ao tamanho do widget com libswscale (bilinear) na thread de recepção; o NDI chega em UYVY (o mais barato
+  para o runtime);
+- só a imagem mais nova espera a interface (nunca uma fila de imagens velhas).
+
+Reaproveita o que o obsMix já tem:
 
 - **NDI**: o carregamento do runtime saiu do `Ndi.cpp` para `app/src/NdiLoad.cpp` (mesmo código nos dois programas,
-  recepção por TCP no Windows); lista de fontes achadas na rede, atualizada sozinha; opção de qualidade menor
-  (stream de prévia do NDI).
+  recepção por TCP no Windows); lista de fontes achadas na rede, atualizada sozinha; opção de qualidade menor.
 - **SRT**: `SrtLink` (o mesmo das entradas SRT e do obsMix Link), caller ou listener, latência, senha; o MPEG-TS vai ao
   FFmpeg por AVIO próprio, como no `RtspSource`.
-- **RTSP**: FFmpeg com as opções de baixo atraso da fonte RTSP (`rtsp://IP:8554/output1`, docs/34).
+- **RTSP**: FFmpeg com as opções de baixo atraso da fonte RTSP. **Busca na rede** (`NetFinder`): o obsMix anuncia no
+  broadcast do obsMix Link (UDP 29799, a cada 2 s) a porta RTSP e as saídas com RTSP ligado (`rtsp`, `rtspOutputs` em
+  `Engine::linkInfo`); o Controller lista "Computador - Output N (o que mostra)" e um clique preenche o endereço.
+  **Search cameras** procura câmeras IP por ONVIF (`Onvif.cpp`, a mesma busca do Add Input > RTSP).
+
+**Som**: desligado sempre que a página abre; o botão **Sound off/on** embaixo da imagem (ou a tecla do Stream Deck,
+ação "Sound on / off") liga para quem precisa ouvir de longe. Só decodifica o áudio enquanto ligado (no NDI o runtime
+nem entrega o som). `AudioOut`: 48 kHz estéreo float, anel curto (no máximo 150 ms na fila, para não atrasar da
+imagem), silêncio quando falta, `QAudioSink` (Qt Multimedia, copiado para junto do exe no Windows). Medido com o tom
+do servidor RTSP de teste: 175 blocos seguidos sem falta.
 
 O Controller não carrega a libobs: `app/controller/obs-shim/util/{base,platform}.h` dão `blog()` e `os_gettime_ns()`
 ao código dividido. Assim ele também compila mesmo com o obsMix aberto (não copia as DLLs da libobs).
@@ -75,4 +90,8 @@ No Linux é instalado pelo `cmake --install` junto com o obsMix (não testado no
 - Text List mandando linha aos campos de um título; Timer pelo `/deck`; plugin com um Stream Deck simulado.
 - Retorno RTSP (servidor de teste) e SRT (FFmpeg como listener): imagem; o SRT volta sozinho quando o envio para e
   recomeça.
-- **Não testado**: retorno NDI recebendo imagem (não havia fonte NDI na rede), Stream Deck de verdade, Linux.
+- Retorno NDI com fonte de teste 1080p60 (barra andando): fluido, medido acima.
+- Busca RTSP com um anúncio simulado de obsMix (saídas 1 e 4): lista, clique preenche, OK conecta.
+- Som pelo RTSP de teste (medido sem tocar no alto-falante).
+- **Não testado**: Search cameras com câmera ONVIF de verdade, anúncio de um obsMix real com RTSP ligado (só
+  simulado), Stream Deck de verdade, Linux.

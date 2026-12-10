@@ -1,6 +1,7 @@
 // obsMix Controller: a page of widgets (buttons, title texts, score, timer, lists, volume, T-Bar) that
 // drives obsMix through its API (docs/44). A program of its own: it runs on this computer or another.
 #include "ControllerWindow.hpp"
+#include "NetFinder.hpp"
 #include "Theme.hpp"
 
 #include <QApplication>
@@ -32,6 +33,7 @@ int main(int argc, char **argv)
 	app.installEventFilter(new NoToolTips);
 	QApplication::setWindowIcon(QIcon(QStringLiteral(":/controller/logo.svg")));
 
+	NetFinder::instance(); // listens for obsMix computers from the start (their RTSP Outputs, docs/44)
 	ControllerWindow window;
 	// A page given on the command line (a double click on a .obsmixctl file).
 	const QStringList args = QApplication::arguments();

@@ -165,6 +165,13 @@ QByteArray Engine::linkInfo() const
 		outputs.append(shows);
 	}
 	o["outputs"] = outputs;
+	// The Outputs served over RTSP now (docs/34): the obsMix Controller lists them as returns (docs/44).
+	QJsonArray rtspOutputs;
+	for (int i = 0; i < NetOutputSettings::Count; i++)
+		if (netConfig.outputs[size_t(i)].rtsp)
+			rtspOutputs.append(i + 1);
+	o["rtsp"] = netConfig.rtspPort;
+	o["rtspOutputs"] = rtspOutputs;
 	QJsonArray buses;
 	for (int b = 0; b < AudioEngine::BusCount; b++)
 		if (audioEngine && audioEngine->bus(b).enabled)
