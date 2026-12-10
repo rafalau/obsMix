@@ -30,7 +30,7 @@ int main(int argc, char **argv)
 	QApplication::setStyle(QStringLiteral("Fusion"));
 	app.setStyleSheet(Theme::styleSheet());
 	app.installEventFilter(new NoToolTips);
-	QApplication::setWindowIcon(QIcon(QStringLiteral(":/obsmix/logo.svg")));
+	QApplication::setWindowIcon(QIcon(QStringLiteral(":/controller/logo.svg")));
 
 	ControllerWindow window;
 	// A page given on the command line (a double click on a .obsmixctl file).

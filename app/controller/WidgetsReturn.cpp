@@ -161,7 +161,8 @@ protected:
 
 		// SRT
 		auto *srtPage = new FormPage(stack);
-		auto *host = new QLineEdit(config.host.isEmpty() ? connection->host() : config.host, srtPage);
+		auto *host = new QLineEdit(config.host, srtPage);
+		host->setPlaceholderText(tr("obsMix's IP (empty with Listener)"));
 		auto *port = new QSpinBox(srtPage);
 		port->setRange(1, 65535);
 		port->setValue(config.port);
@@ -181,7 +182,8 @@ protected:
 
 		// RTSP
 		auto *rtspPage = new FormPage(stack);
-		auto *url = new QLineEdit(config.url.isEmpty() ? QStringLiteral("rtsp://%1:8554/output1").arg(connection->host()) : config.url, rtspPage);
+		auto *url = new QLineEdit(config.url, rtspPage);
+		url->setPlaceholderText(QStringLiteral("rtsp://<IP>:8554/output1"));
 		rtspPage->addRow(tr("Address:"), url);
 		rtspPage->addNote(tr("obsMix's RTSP output: rtsp://<obsMix IP>:8554/output1 (to output4)."));
 		stack->addWidget(rtspPage);

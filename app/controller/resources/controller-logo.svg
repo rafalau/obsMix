@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- obsMix Controller logo: original artwork. The obsMix badge in violet holding three faders (a control
+       surface): Preview orange, Output green, on-air red. -->
+  <defs>
+    <radialGradient id="badge" cx="42%" cy="34%" r="70%">
+      <stop offset="0" stop-color="#6B4FD8"/>
+      <stop offset="1" stop-color="#21154A"/>
+    </radialGradient>
+  </defs>
+  <circle cx="128" cy="128" r="122" fill="url(#badge)"/>
+  <circle cx="128" cy="128" r="111" fill="none" stroke="#9D86F5" stroke-width="7" opacity="0.7"/>
+  <rect x="78" y="62" width="12" height="132" rx="6" fill="#120B2A"/>
+  <rect x="122" y="62" width="12" height="132" rx="6" fill="#120B2A"/>
+  <rect x="166" y="62" width="12" height="132" rx="6" fill="#120B2A"/>
+  <rect x="62" y="138" width="44" height="26" rx="8" fill="#FF9A1F"/>
+  <rect x="106" y="86" width="44" height="26" rx="8" fill="#2BC85E"/>
+  <rect x="150" y="118" width="44" height="26" rx="8" fill="#E0242B"/>
+</svg>

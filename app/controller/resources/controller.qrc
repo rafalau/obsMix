@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/controller">
+    <file alias="logo.svg">controller-logo.svg</file>
+  </qresource>
+</RCC>

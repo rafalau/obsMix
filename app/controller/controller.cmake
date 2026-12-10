@@ -41,10 +41,11 @@ target_sources(
     src/Widgets.cpp
     src/Widgets.hpp
     resources/obsmix.qrc
+    controller/resources/controller.qrc
 )
 
-if(OS_WINDOWS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/resources/obsmix.ico")
-  target_sources(obsmix-controller PRIVATE resources/obsmix.rc)
+if(OS_WINDOWS)
+  target_sources(obsmix-controller PRIVATE controller/resources/controller.rc)
 endif()
 
 set_target_properties(obsmix-controller PROPERTIES AUTOMOC ON AUTOUIC OFF AUTORCC ON)

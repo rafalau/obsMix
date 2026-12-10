@@ -1,0 +1,2 @@
+// obsMix Controller icon (Explorer, taskbar, shortcuts): its own, so it is not mistaken for obsMix.
+IDI_ICON1 ICON "controller.ico"

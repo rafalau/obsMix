@@ -7,6 +7,9 @@ pela API (docs/15).
 Código: `app/controller/` (alvo em `app/controller/controller.cmake`, incluído no fim do `app/CMakeLists.txt`).
 Usa do app: `Theme`, `Icons`, `PageDialog`, `Widgets`, `FlowLayout`, `NdiLoad`, `SrtLink`.
 
+Ícone próprio (badge violeta com três faders, `app/controller/resources/`), para não confundir com o obsMix.
+Nenhum retorno vem pronto: o operador adiciona os que quiser (Add Widget > Return); os campos começam vazios.
+
 ## Sincronismo (sempre igual ao obsMix)
 
 - `Connection` lê `GET /api` (XML de estado) a cada 250 ms, sem empilhar pedidos; 3 falhas seguidas → OFFLINE em
