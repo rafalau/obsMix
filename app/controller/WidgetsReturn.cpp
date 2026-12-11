@@ -19,6 +19,7 @@
 #include <QStackedWidget>
 #include <QTimer>
 
+#include <functional>
 #include <memory>
 #include <mutex>
 
@@ -28,9 +29,12 @@ namespace {
 class Screen : public QWidget {
 public:
 	explicit Screen(QWidget *parent) : QWidget(parent) { setMinimumSize(160, 90); }
+	std::function<void(const QSize &)> resized; // its size in real pixels, for the receiver to scale to
 	void setPicture(const QImage &image)
 	{
 		picture = image;
+		// Made for real pixels: drawn one to one on a scaled screen (125 %, 150 %), not blown up.
+		picture.setDevicePixelRatio(devicePixelRatioF());
 		update();
 	}
 	void setStatus(const QString &text)
@@ -47,13 +51,20 @@ protected:
 		QPainter p(this);
 		p.fillRect(rect(), Qt::black);
 		if (!picture.isNull()) {
-			const QSize s = picture.size().scaled(size(), Qt::KeepAspectRatio);
+			p.setRenderHint(QPainter::SmoothPixmapTransform);
+			const QSize s = picture.deviceIndependentSize().toSize().scaled(size(), Qt::KeepAspectRatio);
 			p.drawImage(QRect(QPoint((width() - s.width()) / 2, (height() - s.height()) / 2), s), picture);
 		}
 		if (!status.isEmpty()) {
 			p.setPen(QColor(0xA3, 0xAB, 0xBA));
 			p.drawText(rect().adjusted(8, 8, -8, -8), Qt::AlignCenter | Qt::TextWordWrap, status);
 		}
+	}
+
+	void resizeEvent(QResizeEvent *) override
+	{
+		if (resized)
+			resized(size() * devicePixelRatioF());
 	}
 
 private:
@@ -66,6 +77,10 @@ public:
 	ReturnWidget(Connection *c, QWidget *parent) : ControlWidget(Kind::Return, c, parent)
 	{
 		screen = new Screen(this);
+		screen->resized = [this](const QSize &s) {
+			if (receiver)
+				receiver->setSize(s);
+		};
 		bodyLayout()->setContentsMargins(2, 2, 2, 2);
 		bodyLayout()->addWidget(screen, 1);
 		// The sound: always off when the page opens; on only for an operator who needs to hear it.
@@ -110,11 +125,6 @@ public:
 	QSize defaultSize() const override { return {480, 300}; }
 
 protected:
-	void resizeEvent(QResizeEvent *event) override
-	{
-		ControlWidget::resizeEvent(event);
-		receiver->setSize(screen->size() * devicePixelRatioF());
-	}
 	bool configured() const
 	{
 		return config.kind == Receiver::Kind::Ndi ? !config.ndiName.isEmpty()

@@ -34,6 +34,14 @@ Testado: redes desta máquina listadas (Ethernet e ZeroTier); obsMix falso no WS
 busca em ~10 s; obsMix desta máquina listado uma vez; ligação pelo IP da rede local (CONNECTED); IP que não existe →
 OFFLINE e a barra de baixo diz onde procurou. Não testado com um segundo computador nem pela ZeroTier.
 
+## Qualidade da imagem dos retornos
+
+A imagem é reduzida no tamanho real da tela do retorno, em pixels de verdade (com a escala do Windows, 125/150 %),
+avisado pela própria tela quando muda de tamanho (antes o tamanho podia ficar o do começo, pequeno, e a imagem era
+esticada: saía borrada e quadriculada mesmo com NDI em qualidade alta). Redução por média de área (`SWS_AREA`),
+ampliação bicúbica; desenhada um para um (`setDevicePixelRatio`). Vale para NDI, SRT e RTSP. Medido com um NDI de
+teste 1080p cheio de texto: texto de 24 px legível, antes borrado.
+
 ## Sincronismo (sempre igual ao obsMix)
 
 - `Connection` lê `GET /api` (XML de estado) a cada 250 ms, sem empilhar pedidos; 3 falhas seguidas → OFFLINE em

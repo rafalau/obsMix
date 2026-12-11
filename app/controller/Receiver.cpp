@@ -31,15 +31,17 @@ int pictureStep(double fps)
 	return fps > MaxFps + 1 ? int(fps / MaxFps + 0.5) : 1;
 }
 
-// Scales a picture down to the widget's size (libswscale: fast, on the receive thread).
+// Scales a picture to the widget's size in real pixels (libswscale, on the receive thread). Area averaging
+// when shrinking (bilinear left 1080p shrunk to a small screen jagged and soft), bicubic when enlarging.
 struct Scaler {
 	SwsContext *sws = nullptr;
 	~Scaler() { sws_freeContext(sws); }
 	QImage scale(const uint8_t *const data[], const int linesize[], int w, int h, AVPixelFormat format, const QSize &box)
 	{
 		const QSize out = QSize(w, h).scaled(box, Qt::KeepAspectRatio).expandedTo(QSize(16, 16));
-		sws = sws_getCachedContext(sws, w, h, format, out.width(), out.height(), AV_PIX_FMT_BGRA, SWS_BILINEAR, nullptr,
-					   nullptr, nullptr);
+		const int how = out.width() < w ? SWS_AREA : SWS_BICUBIC;
+		sws = sws_getCachedContext(sws, w, h, format, out.width(), out.height(), AV_PIX_FMT_BGRA, how | SWS_ACCURATE_RND,
+					   nullptr, nullptr, nullptr);
 		if (!sws)
 			return {};
 		QImage image(out, QImage::Format_RGB32);
