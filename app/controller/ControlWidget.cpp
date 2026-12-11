@@ -353,7 +353,7 @@ void ControlWidget::load(const QJsonObject &o)
 	setGeometry(o.value(QStringLiteral("x")).toInt(), o.value(QStringLiteral("y")).toInt(),
 		    std::max(80, o.value(QStringLiteral("w")).toInt(size.width())),
 		    std::max(60, o.value(QStringLiteral("h")).toInt(size.height())));
-	if (o.contains(QStringLiteral("header")))
+	if (o.contains(QStringLiteral("header")) && offersNameBar())
 		setHeaderShown(o.value(QStringLiteral("header")).toBool(true));
 	loadOwn(o);
 	tallyShown = -1;
@@ -400,13 +400,17 @@ void ControlWidget::buildProperties(FormPage *page, ApplyList &apply, PageList &
 	row->addWidget(colourButton, 1);
 	row->addWidget(reset);
 	page->addRow(tr("Colour:"), row);
-	auto *headerBox = new QCheckBox(tr("Show the name bar"), page);
-	headerBox->setChecked(showHeader);
-	page->addField(headerBox);
+	QCheckBox *headerBox = nullptr;
+	if (offersNameBar()) {
+		headerBox = new QCheckBox(tr("Show the name bar"), page);
+		headerBox->setChecked(showHeader);
+		page->addField(headerBox);
+	}
 	page->addSpacing();
 
 	apply.push_back([this, nameEdit, chosen, headerBox] {
-		setHeaderShown(headerBox->isChecked());
+		if (headerBox)
+			setHeaderShown(headerBox->isChecked());
 		setCaption(nameEdit->text().trimmed().isEmpty() ? kindName(widgetKind) : nameEdit->text().trimmed());
 		colour = *chosen;
 		tallyShown = -1;

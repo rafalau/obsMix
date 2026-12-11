@@ -16,16 +16,22 @@ Nenhum retorno vem pronto: o operador adiciona os que quiser (Add Widget > Retur
 
 O botão em cima (`CONNECTED · <nome>` / `OFFLINE · <endereço>`) abre a janela **Connection**:
 
-- **obsMix on the network**: cada obsMix aberto aparece sozinho, pelo anúncio do obsMix Link (UDP 29799, a cada 2 s,
-  com nome, porta da API e saídas RTSP; `NetFinder`). Uma linha por obsMix (pelo id): o desta máquina vira
-  127.0.0.1 (era ouvido uma vez por placa de rede); um obsMix ouvido pela rede local e pela ZeroTier fica com o
-  endereço que já estava em uso enquanto ele continuar sendo ouvido. Clique preenche, duplo clique conecta.
+- **obsMix on the network**, por rede: THIS COMPUTER, depois cada rede deste computador (placa de rede ou ZeroTier,
+  com o endereço dele nela) e os obsMix achados nela, ELSEWHERE (ouvidos fora dessas redes) e USED BEFORE. Duas
+  formas de achar (`NetFinder`): o anúncio do obsMix Link (UDP 29799, a cada 2 s) e a **busca** ao abrir a janela
+  (e em Search again): cada endereço de cada rede recebe uma batida TCP na porta da API (8088 e a digitada; 0,8 s,
+  96 de cada vez) e quem responde é perguntado em `/api/link/info`. Assim aparece mesmo onde broadcast não passa
+  (ZeroTier que bloqueia, VPN). Redes maiores que /22 (ZeroTier /16) são buscadas só no /24 deste computador.
+  Placas virtuais do Windows (vEthernet: WSL/Hyper-V) e pontes do Docker ficam fora. Obsmix achado pela busca é
+  perguntado de novo a cada 3 s (some 10 s depois de fechar). Uma linha por obsMix (pelo id): o desta máquina vira
+  127.0.0.1. Clique preenche, duplo clique conecta.
 - Endereços usados antes (até 8, `recentHosts`), em cinza: para uma ZeroTier que não deixa passar broadcast, basta
   digitar o IP ZeroTier uma vez.
 - Endereço e porta digitados; **Connect** salva e passa a usar. A API do obsMix escuta em todas as placas (8088);
   no outro computador o firewall precisa deixar o obsMix entrar (o instalador cria a regra).
 
-Testado: obsMix desta máquina listado uma vez; ligação pelo IP da rede local (CONNECTED); IP que não existe →
+Testado: redes desta máquina listadas (Ethernet e ZeroTier); obsMix falso no WSL (só HTTP, sem anúncio) achado pela
+busca em ~10 s; obsMix desta máquina listado uma vez; ligação pelo IP da rede local (CONNECTED); IP que não existe →
 OFFLINE e a barra de baixo diz onde procurou. Não testado com um segundo computador nem pela ZeroTier.
 
 ## Sincronismo (sempre igual ao obsMix)

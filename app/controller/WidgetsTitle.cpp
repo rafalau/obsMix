@@ -85,6 +85,7 @@ public:
 		tallyChanged();
 	}
 	QSize defaultSize() const override { return {140, 80}; }
+	bool offersNameBar() const override { return false; }
 	QVector<DeckAction> deckActions() const override { return {{QStringLiteral("press"), tr("Press")}}; }
 	void deckPress(const QString &) override { Actions::run(connection, actions); }
 

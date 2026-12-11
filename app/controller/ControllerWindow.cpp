@@ -27,6 +27,8 @@
 #include <QNetworkInterface>
 #include <QSignalBlocker>
 #include <QHostAddress>
+#include <QScrollBar>
+#include <QFont>
 #include <QMenu>
 #include <QMutex>
 #include <QPushButton>
@@ -283,15 +285,35 @@ void ControllerWindow::showConnection()
 	// obsMix computers heard on the network (obsMix Link's announcement: local network and ZeroTier),
 	// then the addresses used before. A click fills the address, a double click connects.
 	auto *found = new QListWidget(page);
-	found->setMinimumHeight(200);
+	found->setMinimumHeight(320);
 	found->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 	const QStringList recent = QSettings().value(QStringLiteral("recentHosts")).toStringList();
+	// By network: this computer, then every network it is on (local, ZeroTier, VPN) with the obsMix found in it,
+	// then the ones heard elsewhere and the addresses used before.
 	auto fill = [found, recent, host, port] {
 		QSignalBlocker block(found);
+		const int scroll = found->verticalScrollBar()->value();
 		found->clear();
+		NetFinder *finder = NetFinder::instance();
+		const bool searching = finder->searchingNetworks();
 		QStringList listed;
+		const auto header = [&](const QString &text) {
+			auto *item = new QListWidgetItem(text, found);
+			item->setFlags(Qt::NoItemFlags);
+			QFont f = found->font();
+			f.setBold(true);
+			f.setPointSizeF(f.pointSizeF() * 0.85);
+			item->setFont(f);
+			item->setForeground(QColor(0x8B, 0x6C, 0xFF));
+			item->setSizeHint(QSize(0, 34));
+		};
+		const auto note = [&](const QString &text) {
+			auto *item = new QListWidgetItem(QStringLiteral("      ") + text, found);
+			item->setFlags(Qt::NoItemFlags);
+			item->setForeground(QColor(0x7A, 0x82, 0x92));
+		};
 		const auto add = [&](const QString &label, const QString &address, int apiPort, bool live) {
-			auto *item = new QListWidgetItem(label, found);
+			auto *item = new QListWidgetItem(QStringLiteral("      ") + label, found);
 			item->setData(Qt::UserRole, address);
 			item->setData(Qt::UserRole + 1, apiPort);
 			item->setForeground(live ? QColor(0xFF, 0xFF, 0xFF) : QColor(0xA3, 0xAB, 0xBA));
@@ -299,24 +321,69 @@ void ControllerWindow::showConnection()
 				found->setCurrentItem(item);
 			listed << QStringLiteral("%1:%2").arg(address).arg(apiPort);
 		};
-		for (const NetFinder::ObsMix &m : NetFinder::instance()->obsMixes()) {
-			const bool here = m.host == QLatin1String("127.0.0.1");
-			add(QStringLiteral("%1   %2%3").arg(m.name, m.host, here ? tr("   (this computer)") : QString()), m.host, m.apiPort, true);
+		const QVector<NetFinder::ObsMix> all = finder->obsMixes();
+		QVector<bool> shown(all.size(), false);
+
+		header(tr("THIS COMPUTER"));
+		bool here = false;
+		for (int i = 0; i < all.size(); i++)
+			if (all[i].host == QLatin1String("127.0.0.1")) {
+				add(QStringLiteral("%1   127.0.0.1").arg(all[i].name), all[i].host, all[i].apiPort, true);
+				shown[i] = here = true;
+			}
+		if (!here)
+			note(tr("obsMix is not open on this computer"));
+
+		for (const NetFinder::Network &n : finder->networks()) {
+			header(QStringLiteral("%1   ·   %2   ·   %3")
+				       .arg(n.zeroTier ? tr("ZEROTIER") : tr("NETWORK"), n.name, tr("this computer is %1").arg(n.address)));
+			bool any = false;
+			for (int i = 0; i < all.size(); i++)
+				if (!shown[i] && NetFinder::inRange(all[i].host, n.range)) {
+					add(QStringLiteral("%1   %2").arg(all[i].name, all[i].host), all[i].host, all[i].apiPort, true);
+					shown[i] = any = true;
+				}
+			if (!any)
+				note(searching ? tr("Searching %1...").arg(n.range) : tr("No obsMix in %1").arg(n.range));
 		}
+
+		bool other = false;
+		for (int i = 0; i < all.size(); i++)
+			if (!shown[i]) {
+				if (!other)
+					header(tr("ELSEWHERE"));
+				other = true;
+				add(QStringLiteral("%1   %2").arg(all[i].name, all[i].host), all[i].host, all[i].apiPort, true);
+			}
+
+		bool before = false;
 		for (const QString &r : recent) {
 			const int colon = r.lastIndexOf(QLatin1Char(':'));
 			const QString address = colon > 0 ? r.left(colon) : r;
 			const int apiPort = colon > 0 ? r.mid(colon + 1).toInt() : 8088;
-			if (!listed.contains(QStringLiteral("%1:%2").arg(address).arg(apiPort)))
-				add(tr("%1   (used before)").arg(r), address, apiPort, false);
+			if (listed.contains(QStringLiteral("%1:%2").arg(address).arg(apiPort)))
+				continue;
+			if (!before)
+				header(tr("USED BEFORE"));
+			before = true;
+			add(r, address, apiPort, false);
 		}
-		if (found->count() == 0) {
-			auto *item = new QListWidgetItem(tr("No obsMix heard yet: open obsMix on the other computer, or type its IP below"), found);
-			item->setFlags(Qt::NoItemFlags);
-		}
+		found->verticalScrollBar()->setValue(scroll);
 	};
 	fill();
 	connect(NetFinder::instance(), &NetFinder::feedsChanged, found, fill);
+	auto *again = new QPushButton(tr("Search again"), page);
+	auto *searchState = new QLabel(page);
+	searchState->setStyleSheet(QStringLiteral("color: #A3ABBA;"));
+	auto showState = [again, searchState] {
+		const bool busy = NetFinder::instance()->searchingNetworks();
+		again->setEnabled(!busy);
+		searchState->setText(busy ? tr("Searching every network of this computer...") : tr("Search done"));
+	};
+	connect(NetFinder::instance(), &NetFinder::feedsChanged, searchState, showState);
+	connect(again, &QPushButton::clicked, page, [port] { NetFinder::instance()->searchNetworks(port->value()); });
+	NetFinder::instance()->searchNetworks(connection->port());
+	showState();
 	connect(found, &QListWidget::currentItemChanged, host, [host, port](QListWidgetItem *item) {
 		if (!item || item->data(Qt::UserRole).toString().isEmpty())
 			return;
@@ -331,8 +398,18 @@ void ControllerWindow::showConnection()
 	auto *foundTitle = new QLabel(tr("<b>obsMix on the network</b>"), page);
 	page->addWide(foundTitle);
 	page->addWide(found);
-	page->addWide(pageIntro(tr("Every open obsMix shows here by itself (it announces itself every 2 s). On ZeroTier it shows when the "
-			 "network lets broadcast through (the default); if not, type its ZeroTier IP (10.x.x.x / 172.x.x.x)."), page));
+	auto *searchRow = new QWidget(page);
+	searchRow->setObjectName(QStringLiteral("searchRow"));
+	searchRow->setStyleSheet(QStringLiteral("QWidget#searchRow { background: transparent; }"));
+	auto *searchLayout = new QHBoxLayout(searchRow);
+	searchLayout->setContentsMargins(0, 0, 0, 0);
+	searchLayout->addWidget(again);
+	searchLayout->addSpacing(12);
+	searchLayout->addWidget(searchState, 1);
+	page->addWide(searchRow);
+	page->addWide(pageIntro(tr("Every network this computer is on is searched (local network, ZeroTier, VPN): each open obsMix shows under "
+			 "its network by itself. Click one to fill the address, double click to connect. Big networks are searched "
+			 "in this computer's part (/24); an obsMix outside it can be typed below."), page));
 	page->addSpacing();
 	page->addRow(tr("obsMix address:"), host, true);
 	page->addRow(tr("Port:"), port);

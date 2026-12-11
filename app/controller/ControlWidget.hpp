@@ -60,6 +60,8 @@ public:
 	QJsonObject save() const;
 	void load(const QJsonObject &o);
 	virtual QSize defaultSize() const { return {220, 120}; }
+	// A Button shows its name on itself: no name bar, and no option for one.
+	virtual bool offersNameBar() const { return true; }
 	// The name bar on top (a Button shows its name on itself and has none by default).
 	void setHeaderShown(bool on);
 	bool headerShown() const { return showHeader; }
