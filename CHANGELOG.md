@@ -2,6 +2,12 @@
 
 Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Updates).
 
+## 1.0 beta 8 (build 8) — 2026-12-11
+
+- **obsMix Controller**: os retornos (NDI, SRT, RTSP) soltam numa janela própria com **Pop out**: arrastar, aumentar,
+  levar a outro monitor; duplo clique põe em tela cheia (Esc sai). **Put back** (ou fechar a janela) prende de novo na
+  página. A página lembra da janela solta e a reabre no mesmo lugar.
+
 ## 1.0 beta 7 (build 7) — 2026-12-11
 
 - **obsMix Controller**: nas listas de **Input** e de **Function** dá para digitar e filtrar (qualquer parte do nome,
