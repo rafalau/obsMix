@@ -2,5 +2,5 @@
 
 // obsMix's version, shown in the title bar, the splash screen and the API (one place to change it).
 // Each release raises both (scripts/release.ps1, docs/43): OBSMIX_BUILD is what the updater compares.
-#define OBSMIX_VERSION "1.0 beta 6"
-#define OBSMIX_BUILD 6
+#define OBSMIX_VERSION "1.0 beta 7"
+#define OBSMIX_BUILD 7

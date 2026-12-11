@@ -2,6 +2,13 @@
 
 Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Updates).
 
+## 1.0 beta 7 (build 7) — 2026-12-11
+
+- **obsMix Controller**: nas listas de **Input** e de **Function** dá para digitar e filtrar (qualquer parte do nome,
+  maiúscula ou não): "ptz" mostra só as câmeras PTZ, "input1" mostra as OverlayInput1...
+- **obsMix Controller**: os **Hidden Inputs** (H1, H2...) aparecem sempre nas listas de input das ações, depois dos
+  outros.
+
 ## 1.0 beta 6 (build 6) — 2026-12-10
 
 - **obsMix Controller** (novo, vem junto no instalador): um programa à parte com uma página de botões, textos,
