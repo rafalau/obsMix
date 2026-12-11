@@ -101,6 +101,13 @@ nem entrega o som). `AudioOut`: 48 kHz estéreo float, anel curto (no máximo 15
 imagem), silêncio quando falta, `QAudioSink` (Qt Multimedia, copiado para junto do exe no Windows). Medido com o tom
 do servidor RTSP de teste: 175 blocos seguidos sem falta.
 
+**Janela solta (Pop out / Put back)**: o botão **Pop out** embaixo da imagem tira o retorno da página para uma janela
+própria (vale para NDI, SRT e RTSP: é o mesmo widget), que se arrasta, aumenta e leva a outro monitor; **duplo clique**
+na imagem põe em tela cheia no monitor onde ela está, **Esc** sai. O card fica com "In its own window" e o botão vira
+**Put back**; fechar a janela (X) também prende de volta. A mesma imagem muda de lugar (não abre outra recepção). A
+página guarda a janela (`popOut`: posição, tamanho, tela cheia) e a reabre solta no mesmo lugar; se aquele lugar não
+está mais em nenhum monitor, abre ao lado do card.
+
 O Controller não carrega a libobs: `app/controller/obs-shim/util/{base,platform}.h` dão `blog()` e `os_gettime_ns()`
 ao código dividido. Assim ele também compila mesmo com o obsMix aberto (não copia as DLLs da libobs).
 
@@ -169,6 +176,13 @@ deixava de fora (achado em 2026-12-10, antes de qualquer versão publicada com o
 vai sempre (mesmo sem o app do Stream Deck instalado ainda); um app do Stream Deck aberto é fechado antes da cópia e
 aberto de novo depois (`--runinbk`: ele só lê os plugins ao iniciar).
 No Linux é instalado pelo `cmake --install` junto com o obsMix (não testado no Linux).
+
+## Testado (2026-12-11, Windows): janela solta
+
+- Retorno NDI: Pop out abre a janela com a imagem (960×540), o card mostra "In its own window"; duplo clique → tela
+  cheia (2560×1600), Esc → volta; a página salva `popOut` e, reaberto o Controller, a janela volta solta no mesmo
+  lugar; fechar a janela (X) devolve a imagem ao card e tira `popOut` da página.
+- Não testado: levar a outro monitor (esta máquina tem um só).
 
 ## Testado (2026-12-10, Windows)
 

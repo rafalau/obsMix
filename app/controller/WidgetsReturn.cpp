@@ -8,16 +8,22 @@
 #include "Receiver.hpp"
 
 #include <QCheckBox>
+#include <QCloseEvent>
 #include <QComboBox>
+#include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QJsonObject>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QTimer>
+#include <QVBoxLayout>
 
 #include <functional>
 #include <memory>
@@ -30,6 +36,7 @@ class Screen : public QWidget {
 public:
 	explicit Screen(QWidget *parent) : QWidget(parent) { setMinimumSize(160, 90); }
 	std::function<void(const QSize &)> resized; // its size in real pixels, for the receiver to scale to
+	std::function<void()> doubleClicked;
 	void setPicture(const QImage &image)
 	{
 		picture = image;
@@ -66,10 +73,68 @@ protected:
 		if (resized)
 			resized(size() * devicePixelRatioF());
 	}
+	void mouseDoubleClickEvent(QMouseEvent *) override
+	{
+		if (doubleClicked)
+			doubleClicked();
+	}
 
 private:
 	QImage picture;
 	QString status;
+};
+
+// A Return let out of the page: a window of its own, moved, sized, taken to another monitor, full screen with a double
+// click (Esc leaves it). Closing it puts the picture back on the page.
+class PopOutWindow : public QWidget {
+public:
+	std::function<void()> closed, changed;
+	PopOutWindow() : QWidget(nullptr, Qt::Window)
+	{
+		setAttribute(Qt::WA_QuitOnClose, false); // the Controller closes with its own window, not this one
+		setObjectName(QStringLiteral("popOut"));
+		setStyleSheet(QStringLiteral("QWidget#popOut { background: #000000; }"));
+		auto *l = new QVBoxLayout(this);
+		l->setContentsMargins(0, 0, 0, 0);
+		l->setSpacing(0);
+	}
+	void toggleFullScreen()
+	{
+		if (isFullScreen())
+			showNormal();
+		else
+			showFullScreen();
+	}
+
+protected:
+	void closeEvent(QCloseEvent *event) override
+	{
+		event->ignore(); // the Return takes the picture back and closes it
+		if (closed)
+			closed();
+	}
+	void keyPressEvent(QKeyEvent *event) override
+	{
+		if (event->key() == Qt::Key_Escape && isFullScreen())
+			showNormal();
+		else
+			QWidget::keyPressEvent(event);
+	}
+	void moveEvent(QMoveEvent *) override { tellChanged(); }
+	void resizeEvent(QResizeEvent *) override { tellChanged(); }
+	void changeEvent(QEvent *event) override
+	{
+		if (event->type() == QEvent::WindowStateChange)
+			tellChanged();
+		QWidget::changeEvent(event);
+	}
+
+private:
+	void tellChanged()
+	{
+		if (changed && isVisible())
+			changed();
+	}
 };
 
 class ReturnWidget : public ControlWidget {
@@ -88,12 +153,29 @@ public:
 		sound->setCheckable(true);
 		sound->setFocusPolicy(Qt::NoFocus);
 		connect(sound, &QPushButton::toggled, this, &ReturnWidget::setSound);
+		popOutButton = new QPushButton(this);
+		popOutButton->setFocusPolicy(Qt::NoFocus);
+		connect(popOutButton, &QPushButton::clicked, this, [this] {
+			if (window)
+				putBack();
+			else
+				popOut({}, false);
+			emit changed();
+		});
 		auto *bar = new QHBoxLayout;
 		bar->setContentsMargins(4, 2, 4, 2);
+		bar->addWidget(popOutButton);
 		bar->addStretch(1);
 		bar->addWidget(sound);
 		bodyLayout()->addLayout(bar);
+		// While the picture is in its own window, the card says so.
+		awayNote = new QLabel(tr("In its own window"), this);
+		awayNote->setAlignment(Qt::AlignCenter);
+		awayNote->setStyleSheet(QStringLiteral("color: #A3ABBA;"));
+		awayNote->hide();
+		bodyLayout()->insertWidget(0, awayNote, 1);
 		showSound();
+		showPopOut();
 		audio = new AudioOut(this);
 		// Pictures: only the newest is kept; the interface is called again only once it took the last one
 		// (never a queue of old pictures behind a busy moment).
@@ -115,6 +197,7 @@ public:
 	{
 		receiver.reset(); // its thread ends before the widget goes
 		audio->stop();
+		delete window; // with the picture in it, when it is out
 	}
 	QVector<DeckAction> deckActions() const override { return {{QStringLiteral("sound"), tr("Sound on / off")}}; }
 	void deckPress(const QString &action) override
@@ -150,6 +233,14 @@ protected:
 		o[QStringLiteral("latency")] = config.latencyMs;
 		o[QStringLiteral("passphrase")] = config.passphrase;
 		o[QStringLiteral("low")] = config.lowQuality;
+		if (window) {
+			const QRect g = window->normalGeometry();
+			o[QStringLiteral("popOut")] = QJsonObject{{QStringLiteral("x"), g.x()},
+								  {QStringLiteral("y"), g.y()},
+								  {QStringLiteral("w"), g.width()},
+								  {QStringLiteral("h"), g.height()},
+								  {QStringLiteral("fullScreen"), window->isFullScreen()}};
+		}
 	}
 	void loadOwn(const QJsonObject &o) override
 	{
@@ -163,6 +254,13 @@ protected:
 		config.passphrase = o.value(QStringLiteral("passphrase")).toString();
 		config.lowQuality = o.value(QStringLiteral("low")).toBool();
 		restart();
+		const QJsonObject out = o.value(QStringLiteral("popOut")).toObject();
+		if (out.isEmpty())
+			putBack();
+		else
+			popOut(QRect(out.value(QStringLiteral("x")).toInt(), out.value(QStringLiteral("y")).toInt(),
+				     out.value(QStringLiteral("w")).toInt(), out.value(QStringLiteral("h")).toInt()),
+			       out.value(QStringLiteral("fullScreen")).toBool());
 	}
 	void ownProperties(FormPage *page, ApplyList &apply) override
 	{
@@ -290,6 +388,52 @@ protected:
 	}
 
 private:
+	// Into a window of its own: where it was last time if that place is still on a monitor, else next to the card.
+	void popOut(QRect where, bool fullScreen)
+	{
+		if (!window) {
+			window = new PopOutWindow;
+			window->closed = [this] {
+				putBack();
+				emit changed();
+			};
+			window->changed = [this] { emit changed(); };
+			bodyLayout()->removeWidget(screen);
+			window->layout()->addWidget(screen);
+			screen->doubleClicked = [this] { window->toggleFullScreen(); };
+			awayNote->show();
+		}
+		window->setWindowTitle(caption());
+		if (where.width() < 160 || where.height() < 90 || !QGuiApplication::screenAt(where.center()))
+			where = QRect(mapToGlobal(QPoint(width() + 20, 0)), QSize(960, 540));
+		window->setGeometry(where);
+		if (fullScreen)
+			window->showFullScreen();
+		else
+			window->show();
+		window->raise();
+		showPopOut();
+	}
+	void putBack()
+	{
+		if (!window)
+			return;
+		screen->doubleClicked = nullptr;
+		window->layout()->removeWidget(screen);
+		screen->setParent(this);
+		bodyLayout()->insertWidget(0, screen, 1);
+		screen->show();
+		awayNote->hide();
+		window->hide();
+		window->deleteLater();
+		window = nullptr;
+		showPopOut();
+	}
+	void showPopOut()
+	{
+		popOutButton->setIcon(Icons::icon(window ? Icons::Glyph::Pin : Icons::Glyph::Unpinned));
+		popOutButton->setText(window ? tr("Put back") : tr("Pop out"));
+	}
 	void takePicture()
 	{
 		QImage image;
@@ -322,6 +466,9 @@ private:
 	}
 
 	Screen *screen;
+	PopOutWindow *window = nullptr;
+	QLabel *awayNote;
+	QPushButton *popOutButton;
 	QPushButton *sound;
 	AudioOut *audio;
 	std::mutex pictureLock;
