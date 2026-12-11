@@ -4,6 +4,8 @@
 #include "Connection.hpp"
 #include "DeckServer.hpp"
 #include "Icons.hpp"
+#include "Controls.hpp"
+#include "NetFinder.hpp"
 #include "PageDialog.hpp"
 #include "Version.hpp"
 #include "Widgets.hpp"
@@ -21,6 +23,10 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QNetworkInterface>
+#include <QSignalBlocker>
+#include <QHostAddress>
 #include <QMenu>
 #include <QMutex>
 #include <QPushButton>
@@ -142,6 +148,7 @@ ControllerWindow::ControllerWindow(QWidget *parent) : QMainWindow(parent)
 	connect(saveAsButton, &QPushButton::clicked, this, &ControllerWindow::saveAs);
 	connect(linkButton, &QPushButton::clicked, this, &ControllerWindow::showConnection);
 	connect(connection, &Connection::connectedChanged, this, &ControllerWindow::updateConnection);
+	connect(NetFinder::instance(), &NetFinder::feedsChanged, this, &ControllerWindow::updateConnection); // its name, once heard
 
 	saveTimer = new QTimer(this);
 	saveTimer->setSingleShot(true);
@@ -171,7 +178,12 @@ void ControllerWindow::setEditing(bool on)
 void ControllerWindow::updateConnection()
 {
 	const bool on = connection->connected();
-	linkButton->setText(on ? tr("CONNECTED") : tr("OFFLINE"));
+	// Which obsMix: its name when it announces itself, else its address.
+	const QString name = NetFinder::instance()->nameOf(connection->host());
+	const QString who = connection->host() == QLatin1String("127.0.0.1") || connection->host() == QLatin1String("localhost")
+				    ? tr("this computer")
+				    : name.isEmpty() ? connection->host() : name;
+	linkButton->setText(on ? tr("CONNECTED  ·  %1").arg(who) : tr("OFFLINE  ·  %1").arg(who));
 	linkButton->setStyleSheet(on ? QStringLiteral("QPushButton#barButton { color: #4ADE80; }") : QStringLiteral("QPushButton#barButton { color: #F87171; }"));
 	const QString where = QStringLiteral("%1:%2").arg(connection->host()).arg(connection->port());
 	QString text = on ? tr("obsMix at %1").arg(where) : tr("No obsMix at %1 (is it open? Settings > Web Controller / API)").arg(where);
@@ -263,26 +275,94 @@ void ControllerWindow::showConnection()
 	dialog.setWindowTitle(tr("Connection"));
 	auto *page = new FormPage(&dialog);
 	auto *host = new QLineEdit(connection->host(), page);
+	host->setPlaceholderText(tr("IP of the computer running obsMix"));
 	auto *port = new QSpinBox(page);
 	port->setRange(1, 65535);
 	port->setValue(connection->port());
+
+	// obsMix computers heard on the network (obsMix Link's announcement: local network and ZeroTier),
+	// then the addresses used before. A click fills the address, a double click connects.
+	auto *found = new QListWidget(page);
+	found->setMinimumHeight(200);
+	found->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	const QStringList recent = QSettings().value(QStringLiteral("recentHosts")).toStringList();
+	auto fill = [found, recent, host, port] {
+		QSignalBlocker block(found);
+		found->clear();
+		QStringList listed;
+		const auto add = [&](const QString &label, const QString &address, int apiPort, bool live) {
+			auto *item = new QListWidgetItem(label, found);
+			item->setData(Qt::UserRole, address);
+			item->setData(Qt::UserRole + 1, apiPort);
+			item->setForeground(live ? QColor(0xFF, 0xFF, 0xFF) : QColor(0xA3, 0xAB, 0xBA));
+			if (address == host->text().trimmed() && apiPort == port->value())
+				found->setCurrentItem(item);
+			listed << QStringLiteral("%1:%2").arg(address).arg(apiPort);
+		};
+		for (const NetFinder::ObsMix &m : NetFinder::instance()->obsMixes()) {
+			const bool here = m.host == QLatin1String("127.0.0.1");
+			add(QStringLiteral("%1   %2%3").arg(m.name, m.host, here ? tr("   (this computer)") : QString()), m.host, m.apiPort, true);
+		}
+		for (const QString &r : recent) {
+			const int colon = r.lastIndexOf(QLatin1Char(':'));
+			const QString address = colon > 0 ? r.left(colon) : r;
+			const int apiPort = colon > 0 ? r.mid(colon + 1).toInt() : 8088;
+			if (!listed.contains(QStringLiteral("%1:%2").arg(address).arg(apiPort)))
+				add(tr("%1   (used before)").arg(r), address, apiPort, false);
+		}
+		if (found->count() == 0) {
+			auto *item = new QListWidgetItem(tr("No obsMix heard yet: open obsMix on the other computer, or type its IP below"), found);
+			item->setFlags(Qt::NoItemFlags);
+		}
+	};
+	fill();
+	connect(NetFinder::instance(), &NetFinder::feedsChanged, found, fill);
+	connect(found, &QListWidget::currentItemChanged, host, [host, port](QListWidgetItem *item) {
+		if (!item || item->data(Qt::UserRole).toString().isEmpty())
+			return;
+		host->setText(item->data(Qt::UserRole).toString());
+		port->setValue(item->data(Qt::UserRole + 1).toInt());
+	});
+	connect(found, &QListWidget::itemDoubleClicked, &dialog, [&dialog](QListWidgetItem *item) {
+		if (!item->data(Qt::UserRole).toString().isEmpty())
+			dialog.accept();
+	});
+	page->addWide(pageIntro(tr("The obsMix this Controller works with: on this computer, on the local network or on a ZeroTier network."), page));
+	auto *foundTitle = new QLabel(tr("<b>obsMix on the network</b>"), page);
+	page->addWide(foundTitle);
+	page->addWide(found);
+	page->addWide(pageIntro(tr("Every open obsMix shows here by itself (it announces itself every 2 s). On ZeroTier it shows when the "
+			 "network lets broadcast through (the default); if not, type its ZeroTier IP (10.x.x.x / 172.x.x.x)."), page));
+	page->addSpacing();
 	page->addRow(tr("obsMix address:"), host, true);
 	page->addRow(tr("Port:"), port);
-	page->addNote(tr("127.0.0.1 when obsMix runs on this computer; its IP when it runs on another one. "
-			 "The port is in obsMix's Settings > Web Controller / API (8088)."));
-	dialog.addPage(tr("obsMix"), page);
+	page->addNote(tr("127.0.0.1 is this computer. The port is in obsMix's Settings > Web Controller / API (8088); on the "
+			 "other computer, Windows' firewall must let obsMix in (the obsMix installer does it)."));
+	auto *scroll = new QScrollArea(&dialog);
+	scroll->setWidgetResizable(true);
+	scroll->setFrameShape(QFrame::NoFrame);
+	scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	scroll->setWidget(page);
+	dialog.addPage(tr("obsMix"), scroll);
 	dialog.footerLayout()->addStretch(1);
-	QPushButton *ok = dialog.addFooterButton(tr("OK"));
+	QPushButton *ok = dialog.addFooterButton(tr("Connect"));
 	QPushButton *cancel = dialog.addFooterButton(tr("Cancel"));
+	ok->setDefault(true);
 	connect(ok, &QPushButton::clicked, &dialog, &QDialog::accept);
 	connect(cancel, &QPushButton::clicked, &dialog, &QDialog::reject);
-	dialog.resize(720, 360);
-	if (dialog.exec() != QDialog::Accepted)
+	const QRect area = (screen() ? screen() : QGuiApplication::primaryScreen())->availableGeometry();
+	dialog.resize(QSize(900, 680).boundedTo(area.size() * 0.92));
+	if (dialog.exec() != QDialog::Accepted || host->text().trimmed().isEmpty())
 		return;
-	connection->setAddress(host->text(), port->value());
+	connection->setAddress(host->text().trimmed(), port->value());
 	QSettings s;
 	s.setValue(QStringLiteral("host"), connection->host());
 	s.setValue(QStringLiteral("port"), connection->port());
+	QStringList used = s.value(QStringLiteral("recentHosts")).toStringList();
+	const QString now = QStringLiteral("%1:%2").arg(connection->host()).arg(connection->port());
+	used.removeAll(now);
+	used.prepend(now);
+	s.setValue(QStringLiteral("recentHosts"), QStringList(used.mid(0, 8)));
 	updateConnection();
 }
 

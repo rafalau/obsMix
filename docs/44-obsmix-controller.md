@@ -10,6 +10,22 @@ Usa do app: `Theme`, `Icons`, `PageDialog`, `Widgets`, `FlowLayout`, `NdiLoad`, 
 Ícone próprio (badge violeta com três faders, `app/controller/resources/`), para não confundir com o obsMix.
 Nenhum retorno vem pronto: o operador adiciona os que quiser (Add Widget > Return); os campos começam vazios.
 
+## Qual obsMix (este computador, rede local, ZeroTier)
+
+O botão em cima (`CONNECTED · <nome>` / `OFFLINE · <endereço>`) abre a janela **Connection**:
+
+- **obsMix on the network**: cada obsMix aberto aparece sozinho, pelo anúncio do obsMix Link (UDP 29799, a cada 2 s,
+  com nome, porta da API e saídas RTSP; `NetFinder`). Uma linha por obsMix (pelo id): o desta máquina vira
+  127.0.0.1 (era ouvido uma vez por placa de rede); um obsMix ouvido pela rede local e pela ZeroTier fica com o
+  endereço que já estava em uso enquanto ele continuar sendo ouvido. Clique preenche, duplo clique conecta.
+- Endereços usados antes (até 8, `recentHosts`), em cinza: para uma ZeroTier que não deixa passar broadcast, basta
+  digitar o IP ZeroTier uma vez.
+- Endereço e porta digitados; **Connect** salva e passa a usar. A API do obsMix escuta em todas as placas (8088);
+  no outro computador o firewall precisa deixar o obsMix entrar (o instalador cria a regra).
+
+Testado: obsMix desta máquina listado uma vez; ligação pelo IP da rede local (CONNECTED); IP que não existe →
+OFFLINE e a barra de baixo diz onde procurou. Não testado com um segundo computador nem pela ZeroTier.
+
 ## Sincronismo (sempre igual ao obsMix)
 
 - `Connection` lê `GET /api` (XML de estado) a cada 250 ms, sem empilhar pedidos; 3 falhas seguidas → OFFLINE em
