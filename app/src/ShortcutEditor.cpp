@@ -1,5 +1,6 @@
 #include "ShortcutEditor.hpp"
 
+#include "Engine.hpp"
 #include "ShortcutActions.hpp"
 #include "Shortcuts.hpp"
 #include "ShortcutsLook.hpp"
@@ -168,7 +169,7 @@ private:
 // A checkable card: picture on the left, a title and a line under it.
 class ShortcutEditor : public QDialog {
 public:
-	ShortcutEditor(Shortcuts *shortcuts, const Shortcut &start, bool adding, QWidget *parent)
+	ShortcutEditor(Engine *engine, Shortcuts *shortcuts, const Shortcut &start, bool adding, QWidget *parent)
 		: QDialog(parent), shortcuts(shortcuts)
 	{
 		setWindowTitle(adding ? tr("New shortcut") : tr("Edit shortcut"));
@@ -256,7 +257,7 @@ public:
 
 		// 2 obsMix does: a line for each action
 		bl->addSpacing(14);
-		actions = new ShortcutActions(shortcuts->host(), start.function.isEmpty() ? QVector<ShortcutAction>() : start.actions(), body);
+		actions = new ShortcutActions(engine, start.function.isEmpty() ? QVector<ShortcutAction>() : start.actions(), body);
 		bl->addWidget(actions);
 		bl->addSpacing(6);
 		bl->addWidget(fieldLabel(tr("Note (optional)"), body));
@@ -442,9 +443,9 @@ private:
 // The list: When I use (key cap, kind, press / release), obsMix does, On, Note; Edit and Remove on each row.
 } // namespace
 
-bool editShortcut(Shortcuts *shortcuts, Shortcut &shortcut, bool adding, QWidget *parent)
+bool editShortcut(Engine *engine, Shortcuts *shortcuts, Shortcut &shortcut, bool adding, QWidget *parent)
 {
-	ShortcutEditor editor(shortcuts, shortcut, adding, parent);
+	ShortcutEditor editor(engine, shortcuts, shortcut, adding, parent);
 	editor.setWindowModality(Qt::WindowModal); // only Settings waits for it, not the main window
 	if (editor.exec() != QDialog::Accepted)
 		return false;

@@ -10,6 +10,7 @@
 #include <QString>
 #include <QVector>
 
+class Engine;
 class QLabel;
 class QPushButton;
 class QWidget;
@@ -17,6 +18,7 @@ class QWidget;
 namespace ShortcutsLook {
 
 QString windowStyle();
+QString inputLabel(Engine *engine, const QString &input); // "3 · Camera 2", Preview, Output
 
 enum class Source { None, Keyboard, Midi, Deck };
 // How a trigger reads: a key cap ("F9", "36", "2"), what it is ("Stream Deck · Key 2"), the detail, the kind.

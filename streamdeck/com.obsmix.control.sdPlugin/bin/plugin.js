@@ -135,8 +135,7 @@ function connect(port, onOpen, onMessage) {
 
 function apiBase(settings) {
 	const host = (settings.host || '127.0.0.1').trim();
-	// A Shortcut key set in the obsMix Controller talks to it (its /api/streamdeck, port 8098).
-	const port = parseInt(settings.port, 10) || (settings.target === 'controller' ? 8098 : 8088);
+	const port = parseInt(settings.port, 10) || 8088;
 	return `http://${host}:${port}/api/`;
 }
 
@@ -392,12 +391,6 @@ async function sendWidgets(context, settings) {
 }
 
 async function sendInputs(context, settings) {
-	if (settings.target === 'controller') {
-		// A Shortcut key set in the obsMix Controller: only whether it answers.
-		const deck = await readController(deckBase(settings));
-		sendJson({ event: 'sendToPropertyInspector', context, payload: { inputs: [], connected: !!deck } });
-		return;
-	}
 	const state = await readState(apiBase(settings));
 	sendJson({
 		event: 'sendToPropertyInspector',

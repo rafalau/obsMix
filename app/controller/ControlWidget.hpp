@@ -7,6 +7,8 @@
 #include <QVector>
 
 #include <functional>
+
+#include <QKeySequence>
 #include <vector>
 
 class Connection;
@@ -56,6 +58,9 @@ public:
 	// A Stream Deck key linked to this widget from the Controller (Properties > Stream Deck key > Find), as
 	// obsMix's Shortcuts do: "<device>:<column>,<row>" and "Key 5 (Stream Deck)"; empty = none.
 	QString deckKey() const { return linkedKey; }
+	// A keyboard key that presses it too (in the Controller's window, not while typing in a text box).
+	QKeySequence keyboardKey() const;
+	void setKeyboardKey(const QKeySequence &key);
 	QString deckKeyLabel() const { return linkedLabel; }
 	void clearDeckKey();
 	// While a Find waits, the next Stream Deck key pressed goes to it (DeckServer asks).
@@ -125,6 +130,7 @@ private:
 	bool selected = false;
 	int tallyShown = -1;
 	QString linkedKey, linkedLabel;
+	class QShortcut *keyShortcut = nullptr;
 
 protected:
 	// A page of its own in the Properties window (e.g. a Button's "When pressed"), while it is being built.

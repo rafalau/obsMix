@@ -8,12 +8,11 @@
 #include <QPointer>
 #include <QVector>
 
-#include <memory>
-
+class Engine;
 class QTreeWidget;
 
+#include "DeckPictures.hpp"
 #include "Midi.hpp"
-#include "ShortcutHost.hpp"
 
 // Shortcuts (docs/27): a key and / or a MIDI controller's button / fader runs any
 // control function (the API's: Cut, Fade, OverlayInput1, Play, SetVolume, StartRecording...) with
@@ -66,9 +65,7 @@ class Shortcuts : public QObject {
 	Q_OBJECT
 
 public:
-	// Owns its host (and makes it the program's ShortcutHost::current()).
-	explicit Shortcuts(std::unique_ptr<ShortcutHost> host, QObject *parent = nullptr);
-	ShortcutHost *host() const { return owner.get(); }
+	explicit Shortcuts(Engine *engine, QObject *parent = nullptr);
 	~Shortcuts() override;
 	static Shortcuts *instance() { return current; }
 
@@ -105,7 +102,8 @@ private:
 	void onMidi(const MidiInput::Message &m);
 	bool runAction(const QString &trigger, const ShortcutAction &action, QString *error = nullptr, bool log = true);
 
-	std::unique_ptr<ShortcutHost> owner;
+	Engine *engine;
+	std::unique_ptr<DeckPictures> pictures = std::make_unique<DeckPictures>();
 	QVector<Shortcut> items;
 	MidiInput midiInput;
 	bool learning = false;

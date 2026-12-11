@@ -224,10 +224,6 @@ target_sources(
     src/TitlePropertiesTicker.cpp
     src/TitleOptionsBar.cpp
     src/Shortcuts.cpp
-    src/ShortcutHost.cpp
-    src/ShortcutHost.hpp
-    src/ShortcutHostEngine.cpp
-    src/ShortcutHostEngine.hpp
     src/LayerLayouts.cpp
     src/LevelMeter.cpp
     src/ShortcutsWindow.cpp

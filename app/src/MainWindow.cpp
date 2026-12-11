@@ -15,7 +15,6 @@
 #include "AddInputDialog.hpp"
 #include "AssetsWindow.hpp"
 #include "DataSourcesWindow.hpp"
-#include "ShortcutHostEngine.hpp"
 #include "Shortcuts.hpp"
 #include "TitleDesigner.hpp"
 #include "Scripts.hpp"
@@ -171,7 +170,7 @@ MainWindow::MainWindow(Engine *engine_, QWidget *parent)
 {
 	updateTitle();
 	connect(engine, &Engine::videoFormatChanged, this, &MainWindow::updateTitle);
-	shortcuts = new Shortcuts(std::make_unique<EngineShortcutHost>(engine), this);
+	shortcuts = new Shortcuts(engine, this);
 	scripts = new Scripts(engine, this);
 	new InputTriggers(engine, this); // Input Settings > Triggers (docs/35)
 	resize(1600, 950);

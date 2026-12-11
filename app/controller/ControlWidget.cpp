@@ -6,15 +6,21 @@
 #include "PageDialog.hpp"
 #include "Theme.hpp"
 
+#include <QAbstractSpinBox>
+#include <QApplication>
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QHBoxLayout>
 #include <QJsonValue>
+#include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPlainTextEdit>
 #include <QPushButton>
+#include <QShortcut>
+#include <QTextEdit>
 #include <QUuid>
 #include <QVBoxLayout>
 
@@ -338,6 +344,8 @@ QJsonObject ControlWidget::save() const
 	if (colour.isValid())
 		o[QStringLiteral("colour")] = colour.name();
 	o[QStringLiteral("header")] = showHeader;
+	if (!keyboardKey().isEmpty())
+		o[QStringLiteral("keyboard")] = keyboardKey().toString(QKeySequence::PortableText);
 	if (!linkedKey.isEmpty())
 		o[QStringLiteral("streamDeck")] = QJsonObject{{QStringLiteral("key"), linkedKey}, {QStringLiteral("label"), linkedLabel}};
 	saveOwn(o);
@@ -355,6 +363,7 @@ void ControlWidget::load(const QJsonObject &o)
 	setGeometry(o.value(QStringLiteral("x")).toInt(), o.value(QStringLiteral("y")).toInt(),
 		    std::max(80, o.value(QStringLiteral("w")).toInt(size.width())),
 		    std::max(60, o.value(QStringLiteral("h")).toInt(size.height())));
+	setKeyboardKey(QKeySequence(o.value(QStringLiteral("keyboard")).toString(), QKeySequence::PortableText));
 	linkedKey = o.value(QStringLiteral("streamDeck")).toObject().value(QStringLiteral("key")).toString();
 	linkedLabel = o.value(QStringLiteral("streamDeck")).toObject().value(QStringLiteral("label")).toString();
 	if (o.contains(QStringLiteral("header")) && offersNameBar())
@@ -377,6 +386,35 @@ void ControlWidget::setDeckFinder(DeckFinder finder)
 const ControlWidget::DeckFinder &ControlWidget::deckFinder()
 {
 	return finding;
+}
+
+QKeySequence ControlWidget::keyboardKey() const
+{
+	return keyShortcut ? keyShortcut->key() : QKeySequence();
+}
+
+void ControlWidget::setKeyboardKey(const QKeySequence &key)
+{
+	if (key.isEmpty()) {
+		delete keyShortcut;
+		keyShortcut = nullptr;
+		return;
+	}
+	if (!keyShortcut) {
+		keyShortcut = new QShortcut(this);
+		keyShortcut->setContext(Qt::WindowShortcut);
+		connect(keyShortcut, &QShortcut::activated, this, [this] {
+			// Not while typing (a "1" in a text box is text) and not while the page is being edited.
+			QWidget *focus = QApplication::focusWidget();
+			if (editMode || qobject_cast<QLineEdit *>(focus) || qobject_cast<QAbstractSpinBox *>(focus) ||
+			    qobject_cast<QTextEdit *>(focus) || qobject_cast<QPlainTextEdit *>(focus))
+				return;
+			const QVector<DeckAction> actions = deckActions();
+			if (!actions.isEmpty())
+				deckPress(actions.first().id);
+		});
+	}
+	keyShortcut->setKey(key);
 }
 
 void ControlWidget::clearDeckKey()
@@ -435,7 +473,14 @@ void ControlWidget::buildProperties(FormPage *page, ApplyList &apply, PageList &
 	// Stream Deck key: put the plugin's "obsMix Controller" action on a key (Widget left on "Set in the
 	// Controller"), then Find here and press it, as obsMix's Shortcuts do.
 	auto deck = std::make_shared<QPair<QString, QString>>(linkedKey, linkedLabel);
+	QKeySequenceEdit *keyEdit = nullptr;
 	if (!deckActions().isEmpty()) {
+		keyEdit = new QKeySequenceEdit(keyboardKey(), page);
+		keyEdit->setMaximumSequenceLength(1);
+		keyEdit->setClearButtonEnabled(true);
+		page->addRow(tr("Keyboard key:"), keyEdit);
+		page->addNote(tr("Click the box and press the key (F1-F12, a letter, Ctrl + a key...). It presses this widget while "
+				 "the Controller's window is in front."));
 		auto *deckText = new QLabel(page);
 		deckText->setWordWrap(true);
 		auto *find = new QPushButton(tr("Find"), page);
@@ -475,6 +520,19 @@ void ControlWidget::buildProperties(FormPage *page, ApplyList &apply, PageList &
 		page->addSpacing();
 	}
 
+	apply.push_back([this, keyEdit] {
+		if (!keyEdit)
+			return;
+		const QKeySequence key = keyEdit->keySequence();
+		// One widget per key: the one that had it lets it go.
+		if (!key.isEmpty() && parentWidget())
+			for (ControlWidget *other : parentWidget()->findChildren<ControlWidget *>(Qt::FindDirectChildrenOnly))
+				if (other != this && other->keyboardKey() == key) {
+					other->setKeyboardKey({});
+					emit other->changed();
+				}
+		setKeyboardKey(key);
+	});
 	apply.push_back([this, nameEdit, chosen, headerBox, deck] {
 		linkedKey = deck->first;
 		linkedLabel = deck->second;

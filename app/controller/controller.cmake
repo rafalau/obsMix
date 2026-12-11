@@ -25,8 +25,6 @@ target_sources(
     controller/NetFinder.hpp
     controller/Receiver.cpp
     controller/Receiver.hpp
-    controller/ShortcutHostController.cpp
-    controller/ShortcutHostController.hpp
     controller/State.cpp
     controller/State.hpp
     controller/WidgetsLive.cpp
@@ -34,23 +32,6 @@ target_sources(
     controller/WidgetsSync.cpp
     controller/WidgetsTitle.cpp
     src/FlowLayout.cpp
-    src/FunctionPicker.cpp
-    src/FunctionPicker.hpp
-    src/Midi.cpp
-    src/Midi.hpp
-    src/ShortcutActions.cpp
-    src/ShortcutActions.hpp
-    src/ShortcutEditor.cpp
-    src/ShortcutEditor.hpp
-    src/ShortcutHost.cpp
-    src/ShortcutHost.hpp
-    src/Shortcuts.cpp
-    src/Shortcuts.hpp
-    src/ShortcutsLook.cpp
-    src/ShortcutsLook.hpp
-    src/ShortcutsWindow.cpp
-    src/ShortcutsWindow.hpp
-    third_party/rtmidi/RtMidi.cpp
     src/NdiLoad.cpp
     src/Onvif.cpp
     src/Onvif.hpp
@@ -75,20 +56,7 @@ endif()
 
 set_target_properties(obsmix-controller PROPERTIES AUTOMOC ON AUTOUIC OFF AUTORCC ON)
 # controller/obs-shim: blog() and os_gettime_ns() without libobs (no libobs DLLs to load or copy).
-target_include_directories(obsmix-controller PRIVATE controller/obs-shim src third_party/ndi third_party/rtmidi)
-# Shortcuts' MIDI controllers (RtMidi, as obsMix: docs/27).
-# RtMidi.cpp's warning level is set where obsMix's is (../CMakeLists.txt, same directory).
-if(WIN32)
-  target_compile_definitions(obsmix-controller PRIVATE __WINDOWS_MM__)
-  target_link_libraries(obsmix-controller PRIVATE winmm)
-elseif(APPLE)
-  target_compile_definitions(obsmix-controller PRIVATE __MACOSX_CORE__)
-  target_link_libraries(obsmix-controller PRIVATE "-framework CoreMIDI" "-framework CoreAudio" "-framework CoreFoundation")
-else()
-  find_package(ALSA REQUIRED)
-  target_compile_definitions(obsmix-controller PRIVATE __LINUX_ALSA__)
-  target_link_libraries(obsmix-controller PRIVATE ALSA::ALSA)
-endif()
+target_include_directories(obsmix-controller PRIVATE controller/obs-shim src third_party/ndi)
 # The returns (docs/44): FFmpeg for SRT / RTSP (libsrt comes with FFmpeg's DLLs); the NDI runtime is loaded at run time.
 find_package(FFmpeg REQUIRED COMPONENTS avformat avcodec avutil swscale swresample)
 find_package(Qt6 REQUIRED COMPONENTS Multimedia)

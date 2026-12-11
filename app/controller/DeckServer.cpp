@@ -1,7 +1,6 @@
 #include "DeckServer.hpp"
 
 #include "Canvas.hpp"
-#include "Shortcuts.hpp"
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -42,20 +41,7 @@ void DeckServer::accept()
 			const QList<QByteArray> line = head.left(head.indexOf("\r\n")).split(' ');
 			const QUrl url(QString::fromLatin1(line.value(1)));
 			QByteArray status = "200 OK", body;
-			if (line.value(0) == "GET" && url.path().compare(QLatin1String("/api/streamdeck"), Qt::CaseInsensitive) == 0) {
-				// The plugin's "obsMix Shortcut" keys set to the Controller: the same as obsMix's /api/streamdeck (docs/27).
-				const QUrlQuery q(url);
-				Shortcuts *shortcuts = Shortcuts::instance();
-				const QString label = q.queryItemValue(QStringLiteral("label"), QUrl::FullyDecoded);
-				const QString press = q.queryItemValue(QStringLiteral("press"), QUrl::FullyDecoded);
-				const QString release = q.queryItemValue(QStringLiteral("release"), QUrl::FullyDecoded);
-				if (shortcuts && !press.isEmpty())
-					shortcuts->deckPressed(press, label);
-				if (shortcuts && !release.isEmpty())
-					shortcuts->deckPressed(release, label, true);
-				body = shortcuts ? shortcuts->deckState() : QByteArray("{\"keys\":{}}");
-			}
-			else if (line.value(0) != "GET" || !url.path().startsWith(QLatin1String("/deck"))) {
+			if (line.value(0) != "GET" || !url.path().startsWith(QLatin1String("/deck"))) {
 				status = "404 Not Found";
 				body = "Not found";
 			}

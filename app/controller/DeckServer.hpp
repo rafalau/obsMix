@@ -10,7 +10,6 @@ class QTcpServer;
 //   GET /deck?press=<id>&action=<a>   -> does it, then the same list
 //   GET /deck?key=<k>&label=<l>       -> a key with no widget chosen: Find takes it, or the widget linked to it runs
 //   (the list also has "keys": {key: widget id} and "finding")
-//   GET /api/streamdeck                -> the plugin's "obsMix Shortcut" keys set to the Controller (docs/27)
 // Requests are tiny and answered at once (no waiting), so it lives on the UI thread with the widgets.
 class DeckServer : public QObject {
 	Q_OBJECT

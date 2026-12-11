@@ -1,5 +1,7 @@
 #include "ShortcutActions.hpp"
 
+#include "ApiFunctions.hpp"
+#include "Engine.hpp"
 #include "FunctionPicker.hpp"
 #include "ShortcutsLook.hpp"
 
@@ -25,7 +27,7 @@ void setWidthOfLine(QWidget *w, bool keep = false)
 
 } // namespace
 
-ShortcutActions::ShortcutActions(ShortcutHost *host, const QVector<ShortcutAction> &start, QWidget *parent) : QWidget(parent), host(host)
+ShortcutActions::ShortcutActions(Engine *engine, const QVector<ShortcutAction> &start, QWidget *parent) : QWidget(parent), engine(engine)
 {
 	setObjectName(QStringLiteral("row"));
 	auto *l = new QVBoxLayout(this);
@@ -71,8 +73,8 @@ void ShortcutActions::add(const ShortcutAction &action)
 	it.input->addItem(tr("(no input)"), QString());
 	it.input->addItem(tr("Preview"), QStringLiteral("0"));
 	it.input->addItem(tr("Output"), QStringLiteral("-1"));
-	for (const ShortcutHost::InputInfo &in : host->inputs())
-		it.input->addItem(in.label, in.key);
+	for (const auto &in : engine->inputs())
+		it.input->addItem(QStringLiteral("%1 · %2").arg(engine->numberText(in.get())).arg(in->name), in->key);
 	it.input->setCurrentIndex(std::max(0, it.input->findData(action.input)));
 	setWidthOfLine(it.input);
 	l->addWidget(it.input, 4);
@@ -134,7 +136,7 @@ void ShortcutActions::refresh()
 	for (int i = 0; i < items.size(); i++) {
 		const Line &it = items[i];
 		const QString name = it.function->function();
-		const ApiFunctions::Usage u = host->usage(name);
+		const ApiFunctions::Usage u = ApiFunctions::usage(name);
 		it.number->setText(QString::number(i + 1));
 		it.number->setVisible(several);
 		const bool usesInput = !name.isEmpty() && u.input != ApiFunctions::Usage::InputUse::None;
@@ -161,7 +163,7 @@ ShortcutAction ShortcutActions::actionOf(const Line &line)
 {
 	ShortcutAction a;
 	a.function = line.function->function();
-	const ApiFunctions::Usage u = ShortcutHost::current()->usage(a.function);
+	const ApiFunctions::Usage u = ApiFunctions::usage(a.function);
 	a.input = u.input == ApiFunctions::Usage::InputUse::None ? QString() : line.input->currentData().toString();
 	a.value = u.value.isEmpty() ? QString() : line.value->value();
 	return a;
@@ -182,7 +184,7 @@ QString ShortcutActions::problem() const
 	if (all.isEmpty())
 		return tr("Choose what obsMix does (step 2).");
 	for (const ShortcutAction &a : all)
-		if (host->usage(a.function).script && a.value.isEmpty())
+		if (ApiFunctions::usage(a.function).script && a.value.isEmpty())
 			return tr("Choose the script of %1 (step 2).").arg(a.function);
 	return QString();
 }

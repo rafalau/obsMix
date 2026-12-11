@@ -141,28 +141,3 @@ Preview), em vez do título. Salvo no preset (`"streamDeck": {"picture": true}`)
 
 O plugin (1.1) tem uma terceira ação: aperta um widget do obsMix Controller (docs/44) pela porta 8098 dele.
 Na tecla se escolhe o widget e o que ela faz; título e tally vêm do Controller.
-
-## Os mesmos atalhos no obsMix Controller (2026-12-10)
-
-O sistema de atalhos é o mesmo código nos dois programas. O que ele precisa do programa fica numa ponte,
-`ShortcutHost` (`ShortcutHost.hpp/.cpp`): inputs com nome e tally, funções por grupo e o que cada uma pede, rodar uma
-função, scripts, janela que segura as teclas (Title Designer) e a imagem do input na tecla do Stream Deck.
-
-- obsMix: `EngineShortcutHost` (`ShortcutHostEngine.*`), com o Engine e a API; dono do `DeckPictures`.
-- Controller: `ControllerShortcutHost` (`app/controller/ShortcutHostController.*`), com o que lê do obsMix
-  (`/api`, `/api/functions`); a função vai ao obsMix pela rede (não espera; offline: erro "obsMix is not connected").
-- `Shortcuts` é dono da ponte e a deixa em `ShortcutHost::current()` (os seletores de função, também os dos
-  Triggers, usam essa). Janela, editor em 3 passos, MIDI (RtMidi) e Find/Learn são os mesmos arquivos.
-
-Tecla do Stream Deck: a ação **obsMix Shortcut** do plugin (1.2) tem **Set in: obsMix / obsMix Controller**. Com
-Controller, fala com a porta 8098 dele, que responde `/api/streamdeck` igual ao obsMix (press/release/label, título
-e tally das teclas). A imagem ao vivo do input na tecla é só do obsMix.
-
-Instalador: o plugin vai **sempre** (mesmo sem o app do Stream Deck instalado ainda); um app do Stream Deck aberto é
-fechado antes da cópia e aberto de novo depois (`--runinbk`, ele só lê os plugins ao iniciar).
-
-Testado: selftest `shortcuts` (8) e `triggers` (2) PASS depois da divisão; no Controller, janela e editor iguais,
-listas de funções e de inputs legíveis (capturadas abertas), F9 → `PreviewInput` e teclas "obsMix Shortcut" num
-Stream Deck simulado (título "CUT", "PreviewInput / LOWERTHIRD"; tecla 1 → `Cut`), contra um obsMix falso que só
-registra as funções. Plugin 1.2 copiado e carregado no app do Stream Deck desta máquina. Não testado: Stream Deck de
-verdade apertando uma tecla do Controller, MIDI no Controller, o instalador novo rodando (só compilado).

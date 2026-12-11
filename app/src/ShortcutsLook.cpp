@@ -1,5 +1,6 @@
 #include "ShortcutsLook.hpp"
 
+#include "Engine.hpp"
 #include "Theme.hpp"
 
 #include <QApplication>
@@ -95,6 +96,20 @@ QPushButton#rowButton:hover { border-color: #8B6CFF; color: #FFFFFF; }
 QPushButton#rowButton, QPushButton#primary, QWidget#footer QPushButton { min-width: 0; min-height: 0; }
 QLabel#emptyTitle { color: #FFFFFF; font-size: 14pt; font-weight: 600; }
 )");
+}
+
+QString inputLabel(Engine *engine, const QString &input)
+{
+	if (input.isEmpty())
+		return QString();
+	if (input == QLatin1String("0"))
+		return QObject::tr("Preview");
+	if (input == QLatin1String("-1"))
+		return QObject::tr("Output");
+	for (const auto &in : engine->inputs())
+		if (in->key == input)
+			return QStringLiteral("%1 · %2").arg(engine->numberText(in.get())).arg(in->name);
+	return QObject::tr("(input removed)");
 }
 
 Look lookOf(const ShortcutTrigger &s)

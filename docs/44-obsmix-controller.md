@@ -123,18 +123,20 @@ dá para escolher o widget na própria tecla, como antes.
 Testado (Stream Deck simulado, obsMix falso): botão Cut, Find, tecla 3 apertada → "Key 3 (Stream Deck)"; OK; tecla
 de novo → título "Cut" e `Function=Cut` no obsMix; salvo na página. Não testado com Stream Deck de verdade.
 
-## Atalhos (os mesmos do obsMix)
+## Tecla do teclado
 
-Botão **Shortcuts** em cima: a mesma janela e o mesmo editor do obsMix (docs/27). Tecla do teclado, botão/fader MIDI
-ou tecla do Stream Deck → uma ou mais funções do obsMix com Input e Value, Press ou Release. Salvos na página
-(`"shortcuts"` no `.obsmixctl`); New page começa sem nenhum. Tecla do Stream Deck: ação "obsMix Shortcut" com
-**Set in: obsMix Controller** (porta 8098, `/api/streamdeck` no `DeckServer`).
+Properties de um widget que pode ser apertado (o mesmo que tem tecla no Stream Deck): **Keyboard key**, clicar e
+apertar a tecla (F1-F12, letra, Ctrl + tecla). Aperta o widget (a primeira ação dele) enquanto a janela do Controller
+está na frente; não enquanto se digita numa caixa de texto nem em Edit. Uma tecla por widget. Salvo na página
+(`"keyboard"` no widget). Os atalhos completos (MIDI, várias ações) continuam no obsMix (docs/27).
 
 ## Instalador
 
 Vai junto no instalador do Windows (atalho "obsMix Controller" no menu Iniciar, regra no firewall para os retornos).
 O `windows-installer.ps1` copia o `obsmix-controller.exe` à parte: o filtro de cópias antigas (`obsmix-*.exe`) o
-deixava de fora (achado em 2026-12-10, antes de qualquer versão publicada com o Controller).
+deixava de fora (achado em 2026-12-10, antes de qualquer versão publicada com o Controller). O plugin do Stream Deck
+vai sempre (mesmo sem o app do Stream Deck instalado ainda); um app do Stream Deck aberto é fechado antes da cópia e
+aberto de novo depois (`--runinbk`: ele só lê os plugins ao iniciar).
 No Linux é instalado pelo `cmake --install` junto com o obsMix (não testado no Linux).
 
 ## Testado (2026-12-10, Windows)

@@ -2,7 +2,7 @@
 
 #include <RtMidi.h>
 
-#include <util/base.h>
+#include <obs.h>
 
 #include <QPointer>
 

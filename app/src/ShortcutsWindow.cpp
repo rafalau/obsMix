@@ -1,5 +1,6 @@
 #include "ShortcutsWindow.hpp"
 
+#include "Engine.hpp"
 #include "ShortcutEditor.hpp"
 #include "Shortcuts.hpp"
 #include "ShortcutsLook.hpp"
@@ -24,7 +25,7 @@ namespace {
 
 class ShortcutsPanel : public QWidget {
 public:
-	ShortcutsPanel(Shortcuts *shortcuts, QWidget *parent) : QWidget(parent), shortcuts(shortcuts)
+	ShortcutsPanel(Engine *engine, Shortcuts *shortcuts, QWidget *parent) : QWidget(parent), engine(engine), shortcuts(shortcuts)
 	{
 		setObjectName(QStringLiteral("body"));
 		setAttribute(Qt::WA_StyledBackground);
@@ -195,7 +196,7 @@ private:
 			QStringList functions, inputs, notes;
 			for (const ShortcutAction &a : s.actions()) {
 				functions << a.function;
-				inputs << shortcuts->host()->inputLabel(a.input);
+				inputs << inputLabel(engine, a.input);
 				const bool first = notes.isEmpty();
 				notes << (!first || s.description.isEmpty() ? a.value
 					  : a.value.isEmpty() ? s.description : a.value + QStringLiteral(" · ") + s.description);
@@ -248,7 +249,7 @@ private:
 		Shortcut s = row >= 0 ? list[row] : Shortcut();
 		// On the window, not on this page: the Settings pages' button sizes would reach the editor (its trigger box
 		// shrank to a line and the quick functions ran off the side).
-		if (!editShortcut(shortcuts, s, row < 0, window()))
+		if (!editShortcut(engine, shortcuts, s, row < 0, window()))
 			return;
 		// One key, one shortcut for its press and one for its release: it is taken from the other, which goes when
 		// it has no key left.
@@ -285,6 +286,7 @@ private:
 		shortcuts->setList(list);
 	}
 
+	Engine *engine;
 	Shortcuts *shortcuts;
 	QLabel *count = nullptr;
 	QLineEdit *search = nullptr;
@@ -295,7 +297,7 @@ private:
 
 } // namespace
 
-QWidget *createShortcutsPanel(Shortcuts *shortcuts, QWidget *parent)
+QWidget *createShortcutsPanel(Engine *engine, Shortcuts *shortcuts, QWidget *parent)
 {
-	return new ShortcutsPanel(shortcuts, parent);
+	return new ShortcutsPanel(engine, shortcuts, parent);
 }

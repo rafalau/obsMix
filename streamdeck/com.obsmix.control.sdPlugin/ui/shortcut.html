@@ -7,7 +7,6 @@
 	body { background: #2D2D2D; color: #D8D8D8; font: 9pt "Segoe UI", Arial, sans-serif; margin: 0; padding: 8px 12px; }
 	.row { display: flex; align-items: center; margin: 6px 0; }
 	.row label { width: 82px; flex: none; color: #969696; }
-	.row select { flex: 1; background: #3D3D3D; color: #D8D8D8; border: 1px solid #555; border-radius: 3px; padding: 3px 4px; font: inherit; }
 	.row input[type=text] { flex: 1; background: #3D3D3D; color: #D8D8D8; border: 1px solid #555; border-radius: 3px; padding: 4px 6px; font: inherit; min-width: 0; }
 	.note { color: #969696; margin: 2px 0 6px 0; font-size: 8pt; line-height: 1.4; }
 	.status { margin-left: 82px; font-size: 8pt; }
@@ -15,32 +14,21 @@
 </style>
 </head>
 <body>
-	<div class="note" id="note"></div>
-	<div class="row"><label>Set in</label><select id="target"><option value="obsmix">obsMix</option><option value="controller">obsMix Controller</option></select></div>
-	<div class="row"><label>Address</label><input type="text" id="host" placeholder="127.0.0.1" style="flex:2" /><input type="text" id="port" placeholder="8088" style="flex:1; margin-left:6px" /></div>
+	<div class="note">What this key does is set in obsMix: red menu &gt; Shortcuts &gt; Add, then Stream Deck &gt; Find and
+		press this key. Its title and tally (red on air, green in Preview) come from obsMix.</div>
+	<div class="row"><label>obsMix</label><input type="text" id="host" placeholder="127.0.0.1" style="flex:2" /><input type="text" id="port" placeholder="8088" style="flex:1; margin-left:6px" /></div>
 	<div class="status" id="status"></div>
 <script>
 let socket = null, uuid = '', action = '', settings = {};
 const $ = (id) => document.getElementById(id);
 
-// What the key does is set in obsMix or in the obsMix Controller (its Shortcuts, the same window in both).
-function showTarget() {
-	const controller = $('target').value === 'controller';
-	$('port').placeholder = controller ? '8098' : '8088';
-	$('note').innerHTML = controller
-		? 'What this key does is set in the obsMix Controller: Shortcuts &gt; Add shortcut, then press this key. Its title and tally come from the Controller.'
-		: 'What this key does is set in obsMix: red menu &gt; Shortcuts &gt; Add, then press this key. Its title and tally (red on air, green in Preview) come from obsMix.';
-}
-
 function save() {
-	settings = { target: $('target').value, host: $('host').value.trim(), port: $('port').value.trim() };
-	showTarget();
+	settings = { host: $('host').value.trim(), port: $('port').value.trim() };
 	if (socket) {
 		socket.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings }));
 		socket.send(JSON.stringify({ event: 'sendToPlugin', action, context: uuid, payload: { refresh: true, settings } }));
 	}
 }
-$('target').addEventListener('change', save);
 $('host').addEventListener('change', save);
 $('port').addEventListener('change', save);
 
@@ -50,8 +38,6 @@ function connectElgatoStreamDeckSocket(port, propertyInspectorUUID, registerEven
 	const ai = JSON.parse(actionInfo);
 	action = ai.action;
 	settings = (ai.payload && ai.payload.settings) || {};
-	$('target').value = settings.target === 'controller' ? 'controller' : 'obsmix';
-	showTarget();
 	$('host').value = settings.host || '';
 	$('port').value = settings.port || '';
 	socket = new WebSocket(`ws://127.0.0.1:${port}`);
@@ -60,9 +46,8 @@ function connectElgatoStreamDeckSocket(port, propertyInspectorUUID, registerEven
 		const msg = JSON.parse(e.data);
 		if (msg.event === 'sendToPropertyInspector' && msg.payload) {
 			$('status').className = 'status ' + (msg.payload.connected ? 'ok' : 'bad');
-			const controller = $('target').value === 'controller';
-			$('status').textContent = msg.payload.connected ? (controller ? 'Connected to the obsMix Controller' : 'Connected to obsMix')
-				: controller ? 'obsMix Controller not found (is it open?)' : 'obsMix not found (is it open? Settings > Web Controller / API)';
+			$('status').textContent = msg.payload.connected ? 'Connected to obsMix'
+				: 'obsMix not found (is it open? Settings > Web Controller / API)';
 		}
 	};
 }
