@@ -27,7 +27,7 @@ static constexpr int KeyRole = Qt::UserRole;
 static constexpr int TitleRole = Qt::UserRole + 1;
 
 // Fills the inputs box; kept in step with obsMix while it is open (an input added, removed or renamed
-// shows at once), the chosen one kept.
+// shows at once), the chosen one kept. The Hidden Inputs come after the others (H1, H2...), then by number.
 static void fillInputs(Connection *c, QComboBox *box, const InputRef &current, bool titlesOnly, bool allowNone)
 {
 	const QSignalBlocker block(box);
@@ -36,20 +36,21 @@ static void fillInputs(Connection *c, QComboBox *box, const InputRef &current, b
 		box->addItem(QObject::tr("(none)"));
 	bool found = false;
 	int shown = 0;
-	for (const ControllerInput &in : c->state().inputs) {
-		if (titlesOnly && !in.type.contains(QLatin1String("Title"), Qt::CaseInsensitive) && in.texts.isEmpty())
-			continue;
-		if (in.hidden && !c->showHidden() && in.key != current.key)
-			continue;
-		if (!in.hidden)
-			shown++;
-		box->addItem(in.label(), in.key);
-		box->setItemData(box->count() - 1, in.title, TitleRole);
-		if (!current.isEmpty() && (in.key == current.key || !found && current.key.isEmpty() && in.title == current.title)) {
-			box->setCurrentIndex(box->count() - 1);
-			found = true;
+	for (const bool hiddenOnes : {false, true})
+		for (const ControllerInput &in : c->state().inputs) {
+			if (in.hidden != hiddenOnes)
+				continue;
+			if (titlesOnly && !in.type.contains(QLatin1String("Title"), Qt::CaseInsensitive) && in.texts.isEmpty())
+				continue;
+			if (!in.hidden)
+				shown++;
+			box->addItem(in.label(), in.key);
+			box->setItemData(box->count() - 1, in.title, TitleRole);
+			if (!current.isEmpty() && (in.key == current.key || !found && current.key.isEmpty() && in.title == current.title)) {
+				box->setCurrentIndex(box->count() - 1);
+				found = true;
+			}
 		}
-	}
 	// By number: whatever input is there (a switcher's buttons 1-8 keep working when the inputs change).
 	if (!titlesOnly) {
 		const ControllerState &s = c->state();

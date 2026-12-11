@@ -12,7 +12,6 @@
 #include "Widgets.hpp"
 
 #include <QCloseEvent>
-#include <QCheckBox>
 #include <QDateTime>
 #include <QDir>
 #include <QGuiApplication>
@@ -84,7 +83,6 @@ ControllerWindow::ControllerWindow(QWidget *parent) : QMainWindow(parent)
 	QSettings s;
 	connection->setAddress(s.value(QStringLiteral("host"), QStringLiteral("127.0.0.1")).toString(),
 			       s.value(QStringLiteral("port"), 8088).toInt());
-	connection->setShowHidden(s.value(QStringLiteral("showHidden")).toBool());
 
 	auto *central = new QWidget(this);
 	auto *v = new QVBoxLayout(central);
@@ -435,9 +433,6 @@ void ControllerWindow::showConnection()
 	page->addSpacing();
 	page->addRow(tr("obsMix address:"), host, true);
 	page->addRow(tr("Port:"), port);
-	auto *hidden = new QCheckBox(tr("Show obsMix's Hidden Inputs in the input lists"), page);
-	hidden->setChecked(connection->showHidden());
-	page->addField(hidden);
 	page->addNote(tr("127.0.0.1 is this computer. The port is in obsMix's Settings > Web Controller / API (8088); on the "
 			 "other computer, Windows' firewall must let obsMix in (the obsMix installer does it)."));
 	auto *scroll = new QScrollArea(&dialog);
@@ -460,8 +455,6 @@ void ControllerWindow::showConnection()
 	QSettings s;
 	s.setValue(QStringLiteral("host"), connection->host());
 	s.setValue(QStringLiteral("port"), connection->port());
-	connection->setShowHidden(hidden->isChecked());
-	s.setValue(QStringLiteral("showHidden"), hidden->isChecked());
 	QStringList used = s.value(QStringLiteral("recentHosts")).toStringList();
 	const QString now = QStringLiteral("%1:%2").arg(connection->host()).arg(connection->port());
 	used.removeAll(now);
