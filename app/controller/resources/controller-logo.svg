@@ -1,19 +1,55 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <!-- obsMix Controller logo: original artwork. The obsMix badge in violet holding three faders (a control
-       surface): Preview orange, Output green, on-air red. -->
+  <!-- obsMix Controller logo: original artwork, a sibling of the obsMix badge (same lens-like badge and
+       rings, same colours). Inside, three faders of a control surface: knobs in obsMix's Preview orange,
+       Output green and a light one carrying the red on-air dot. -->
+
   <defs>
     <radialGradient id="badge" cx="42%" cy="34%" r="70%">
-      <stop offset="0" stop-color="#6B4FD8"/>
-      <stop offset="1" stop-color="#21154A"/>
+      <stop offset="0" stop-color="#2E3740"/>
+      <stop offset="1" stop-color="#0E1216"/>
     </radialGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5A6672"/>
+      <stop offset="1" stop-color="#232A31"/>
+    </linearGradient>
+    <linearGradient id="preview" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFB547"/>
+      <stop offset="1" stop-color="#FF7A00"/>
+    </linearGradient>
+    <linearGradient id="program" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#43E07A"/>
+      <stop offset="1" stop-color="#10973A"/>
+    </linearGradient>
+    <linearGradient id="light" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#C9D0D8"/>
+    </linearGradient>
   </defs>
+
+  <!-- badge and lens rings -->
   <circle cx="128" cy="128" r="122" fill="url(#badge)"/>
-  <circle cx="128" cy="128" r="111" fill="none" stroke="#9D86F5" stroke-width="7" opacity="0.7"/>
-  <rect x="78" y="62" width="12" height="132" rx="6" fill="#120B2A"/>
-  <rect x="122" y="62" width="12" height="132" rx="6" fill="#120B2A"/>
-  <rect x="166" y="62" width="12" height="132" rx="6" fill="#120B2A"/>
-  <rect x="62" y="138" width="44" height="26" rx="8" fill="#FF9A1F"/>
-  <rect x="106" y="86" width="44" height="26" rx="8" fill="#2BC85E"/>
-  <rect x="150" y="118" width="44" height="26" rx="8" fill="#E0242B"/>
+  <circle cx="128" cy="128" r="111" fill="none" stroke="url(#ring)" stroke-width="7"/>
+  <circle cx="128" cy="128" r="97" fill="none" stroke="#1B2127" stroke-width="2"/>
+
+  <!-- the three fader tracks -->
+  <rect x="78" y="62" width="12" height="134" rx="6" fill="#0B0E11" stroke="#3A444E" stroke-width="2"/>
+  <rect x="122" y="62" width="12" height="134" rx="6" fill="#0B0E11" stroke="#3A444E" stroke-width="2"/>
+  <rect x="166" y="62" width="12" height="134" rx="6" fill="#0B0E11" stroke="#3A444E" stroke-width="2"/>
+
+  <!-- left knob: Preview orange, low -->
+  <rect x="60" y="146" width="48" height="30" rx="10" fill="#A34E00"/>
+  <rect x="60" y="140" width="48" height="30" rx="10" fill="url(#preview)"/>
+  <rect x="70" y="153" width="28" height="4" rx="2" fill="#FFFFFF" opacity="0.75"/>
+
+  <!-- middle knob: Output green, up -->
+  <rect x="104" y="84" width="48" height="30" rx="10" fill="#0B5E25"/>
+  <rect x="104" y="78" width="48" height="30" rx="10" fill="url(#program)"/>
+  <rect x="114" y="91" width="28" height="4" rx="2" fill="#FFFFFF" opacity="0.75"/>
+
+  <!-- right knob: light, with the red on-air dot -->
+  <rect x="148" y="118" width="48" height="30" rx="10" fill="#7E8892"/>
+  <rect x="148" y="112" width="48" height="30" rx="10" fill="url(#light)"/>
+  <circle cx="172" cy="127" r="8" fill="#E0242B"/>
+  <circle cx="169.5" cy="124.5" r="2.8" fill="#FF8A8E" opacity="0.8"/>
 </svg>

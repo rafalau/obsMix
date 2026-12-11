@@ -1,2 +1,3 @@
-// obsMix Controller icon (Explorer, taskbar, shortcuts): its own, so it is not mistaken for obsMix.
+// obsMix Controller icon (Explorer, taskbar, shortcuts). Regenerate controller.ico with:
+//   obsmix-controller.exe --write-icon app/controller/resources/controller.ico
 IDI_ICON1 ICON "controller.ico"

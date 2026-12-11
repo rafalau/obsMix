@@ -5,8 +5,16 @@
 #include "Theme.hpp"
 
 #include <QApplication>
+#include <QBuffer>
+#include <QDataStream>
 #include <QEvent>
+#include <QFile>
 #include <QIcon>
+#include <QImage>
+#include <QPainter>
+#include <QSvgRenderer>
+
+#include <vector>
 
 namespace {
 
@@ -21,11 +29,52 @@ protected:
 	}
 };
 
+// Developer tool: the Windows icon from the logo (resources/controller.ico), PNG entries as obsMix's.
+bool writeIco(const QString &path)
+{
+	QSvgRenderer svg(QStringLiteral(":/controller/logo.svg"));
+	const std::vector<int> sizes = {16, 20, 24, 32, 40, 48, 64, 128, 256};
+	std::vector<QByteArray> images;
+	for (int size : sizes) {
+		QImage image(size, size, QImage::Format_ARGB32_Premultiplied);
+		image.fill(Qt::transparent);
+		QPainter p(&image);
+		p.setRenderHint(QPainter::Antialiasing);
+		svg.render(&p);
+		p.end();
+		QByteArray png;
+		QBuffer buffer(&png);
+		buffer.open(QIODevice::WriteOnly);
+		image.save(&buffer, "PNG");
+		images.push_back(png);
+	}
+	QFile file(path);
+	if (!file.open(QIODevice::WriteOnly))
+		return false;
+	QDataStream out(&file);
+	out.setByteOrder(QDataStream::LittleEndian);
+	out << quint16(0) << quint16(1) << quint16(sizes.size());
+	quint32 offset = 6 + 16 * quint32(sizes.size());
+	for (size_t i = 0; i < sizes.size(); i++) {
+		const quint8 dim = sizes[i] >= 256 ? 0 : quint8(sizes[i]);
+		out << dim << dim << quint8(0) << quint8(0) << quint16(1) << quint16(32) << quint32(images[i].size()) << offset;
+		offset += quint32(images[i].size());
+	}
+	for (const QByteArray &png : images)
+		out.writeRawData(png.constData(), int(png.size()));
+	return out.status() == QDataStream::Ok;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
 {
 	QApplication app(argc, argv);
+	// --write-icon <file.ico>: regenerate the Windows icon from the logo (developer tool).
+	const QStringList given = QApplication::arguments();
+	const qsizetype iconArg = given.indexOf(QStringLiteral("--write-icon"));
+	if (iconArg >= 0 && iconArg + 1 < given.size())
+		return writeIco(given[iconArg + 1]) ? 0 : 1;
 	QApplication::setApplicationName(QStringLiteral("obsMix Controller"));
 	QApplication::setOrganizationName(QStringLiteral("obsMix"));
 	QApplication::setStyle(QStringLiteral("Fusion"));

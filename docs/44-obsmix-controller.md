@@ -7,7 +7,9 @@ pela API (docs/15).
 Código: `app/controller/` (alvo em `app/controller/controller.cmake`, incluído no fim do `app/CMakeLists.txt`).
 Usa do app: `Theme`, `Icons`, `PageDialog`, `Widgets`, `FlowLayout`, `NdiLoad`, `SrtLink`.
 
-Ícone próprio (badge violeta com três faders, `app/controller/resources/`), para não confundir com o obsMix.
+Ícone próprio da mesma família do obsMix e do Title Operator (mesmo círculo escuro com anéis; laranja do Preview,
+verde do Output, ponto vermelho de no ar), com três faders dentro (`app/controller/resources/controller-logo.svg`).
+O `.ico` sai do SVG: `obsmix-controller.exe --write-icon app/controller/resources/controller.ico`.
 Nenhum retorno vem pronto: o operador adiciona os que quiser (Add Widget > Return); os campos começam vazios.
 
 ## Qual obsMix (este computador, rede local, ZeroTier)
