@@ -241,7 +241,10 @@ struct Row {
 QWidget *captioned(const QString &caption, QWidget *field, QWidget *parent)
 {
 	auto *box = new QWidget(parent);
-	box->setStyleSheet(QStringLiteral("background: transparent;"));
+	// Only the box itself: a style sheet without a selector would reach the field's drop-down list too
+	// (it turned white and unreadable).
+	box->setObjectName(QStringLiteral("captioned"));
+	box->setStyleSheet(QStringLiteral("QWidget#captioned { background: transparent; }"));
 	auto *v = new QVBoxLayout(box);
 	v->setContentsMargins(0, 0, 0, 0);
 	v->setSpacing(4);
