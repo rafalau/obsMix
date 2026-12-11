@@ -38,6 +38,8 @@ Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 [CustomMessages]
 en.TaskDesktop=Create a desktop shortcut
 ptbr.TaskDesktop=Criar atalho na área de trabalho
+en.TaskDesktopController=Create a desktop shortcut for the obsMix Controller
+ptbr.TaskDesktopController=Criar atalho do obsMix Controller na área de trabalho
 en.TaskOffice=LibreOffice (needed by the PowerPoint input to open .pptx / .odp; PDF works without it)
 ptbr.TaskOffice=LibreOffice (a entrada PowerPoint precisa dele para abrir .pptx / .odp; PDF funciona sem ele)
 en.Runtime=Installing the Visual C++ runtime...
@@ -53,6 +55,7 @@ ptbr.Launch=Abrir o obsMix
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:TaskDesktop}"
+Name: "desktopcontroller"; Description: "{cm:TaskDesktopController}"; Flags: unchecked
 Name: "libreoffice"; Description: "{cm:TaskOffice}"; Check: not OfficeInstalled
 
 [InstallDelete]
@@ -74,6 +77,7 @@ Name: "{group}\obsMix"; Filename: "{app}\bin\64bit\obsmix.exe"; WorkingDir: "{ap
 Name: "{group}\obsMix Controller"; Filename: "{app}\bin\64bit\obsmix-controller.exe"; WorkingDir: "{app}\bin\64bit"
 Name: "{group}\{cm:UninstallProgram,obsMix}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\obsMix"; Filename: "{app}\bin\64bit\obsmix.exe"; WorkingDir: "{app}\bin\64bit"; Tasks: desktopicon
+Name: "{autodesktop}\obsMix Controller"; Filename: "{app}\bin\64bit\obsmix-controller.exe"; WorkingDir: "{app}\bin\64bit"; Tasks: desktopcontroller
 
 [Run]
 ; obsMix receives on the network (API 8088/8099, obsMix Link 9799 and its SRT, NDI, SRT inputs, Video Call): allow it

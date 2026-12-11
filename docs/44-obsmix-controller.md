@@ -123,6 +123,12 @@ dá para escolher o widget na própria tecla, como antes.
 Testado (Stream Deck simulado, obsMix falso): botão Cut, Find, tecla 3 apertada → "Key 3 (Stream Deck)"; OK; tecla
 de novo → título "Cut" e `Function=Cut` no obsMix; salvo na página. Não testado com Stream Deck de verdade.
 
+## Abrir
+
+Menu Iniciar (obsMix Controller), menu vermelho do obsMix (**obsMix Controller...**, `MainWindow::openController`:
+o `obsmix-controller` ao lado do `obsmix`, processo à parte) ou atalho na área de trabalho (opção do instalador,
+desmarcada).
+
 ## Página de exemplo: mesa de corte
 
 **New > Example: switcher panel** monta uma página como um painel de corte: telas PREVIEW e PROGRAM (retornos NDI das

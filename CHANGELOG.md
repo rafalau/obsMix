@@ -2,6 +2,21 @@
 
 Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Updates).
 
+## 1.0 beta 6 (build 6) — 2026-12-10
+
+- **obsMix Controller** (novo, vem junto no instalador): um programa à parte com uma página de botões, textos,
+  placares, cronômetros, volumes, T-Bar e retornos de vídeo (NDI, SRT, RTSP) que controla o obsMix pela rede, sempre
+  sincronizado. Abre pelo menu Iniciar, pelo menu vermelho do obsMix (**obsMix Controller...**) ou por um atalho na
+  área de trabalho (opção no instalador).
+  - **Exemplo de mesa de corte**: New > Example: telas Preview e Program, filas PROGRAM e PREVIEW com os botões 1 a 8
+    (seguem o número do input), knobs de volume, T-Bar, CUT, FADE, REC/STR/FTB/FULL e F1–F4.
+  - Cada botão pode ter uma **tecla do teclado** e uma **tecla do Stream Deck** (Properties > Find e apertar a tecla).
+  - Acha o obsMix em todas as redes do computador (local, ZeroTier, VPN); dá para trocar o endereço em Connection.
+  - Mostra também os **Hidden Inputs** quando você quiser (opção em Connection e no widget Inputs).
+  - Volume como fader ou **knob redondo**; qualquer widget pode ficar **sem a caixa**; T-Bar no estilo do obsMix.
+- **Plugin do Stream Deck** atualizado (ação obsMix Controller), instalado sempre junto; o app do Stream Deck é
+  fechado e aberto de novo sozinho na instalação.
+
 ## 1.0 beta 5 (build 5) — 2026-12-10
 
 - **List no ar sem tela preta**: voltar (Previous) ou clicar num vídeo fora da ordem não pisca mais preto; o vídeo

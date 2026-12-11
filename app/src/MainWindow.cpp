@@ -1183,6 +1183,7 @@ QWidget *MainWindow::buildBottomBar()
 				QMenu menu(this);
 				QAction *data = menu.addAction(tr("Data Sources..."));
 				QAction *designer = menu.addAction(tr("Title Designer..."));
+				QAction *controller = menu.addAction(tr("obsMix Controller..."));
 				QAction *chosen = nullptr;
 				menu.setActiveAction(data);
 				connect(&menu, &QMenu::triggered, &menu, [&chosen](QAction *a) { chosen = a; });
@@ -1191,6 +1192,8 @@ QWidget *MainWindow::buildBottomBar()
 					DataSourcesWindow::showWindow(engine->dataSources(), this);
 				else if (chosen == designer)
 					TitleDesigner::showWindow(this);
+				else if (chosen == controller)
+					openController();
 			});
 		} else if (t.glyph == Icons::Glyph::Grid) {
 			connect(b, &QPushButton::clicked, this, [this] { showSettings(SettingsDialog::Shortcuts); });

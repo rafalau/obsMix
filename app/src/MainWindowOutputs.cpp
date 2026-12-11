@@ -23,6 +23,8 @@
 #include "PerformanceWindow.hpp"
 
 #include <QCloseEvent>
+#include <QCoreApplication>
+#include <QProcess>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -347,6 +349,18 @@ void MainWindow::showSettings(int page)
 		}
 		mixer->refresh();
 	});
+}
+
+// The obsMix Controller (docs/44) is a program of its own, next to obsmix.exe: opened apart, it lives on its own.
+void MainWindow::openController()
+{
+#ifdef _WIN32
+	const QString program = QCoreApplication::applicationDirPath() + QStringLiteral("/obsmix-controller.exe");
+#else
+	const QString program = QCoreApplication::applicationDirPath() + QStringLiteral("/obsmix-controller");
+#endif
+	if (!QFileInfo::exists(program) || !QProcess::startDetached(program, {}, QCoreApplication::applicationDirPath()))
+		showMessage(this, tr("obsMix Controller"), tr("The obsMix Controller could not be opened (%1).").arg(QDir::toNativeSeparators(program)));
 }
 
 void MainWindow::showPerformance()
