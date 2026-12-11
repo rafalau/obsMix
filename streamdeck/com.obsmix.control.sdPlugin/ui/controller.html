@@ -16,7 +16,9 @@
 </head>
 <body>
 	<div class="note">The key presses a widget of the obsMix Controller page (a button, the timer, the score, a list...).
-		Its name and tally (red on air, green in Preview) come from the Controller.</div>
+		Easiest: leave Widget on "Set in the Controller", then in the Controller open the widget's Properties,
+		Stream Deck key &gt; Find, and press this key. Or choose the widget here. Its name and tally (red on air,
+		green in Preview) come from the Controller.</div>
 	<div class="row"><label>Widget</label><select id="widget"></select></div>
 	<div class="row"><label>Does</label><select id="action"></select></div>
 	<div class="row"><label>Controller</label><input type="text" id="host" placeholder="127.0.0.1" style="flex:2" /><input type="text" id="port" placeholder="8098" style="flex:1; margin-left:6px" /></div>
@@ -41,6 +43,10 @@ function fillActions() {
 
 function fillWidgets() {
 	$('widget').innerHTML = '';
+	const free = document.createElement('option');
+	free.value = '';
+	free.textContent = 'Set in the Controller (Find)';
+	$('widget').appendChild(free);
 	const known = widgets.find((x) => x.id === settings.widget);
 	if (settings.widget && !known) {
 		const o = document.createElement('option');
@@ -54,9 +60,9 @@ function fillWidgets() {
 		o.textContent = `${w.name}  (${w.kind})`;
 		$('widget').appendChild(o);
 	}
-	if (settings.widget)
-		$('widget').value = settings.widget;
+	$('widget').value = settings.widget || '';
 	fillActions();
+	$('action').parentElement.style.display = $('widget').value ? '' : 'none';
 }
 
 function save(refresh) {
@@ -67,7 +73,11 @@ function save(refresh) {
 	if (refresh)
 		socket.send(JSON.stringify({ event: 'sendToPlugin', action, context: uuid, payload: { refresh: true, settings } }));
 }
-$('widget').addEventListener('change', () => { fillActions(); save(false); });
+$('widget').addEventListener('change', () => {
+	fillActions();
+	$('action').parentElement.style.display = $('widget').value ? '' : 'none';
+	save(false);
+});
 $('action').addEventListener('change', () => save(false));
 $('host').addEventListener('change', () => save(true));
 $('port').addEventListener('change', () => save(true));
@@ -89,8 +99,6 @@ function connectElgatoStreamDeckSocket(port, propertyInspectorUUID, registerEven
 			return;
 		widgets = msg.payload.widgets || [];
 		fillWidgets();
-		if (!settings.widget && widgets.length)
-			save(false); // a new key: the first widget, so it does something at once
 		$('status').className = 'status ' + (msg.payload.connected ? 'ok' : 'bad');
 		$('status').textContent = msg.payload.connected ? `Connected to the Controller (page ${msg.payload.page})`
 			: 'obsMix Controller not found (is it open?)';

@@ -110,6 +110,19 @@ O Controller abre `http://127.0.0.1:8098/deck` (`DeckServer`): lista os widgets 
 (`/deck?press=<id>&action=<ação>`). O plugin do obsMix (docs/27) ganhou a ação **obsMix Controller**: na tecla se
 escolhe o widget e o que ela faz; o título é o nome do widget e a cor segue o tally.
 
+## Botão do Controller numa tecla do Stream Deck (Find)
+
+Como os atalhos do obsMix: na tecla do Stream Deck vai a ação **obsMix Controller** com Widget em **Set in the
+Controller (Find)**; no Controller, Properties do widget > **Stream Deck key** > **Find** e apertar a tecla. A tecla
+passa a apertar aquele widget (a primeira ação dele), com o nome dele como título e a cor do tally. Uma tecla por
+widget (ligar a outro tira do anterior); **Remove** desliga. Salvo na página (`"streamDeck": {key, label}` no
+widget). Protocolo: tecla sem widget escolhido chama `/deck?key=<device:col,row>&label=...`; com Find esperando, o
+Controller pega a tecla; senão roda o widget ligado; a resposta traz `"keys"` (tecla → widget) para o título. Ainda
+dá para escolher o widget na própria tecla, como antes.
+
+Testado (Stream Deck simulado, obsMix falso): botão Cut, Find, tecla 3 apertada → "Key 3 (Stream Deck)"; OK; tecla
+de novo → título "Cut" e `Function=Cut` no obsMix; salvo na página. Não testado com Stream Deck de verdade.
+
 ## Atalhos (os mesmos do obsMix)
 
 Botão **Shortcuts** em cima: a mesma janela e o mesmo editor do obsMix (docs/27). Tecla do teclado, botão/fader MIDI

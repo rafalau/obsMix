@@ -53,6 +53,15 @@ public:
 	};
 	virtual QVector<DeckAction> deckActions() const { return {}; }
 	virtual void deckPress(const QString &action) { Q_UNUSED(action); }
+	// A Stream Deck key linked to this widget from the Controller (Properties > Stream Deck key > Find), as
+	// obsMix's Shortcuts do: "<device>:<column>,<row>" and "Key 5 (Stream Deck)"; empty = none.
+	QString deckKey() const { return linkedKey; }
+	QString deckKeyLabel() const { return linkedLabel; }
+	void clearDeckKey();
+	// While a Find waits, the next Stream Deck key pressed goes to it (DeckServer asks).
+	using DeckFinder = std::function<void(const QString &key, const QString &label)>;
+	static void setDeckFinder(DeckFinder finder);
+	static const DeckFinder &deckFinder();
 	int tallyState() const { return std::max(0, tallyShown); }
 	QString caption() const { return name; }
 	void setCaption(const QString &text);
@@ -115,6 +124,7 @@ private:
 	bool editMode = false;
 	bool selected = false;
 	int tallyShown = -1;
+	QString linkedKey, linkedLabel;
 
 protected:
 	// A page of its own in the Properties window (e.g. a Button's "When pressed"), while it is being built.

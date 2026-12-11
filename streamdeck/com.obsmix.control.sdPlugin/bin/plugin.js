@@ -260,12 +260,17 @@ function deckBase(settings) {
 	return `http://${host}:${port}/deck`;
 }
 
-async function readController(base, press, action) {
+// press: a widget chosen on the key; or key / label: a key with no widget chosen, which the Controller links to a
+// widget itself (its Properties > Stream Deck key > Find, as obsMix's Shortcuts do).
+async function readController(base, press, action, key, label) {
 	const params = new URLSearchParams();
 	if (press) {
 		params.set('press', press);
 		if (action)
 			params.set('action', action);
+	} else if (key) {
+		params.set('key', key);
+		params.set('label', label || '');
 	}
 	try {
 		const res = await fetch(`${base}?${query(params)}`, { signal: AbortSignal.timeout(1500) });
@@ -280,7 +285,8 @@ function showController(base, state) {
 	for (const [context, key] of keys) {
 		if (!key.controller || deckBase(key.settings) !== base)
 			continue;
-		const w = state ? state.widgets.find((x) => x.id === key.settings.widget) : null;
+		const linked = state && state.keys ? state.keys[key.id] : null;
+		const w = state ? state.widgets.find((x) => x.id === (key.settings.widget || linked)) : null;
 		if (!w) {
 			setTitle(context, '');
 			setTally(context, 'logo');
@@ -415,8 +421,8 @@ function onMessage(text) {
 		break;
 	case 'willAppear': {
 		const shortcut = msg.action === ShortcutAction;
-		const where = shortcut ? deckKey(msg.device, payload && payload.coordinates) : {};
 		const controller = msg.action === ControllerAction;
+		const where = shortcut || controller ? deckKey(msg.device, payload && payload.coordinates) : {};
 		keys.set(context, { settings: (payload && payload.settings) || {}, shown: null, shortcut, controller, id: where.id, label: where.label, title: null });
 		setTally(context, shortcut || controller ? 'logo' : 'idle'); // until obsMix says what the key shows
 		break;
@@ -447,7 +453,13 @@ function onMessage(text) {
 		if (key && key.controller) {
 			const base = deckBase(key.settings);
 			if (!key.settings.widget) {
-				sendJson({ event: 'showAlert', context });
+				// No widget chosen here: the Controller runs the widget it linked to this key (or links it now, in Find).
+				readController(base, '', '', key.id, key.label).then((state) => {
+					if (!state)
+						sendJson({ event: 'showAlert', context });
+					else
+						showController(base, state);
+				});
 				break;
 			}
 			readController(base, key.settings.widget, key.settings.action).then((state) => {

@@ -62,9 +62,15 @@ void DeckServer::accept()
 			else {
 				const QUrlQuery q(url);
 				const QString press = q.queryItemValue(QStringLiteral("press"), QUrl::FullyDecoded);
+				const QString key = q.queryItemValue(QStringLiteral("key"), QUrl::FullyDecoded);
 				if (!press.isEmpty())
 					canvas->deckPress(press, q.queryItemValue(QStringLiteral("action"), QUrl::FullyDecoded));
-				body = QJsonDocument(QJsonObject{{QStringLiteral("page"), page}, {QStringLiteral("widgets"), canvas->deckWidgets()}})
+				else if (!key.isEmpty())
+					canvas->deckKeyPressed(key, q.queryItemValue(QStringLiteral("label"), QUrl::FullyDecoded));
+				body = QJsonDocument(QJsonObject{{QStringLiteral("page"), page},
+								 {QStringLiteral("widgets"), canvas->deckWidgets()},
+								 {QStringLiteral("keys"), canvas->deckKeys()},
+								 {QStringLiteral("finding"), bool(ControlWidget::deckFinder())}})
 					       .toJson(QJsonDocument::Compact);
 			}
 			s->write("HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: " +

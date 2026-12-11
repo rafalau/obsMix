@@ -338,6 +338,8 @@ QJsonObject ControlWidget::save() const
 	if (colour.isValid())
 		o[QStringLiteral("colour")] = colour.name();
 	o[QStringLiteral("header")] = showHeader;
+	if (!linkedKey.isEmpty())
+		o[QStringLiteral("streamDeck")] = QJsonObject{{QStringLiteral("key"), linkedKey}, {QStringLiteral("label"), linkedLabel}};
 	saveOwn(o);
 	return o;
 }
@@ -353,12 +355,34 @@ void ControlWidget::load(const QJsonObject &o)
 	setGeometry(o.value(QStringLiteral("x")).toInt(), o.value(QStringLiteral("y")).toInt(),
 		    std::max(80, o.value(QStringLiteral("w")).toInt(size.width())),
 		    std::max(60, o.value(QStringLiteral("h")).toInt(size.height())));
+	linkedKey = o.value(QStringLiteral("streamDeck")).toObject().value(QStringLiteral("key")).toString();
+	linkedLabel = o.value(QStringLiteral("streamDeck")).toObject().value(QStringLiteral("label")).toString();
 	if (o.contains(QStringLiteral("header")) && offersNameBar())
 		setHeaderShown(o.value(QStringLiteral("header")).toBool(true));
 	loadOwn(o);
 	tallyShown = -1;
 	refresh();
 	applyLook();
+}
+
+namespace {
+ControlWidget::DeckFinder finding;
+}
+
+void ControlWidget::setDeckFinder(DeckFinder finder)
+{
+	finding = std::move(finder);
+}
+
+const ControlWidget::DeckFinder &ControlWidget::deckFinder()
+{
+	return finding;
+}
+
+void ControlWidget::clearDeckKey()
+{
+	linkedKey.clear();
+	linkedLabel.clear();
 }
 
 FormPage *ControlWidget::addPropertiesPage(const QString &title)
@@ -408,7 +432,59 @@ void ControlWidget::buildProperties(FormPage *page, ApplyList &apply, PageList &
 	}
 	page->addSpacing();
 
-	apply.push_back([this, nameEdit, chosen, headerBox] {
+	// Stream Deck key: put the plugin's "obsMix Controller" action on a key (Widget left on "Set in the
+	// Controller"), then Find here and press it, as obsMix's Shortcuts do.
+	auto deck = std::make_shared<QPair<QString, QString>>(linkedKey, linkedLabel);
+	if (!deckActions().isEmpty()) {
+		auto *deckText = new QLabel(page);
+		deckText->setWordWrap(true);
+		auto *find = new QPushButton(tr("Find"), page);
+		auto *clear = new QPushButton(tr("Remove"), page);
+		auto show = [deckText, deck, clear](bool waiting) {
+			deckText->setText(waiting ? tr("Press the key on the Stream Deck now...")
+					  : deck->first.isEmpty() ? tr("None") : deck->second);
+			deckText->setStyleSheet(waiting ? QStringLiteral("color: #FFB547; font-weight: 600;")
+					       : deck->first.isEmpty() ? QStringLiteral("color: #A3ABBA;")
+								   : QStringLiteral("color: #FFFFFF; font-weight: 600;"));
+			clear->setEnabled(!deck->first.isEmpty() && !waiting);
+		};
+		show(false);
+		connect(find, &QPushButton::clicked, page, [find, deck, show] {
+			show(true);
+			find->setEnabled(false);
+			ControlWidget::setDeckFinder([find, deck, show](const QString &key, const QString &label) {
+				*deck = {key, label};
+				ControlWidget::setDeckFinder(nullptr);
+				find->setEnabled(true);
+				show(false);
+			});
+		});
+		connect(clear, &QPushButton::clicked, page, [deck, show] {
+			*deck = {};
+			show(false);
+		});
+		// The window closed while waiting: stop.
+		connect(page, &QObject::destroyed, [] { ControlWidget::setDeckFinder(nullptr); });
+		auto *row = new QHBoxLayout;
+		row->addWidget(deckText, 1);
+		row->addWidget(find);
+		row->addWidget(clear);
+		page->addRow(tr("Stream Deck key:"), row);
+		page->addNote(tr("On the Stream Deck, put the obsMix Controller action on a key (Widget: \"Set in the "
+				 "Controller\"). Then click Find and press that key."));
+		page->addSpacing();
+	}
+
+	apply.push_back([this, nameEdit, chosen, headerBox, deck] {
+		linkedKey = deck->first;
+		linkedLabel = deck->second;
+		// One widget per key: the one that had it lets it go.
+		if (!linkedKey.isEmpty() && parentWidget())
+			for (ControlWidget *other : parentWidget()->findChildren<ControlWidget *>(Qt::FindDirectChildrenOnly))
+				if (other != this && other->linkedKey == linkedKey) {
+					other->clearDeckKey();
+					emit other->changed();
+				}
 		if (headerBox)
 			setHeaderShown(headerBox->isChecked());
 		setCaption(nameEdit->text().trimmed().isEmpty() ? kindName(widgetKind) : nameEdit->text().trimmed());

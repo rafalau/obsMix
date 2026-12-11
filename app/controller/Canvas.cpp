@@ -298,6 +298,29 @@ QJsonArray Canvas::deckWidgets() const
 	return list;
 }
 
+void Canvas::deckKeyPressed(const QString &key, const QString &label)
+{
+	if (const ControlWidget::DeckFinder &find = ControlWidget::deckFinder()) {
+		const ControlWidget::DeckFinder taken = find; // the finder clears itself
+		taken(key, label);
+		return;
+	}
+	for (const auto &w : widgets)
+		if (w && w->deckKey() == key) {
+			deckPress(w->id(), QString());
+			return;
+		}
+}
+
+QJsonObject Canvas::deckKeys() const
+{
+	QJsonObject keys;
+	for (const auto &w : widgets)
+		if (w && !w->deckKey().isEmpty())
+			keys.insert(w->deckKey(), w->id());
+	return keys;
+}
+
 bool Canvas::deckPress(const QString &id, const QString &action)
 {
 	for (const auto &w : widgets)

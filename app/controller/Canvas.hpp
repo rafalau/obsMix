@@ -35,6 +35,9 @@ public:
 	// Stream Deck: the widgets a key can use, and pressing one.
 	QJsonArray deckWidgets() const;
 	bool deckPress(const QString &id, const QString &action);
+	// A Stream Deck key with no widget chosen on it: Find takes it, else the widget linked to it runs.
+	void deckKeyPressed(const QString &key, const QString &label);
+	QJsonObject deckKeys() const; // key -> widget id
 
 signals:
 	void changed();
