@@ -2,6 +2,14 @@
 
 Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Updates).
 
+## 1.0 beta 9 (build 9) — 2026-12-11
+
+- **SRT e obsMix Link**: numa rede que troca a ordem dos pacotes (ZeroTier, Wi-Fi), quem recebe espera o pacote
+  atrasado antes de pedir de novo. Menos reenvio à toa (o sinal recebido deixa de usar quase o dobro do bitrate) e a
+  conexão não fica mais laranja à toa.
+- **SRT Connections**: "Lost" conta só o que faltou de verdade; laranja só acima de 0,5 % de reenvio; linha nova
+  **Out of order** com o quanto a rede embaralha os pacotes.
+
 ## 1.0 beta 8 (build 8) — 2026-12-11
 
 - **obsMix Controller**: os retornos (NDI, SRT, RTSP) soltam numa janela própria com **Pop out**: arrastar, aumentar,
