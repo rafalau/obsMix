@@ -68,6 +68,11 @@ target_link_libraries(obsmix-controller PRIVATE Qt6::Widgets Qt6::Svg Qt6::Netwo
 if(OS_WINDOWS)
   target_link_libraries(obsmix-controller PRIVATE ws2_32)
 endif()
+if(OS_LINUX)
+  # Same window handling as obsMix (XWayland, no false "not responding"): src/LinuxWindows.cpp.
+  target_sources(obsmix-controller PRIVATE src/LinuxWindows.cpp src/LinuxWindows.hpp)
+  target_link_libraries(obsmix-controller PRIVATE xcb)
+endif()
 
 # Next to obsmix.exe (it uses the same Qt, FFmpeg and libobs DLLs), without OBS's helper: that one copies
 # libobs' DLLs again, which fails while obsMix is open.

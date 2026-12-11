@@ -301,6 +301,9 @@ no contexto da libobs, `renderingGpuName()` em `Gpu.cpp`): "NVIDIA GeForce RTX 5
 - `scripts/linux-install-desktop.sh` põe também o **obsMix Controller** no menu: ícone próprio (`obsmix-controller`,
   desenhado do `controller-logo.svg`), lançador `~/.local/bin/obsmix-controller` e `obsmix-controller.desktop`.
 - O lançador usa o `obsmix-run.sh` com `OBSMIX_EXE=obsmix-controller`: as mesmas bibliotecas e o runtime NDI do obsMix.
-- O Controller abre em Wayland nativo (o obsMix força o XWayland); o nome do `.desktop` é o do programa, que é o
-  app id da janela no Wayland, para o dock juntar a janela ao ícone.
-- **Testado**: abre pelo menu (`gtk-launch obsmix-controller`) e fica aberto. Não visto na tela: a janela e o ícone no dock.
+- O Controller abre pelo XWayland, como o obsMix (`QT_QPA_PLATFORM=xcb` no `main.cpp` dele, e o `LinuxWindows`
+  contra o falso "não está respondendo"). Em Wayland nativo o Qt desenhava a própria moldura da janela no GNOME
+  (borda branca à esquerda, barra de título diferente das outras janelas). A classe da janela é "obsMix Controller",
+  a mesma do `StartupWMClass` do `.desktop`.
+- **Testado**: abre pelo menu (`gtk-launch obsmix-controller`), janela sem a moldura do Qt, conectado ao obsMix
+  aberto (Preview/Program, tally). Não visto: o ícone no dock com a janela aberta.

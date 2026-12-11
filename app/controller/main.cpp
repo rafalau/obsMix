@@ -3,6 +3,9 @@
 #include "ControllerWindow.hpp"
 #include "NetFinder.hpp"
 #include "Theme.hpp"
+#if !defined(_WIN32) && !defined(__APPLE__)
+#include "LinuxWindows.hpp"
+#endif
 
 #include <QApplication>
 #include <QBuffer>
@@ -69,7 +72,16 @@ bool writeIco(const QString &path)
 
 int main(int argc, char **argv)
 {
+#if !defined(_WIN32) && !defined(__APPLE__)
+	// Linux: through XWayland like obsMix. As a native Wayland window on GNOME, Qt drew its own frame
+	// around it (a white border on the left, a title bar unlike every other window).
+	if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
+		qputenv("QT_QPA_PLATFORM", "xcb");
+#endif
 	QApplication app(argc, argv);
+#if !defined(_WIN32) && !defined(__APPLE__)
+	LinuxWindows::install(app); // no false "not responding" from GNOME over XWayland
+#endif
 	// --write-icon <file.ico>: regenerate the Windows icon from the logo (developer tool).
 	const QStringList given = QApplication::arguments();
 	const qsizetype iconArg = given.indexOf(QStringLiteral("--write-icon"));
