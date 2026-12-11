@@ -23,11 +23,11 @@ Manager.
   - Se o outro obsMix mudar de endereço, o input acha de novo pelo id e chama o novo.
   - `/api/link/info` responde o mesmo que o anúncio (para o Find).
 - **Estado da conexão**:
-  - **LINK** na barra de cima: verde se tudo vai bem; laranja se está conectando ou perdendo pacotes que ainda
-    são reenviados a tempo; vermelho se caiu ou chegou algo atrasado (imagem quebrada) nos últimos 10 s.
+  - **LINK** na barra de cima: verde se tudo vai bem; laranja se está conectando ou se mais de 0,5 % dos pacotes
+    precisou de reenvio (pacote só fora de ordem não conta, docs/20); vermelho se caiu ou chegou algo atrasado (imagem quebrada) nos últimos 10 s.
   - Clicar em **LINK** (ou em **SRT**) abre a janela **SRT Connections** (`SrtStatsWindow`), no estilo do Call
     Manager: para cada SRT aberto (link, entrada ou saída), Good / Unsteady / Bad, Mbps, ping, latência,
-    pacotes, perdidos e reenviados, too late, e o gráfico dos últimos 2 min.
+    pacotes, perdidos e reenviados, too late, fora de ordem (quem recebe) e o gráfico dos últimos 2 min.
   - Os números vêm do `SrtLink`, medidos uma vez por segundo na thread de cada conexão (docs/20).
 
 ## Testado

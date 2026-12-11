@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -44,7 +46,14 @@ public:
 		int64_t lost = 0;    // packets missing on the way (sender: reported by the receiver)
 		int64_t resent = 0;  // sent again (sender) / arrived again (receiver)
 		int64_t tooLate = 0; // never made it in time: a broken picture
-		int64_t lostRecent = 0, tooLateRecent = 0; // the last 10 s
+		int64_t lostRecent = 0, tooLateRecent = 0, packetsRecent = 0; // the last 10 s
+		// Unsteady: more than 0.5 % had to be sent again (a few repaired packets are normal on the internet).
+		static bool manyLost(int64_t lost, int64_t packets) { return lost * 200 > std::max<int64_t>(packets, 1); }
+		// Receiving: packets that came out of order (a later one first). Most "lost" packets on a network that
+		// reorders are only late; the receiver waits up to `reorderTolerance` packets before asking again.
+		int reorderDistance = 0;  // the largest disorder seen (packets)
+		int reorderTolerance = 0; // how far the receiver waits now (grows by itself up to MaxReorderWait)
+		int64_t belated = 0;      // arrived after being asked for again (the repeat was not needed)
 		int64_t seconds = 0; // connected for
 		// One a second, the last 2 minutes: Mbps and how that second went (0 fine, 1 packets lost and resent,
 		// 2 some too late), for the graph of the connection window (SrtStatsWindow).
@@ -55,6 +64,10 @@ public:
 		std::vector<Second> history;
 	};
 	static std::vector<Report> reports(); // every connection open now (any thread)
+	// Receiving: how many packets a gap may wait for a reordered packet before it is reported lost
+	// (SRTO_LOSSMAXTTL; libsrt raises its tolerance only when it sees reordering, up to this): a quarter of
+	// the latency in packets at ~1 packet/ms (10 Mbps), so a real loss is still asked for in good time.
+	static int maxReorderWait(int latencyMs) { return std::clamp(latencyMs / 4, 16, 256); }
 
 	static bool available(std::string *why = nullptr);
 
@@ -80,7 +93,9 @@ private:
 	bool listed = false;
 	uint64_t nextMeasure = 0, nextLog = 0, connectedAt = 0;
 	int64_t received = 0; // resent packets that arrived
-	int64_t loggedLost = 0, loggedLate = 0, loggedResent = 0, loggedPackets = 0;
-	struct Mark { uint64_t at; int64_t lost, late; };
+	int64_t loggedLost = 0, loggedLate = 0, loggedResent = 0, loggedPackets = 0, loggedBelated = 0;
+	int64_t belatedTotal = 0; // packets that came after being asked for again
+	int reorderMax = 0;       // the largest disorder seen
+	struct Mark { uint64_t at; int64_t lost, late, packets; };
 	std::vector<Mark> marks; // one a second, for the last 10 s
 };

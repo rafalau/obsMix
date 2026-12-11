@@ -31,7 +31,7 @@ QColor levelColor(int level)
 
 int levelOf(const SrtLink::Report &r)
 {
-	return r.tooLateRecent > 0 ? 2 : r.lostRecent > 0 ? 1 : 0;
+	return r.tooLateRecent > 0 ? 2 : SrtLink::Report::manyLost(r.lostRecent, r.packetsRecent) ? 1 : 0;
 }
 
 // Mbps of each second (bars, in the colour of how that second went), the last 2 minutes.
@@ -84,6 +84,7 @@ public:
 		packets = cell(grid, 0, 2, SrtStatsWindow::tr("Packets"));
 		lost = cell(grid, 1, 2, SrtStatsWindow::tr("Lost / resent"));
 		late = cell(grid, 2, 2, SrtStatsWindow::tr("Too late (broken picture)"));
+		order = cell(grid, 0, 3, SrtStatsWindow::tr("Out of order (a later packet came first)"), 3);
 		graph = new SrtGraph(this);
 		grid->addWidget(graph, 1, 3, 4, 1);
 		grid->setColumnStretch(3, 1);
@@ -103,12 +104,19 @@ public:
 		lost->setText(SrtStatsWindow::tr("%1 / %2  (last 10 s: %3)").arg(r.lost).arg(r.resent).arg(r.lostRecent));
 		late->setText(SrtStatsWindow::tr("%1  (last 10 s: %2)").arg(r.tooLate).arg(r.tooLateRecent));
 		late->setStyleSheet(QStringLiteral("font-weight: 600; color: %1;").arg(r.tooLateRecent ? QStringLiteral("#FF4D4D") : QStringLiteral("#FFFFFF")));
+		// Receiving: how much the network reorders (packets a gap waits for before asking again).
+		order->setText(r.sending ? QStringLiteral("-")
+					 : SrtStatsWindow::tr("up to %1 packets apart, waits for %2  ·  %3 came after being asked again")
+						   .arg(r.reorderDistance)
+						   .arg(r.reorderTolerance)
+						   .arg(r.belated));
 		graph->seconds = r.history;
 		graph->update();
 	}
 
 private:
-	QLabel *cell(QGridLayout *grid, int column, int row, const QString &name)
+	QLabel *order = nullptr;
+	QLabel *cell(QGridLayout *grid, int column, int row, const QString &name, int columns = 1)
 	{
 		auto *box = new QVBoxLayout;
 		box->setSpacing(0);
@@ -119,7 +127,7 @@ private:
 		value->setStyleSheet("font-weight: 600;");
 		box->addWidget(caption);
 		box->addWidget(value);
-		grid->addLayout(box, row, column);
+		grid->addLayout(box, row, column, 1, columns);
 		return value;
 	}
 

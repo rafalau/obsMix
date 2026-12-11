@@ -146,6 +146,22 @@ mixer. Cada uma das 4 saídas tem a sua escolha. NDI, OMT e RTSP continuam com o
   total quando fecha.
 - O que se viu numa conexão real pela rede virtual (ZeroTier) com Latency 200: dezenas de pacotes perdidos por
   minuto, todos reenviados a tempo, e 176 / 198 too late em 9 minutos. Subir a latência para 800 dá folga.
+- **Pacotes fora de ordem (2026-12-11).** Num link real pela rede virtual, o sinal recebido mostrava metade dos
+  pacotes "perdidos" e ~7 Mbps para um vídeo de 4000 kbps, laranja o tempo todo, enquanto o envio no sentido
+  contrário ficava limpo. Medido: quase todo pacote reenviado também chegava, atrasado (`pktRcvBelated` ≈ reenviados),
+  com desordem de até ~170 pacotes (`pktReorderDistance`), sem nenhum too late. Era a rede trocando a ordem, não
+  perda. Duas mudanças:
+  - quem recebe espera por um pacote fora de ordem antes de pedir de novo (`SRTO_LOSSMAXTTL` = latência / 4 pacotes,
+    entre 16 e 256; a libsrt só aumenta a espera quando vê desordem, então numa rede limpa nada muda);
+  - **perdido**, do lado de quem recebe, passa a ser só o que faltou de verdade: reenvios que chegaram menos os que
+    chegaram depois de reenviados (a libsrt conta cada buraco na ordem como perda);
+  - **Unsteady** (laranja) só quando mais de 0,5 % dos pacotes dos últimos 10 s precisaram de reenvio; Bad continua
+    sendo qualquer too late;
+  - a janela SRT Connections e o log mostram a desordem: "Out of order: up to N packets apart, waits for M · K came
+    after being asked again".
+  - Resultado no mesmo link: Good, perda real de 0 a 12 pacotes por 10 s, sinal entre 4,3 e 7 Mbps (os reenvios
+    caem bastante mas não somem: a desordem dessa rede às vezes passa da espera). Quem envia não sabe quais reenvios
+    eram desnecessários, então o lado de lá ainda pode ver laranja no envio.
 - Um envio espaçado do quadro-chave (`SRTO_MAXBW`) foi experimentado na mesma noite e desfeito a pedido: numa
   conexão o envio caiu para ~1 Mbps sem perda (o lado de lá não consumia). No laboratório, com latência 800, não se
   repetiu, e a causa não foi provada.

@@ -187,6 +187,10 @@ bool SrtLink::open(const Options &o, const std::function<bool()> &cancelled, int
 		setInt(s, SRTO_RCVSYN, 0); // connecting is polled (no epoll, see the header)
 		setInt(s, SRTO_LATENCY, o.latencyMs);
 		setInt(s, SRTO_CONNTIMEO, 3000);
+		// A network that reorders (Wi-Fi, ZeroTier): a packet coming a little after the next ones is not lost.
+		// Without this every reordered packet is asked for again at once: the sender repeats it for nothing
+		// and the link shows a loss that is not there.
+		setInt(s, SRTO_LOSSMAXTTL, maxReorderWait(o.latencyMs));
 		if (!o.passphrase.empty()) {
 			setInt(s, SRTO_PBKEYLEN, o.keyLength);
 			setString(s, SRTO_PASSPHRASE, o.passphrase);
@@ -310,22 +314,32 @@ void SrtLink::measure()
 	r.rttMs = s.msRTT;
 	r.mbps = r.sending ? s.mbpsSendRate : s.mbpsRecvRate;
 	r.packets = r.sending ? s.pktSentUniqueTotal : s.pktRecvUniqueTotal;
-	r.lost = r.sending ? s.pktSndLossTotal : s.pktRcvLossTotal;
 	received += s.pktRcvRetrans; // libsrt keeps no total of these
+	belatedTotal += s.pktRcvBelated; // per second in libsrt too
 	r.resent = r.sending ? s.pktRetransTotal : received;
+	// Receiving: libsrt counts every gap in the order as lost, also the ones filled a moment later by the
+	// packet itself (a network that reorders). Really lost = repeats that were needed: the repeats that came
+	// minus the packets that came anyway after their repeat.
+	r.lost = r.sending ? s.pktSndLossTotal : std::max<int64_t>(0, received - belatedTotal);
 	r.tooLate = r.sending ? s.pktSndDropTotal : s.pktRcvDropTotal;
+	reorderMax = std::max(reorderMax, s.pktReorderDistance);
+	r.belated = belatedTotal;
+	r.reorderDistance = reorderMax;
+	r.reorderTolerance = s.pktReorderTolerance;
 	r.seconds = int64_t((now - connectedAt) / 1000000000ULL);
-	const Mark previous = marks.empty() ? Mark{now, r.lost, r.tooLate} : marks.back();
-	marks.push_back({now, r.lost, r.tooLate});
+	const Mark previous = marks.empty() ? Mark{now, r.lost, r.tooLate, r.packets} : marks.back();
+	marks.push_back({now, r.lost, r.tooLate, r.packets});
 	while (marks.size() > 1 && now - marks.front().at > 10500000000ULL)
 		marks.erase(marks.begin());
 	r.lostRecent = r.lost - marks.front().lost;
 	r.tooLateRecent = r.tooLate - marks.front().late;
+	r.packetsRecent = r.packets - marks.front().packets;
 	{
 		std::lock_guard<std::mutex> lock(registryMutex);
 		r.label = report.label;
 		r.history = std::move(report.history);
-		const uint8_t level = r.tooLate > previous.late ? 2 : r.lost > previous.lost ? 1 : 0;
+		const bool many = Report::manyLost(r.lost - previous.lost, r.packets - previous.packets);
+		const uint8_t level = r.tooLate > previous.late ? 2 : many ? 1 : 0;
 		r.history.push_back({float(r.mbps), level});
 		if (r.history.size() > 120)
 			r.history.erase(r.history.begin());
@@ -334,13 +348,19 @@ void SrtLink::measure()
 	// In the log only when something was lost, every 10 s at most: after the show, when it broke can be found.
 	if (now >= nextLog) {
 		nextLog = now + 10000000000ULL;
+		std::string order; // receiving: how much the network reorders
+		if (!r.sending)
+			order = ", out of order up to " + std::to_string(r.reorderDistance) + " packets (waits " +
+				std::to_string(r.reorderTolerance) + "), " + std::to_string(r.belated - loggedBelated) +
+				" came after their repeat";
 		if (r.lost > loggedLost || r.tooLate > loggedLate)
 			blog(LOG_INFO,
 			     "[obsMix SRT] '%s' last 10 s: %lld packets %s, %lld lost, %lld resent, %lld too late (broken picture); "
-			     "round trip %.0f ms, latency %d ms, %.1f Mbps",
+			     "round trip %.0f ms, latency %d ms, %.1f Mbps%s",
 			     r.label.c_str(), (long long)(r.packets - loggedPackets), r.sending ? "sent" : "received",
 			     (long long)(r.lost - loggedLost), (long long)(r.resent - loggedResent), (long long)(r.tooLate - loggedLate),
-			     r.rttMs, r.latencyMs, r.mbps);
+			     r.rttMs, r.latencyMs, r.mbps, order.c_str());
+		loggedBelated = r.belated;
 		loggedLost = r.lost;
 		loggedLate = r.tooLate;
 		loggedResent = r.resent;
