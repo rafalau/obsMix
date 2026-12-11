@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef> // NULL: the NDI headers use it without including it (MSVC brings it in, GCC does not)
 #include <Processing.NDI.Lib.h>
 
 #include <QString>

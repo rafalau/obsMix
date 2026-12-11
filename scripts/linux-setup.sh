@@ -31,7 +31,7 @@ PACKAGES=(
 	librist-dev libsrt-openssl-dev libsimde-dev uthash-dev nlohmann-json3-dev libqrcodegencpp-dev
 	libwebsocketpp-dev libasio-dev libcmocka-dev libglib2.0-dev
 	# Qt 6 (obsMix uses Qt6::CorePrivate and Qt6::Network over OpenSSL)
-	qt6-base-dev qt6-base-private-dev qt6-svg-dev qt6-image-formats-plugins libssl-dev
+	qt6-base-dev qt6-base-private-dev qt6-svg-dev qt6-multimedia-dev qt6-image-formats-plugins libssl-dev
 	# LibDataChannel's own dependencies (Video Call)
 	libusrsctp-dev libplog-dev libsrtp2-dev
 	# NVENC headers (used when the NVIDIA card + driver are there: OBSMIX_NVENC=ON)

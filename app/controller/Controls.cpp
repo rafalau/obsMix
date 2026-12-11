@@ -82,7 +82,7 @@ static void fillInputs(Connection *c, QComboBox *box, const InputRef &current, b
 				shown++;
 			box->addItem(in.label(), in.key);
 			box->setItemData(box->count() - 1, in.title, TitleRole);
-			if (!current.isEmpty() && (in.key == current.key || !found && current.key.isEmpty() && in.title == current.title)) {
+			if (!current.isEmpty() && (in.key == current.key || (!found && current.key.isEmpty() && in.title == current.title))) {
 				box->setCurrentIndex(box->count() - 1);
 				found = true;
 			}

@@ -65,7 +65,9 @@ float4 KeyedAt(float2 uv)
 	float alpha = s.a;
 
 	// Hard key: inside the key colour's tolerance box (and, with a gap, clearly green) is gone.
-	if (all(n >= key_low) && all(n <= key_high) &&
+	// (step: a vector compared with >= does not compile in OpenGL's GLSL)
+	float3 inside = step(key_low, n) * step(n, key_high);
+	if (min(min(inside.r, inside.g), inside.b) > 0.5 &&
 	    (key_gap <= 0.0 || (c.g > c.r + key_gap && c.g > c.b + key_gap)))
 		return float4(n, 0.0);
 

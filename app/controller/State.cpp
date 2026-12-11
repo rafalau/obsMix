@@ -86,7 +86,7 @@ bool ControllerState::parse(const QByteArray &xml)
 			break;
 		}
 	}
-	if (r.hasError() || s.inputs.isEmpty() && s.preview.isEmpty() && s.active.isEmpty())
+	if (r.hasError() || (s.inputs.isEmpty() && s.preview.isEmpty() && s.active.isEmpty()))
 		return false;
 	*this = std::move(s);
 	return true;
