@@ -31,7 +31,8 @@ struct ControllerState {
 	bool masterMuted = false;
 
 	bool parse(const QByteArray &xml);
-	// By key first (it stays the same while the input exists), then by title.
+	// By key first (it stays the same while the input exists), then by title. A key "#3" is not an input of its
+	// own but whatever input is number 3 now (a switcher's row of buttons 1-8).
 	const ControllerInput *find(const QString &key, const QString &title = QString()) const;
 	// 2 = Program, 1 = Preview, 0 = neither (overlays on air count as Program).
 	int tally(const ControllerInput *in) const;

@@ -29,6 +29,10 @@ public:
 	void setAddress(const QString &host, int port);
 	QString host() const { return hostName; }
 	int port() const { return portNumber; }
+	// obsMix's Hidden Inputs are always read (H1, H2...); the input lists show them only with this on
+	// (Connection window), or when one is already chosen.
+	bool showHidden() const { return hiddenShown; }
+	void setShowHidden(bool on);
 	bool connected() const { return online; }
 	const ControllerState &state() const { return current; }
 	const QVector<ApiFunction> &functions() const { return functionList; }
@@ -51,6 +55,7 @@ private:
 	QTimer *timer;
 	QString hostName = QStringLiteral("127.0.0.1");
 	int portNumber = 8088;
+	bool hiddenShown = false;
 	bool online = false;
 	bool polling = false;
 	int failures = 0;

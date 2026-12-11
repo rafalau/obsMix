@@ -5,12 +5,15 @@
 #include "DeckServer.hpp"
 #include "Icons.hpp"
 #include "Controls.hpp"
+#include "ExamplePage.hpp"
 #include "NetFinder.hpp"
 #include "PageDialog.hpp"
 #include "Version.hpp"
 #include "Widgets.hpp"
 
 #include <QCloseEvent>
+#include <QCheckBox>
+#include <QDateTime>
 #include <QDir>
 #include <QGuiApplication>
 #include <QScreen>
@@ -37,6 +40,7 @@
 #include <QSettings>
 #include <QSpinBox>
 #include <QStandardPaths>
+#include <QSysInfo>
 #include <QThreadPool>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -80,6 +84,7 @@ ControllerWindow::ControllerWindow(QWidget *parent) : QMainWindow(parent)
 	QSettings s;
 	connection->setAddress(s.value(QStringLiteral("host"), QStringLiteral("127.0.0.1")).toString(),
 			       s.value(QStringLiteral("port"), 8088).toInt());
+	connection->setShowHidden(s.value(QStringLiteral("showHidden")).toBool());
 
 	auto *central = new QWidget(this);
 	auto *v = new QVBoxLayout(central);
@@ -139,7 +144,10 @@ ControllerWindow::ControllerWindow(QWidget *parent) : QMainWindow(parent)
 		});
 	connect(addButton, &QPushButton::clicked, this, [this, addMenu] { addMenu->exec(addButton->mapToGlobal(QPoint(0, addButton->height()))); });
 	connect(editButton, &QPushButton::toggled, this, &ControllerWindow::setEditing);
-	connect(newButton, &QPushButton::clicked, this, &ControllerWindow::newPage);
+	auto *newMenu = new QMenu(this);
+	newMenu->addAction(tr("Empty page"), this, [this] { newPage(false); });
+	newMenu->addAction(tr("Example: switcher panel"), this, [this] { newPage(true); });
+	connect(newButton, &QPushButton::clicked, this, [this, newButton, newMenu] { newMenu->exec(newButton->mapToGlobal(QPoint(0, newButton->height()))); });
 	connect(openButton, &QPushButton::clicked, this, &ControllerWindow::openDialog);
 	connect(saveButton, &QPushButton::clicked, this, [this] {
 		if (pagePath == defaultPath())
@@ -236,16 +244,30 @@ bool ControllerWindow::openPage(const QString &path)
 	return true;
 }
 
-void ControllerWindow::newPage()
+void ControllerWindow::newPage(bool example)
 {
-	if (!confirmDestructive(this, tr("New page"), tr("Start an empty page?"), tr("New Page"),
-				tr("The current page stays saved in its file.")))
+	// An untitled page has no file of its own (it is the default one the new page goes to): it is kept under a
+	// name with the date, never written over.
+	const bool untitled = pagePath == defaultPath() && !canvas->isEmpty();
+	const QString keep = QFileInfo(defaultPath()).absolutePath() +
+			     QStringLiteral("/Untitled %1.obsmixctl").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss")));
+	if (!confirmDestructive(this, tr("New page"), example ? tr("Start a page from the switcher example?") : tr("Start an empty page?"),
+				tr("New Page"),
+				untitled ? tr("The current page is kept as \"%1\" (Open finds it).").arg(QFileInfo(keep).fileName())
+					 : tr("The current page stays saved in its file.")))
 		return;
-	savePage(pagePath);
+	savePage(untitled ? keep : pagePath);
 	canvas->clear();
+	if (example) {
+		// The screens take obsMix's NDI Outputs: they carry its computer's name.
+		const QString host = connection->host();
+		const bool here = host == QLatin1String("127.0.0.1") || host == QLatin1String("localhost");
+		const QString name = here ? QSysInfo::machineHostName().toUpper() : NetFinder::instance()->nameOf(host);
+		canvas->load(ExamplePage::switcher(name.isEmpty() ? host : name));
+	}
 	pagePath = defaultPath();
 	savePage(pagePath);
-	setEditing(true);
+	setEditing(!example);
 }
 
 void ControllerWindow::openDialog()
@@ -413,6 +435,9 @@ void ControllerWindow::showConnection()
 	page->addSpacing();
 	page->addRow(tr("obsMix address:"), host, true);
 	page->addRow(tr("Port:"), port);
+	auto *hidden = new QCheckBox(tr("Show obsMix's Hidden Inputs in the input lists"), page);
+	hidden->setChecked(connection->showHidden());
+	page->addField(hidden);
 	page->addNote(tr("127.0.0.1 is this computer. The port is in obsMix's Settings > Web Controller / API (8088); on the "
 			 "other computer, Windows' firewall must let obsMix in (the obsMix installer does it)."));
 	auto *scroll = new QScrollArea(&dialog);
@@ -435,6 +460,8 @@ void ControllerWindow::showConnection()
 	QSettings s;
 	s.setValue(QStringLiteral("host"), connection->host());
 	s.setValue(QStringLiteral("port"), connection->port());
+	connection->setShowHidden(hidden->isChecked());
+	s.setValue(QStringLiteral("showHidden"), hidden->isChecked());
 	QStringList used = s.value(QStringLiteral("recentHosts")).toStringList();
 	const QString now = QStringLiteral("%1:%2").arg(connection->host()).arg(connection->port());
 	used.removeAll(now);

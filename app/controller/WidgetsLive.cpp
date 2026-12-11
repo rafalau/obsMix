@@ -1,4 +1,4 @@
-// Timer / Clock, Text List, Volume and T-Bar.
+// Timer / Clock and Text List (Volume and T-Bar: WidgetsMixer.cpp).
 #include "Connection.hpp"
 #include "Controls.hpp"
 #include "Icons.hpp"
@@ -16,7 +16,6 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
-#include <QSlider>
 #include <QSpinBox>
 #include <QTimer>
 #include <QTreeWidget>
@@ -453,162 +452,6 @@ private:
 	int sent = -1;
 };
 
-// ---- Volume: an input's (or the Master's) fader and its sound on / off.
-
-class VolumeWidget : public ControlWidget {
-public:
-	VolumeWidget(Connection *c, QWidget *parent) : ControlWidget(Kind::Volume, c, parent)
-	{
-		slider = new QSlider(Qt::Vertical, this);
-		slider->setRange(0, 100);
-		value = new QLabel(this);
-		value->setAlignment(Qt::AlignCenter);
-		mute = new QPushButton(tr("Audio"), this);
-		mute->setObjectName(QStringLiteral("audio"));
-		mute->setCheckable(true);
-		mute->setStyleSheet(QStringLiteral("QPushButton#audio:checked { background: #0F766E; color: #FFFFFF; }"));
-		bodyLayout()->addWidget(slider, 1, Qt::AlignHCenter);
-		bodyLayout()->addWidget(value);
-		bodyLayout()->addWidget(mute);
-		throttle = new QTimer(this);
-		throttle->setSingleShot(true);
-		throttle->setInterval(50);
-		connect(throttle, &QTimer::timeout, this, [this] { sendVolume(); });
-		connect(slider, &QSlider::valueChanged, this, [this](int v) {
-			value->setText(QString::number(v));
-			if (!updating && !throttle->isActive())
-				throttle->start();
-		});
-		connect(slider, &QSlider::sliderReleased, this, [this] { sendVolume(); });
-		connect(mute, &QPushButton::clicked, this, [this] {
-			if (master())
-				connection->send(QStringLiteral("MasterAudio"));
-			else
-				connection->send(QStringLiteral("Audio"), {{QStringLiteral("Input"), input.apiValue(connection)}});
-		});
-		setCaption(tr("Master"));
-		refresh();
-	}
-	QSize defaultSize() const override { return {110, 280}; }
-	QVector<DeckAction> deckActions() const override
-	{
-		return {{QStringLiteral("audio"), tr("Audio on / off")}, {QStringLiteral("up"), tr("Volume +10")}, {QStringLiteral("down"), tr("Volume -10")}};
-	}
-	void deckPress(const QString &action) override
-	{
-		if (action == QLatin1String("audio"))
-			mute->click();
-		else
-			slider->setValue(slider->value() + (action == QLatin1String("up") ? 10 : -10));
-	}
-
-protected:
-	bool master() const { return input.isEmpty(); }
-	void sendVolume()
-	{
-		const QString v = QString::number(slider->value());
-		if (master())
-			connection->send(QStringLiteral("SetMasterVolume"), {{QStringLiteral("Value"), v}});
-		else
-			connection->send(QStringLiteral("SetVolume"), {{QStringLiteral("Input"), input.apiValue(connection)}, {QStringLiteral("Value"), v}});
-	}
-	void refresh() override
-	{
-		const ControllerState &s = connection->state();
-		const ControllerInput *in = input.resolve(connection);
-		const int v = master() ? s.masterVolume : in ? in->volume : 0;
-		const bool muted = master() ? s.masterMuted : in ? in->muted : true;
-		if (!slider->isSliderDown() && !throttle->isActive()) {
-			updating = true;
-			slider->setValue(v);
-			updating = false;
-		}
-		value->setText(QString::number(slider->value()));
-		mute->setChecked(!muted); // green while the sound is on, as on an input tile
-		mute->setIcon(Icons::icon(muted ? Icons::Glyph::SpeakerMuted : Icons::Glyph::Speaker));
-	}
-	void saveOwn(QJsonObject &o) const override
-	{
-		if (!input.isEmpty())
-			o[QStringLiteral("input")] = input.save();
-	}
-	void loadOwn(const QJsonObject &o) override { input = InputRef::load(o.value(QStringLiteral("input"))); }
-	void ownProperties(FormPage *page, ApplyList &apply) override
-	{
-		QComboBox *box = Pickers::input(connection, input, false, true, page);
-		box->setItemText(0, tr("Master"));
-		page->addRow(tr("Sound of:"), box, true);
-		apply.push_back([this, box] { input = Pickers::pickedInput(box); });
-	}
-	InputRef tallyInput() const override { return input; }
-
-private:
-	QSlider *slider;
-	QLabel *value;
-	QPushButton *mute;
-	QTimer *throttle;
-	InputRef input;
-	bool updating = false;
-};
-
-// ---- T-Bar: the transition by hand (SetFader 0-255). Left at the end, the next move goes back the
-// other way (like a real T-bar): what is sent is always the distance travelled.
-
-class TBarWidget : public ControlWidget {
-public:
-	TBarWidget(Connection *c, QWidget *parent) : ControlWidget(Kind::TBar, c, parent)
-	{
-		slider = new QSlider(Qt::Vertical, this);
-		slider->setObjectName(QStringLiteral("tbar"));
-		slider->setRange(0, 255);
-		slider->setInvertedAppearance(true);
-		bodyLayout()->addWidget(slider, 1, Qt::AlignHCenter);
-		throttle = new QTimer(this);
-		throttle->setSingleShot(true);
-		throttle->setInterval(40);
-		connect(throttle, &QTimer::timeout, this, [this] { sendNow(); });
-		connect(slider, &QSlider::valueChanged, this, [this] {
-			if (!throttle->isActive())
-				throttle->start();
-		});
-		connect(slider, &QSlider::sliderReleased, this, [this] {
-			throttle->stop();
-			sendNow();
-		});
-		setCaption(tr("T-Bar"));
-	}
-	QSize defaultSize() const override { return {100, 300}; }
-
-protected:
-	void sendNow()
-	{
-		const int v = slider->value();
-		const int travelled = fromEnd ? 255 - v : v;
-		if (travelled == lastSent)
-			return;
-		lastSent = travelled;
-		connection->send(QStringLiteral("SetFader"), {{QStringLiteral("Value"), QString::number(travelled)}});
-		if (travelled >= 255) {
-			fromEnd = !fromEnd; // done: the bar stays where it is and starts the next one from here
-			lastSent = 0;
-		}
-		else if (travelled <= 0)
-			lastSent = 0;
-	}
-	void saveOwn(QJsonObject &) const override {}
-	void loadOwn(const QJsonObject &) override {}
-	void ownProperties(FormPage *page, ApplyList &) override
-	{
-		page->addNote(tr("Moves the transition by hand, like obsMix's T-Bar (Transition 1's effect)."));
-	}
-
-private:
-	QSlider *slider;
-	QTimer *throttle;
-	bool fromEnd = false;
-	int lastSent = 0;
-};
-
 } // namespace
 
 ControlWidget *makeTimerWidget(Connection *c, QWidget *parent)
@@ -618,14 +461,6 @@ ControlWidget *makeTimerWidget(Connection *c, QWidget *parent)
 ControlWidget *makeListWidget(Connection *c, QWidget *parent)
 {
 	return new ListWidget(c, parent);
-}
-ControlWidget *makeVolumeWidget(Connection *c, QWidget *parent)
-{
-	return new VolumeWidget(c, parent);
-}
-ControlWidget *makeTBarWidget(Connection *c, QWidget *parent)
-{
-	return new TBarWidget(c, parent);
 }
 
 ControlWidget *ControlWidget::create(Kind kind, Connection *c, QWidget *parent)

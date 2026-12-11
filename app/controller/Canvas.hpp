@@ -25,6 +25,7 @@ public:
 
 	ControlWidget *add(ControlWidget::Kind kind, const QPoint &at = QPoint(-1, -1));
 	void clear();
+	bool isEmpty() const { return widgets.empty(); }
 	QJsonArray save() const;
 	void load(const QJsonArray &widgets);
 

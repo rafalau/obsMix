@@ -94,6 +94,12 @@ bool ControllerState::parse(const QByteArray &xml)
 
 const ControllerInput *ControllerState::find(const QString &key, const QString &title) const
 {
+	if (key.startsWith(QLatin1Char('#'))) {
+		for (const ControllerInput &in : inputs)
+			if (in.number == key.mid(1))
+				return &in;
+		return nullptr;
+	}
 	if (!key.isEmpty())
 		for (const ControllerInput &in : inputs)
 			if (in.key == key)

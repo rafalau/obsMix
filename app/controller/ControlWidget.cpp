@@ -30,6 +30,8 @@ QString InputRef::apiValue(const Connection *c) const
 {
 	if (const ControllerInput *in = resolve(c))
 		return in->key;
+	if (key.startsWith(QLatin1Char('#')))
+		return key.mid(1); // the number: obsMix takes it as it is
 	return !title.isEmpty() ? title : key;
 }
 
@@ -278,7 +280,18 @@ void ControlWidget::setCaption(const QString &text)
 void ControlWidget::setHeaderShown(bool on)
 {
 	showHeader = on;
-	header->setVisible(on);
+	header->setVisible(on && !noBox);
+}
+
+void ControlWidget::setBoxless(bool on)
+{
+	if (noBox == on)
+		return;
+	noBox = on;
+	header->setVisible(showHeader && !noBox);
+	headerColourShown = QColor(); // the look is made again
+	applyLook();
+	boxlessChanged();
 }
 
 void ControlWidget::setEditing(bool on)
@@ -310,7 +323,7 @@ void ControlWidget::resizeEvent(QResizeEvent *event)
 // violet when picked in edit mode.
 void ControlWidget::applyLook()
 {
-	const int tally = connection->state().tally(tallyInput().resolve(connection));
+	const int tally = litTally(connection->state().tally(tallyInput().resolve(connection)));
 	const QColor head = tally == 2 ? Theme::ProgramGreen : tally == 1 ? Theme::PreviewOrange : colour.isValid() ? colour : Theme::InputBlue;
 	if (head == headerColourShown && tally == tallyShown && property("lookSelected").toBool() == selected)
 		return;
@@ -319,16 +332,18 @@ void ControlWidget::applyLook()
 	setProperty("lookSelected", selected);
 	header->setStyleSheet(QStringLiteral("QWidget { background: %1; }").arg(head.name()));
 	nameLabel->setStyleSheet(QStringLiteral("background: transparent; font-weight: 700; color: #FFFFFF;"));
-	const QString edge = selected ? QStringLiteral("#8B6CFF") : tally ? head.name() : QStringLiteral("#23262E");
-	setStyleSheet(QStringLiteral("QFrame#controlWidget { background: #343945; border: 2px solid %1; }"
-				     "QWidget#widgetBody { background: #343945; }"
+	// Without the box: the page shows through; only the selection (edit mode) draws an edge.
+	const QString edge = selected ? QStringLiteral("#8B6CFF") : noBox ? QStringLiteral("transparent") : tally ? head.name() : QStringLiteral("#23262E");
+	const QString card = noBox ? QStringLiteral("transparent") : QStringLiteral("#343945");
+	setStyleSheet(QStringLiteral("QFrame#controlWidget { background: %2; border: 2px solid %1; }"
+				     "QWidget#widgetBody { background: %2; }"
 				     "QWidget#widgetBody QLabel { background: transparent; }"
 				     "QWidget#widgetBody QPushButton { background: #3F4553; color: #E9ECF2; border: none; border-radius: 4px;"
 				     " font-weight: 600; padding: 4px 6px; }"
 				     "QWidget#widgetBody QPushButton:hover { background: #4C5364; color: #FFFFFF; }"
 				     "QWidget#widgetBody QPushButton:pressed { background: #8B6CFF; }"
 				     "QWidget#widgetBody QPushButton:checked { background: #F59E0B; color: #23262E; }")
-			      .arg(edge));
+			      .arg(edge, card));
 	tallyChanged();
 }
 
@@ -344,6 +359,8 @@ QJsonObject ControlWidget::save() const
 	if (colour.isValid())
 		o[QStringLiteral("colour")] = colour.name();
 	o[QStringLiteral("header")] = showHeader;
+	if (noBox)
+		o[QStringLiteral("boxless")] = true;
 	if (!keyboardKey().isEmpty())
 		o[QStringLiteral("keyboard")] = keyboardKey().toString(QKeySequence::PortableText);
 	if (!linkedKey.isEmpty())
@@ -368,6 +385,7 @@ void ControlWidget::load(const QJsonObject &o)
 	linkedLabel = o.value(QStringLiteral("streamDeck")).toObject().value(QStringLiteral("label")).toString();
 	if (o.contains(QStringLiteral("header")) && offersNameBar())
 		setHeaderShown(o.value(QStringLiteral("header")).toBool(true));
+	setBoxless(o.value(QStringLiteral("boxless")).toBool());
 	loadOwn(o);
 	tallyShown = -1;
 	refresh();
@@ -468,6 +486,9 @@ void ControlWidget::buildProperties(FormPage *page, ApplyList &apply, PageList &
 		headerBox->setChecked(showHeader);
 		page->addField(headerBox);
 	}
+	auto *boxlessBox = new QCheckBox(tr("Without the box (only the control on the page)"), page);
+	boxlessBox->setChecked(noBox);
+	page->addField(boxlessBox);
 	page->addSpacing();
 
 	// Stream Deck key: put the plugin's "obsMix Controller" action on a key (Widget left on "Set in the
@@ -533,7 +554,7 @@ void ControlWidget::buildProperties(FormPage *page, ApplyList &apply, PageList &
 				}
 		setKeyboardKey(key);
 	});
-	apply.push_back([this, nameEdit, chosen, headerBox, deck] {
+	apply.push_back([this, nameEdit, chosen, headerBox, boxlessBox, deck] {
 		linkedKey = deck->first;
 		linkedLabel = deck->second;
 		// One widget per key: the one that had it lets it go.
@@ -545,6 +566,7 @@ void ControlWidget::buildProperties(FormPage *page, ApplyList &apply, PageList &
 				}
 		if (headerBox)
 			setHeaderShown(headerBox->isChecked());
+		setBoxless(boxlessBox->isChecked());
 		setCaption(nameEdit->text().trimmed().isEmpty() ? kindName(widgetKind) : nameEdit->text().trimmed());
 		colour = *chosen;
 		tallyShown = -1;

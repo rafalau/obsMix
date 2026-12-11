@@ -123,6 +123,29 @@ dá para escolher o widget na própria tecla, como antes.
 Testado (Stream Deck simulado, obsMix falso): botão Cut, Find, tecla 3 apertada → "Key 3 (Stream Deck)"; OK; tecla
 de novo → título "Cut" e `Function=Cut` no obsMix; salvo na página. Não testado com Stream Deck de verdade.
 
+## Página de exemplo: mesa de corte
+
+**New > Example: switcher panel** monta uma página como um painel de corte: telas PREVIEW e PROGRAM (retornos NDI das
+saídas 2 e 1 do obsMix, com o nome do computador dele; 600 x 400, a imagem em 16:9 entre as barras), fila PROGRAM
+(CutDirect, acende só no ar) e fila PREVIEW (PreviewInput, acende só em Preview) com os botões 1-8, knobs de volume
+(Master e inputs 1-3), T-Bar, CUT, FADE, REC/STR/FTB/FULL (vermelhos enquanto ligados) e F1-F4 livres. Tudo na grade
+de 10 px (um widget tem no mínimo 80 x 60).
+
+- **Input por número**: nas listas de input há "Number 1 (now: ...)" etc.: segue o input que tiver aquele número
+  (chave `#N` na página), então os botões 1-8 continuam certos quando os inputs mudam.
+- **Button > Lights**: em Preview e no ar / só no ar / só em Preview; **Red while**: gravando, transmitindo, FTB, tela
+  cheia.
+- **Without the box** (Properties de qualquer widget): sem a caixa e sem a barra do nome, só o controle na página (o
+  Volume mostra o nome embaixo). Os botões do exemplo ficam com a caixa (a borda); knobs e T-Bar sem.
+- **Volume > Style**: Fader ou Round knob (o knob do obsMix: arrastar para cima/baixo, Shift fino, roda do mouse).
+- **T-Bar** desenhado como o do obsMix (trilho escuro, o percurso em roxo, alça clara); deitado quando o widget é mais
+  largo que alto; arrasta pela distância, nunca pula para o clique; a roda do mouse não mexe.
+- **Hidden Inputs**: o Controller sempre lê os escondidos (`/api?Hidden=1`, H1, H2...). Nas listas aparecem com
+  **Connection > Show obsMix's Hidden Inputs** (ou quando já escolhidos); o widget Inputs tem **Show the Hidden Inputs
+  too**.
+- **New** com uma página sem nome (a padrão) guarda a atual como `Untitled <data>.obsmixctl` antes (antes ela era
+  apagada).
+
 ## Tecla do teclado
 
 Properties de um widget que pode ser apertado (o mesmo que tem tecla no Stream Deck): **Keyboard key**, clicar e

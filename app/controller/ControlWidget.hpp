@@ -20,7 +20,7 @@ struct ControllerInput;
 // An obsMix input as a widget remembers it: the key finds it while it exists, the title after obsMix
 // was reopened (keys are per input, titles are what the operator sees).
 struct InputRef {
-	QString key, title;
+	QString key, title; // key "#3": whatever input is number 3 now (State::find)
 
 	bool isEmpty() const { return key.isEmpty() && title.isEmpty(); }
 	QString apiValue(const Connection *c) const; // what goes in Input=
@@ -79,6 +79,9 @@ public:
 	// The name bar on top (a Button shows its name on itself and has none by default).
 	void setHeaderShown(bool on);
 	bool headerShown() const { return showHeader; }
+	// Without the box: no card, no name bar, only the control on the page (a knob, a row of buttons).
+	void setBoxless(bool on);
+	bool boxless() const { return noBox; }
 
 	// Properties window: the common rows (name, colour) then the widget's own; `apply` runs on OK.
 	// More pages (left menu of the Properties window) asked by the widget: title + page.
@@ -108,6 +111,9 @@ protected:
 	virtual void refresh() {} // obsMix's state changed
 	// The input whose tally colours the header (none: the widget's own colour).
 	virtual InputRef tallyInput() const { return {}; }
+	// The tally the widget shows (a Button lit only on air drops Preview): 2 on air, 1 Preview, 0 neither.
+	virtual int litTally(int tally) const { return tally; }
+	virtual void boxlessChanged() {} // the widget shows its name some other way, if it wants
 
 	QVBoxLayout *bodyLayout() const { return content; }
 	Connection *connection;
@@ -126,6 +132,7 @@ private:
 	QVBoxLayout *content;
 	QWidget *cover;
 	bool showHeader = true;
+	bool noBox = false;
 	bool editMode = false;
 	bool selected = false;
 	int tallyShown = -1;

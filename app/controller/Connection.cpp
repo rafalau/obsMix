@@ -19,6 +19,14 @@ Connection::Connection(QObject *parent) : QObject(parent), net(new QNetworkAcces
 	timer->start();
 }
 
+void Connection::setShowHidden(bool on)
+{
+	if (hiddenShown == on)
+		return;
+	hiddenShown = on;
+	emit stateChanged(); // the lists fill again
+}
+
 void Connection::setAddress(const QString &host, int port)
 {
 	hostName = host.trimmed().isEmpty() ? QStringLiteral("127.0.0.1") : host.trimmed();
@@ -53,7 +61,7 @@ void Connection::poll()
 	if (polling)
 		return; // the last one has not answered yet: never pile them up
 	polling = true;
-	QNetworkReply *reply = net->get(QNetworkRequest(QUrl(QStringLiteral("http://%1:%2/api").arg(hostName).arg(portNumber))));
+	QNetworkReply *reply = net->get(QNetworkRequest(QUrl(QStringLiteral("http://%1:%2/api?Hidden=1").arg(hostName).arg(portNumber))));
 	const QString askedHost = hostName;
 	connect(reply, &QNetworkReply::finished, this, [this, reply, askedHost] {
 		reply->deleteLater();

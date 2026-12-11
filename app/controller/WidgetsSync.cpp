@@ -53,7 +53,7 @@ protected:
 		const ControllerState &s = connection->state();
 		QStringList now;
 		for (const ControllerInput &in : s.inputs)
-			if (in.title.contains(filter, Qt::CaseInsensitive))
+			if (in.title.contains(filter, Qt::CaseInsensitive) && (!in.hidden || withHidden))
 				now << in.key + QLatin1Char('\n') + in.label();
 		if (now != shown) {
 			// The inputs changed (added, removed, renamed, moved): new buttons.
@@ -89,11 +89,13 @@ protected:
 	{
 		o[QStringLiteral("onAir")] = onAir;
 		o[QStringLiteral("filter")] = filter;
+		o[QStringLiteral("hidden")] = withHidden;
 	}
 	void loadOwn(const QJsonObject &o) override
 	{
 		onAir = o.value(QStringLiteral("onAir")).toBool();
 		filter = o.value(QStringLiteral("filter")).toString();
+		withHidden = o.value(QStringLiteral("hidden")).toBool();
 		shown.clear();
 	}
 	void ownProperties(FormPage *page, ApplyList &apply) override
@@ -104,8 +106,12 @@ protected:
 		auto *only = new QLineEdit(filter, page);
 		only->setPlaceholderText(tr("all of them"));
 		page->addRow(tr("Only names with:"), only);
+		auto *hidden = new QCheckBox(tr("Show the Hidden Inputs too (H1, H2...)"), page);
+		hidden->setChecked(withHidden);
+		page->addField(hidden);
 		page->addNote(tr("Every obsMix input shows here, the new ones too, as soon as they are added."));
-		apply.push_back([this, cut, only] {
+		apply.push_back([this, cut, only, hidden] {
+			withHidden = hidden->isChecked();
 			onAir = cut->isChecked();
 			filter = only->text().trimmed();
 			shown.clear();
@@ -118,6 +124,7 @@ private:
 	QStringList shown;
 	QVector<QPair<QString, QPushButton *>> buttons;
 	bool onAir = false;
+	bool withHidden = false;
 	QString filter;
 };
 

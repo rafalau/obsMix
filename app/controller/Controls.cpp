@@ -17,6 +17,8 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 // ---- Pickers
 
 namespace Pickers {
@@ -33,14 +35,33 @@ static void fillInputs(Connection *c, QComboBox *box, const InputRef &current, b
 	if (allowNone)
 		box->addItem(QObject::tr("(none)"));
 	bool found = false;
+	int shown = 0;
 	for (const ControllerInput &in : c->state().inputs) {
 		if (titlesOnly && !in.type.contains(QLatin1String("Title"), Qt::CaseInsensitive) && in.texts.isEmpty())
 			continue;
+		if (in.hidden && !c->showHidden() && in.key != current.key)
+			continue;
+		if (!in.hidden)
+			shown++;
 		box->addItem(in.label(), in.key);
 		box->setItemData(box->count() - 1, in.title, TitleRole);
 		if (!current.isEmpty() && (in.key == current.key || !found && current.key.isEmpty() && in.title == current.title)) {
 			box->setCurrentIndex(box->count() - 1);
 			found = true;
+		}
+	}
+	// By number: whatever input is there (a switcher's buttons 1-8 keep working when the inputs change).
+	if (!titlesOnly) {
+		const ControllerState &s = c->state();
+		for (int n = 1; n <= std::max(8, shown); n++) {
+			const QString key = QStringLiteral("#%1").arg(n);
+			const ControllerInput *in = s.find(key);
+			box->addItem(QObject::tr("Number %1  (now: %2)").arg(n).arg(in ? in->title : QObject::tr("none")), key);
+			box->setItemData(box->count() - 1, QString(), TitleRole);
+			if (current.key == key) {
+				box->setCurrentIndex(box->count() - 1);
+				found = true;
+			}
 		}
 	}
 	if (!current.isEmpty() && !found) {

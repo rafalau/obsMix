@@ -67,7 +67,8 @@ QLabel *bigLabel(QWidget *parent, int points)
 	return l;
 }
 
-// ---- Button: runs its actions in order; lit green / red while its input is in Preview / on air.
+// ---- Button: runs its actions in order. Lit while its input is in Preview (green) / on air (red), or only one
+// of the two (a switcher's Program and Preview rows), or red while obsMix records / streams / is in black / full screen.
 
 class ButtonWidget : public ControlWidget {
 public:
@@ -95,37 +96,88 @@ protected:
 		o[QStringLiteral("actions")] = Actions::save(actions);
 		if (!tally.isEmpty())
 			o[QStringLiteral("tally")] = tally.save();
+		if (lightWhen != LightWhen::Both)
+			o[QStringLiteral("lightWhen")] = lightWhen == LightWhen::OnAir ? QStringLiteral("onAir") : QStringLiteral("preview");
+		if (!lightState.isEmpty())
+			o[QStringLiteral("lightState")] = lightState;
 	}
 	void loadOwn(const QJsonObject &o) override
 	{
 		actions = Actions::load(o.value(QStringLiteral("actions")));
 		tally = InputRef::load(o.value(QStringLiteral("tally")));
+		const QString when = o.value(QStringLiteral("lightWhen")).toString();
+		lightWhen = when == QLatin1String("onAir") ? LightWhen::OnAir : when == QLatin1String("preview") ? LightWhen::Preview : LightWhen::Both;
+		lightState = o.value(QStringLiteral("lightState")).toString();
 		tallyChanged();
 	}
 	void ownProperties(FormPage *page, ApplyList &apply) override
 	{
 		QComboBox *tallyBox = Pickers::input(connection, tally, false, true, page);
 		page->addRow(tr("Light with:"), tallyBox);
-		page->addNote(tr("Green while this input is in Preview, red while it is on air."));
+		auto *whenBox = new QComboBox(page);
+		whenBox->addItem(tr("In Preview (green) and on air (red)"));
+		whenBox->addItem(tr("Only on air (red)"));
+		whenBox->addItem(tr("Only in Preview (green)"));
+		whenBox->setCurrentIndex(int(lightWhen));
+		page->addRow(tr("Lights:"), whenBox);
+		page->addNote(tr("\"Number 1\"... follows whatever input has that number: a switcher's Program row (Only on air) and "
+				 "Preview row (Only in Preview)."));
+		auto *stateBox = new QComboBox(page);
+		const QVector<QPair<QString, QString>> states = {{QString(), tr("(nothing)")},
+								 {QStringLiteral("recording"), tr("Recording")},
+								 {QStringLiteral("streaming"), tr("Streaming")},
+								 {QStringLiteral("fadeToBlack"), tr("Fade to black")},
+								 {QStringLiteral("fullscreen"), tr("Full screen")}};
+		for (const auto &[id, text] : states)
+			stateBox->addItem(text, id);
+		stateBox->setCurrentIndex(std::max(0, stateBox->findData(lightState)));
+		page->addRow(tr("Red while:"), stateBox);
 		FormPage *pressed = addPropertiesPage(tr("When pressed"));
 		pressed->addWide(pageIntro(tr("What obsMix does when this button is pressed, in order (a wait counts from the action before)."), pressed));
 		auto read = std::make_shared<std::function<QVector<ControllerAction>()>>();
 		pressed->addWide(Actions::editor(connection, actions, read.get(), pressed));
-		apply.push_back([this, tallyBox, read] {
+		apply.push_back([this, tallyBox, whenBox, stateBox, read] {
 			tally = Pickers::pickedInput(tallyBox);
+			lightWhen = LightWhen(whenBox->currentIndex());
+			lightState = stateBox->currentData().toString();
 			actions = (*read)();
 		});
 	}
 	InputRef tallyInput() const override { return tally; }
+	int litTally(int t) const override
+	{
+		return (lightWhen == LightWhen::OnAir && t != 2) || (lightWhen == LightWhen::Preview && t != 1) ? 0 : t;
+	}
+	void refresh() override
+	{
+		const bool on = stateOn();
+		if (on != stateLit) {
+			stateLit = on;
+			tallyChanged();
+		}
+	}
+	bool stateOn() const
+	{
+		const ControllerState &s = connection->state();
+		return lightState == QLatin1String("recording")	? s.recording
+		       : lightState == QLatin1String("streaming")	? s.streaming
+		       : lightState == QLatin1String("fadeToBlack") ? s.fadeToBlack
+		       : lightState == QLatin1String("fullscreen")	? s.fullscreen
+								: false;
+	}
 	void tallyChanged() override
 	{
 		if (!button)
 			return;
 		button->setText(caption());
 		const int t = tallyNow();
-		// On air / Preview win; else the colour chosen in Properties; else the default slate.
+		// Red state, then on air / Preview; else the colour chosen in Properties; else the default slate.
 		const QColor own = customColour();
-		const QColor bg = t == 2 ? Theme::ProgramGreen : t == 1 ? Theme::PreviewOrange : own.isValid() ? own : QColor(0x3F, 0x45, 0x53);
+		const QColor bg = stateLit ? QColor(0xE0, 0x24, 0x2B)
+				  : t == 2 ? Theme::ProgramGreen
+				  : t == 1 ? Theme::PreviewOrange
+				  : own.isValid() ? own
+						  : QColor(0x3F, 0x45, 0x53);
 		const QString text = bg.lightnessF() > 0.62 ? QStringLiteral("#15171C") : QStringLiteral("#FFFFFF"); // readable on light colours
 		button->setStyleSheet(QStringLiteral("QPushButton#bigButton { background: %1; color: %2; border: none; border-radius: 6px;"
 						     " font-size: 12pt; font-weight: 700; }"
@@ -138,6 +190,9 @@ private:
 	QPushButton *button = nullptr;
 	QVector<ControllerAction> actions;
 	InputRef tally;
+	enum class LightWhen { Both, OnAir, Preview } lightWhen = LightWhen::Both;
+	QString lightState; // "recording", "streaming", "fadeToBlack", "fullscreen"; empty = none
+	bool stateLit = false;
 };
 
 // ---- Text Field: types a title's text; Enter (or Send) puts it on the title.

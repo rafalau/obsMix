@@ -14,6 +14,8 @@ target_sources(
     controller/ControllerWindow.cpp
     controller/DeckServer.cpp
     controller/DeckServer.hpp
+    controller/ExamplePage.cpp
+    controller/ExamplePage.hpp
     controller/ControllerWindow.hpp
     controller/ControlWidget.cpp
     controller/ControlWidget.hpp
@@ -28,6 +30,7 @@ target_sources(
     controller/State.cpp
     controller/State.hpp
     controller/WidgetsLive.cpp
+    controller/WidgetsMixer.cpp
     controller/WidgetsReturn.cpp
     controller/WidgetsSync.cpp
     controller/WidgetsTitle.cpp

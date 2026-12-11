@@ -31,7 +31,7 @@ protected:
 
 private:
 	void setEditing(bool on);
-	void newPage();
+	void newPage(bool example);
 	void openDialog();
 	bool savePage(const QString &path);
 	void saveAs();
