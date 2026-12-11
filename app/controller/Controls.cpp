@@ -4,6 +4,9 @@
 #include "Icons.hpp"
 
 #include <QComboBox>
+#include <QCompleter>
+#include <QEvent>
+#include <QFocusEvent>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -25,6 +28,39 @@ namespace Pickers {
 
 static constexpr int KeyRole = Qt::UserRole;
 static constexpr int TitleRole = Qt::UserRole + 1;
+
+namespace {
+struct SelectAllOnFocus : QObject {
+	using QObject::QObject;
+	bool eventFilter(QObject *watched, QEvent *event) override
+	{
+		// The box gets the focus (its text field is its focus proxy), by a click or Tab: select after the click has
+		// placed the cursor.
+		auto *box = qobject_cast<QComboBox *>(watched);
+		if (box && box->lineEdit() && event->type() == QEvent::FocusIn) {
+			const Qt::FocusReason why = static_cast<QFocusEvent *>(event)->reason();
+			if (why == Qt::MouseFocusReason || why == Qt::TabFocusReason || why == Qt::BacktabFocusReason)
+				QTimer::singleShot(0, box->lineEdit(), &QLineEdit::selectAll);
+		}
+		return false;
+	}
+};
+} // namespace
+
+// Typing in the box filters its list: every item with those letters anywhere (not only at the start), case
+// ignored. `role` is what is matched (items without it, like group titles, never show).
+static void typeToFilter(QComboBox *box, int role)
+{
+	auto *completer = new QCompleter(box->model(), box);
+	completer->setCompletionRole(role);
+	completer->setFilterMode(Qt::MatchContains);
+	completer->setCaseSensitivity(Qt::CaseInsensitive);
+	completer->setCompletionMode(QCompleter::PopupCompletion);
+	completer->setMaxVisibleItems(16);
+	box->setCompleter(completer);
+	// Clicking in the box selects what is there: typing replaces it (not "(none)lei").
+	box->installEventFilter(new SelectAllOnFocus(box));
+}
 
 // Fills the inputs box; kept in step with obsMix while it is open (an input added, removed or renamed
 // shows at once), the chosen one kept. The Hidden Inputs come after the others (H1, H2...), then by number.
@@ -77,6 +113,15 @@ QComboBox *input(Connection *c, const InputRef &current, bool titlesOnly, bool a
 {
 	auto *box = new QComboBox(parent);
 	box->setMinimumWidth(260);
+	// Type part of a name to find it; what is typed never becomes an input of its own: leaving the box shows the
+	// chosen one again.
+	box->setEditable(true);
+	box->setInsertPolicy(QComboBox::NoInsert);
+	typeToFilter(box, Qt::DisplayRole);
+	QObject::connect(box->lineEdit(), &QLineEdit::editingFinished, box, [box] {
+		if (box->currentIndex() >= 0 && box->currentText() != box->itemText(box->currentIndex()))
+			box->setEditText(box->itemText(box->currentIndex()));
+	});
 	fillInputs(c, box, current, titlesOnly, allowNone);
 	auto shown = std::make_shared<QStringList>();
 	for (int i = 0; i < box->count(); i++)
@@ -150,6 +195,7 @@ QComboBox *function(Connection *c, const QString &current, QWidget *parent)
 		}
 		box->addItem(QStringLiteral("    ") + f.name, f.name);
 	}
+	typeToFilter(box, Qt::UserRole); // the function's own name: group titles have none
 	box->setCurrentIndex(-1);
 	const int at = box->findData(current, Qt::UserRole, Qt::MatchFixedString);
 	if (at >= 0)

@@ -146,6 +146,9 @@ de 10 px (um widget tem no mínimo 80 x 60).
 - **Volume > Style**: Fader ou Round knob (o knob do obsMix: arrastar para cima/baixo, Shift fino, roda do mouse).
 - **T-Bar** desenhado como o do obsMix (trilho escuro, o percurso em roxo, alça clara); deitado quando o widget é mais
   largo que alto; arrasta pela distância, nunca pula para o clique; a roda do mouse não mexe.
+- **Filtro nas listas de input e de função**: clicar na caixa seleciona o que está lá; digitar parte do nome (em
+  qualquer lugar, maiúscula ou não) mostra só o que bate ("ptz" → H5 PTZ LEILOEIRO, H6 PTZ ASSESSOR; "input1" → as
+  OverlayInput1...). Um texto que não é input volta ao escolhido ao sair. A setinha abre a lista inteira.
 - **Hidden Inputs**: o Controller sempre lê os escondidos (`/api?Hidden=1`, H1, H2...); nas listas de input (ações,
   Light with, Volume...) vêm sempre, depois dos outros. O widget Inputs só os mostra com **Show the Hidden Inputs too**.
 - **New** com uma página sem nome (a padrão) guarda a atual como `Untitled <data>.obsmixctl` antes (antes ela era
