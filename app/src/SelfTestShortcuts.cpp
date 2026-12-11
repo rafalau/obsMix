@@ -6,6 +6,7 @@
 #include "Engine.hpp"
 #include "FunctionPicker.hpp"
 #include "ShortcutEditor.hpp"
+#include "DeckPictures.hpp"
 #include "Shortcuts.hpp"
 
 #include <RtMidi.h>
@@ -162,7 +163,7 @@ void SelfTest::addShortcutChecks()
 			dialog->close();
 		});
 		Shortcut blank;
-		editShortcut(engine, shortcuts, blank, true, window);
+		editShortcut(shortcuts, blank, true, window);
 		check(QStringLiteral("atalhos: o editor reconhece a tecla do Stream Deck solta (On release)"),
 		      editor == QLatin1String("press;release"), editor);
 
@@ -239,7 +240,7 @@ void SelfTest::addShortcutChecks()
 			if (dialog && dialog->isVisible())
 				dialog->close();
 		});
-		const bool savedInEditor = editShortcut(engine, shortcuts, edited, false, window);
+		const bool savedInEditor = editShortcut(shortcuts, edited, false, window);
 		const bool appended = savedInEditor && edited.input == b->key && edited.then.size() == 3 && edited.then[1].value == QLatin1String("37") &&
 				      edited.functionText() == QLatin1String("PreviewInput + BusXSendToMasterOn + SetBusBVolume + AudioOff");
 		check(QStringLiteral("atalhos: varias acoes na mesma tecla, em ordem, e mais uma pelo editor"), readBack && allRan && counted && appended,

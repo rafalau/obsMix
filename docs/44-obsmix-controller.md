@@ -110,9 +110,18 @@ O Controller abre `http://127.0.0.1:8098/deck` (`DeckServer`): lista os widgets 
 (`/deck?press=<id>&action=<ação>`). O plugin do obsMix (docs/27) ganhou a ação **obsMix Controller**: na tecla se
 escolhe o widget e o que ela faz; o título é o nome do widget e a cor segue o tally.
 
+## Atalhos (os mesmos do obsMix)
+
+Botão **Shortcuts** em cima: a mesma janela e o mesmo editor do obsMix (docs/27). Tecla do teclado, botão/fader MIDI
+ou tecla do Stream Deck → uma ou mais funções do obsMix com Input e Value, Press ou Release. Salvos na página
+(`"shortcuts"` no `.obsmixctl`); New page começa sem nenhum. Tecla do Stream Deck: ação "obsMix Shortcut" com
+**Set in: obsMix Controller** (porta 8098, `/api/streamdeck` no `DeckServer`).
+
 ## Instalador
 
 Vai junto no instalador do Windows (atalho "obsMix Controller" no menu Iniciar, regra no firewall para os retornos).
+O `windows-installer.ps1` copia o `obsmix-controller.exe` à parte: o filtro de cópias antigas (`obsmix-*.exe`) o
+deixava de fora (achado em 2026-12-10, antes de qualquer versão publicada com o Controller).
 No Linux é instalado pelo `cmake --install` junto com o obsMix (não testado no Linux).
 
 ## Testado (2026-12-10, Windows)

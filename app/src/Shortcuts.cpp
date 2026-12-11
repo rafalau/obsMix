@@ -1,11 +1,6 @@
 #include "Shortcuts.hpp"
-#include "AppWindow.hpp"
 
-#include "ApiFunctions.hpp"
-#include "Engine.hpp"
-#include "TitleDesigner.hpp"
-
-#include <obs.h>
+#include <util/base.h>
 
 #include <QAbstractSpinBox>
 #include <QApplication>
@@ -128,9 +123,10 @@ QString Shortcut::functionText() const
 	return names.join(QStringLiteral(" + "));
 }
 
-Shortcuts::Shortcuts(Engine *engine, QObject *parent) : QObject(parent), engine(engine)
+Shortcuts::Shortcuts(std::unique_ptr<ShortcutHost> host, QObject *parent) : QObject(parent), owner(std::move(host))
 {
 	current = this;
+	ShortcutHost::setCurrent(owner.get());
 	qApp->installEventFilter(this);
 	connect(&midiInput, &MidiInput::message, this, &Shortcuts::onMidi);
 }
@@ -217,6 +213,8 @@ Shortcuts::~Shortcuts()
 {
 	if (current == this)
 		current = nullptr;
+	if (ShortcutHost::current() == owner.get())
+		ShortcutHost::setCurrent(nullptr);
 }
 
 void Shortcuts::setList(const QVector<Shortcut> &list)
@@ -307,7 +305,7 @@ bool Shortcuts::runAction(const QString &trigger, const ShortcutAction &action, 
 		params.insert(QStringLiteral("Input"), action.input);
 	if (!action.value.isEmpty())
 		params.insert(QStringLiteral("Value"), action.value);
-	const ApiFunctions::Result result = ApiFunctions::run(engine, action.function, params);
+	const ApiFunctions::Result result = owner->run(action.function, params);
 	if (!result.ok && error)
 		*error = result.text;
 	if (log || !result.ok) // a fader moving runs it many times a second
@@ -338,10 +336,9 @@ bool Shortcuts::eventFilter(QObject *watched, QEvent *event)
 				run(s);
 		return true;
 	}
-	if (typing(QApplication::focusWidget()) || QApplication::activeModalWidget() ||
-	    qobject_cast<TitleDesigner *>(QApplication::activeWindow()))
+	if (typing(QApplication::focusWidget()) || QApplication::activeModalWidget() || owner->keysBlockedIn(QApplication::activeWindow()))
 		return QObject::eventFilter(watched, event);
-	if (AppWindow::isDialog(QApplication::activeWindow()) && usedByDialogs(key))
+	if (owner->isDialog(QApplication::activeWindow()) && usedByDialogs(key))
 		return QObject::eventFilter(watched, event);
 	if (k == Qt::Key_Shift || k == Qt::Key_Control || k == Qt::Key_Alt || k == Qt::Key_Meta || k == Qt::Key_unknown)
 		return QObject::eventFilter(watched, event);
@@ -379,7 +376,8 @@ QByteArray Shortcuts::deckState() const
 	// input) and its tally (an input of its own: red on air, green in Preview). With several actions, the
 	// first one that has an input of its own gives them.
 	QJsonObject keys;
-	QVector<DeckPictures::Wanted> wanted;
+	QVector<QPair<QString, int>> wanted;
+	const QVector<ShortcutHost::InputInfo> inputs = owner->inputs();
 	for (const Shortcut &s : items) {
 		QStringList deckKeys;
 		for (const ShortcutTrigger &t : s.triggers())
@@ -387,21 +385,17 @@ QByteArray Shortcuts::deckState() const
 				deckKeys << t.deckKey; // a key with a press and a release shortcut shows the press one
 		if (deckKeys.isEmpty())
 			continue;
-		Input *in = nullptr;
+		const ShortcutHost::InputInfo *in = nullptr;
 		QString function = s.function;
 		for (const ShortcutAction &a : s.actions()) {
-			for (const auto &candidate : engine->inputs())
-				if (!a.input.isEmpty() && candidate->key == a.input)
-					in = candidate.get();
+			in = owner->findInput(inputs, a.input);
 			if (in) {
 				function = a.function;
 				break;
 			}
 		}
-		bool live = in && engine->program() == in;
-		for (int i = 0; in && i < Engine::OverlayCount && !live; i++)
-			live = engine->overlay(i) == in;
-		const bool preview = in && engine->preview() == in;
+		const bool live = in && in->tally == 2;
+		const bool preview = in && in->tally == 1;
 		const QString tally = live ? QStringLiteral("program") : preview ? QStringLiteral("preview") : QString();
 		QString title = s.description;
 		if (title.isEmpty()) {
@@ -410,13 +404,12 @@ QByteArray Shortcuts::deckState() const
 				title += QStringLiteral("\n+%1").arg(s.then.size());
 		}
 		QJsonObject key{{"title", title}, {"tally", tally}};
-		if (s.deckPicture && in) {
+		if (s.deckPicture && in && owner->hasDeckPictures()) {
 			// The picture (JPEG, base64; the tally is its border) and a number that changes with each one,
 			// so the plugin only sends a key a new picture. No title over it.
-			wanted.push_back({in->key, OBSGetWeakRef(in->sceneSource()),
-					  live ? DeckPictures::Program : preview ? DeckPictures::Preview : DeckPictures::Idle});
+			wanted.push_back({in->key, in->tally});
 			quint64 serial = 0;
-			const QByteArray jpeg = pictures->picture(in->key, &serial);
+			const QByteArray jpeg = owner->deckPicture(in->key, &serial);
 			if (!jpeg.isEmpty()) {
 				key.insert("picture", QString::fromLatin1(jpeg));
 				key.insert("pictureId", QString::number(serial));
@@ -426,7 +419,7 @@ QByteArray Shortcuts::deckState() const
 		for (const QString &deckKey : std::as_const(deckKeys))
 			keys.insert(deckKey, key);
 	}
-	pictures->setWanted(wanted);
+	owner->setDeckPicturesWanted(wanted);
 	return QJsonDocument(QJsonObject{{"keys", keys}, {"finding", deckFinding}}).toJson(QJsonDocument::Compact);
 }
 

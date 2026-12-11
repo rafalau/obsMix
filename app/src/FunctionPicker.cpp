@@ -1,7 +1,7 @@
 #include "FunctionPicker.hpp"
 
 #include "ApiFunctions.hpp"
-#include "Scripts.hpp"
+#include "ShortcutHost.hpp"
 
 #include <QApplication>
 #include <QFrame>
@@ -39,7 +39,9 @@ FunctionPicker::FunctionPicker(const QString &current, QWidget *parent) : QWidge
 	l->addWidget(tree, 1);
 
 	QTreeWidgetItem *currentItem = nullptr;
-	for (const auto &[group, names] : ApiFunctions::functionGroups()) {
+	const ShortcutHost *host = ShortcutHost::current();
+	const QList<QPair<QString, QStringList>> groups = host ? host->functionGroups() : QList<QPair<QString, QStringList>>();
+	for (const auto &[group, names] : groups) {
 		auto *heading = new QTreeWidgetItem(tree, {group});
 		heading->setFlags(Qt::ItemIsEnabled);
 		QFont bold = heading->font(0);
@@ -47,7 +49,7 @@ FunctionPicker::FunctionPicker(const QString &current, QWidget *parent) : QWidge
 		heading->setFont(0, bold);
 		heading->setForeground(0, QColor(0x9A, 0xA5, 0xB1));
 		for (const QString &name : names) {
-			const ApiFunctions::Usage u = ApiFunctions::usage(name);
+			const ApiFunctions::Usage u = host->usage(name);
 			auto *item = new QTreeWidgetItem(heading, {name, u.text});
 			item->setData(0, Qt::UserRole, name);
 			item->setData(1, Qt::UserRole, QStringLiteral("%1 %2 %3 %4").arg(name, group, u.text, u.value).toLower());
@@ -213,7 +215,7 @@ ValueEdit::ValueEdit(const QString &value, QWidget *parent) : QWidget(parent)
 	l->setContentsMargins(0, 0, 0, 0);
 	text = new QLineEdit(value, this);
 	scripts = new QComboBox(this);
-	const QStringList names = Scripts::instance() ? Scripts::instance()->names() : QStringList();
+	const QStringList names = ShortcutHost::current() ? ShortcutHost::current()->scriptNames() : QStringList();
 	for (const QString &name : names)
 		scripts->addItem(name, name);
 	if (names.isEmpty())

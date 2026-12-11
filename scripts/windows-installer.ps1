@@ -1,6 +1,6 @@
 # Builds the obsMix Windows installer (one setup .exe with everything it needs):
 #   obsMix + libobs + OBS plugins (no debug symbols), Visual C++ runtime, poppler (PowerPoint input),
-#   LibreOffice (optional task, downloaded while installing), Stream Deck plugin (optional task).
+#   LibreOffice (optional task, downloaded while installing), the obsMix Controller, the Stream Deck plugin (always).
 #   -UpdateUrl: the address of the update manifest (docs/43), written next to obsmix.exe as update-url.txt.
 # Needs: a RelWithDebInfo build (see CLAUDE.md), Inno Setup 6 (winget install JRSoftware.InnoSetup),
 #   Poppler (winget install oschwartz10612.Poppler). LibreOffice's MSI is downloaded once by winget.
@@ -23,6 +23,9 @@ $fileVersion = $version -replace '\s+', '-'
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 robocopy $rundir $stage /E /NFL /NDL /NJH /NJS /NP /XF *.pdb obs64.exe obsmix-*.exe | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
+# The obsMix Controller (docs/44) goes too: "obsmix-*.exe" above is for old copies, not for it.
+if (-not (Test-Path "$rundir\bin\64bit\obsmix-controller.exe")) { throw 'No obsmix-controller.exe (build obsmix-controller first)' }
+Copy-Item "$rundir\bin\64bit\obsmix-controller.exe" "$stage\bin\64bit\" -Force
 
 # 2. poppler (pdftoppm) next to obsmix.exe: the PowerPoint input looks there first.
 $poppler = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\oschwartz10612.Poppler*\poppler-*\Library\bin\pdftoppm.exe" -ErrorAction SilentlyContinue |

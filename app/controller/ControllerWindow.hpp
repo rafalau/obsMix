@@ -36,12 +36,14 @@ private:
 	bool savePage(const QString &path);
 	void saveAs();
 	void showConnection();
+	void showShortcuts();
 	void updateConnection();
 	void updateTitle();
 	void scheduleSave();
 
 	Connection *connection;
 	Canvas *canvas;
+	class Shortcuts *shortcuts = nullptr;
 	DeckServer *deck;
 	QPushButton *editButton;
 	QPushButton *addButton;

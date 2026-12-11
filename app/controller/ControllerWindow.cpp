@@ -6,6 +6,9 @@
 #include "Icons.hpp"
 #include "Controls.hpp"
 #include "NetFinder.hpp"
+#include "ShortcutHostController.hpp"
+#include "Shortcuts.hpp"
+#include "ShortcutsWindow.hpp"
 #include "PageDialog.hpp"
 #include "Version.hpp"
 #include "Widgets.hpp"
@@ -110,6 +113,9 @@ ControllerWindow::ControllerWindow(QWidget *parent) : QMainWindow(parent)
 	linkButton = barButton(QString(), bar);
 	linkButton->setMinimumWidth(110);
 	bl->addWidget(linkButton);
+	auto *shortcutsButton = barButton(tr("Shortcuts"), bar);
+	shortcutsButton->setIcon(Icons::icon(Icons::Glyph::Grid));
+	bl->addWidget(shortcutsButton);
 	addButton = barButton(tr("Add Widget"), bar);
 	addButton->setIcon(Icons::icon(Icons::Glyph::Plus));
 	bl->addWidget(addButton);
@@ -119,6 +125,8 @@ ControllerWindow::ControllerWindow(QWidget *parent) : QMainWindow(parent)
 	v->addWidget(bar);
 
 	canvas = new Canvas(connection, central);
+	// The same Shortcuts as obsMix's (docs/27): keyboard, MIDI, Stream Deck keys -> obsMix's functions.
+	shortcuts = new Shortcuts(std::make_unique<ControllerShortcutHost>(connection), this);
 	deck = new DeckServer(canvas, this);
 	auto *scroll = new QScrollArea(central);
 	scroll->setWidget(canvas);
@@ -149,6 +157,8 @@ ControllerWindow::ControllerWindow(QWidget *parent) : QMainWindow(parent)
 	});
 	connect(saveAsButton, &QPushButton::clicked, this, &ControllerWindow::saveAs);
 	connect(linkButton, &QPushButton::clicked, this, &ControllerWindow::showConnection);
+	connect(shortcutsButton, &QPushButton::clicked, this, &ControllerWindow::showShortcuts);
+	connect(shortcuts, &Shortcuts::changed, this, &ControllerWindow::scheduleSave);
 	connect(connection, &Connection::connectedChanged, this, &ControllerWindow::updateConnection);
 	connect(NetFinder::instance(), &NetFinder::feedsChanged, this, &ControllerWindow::updateConnection); // its name, once heard
 
@@ -213,7 +223,8 @@ bool ControllerWindow::savePage(const QString &path)
 	saveTimer->stop();
 	const QJsonObject o{{QStringLiteral("app"), QStringLiteral("obsMix Controller")},
 			    {QStringLiteral("version"), 1},
-			    {QStringLiteral("widgets"), canvas->save()}};
+			    {QStringLiteral("widgets"), canvas->save()},
+			    {QStringLiteral("shortcuts"), shortcuts->toJson()}};
 	writeFile(path, QJsonDocument(o).toJson());
 	pagePath = path;
 	QSettings().setValue(QStringLiteral("page"), path);
@@ -230,6 +241,7 @@ bool ControllerWindow::openPage(const QString &path)
 	if (!o.contains(QStringLiteral("widgets")))
 		return false;
 	canvas->load(o.value(QStringLiteral("widgets")).toArray());
+	shortcuts->fromJson(o.value(QStringLiteral("shortcuts")).toArray());
 	pagePath = path;
 	QSettings().setValue(QStringLiteral("page"), path);
 	updateTitle();
@@ -243,6 +255,7 @@ void ControllerWindow::newPage()
 		return;
 	savePage(pagePath);
 	canvas->clear();
+	shortcuts->setList({});
 	pagePath = defaultPath();
 	savePage(pagePath);
 	setEditing(true);
@@ -269,6 +282,20 @@ void ControllerWindow::saveAs()
 	if (!path.endsWith(QLatin1String(".obsmixctl"), Qt::CaseInsensitive))
 		path += QStringLiteral(".obsmixctl");
 	savePage(path);
+}
+
+void ControllerWindow::showShortcuts()
+{
+	PageDialog dialog(this);
+	dialog.setWindowTitle(tr("Shortcuts"));
+	dialog.addPage(tr("Shortcuts"), createShortcutsPanel(shortcuts, &dialog));
+	dialog.footerLayout()->addStretch(1);
+	QPushButton *close = dialog.addFooterButton(tr("Close"));
+	connect(close, &QPushButton::clicked, &dialog, &QDialog::accept);
+	const QRect area = (screen() ? screen() : QGuiApplication::primaryScreen())->availableGeometry();
+	dialog.resize(QSize(1100, 760).boundedTo(area.size() * 0.92));
+	dialog.exec();
+	scheduleSave();
 }
 
 void ControllerWindow::showConnection()

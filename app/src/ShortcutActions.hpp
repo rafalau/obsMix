@@ -10,7 +10,6 @@
 
 #include <functional>
 
-class Engine;
 class FunctionSelect;
 class QComboBox;
 class QLabel;
@@ -20,7 +19,7 @@ class ValueEdit;
 
 class ShortcutActions : public QWidget {
 public:
-	ShortcutActions(Engine *engine, const QVector<ShortcutAction> &start, QWidget *parent);
+	ShortcutActions(ShortcutHost *host, const QVector<ShortcutAction> &start, QWidget *parent);
 
 	QVector<ShortcutAction> actions() const; // the ones with a function, in order
 	QString problem() const; // why it cannot be saved; empty: nothing is missing
@@ -45,7 +44,7 @@ private:
 	int indexOf(QWidget *widget) const;
 	void refresh();
 
-	Engine *engine;
+	ShortcutHost *host;
 	QVector<Line> items;
 	QVBoxLayout *lines = nullptr;
 	QPushButton *another = nullptr;

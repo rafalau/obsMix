@@ -40,8 +40,6 @@ en.TaskDesktop=Create a desktop shortcut
 ptbr.TaskDesktop=Criar atalho na área de trabalho
 en.TaskOffice=LibreOffice (needed by the PowerPoint input to open .pptx / .odp; PDF works without it)
 ptbr.TaskOffice=LibreOffice (a entrada PowerPoint precisa dele para abrir .pptx / .odp; PDF funciona sem ele)
-en.TaskDeck=obsMix plugin for the Stream Deck app (restart the Stream Deck app afterwards)
-ptbr.TaskDeck=Plugin do obsMix para o app do Stream Deck (reinicie o app do Stream Deck depois)
 en.Runtime=Installing the Visual C++ runtime...
 ptbr.Runtime=Instalando o runtime do Visual C++...
 en.Office=Installing LibreOffice (a few minutes)...
@@ -56,7 +54,6 @@ ptbr.Launch=Abrir o obsMix
 [Tasks]
 Name: "desktopicon"; Description: "{cm:TaskDesktop}"
 Name: "libreoffice"; Description: "{cm:TaskOffice}"; Check: not OfficeInstalled
-Name: "streamdeck"; Description: "{cm:TaskDeck}"; Check: StreamDeckInstalled
 
 [InstallDelete]
 ; A new version replaces the old files completely (no leftover plugin of an older build).
@@ -67,7 +64,9 @@ Type: filesandordirs; Name: "{app}\data"
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Deps}\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
-Source: "{#Repo}\streamdeck\com.obsmix.control.sdPlugin\*"; DestDir: "{userappdata}\Elgato\StreamDeck\Plugins\com.obsmix.control.sdPlugin"; Excludes: "*.log"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: streamdeck
+; The Stream Deck plugin (obsMix and obsMix Controller keys, docs/27 and docs/44): always, so it is there even when the
+; Stream Deck app comes later. A running Stream Deck app is closed before and opened again after (it reads plugins at start).
+Source: "{#Repo}\streamdeck\com.obsmix.control.sdPlugin\*"; DestDir: "{userappdata}\Elgato\StreamDeck\Plugins\com.obsmix.control.sdPlugin"; Excludes: "*.log"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 ; libobs finds its effects relative to the working directory: always start in bin\64bit.
@@ -164,7 +163,26 @@ begin
   Result := FileExists(ExpandConstant('{commonpf64}\LibreOffice\program\soffice.exe'));
 end;
 
-function StreamDeckInstalled: Boolean;
+var
+  DeckWasRunning: Boolean;
+
+function StreamDeckExe: String;
 begin
-  Result := DirExists(ExpandConstant('{userappdata}\Elgato\StreamDeck'));
+  Result := ExpandConstant('{commonpf64}\Elgato\StreamDeck\StreamDeck.exe');
+end;
+
+// The Stream Deck app loads its plugins when it starts: close it while the plugin is copied, open it again after.
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
+begin
+  if CurStep = ssInstall then begin
+    DeckWasRunning := Exec(ExpandConstant('{sys}\cmd.exe'), '/C tasklist /FI "IMAGENAME eq StreamDeck.exe" | find /I "StreamDeck.exe"', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+    if DeckWasRunning then begin
+      Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM StreamDeck.exe /T /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
+      Sleep(1000);
+    end;
+  end;
+  if (CurStep = ssPostInstall) and DeckWasRunning and FileExists(StreamDeckExe) then
+    ExecAsOriginalUser(StreamDeckExe, '--runinbk', '', SW_SHOWMINNOACTIVE, ewNoWait, Code);
 end;
