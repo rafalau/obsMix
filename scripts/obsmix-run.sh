@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run the installed obsMix (scripts/linux-build.sh) on Linux. Arguments go to obsmix
-# (e.g. --demo, --selftest <video1> <video2> [photo]).
+# (e.g. --demo, --selftest <video1> <video2> [photo]). OBSMIX_EXE=obsmix-controller runs the obsMix Controller
+# instead (same libraries and NDI runtime).
 set -euo pipefail
 PREFIX="${OBSMIX_PREFIX:-$HOME/obsmix}"
 DEPS="${OBSMIX_DEPS:-$HOME/deps/install}"
@@ -29,4 +30,4 @@ cd "$PREFIX/bin" # like rundir on Windows
 # the processor from the show - it cost obsMix up to 26 frames a second. Allowed by
 # /etc/security/limits.d/90-obsmix.conf (scripts/linux-setup.sh); without it obsMix opens at normal priority.
 renice -n -10 -p $$ > /dev/null 2>&1 || true
-exec ./obsmix "$@"
+exec "./${OBSMIX_EXE:-obsmix}" "$@"

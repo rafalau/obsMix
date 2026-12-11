@@ -131,7 +131,7 @@ Precisa de `winget install JRSoftware.InnoSetup oschwartz10612.Poppler`.
 ```bash
 scripts/linux-build.sh                  # compila a árvore toda (obs-studio/build_ubuntu) e instala em ~/obsmix
 scripts/obsmix-run.sh --demo            # roda de ~/obsmix/bin (LD_LIBRARY_PATH, NDI, NVIDIA no notebook híbrido)
-scripts/linux-install-desktop.sh        # ícone e entrada no menu do sistema (~/.local), abre pelo obsmix-run.sh
+scripts/linux-install-desktop.sh        # obsMix e obsMix Controller no menu do sistema (~/.local), abrem pelo obsmix-run.sh
 scripts/obsmix-run.sh --selftest <vídeo1> <vídeo2> [foto]
 ```
 Máquina nova: `scripts/linux-setup.sh` — **instala todas as dependências de uma vez** (pacotes com sudo, OBS + patches, LibDataChannel, NDI, servidor da Video Call, build); dependência nova vai para esse script, nunca "instale à mão". Patches do OBS:

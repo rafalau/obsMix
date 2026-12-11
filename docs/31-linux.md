@@ -295,3 +295,12 @@ mínimo de 1644×844 (medido). As do Qt diminuem até ~250×320.
 No Linux a libobs escolhe a placa pelo sistema, e o `pickBestGpu()` (só Windows) não dava nome: o About e o relatório
 de consumo mostravam vazio. Agora, depois de iniciar o vídeo, o obsMix pergunta ao driver OpenGL (`glGetString(GL_RENDERER)`
 no contexto da libobs, `renderingGpuName()` em `Gpu.cpp`): "NVIDIA GeForce RTX 5070 Laptop GPU".
+
+## obsMix Controller no menu (2026-12-11)
+
+- `scripts/linux-install-desktop.sh` põe também o **obsMix Controller** no menu: ícone próprio (`obsmix-controller`,
+  desenhado do `controller-logo.svg`), lançador `~/.local/bin/obsmix-controller` e `obsmix-controller.desktop`.
+- O lançador usa o `obsmix-run.sh` com `OBSMIX_EXE=obsmix-controller`: as mesmas bibliotecas e o runtime NDI do obsMix.
+- O Controller abre em Wayland nativo (o obsMix força o XWayland); o nome do `.desktop` é o do programa, que é o
+  app id da janela no Wayland, para o dock juntar a janela ao ícone.
+- **Testado**: abre pelo menu (`gtk-launch obsmix-controller`) e fica aberto. Não visto na tela: a janela e o ícone no dock.
