@@ -92,6 +92,9 @@ struct Element {
 	double fontSize = 40.0; // GT default when FontSize is absent (matches its thumbnails)
 	int fontWeight = 400; // CSS-like 100..900
 	bool italic = false;
+	// The family's style by name ("Condensed Black", "Light Italic"): several styles can share a weight
+	// (a variable font's widths). Empty: by weight and italic only; also the fallback where it is missing.
+	QString fontStyle;
 	Qt::Alignment align = Qt::AlignLeft | Qt::AlignTop;
 	bool wrap = true;
 	bool shrink = false; // AutoSize="Shrink": scale the text down to fit the box

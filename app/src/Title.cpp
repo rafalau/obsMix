@@ -361,6 +361,8 @@ QPainterPath textPath(const Element &e, QString text)
 	font.setPixelSize(std::max(1, int(std::lround(e.fontSize))));
 	font.setWeight(QFont::Weight(e.fontWeight));
 	font.setItalic(e.italic);
+	if (!e.fontStyle.isEmpty())
+		font.setStyleName(e.fontStyle);
 	font.setHintingPreference(QFont::PreferNoHinting);
 	const QFontMetricsF metrics(font);
 	const double lineHeight = metrics.height();

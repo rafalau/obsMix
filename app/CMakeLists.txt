@@ -223,6 +223,7 @@ target_sources(
     src/TitleDesignerPanels.cpp
     src/TitlePropertiesTicker.cpp
     src/TitleOptionsBar.cpp
+    src/FontStyleBox.cpp
     src/Shortcuts.cpp
     src/LayerLayouts.cpp
     src/LevelMeter.cpp
@@ -301,6 +302,7 @@ target_sources(
     src/TitleCanvas.hpp
     src/TitleDesignerPanels.hpp
     src/TitleOptionsBar.hpp
+    src/FontStyleBox.hpp
     src/Shortcuts.hpp
     src/LayerLayouts.hpp
     src/LevelMeter.hpp

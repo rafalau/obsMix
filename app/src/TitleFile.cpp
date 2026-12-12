@@ -165,6 +165,8 @@ QJsonObject elementJson(const Element &e)
 		o["weight"] = e.fontWeight;
 		if (e.italic)
 			o["italic"] = true;
+		if (!e.fontStyle.isEmpty())
+			o["style"] = e.fontStyle;
 		o["align"] = (e.align & Qt::AlignHCenter) ? "center" : (e.align & Qt::AlignRight) ? "right" : "left";
 		o["valign"] = (e.align & Qt::AlignVCenter) ? "center" : (e.align & Qt::AlignBottom) ? "bottom" : "top";
 		o["wrap"] = e.wrap;
@@ -286,6 +288,7 @@ Element elementFrom(const QJsonObject &o)
 	e.fontSize = o["size"].toDouble(e.fontSize);
 	e.fontWeight = o["weight"].toInt(e.fontWeight);
 	e.italic = o["italic"].toBool(false);
+	e.fontStyle = o["style"].toString();
 	const QString h = o["align"].toString(), v = o["valign"].toString();
 	e.align = (h == "center" ? Qt::AlignHCenter : h == "right" ? Qt::AlignRight : Qt::AlignLeft) |
 		  (v == "center" ? Qt::AlignVCenter : v == "bottom" ? Qt::AlignBottom : Qt::AlignTop);

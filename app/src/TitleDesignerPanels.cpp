@@ -1,6 +1,7 @@
 // Title Designer panels (docs/14): the selected item's properties and its animations.
 #include "TitleDesignerPanels.hpp"
 
+#include "FontStyleBox.hpp"
 #include "Icons.hpp"
 #include "TitleAnim.hpp"
 #include "TitleCanvas.hpp"
@@ -331,9 +332,24 @@ TitleProperties::TitleProperties(TitleDesigner *owner) : designer(owner)
 		form->addRow(tr("Font"), family);
 		connect(family, &QFontComboBox::currentFontChanged, this, [this](const QFont &f) {
 			if (!loading)
-				designer->changeSelected([f](Title::Element &e) { e.fontFamily = f.family(); });
+				designer->changeSelected([f](Title::Element &e) {
+					e.fontFamily = f.family();
+					if (!FontStyleBox::has(e.fontFamily, e.fontStyle))
+						e.fontStyle.clear();
+				});
 		});
 		loaders << [family](const Title::Element &e) { family->setCurrentFont(QFont(e.fontFamily)); };
+		auto *style = new FontStyleBox(font);
+		form->addRow(tr("Style"), style);
+		connect(style, &FontStyleBox::styleChosen, this, [this](const QString &name, int weight, bool italic) {
+			if (!loading)
+				designer->changeSelected([name, weight, italic](Title::Element &e) {
+					e.fontStyle = name;
+					e.fontWeight = weight;
+					e.italic = italic;
+				});
+		});
+		loaders << [style](const Title::Element &e) { style->show(e.fontFamily, e.fontStyle, e.fontWeight, e.italic); };
 		number(font, tr("Size"), 4, 1000, 0, [](const Title::Element &e) { return e.fontSize; },
 		       [](Title::Element &e, double v) { e.fontSize = v; });
 		auto check = [this, form, font](const QString &label, std::function<bool(const Title::Element &)> get,
@@ -347,8 +363,14 @@ TitleProperties::TitleProperties(TitleDesigner *owner) : designer(owner)
 			loaders << [box, get](const Title::Element &e) { box->setChecked(get(e)); };
 		};
 		check(tr("Bold"), [](const Title::Element &e) { return e.fontWeight >= 600; },
-		      [](Title::Element &e, bool on) { e.fontWeight = on ? 700 : 400; });
-		check(tr("Italic"), [](const Title::Element &e) { return e.italic; }, [](Title::Element &e, bool on) { e.italic = on; });
+		      [](Title::Element &e, bool on) {
+			      e.fontWeight = on ? 700 : 400;
+			      e.fontStyle.clear();
+		      });
+		check(tr("Italic"), [](const Title::Element &e) { return e.italic; }, [](Title::Element &e, bool on) {
+			      e.italic = on;
+			      e.fontStyle.clear();
+		      });
 		check(tr("UPPERCASE"), [](const Title::Element &e) { return e.uppercase; },
 		      [](Title::Element &e, bool on) { e.uppercase = on; });
 		check(tr("Shrink to fit the box"), [](const Title::Element &e) { return e.shrink; },

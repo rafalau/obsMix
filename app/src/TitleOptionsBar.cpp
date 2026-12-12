@@ -1,5 +1,6 @@
 #include "TitleOptionsBar.hpp"
 
+#include "FontStyleBox.hpp"
 #include "Icons.hpp"
 #include "TitleDesigner.hpp"
 
@@ -102,15 +103,37 @@ TitleOptionsBar::TitleOptionsBar(TitleDesigner *owner) : designer(owner)
 	t->addWidget(font);
 	connect(font, &QFontComboBox::currentFontChanged, this, [this](const QFont &f) {
 		if (!loading)
-			designer->changeSelected([f](Title::Element &e) { e.fontFamily = f.family(); });
+			designer->changeSelected([f](Title::Element &e) {
+				e.fontFamily = f.family();
+				if (!FontStyleBox::has(e.fontFamily, e.fontStyle))
+					e.fontStyle.clear();
+			});
 	});
 	loaders << [this](const Title::Element &e) { font->setCurrentFont(QFont(e.fontFamily)); };
+	auto *style = new FontStyleBox(textGroup);
+	style->setObjectName(QStringLiteral("fontStyle"));
+	t->addWidget(style);
+	connect(style, &FontStyleBox::styleChosen, this, [this](const QString &name, int weight, bool italic) {
+		if (!loading)
+			designer->changeSelected([name, weight, italic](Title::Element &e) {
+				e.fontStyle = name;
+				e.fontWeight = weight;
+				e.italic = italic;
+			});
+	});
+	loaders << [style](const Title::Element &e) { style->show(e.fontFamily, e.fontStyle, e.fontWeight, e.italic); };
 	number(tr("Size"), 4, 1000, [](const Title::Element &e) { return e.fontSize; },
 	       [](Title::Element &e, double v) { e.fontSize = v; }, textGroup);
 	toggle(int(Icons::Glyph::Bold), [](const Title::Element &e) { return e.fontWeight >= 600; },
-	       [](Title::Element &e) { e.fontWeight = e.fontWeight >= 600 ? 400 : 700; }, textGroup);
+	       [](Title::Element &e) {
+		       e.fontWeight = e.fontWeight >= 600 ? 400 : 700;
+		       e.fontStyle.clear();
+	       }, textGroup);
 	toggle(int(Icons::Glyph::Italic), [](const Title::Element &e) { return e.italic; },
-	       [](Title::Element &e) { e.italic = !e.italic; }, textGroup);
+	       [](Title::Element &e) {
+		       e.italic = !e.italic;
+		       e.fontStyle.clear();
+	       }, textGroup);
 	const std::pair<Icons::Glyph, Qt::Alignment> aligns[] = {{Icons::Glyph::AlignLeft, Qt::AlignLeft},
 								  {Icons::Glyph::AlignCentre, Qt::AlignHCenter},
 								  {Icons::Glyph::AlignRight, Qt::AlignRight}};

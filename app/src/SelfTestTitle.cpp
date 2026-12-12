@@ -17,6 +17,8 @@
 #include <QElapsedTimer>
 #include <QTimer>
 #include <QFile>
+#include <QFontDatabase>
+#include <QImage>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -567,5 +569,71 @@ void SelfTest::addTitleAnimationChecks()
 		if (animTitle)
 			engine->removeInput(animTitle);
 		animTitle = nullptr;
+	});
+	// A font style chosen by name (a family with several styles of one weight, e.g. a variable font's
+	// "Black" and "Condensed Black") is drawn as that style and kept in the file.
+	add(0, [this] {
+		QString family, first, second;
+		for (const QString &f : QFontDatabase::families()) {
+			const QStringList styles = QFontDatabase::styles(f);
+			for (int i = 0; i < styles.size() && second.isEmpty(); i++)
+				for (int j = i + 1; j < styles.size() && second.isEmpty(); j++)
+					if (QFontDatabase::weight(f, styles[i]) == QFontDatabase::weight(f, styles[j]) &&
+					    QFontDatabase::italic(f, styles[i]) == QFontDatabase::italic(f, styles[j]) &&
+					    QFontDatabase::font(f, styles[i], 40).stretch() == QFontDatabase::font(f, styles[j], 40).stretch()) {
+						family = f;
+						first = styles[i];
+						second = styles[j];
+					}
+			if (!second.isEmpty())
+				break;
+		}
+		if (second.isEmpty()) {
+			report << QStringLiteral("SKIP  título: estilo da fonte pelo nome  (no family with two styles of one weight)");
+			return;
+		}
+		// Ink width of "HELLO WORLD" drawn in one style.
+		auto inkWidth = [&](const QString &style, QString *kept) {
+			Title::Document doc;
+			doc.size = QSize(1600, 200);
+			Title::Element e;
+			e.kind = Title::Element::Text;
+			e.name = QStringLiteral("T");
+			e.rect = QRectF(0, 0, 1600, 200);
+			e.text = QStringLiteral("HELLO WORLD");
+			e.fontFamily = family;
+			e.fontStyle = style;
+			e.fontWeight = QFontDatabase::weight(family, style);
+			e.italic = QFontDatabase::italic(family, style);
+			e.fontSize = 100;
+			e.wrap = false;
+			e.shrink = false;
+			e.fill.kind = Title::Brush::Solid;
+			e.fill.color = Qt::white;
+			doc.elements.push_back(e);
+			Title::Document again;
+			QString error;
+			if (Title::fromJson(Title::toJson(doc), &again, &error) && !again.elements.isEmpty())
+				*kept = again.elements.front().fontStyle;
+			const QImage image = Title::render(doc, {}).convertToFormat(QImage::Format_ARGB32);
+			int left = image.width(), right = -1;
+			for (int y = 0; y < image.height(); y++)
+				for (int x = 0; x < image.width(); x++)
+					if (qAlpha(image.pixel(x, y)) > 128) {
+						left = std::min(left, x);
+						right = std::max(right, x);
+					}
+			return right - left;
+		};
+		QString keptFirst, keptSecond;
+		const int a = inkWidth(first, &keptFirst), b = inkWidth(second, &keptSecond);
+		check(QStringLiteral("título: estilo da fonte pelo nome (dois estilos do mesmo peso), salvo no arquivo"),
+		      a > 0 && b > 0 && a != b && keptFirst == first && keptSecond == second,
+		      QStringLiteral("%1: '%2' %3 px, '%4' %5 px wide; kept '%6' / '%7'")
+			      .arg(family, first)
+			      .arg(a)
+			      .arg(second)
+			      .arg(b)
+			      .arg(keptFirst, keptSecond));
 	});
 }

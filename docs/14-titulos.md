@@ -737,3 +737,19 @@ mesma coisa se eu der um Browse e selecionar um arquivo de título."
 - Selftest (`OBSMIX_SELFTEST_ONLY=title`): caixa branca com borda vermelha de 10 px, vermelho só do lado de fora
   com Outside e dos dois lados desmarcado. 9 PASS.
 - Não testado: a caixinha clicada no Title Designer de verdade.
+
+## Estilo da fonte: todas as variações da família (2026-12-12)
+- O usuário: o Title Designer "não reconhece a família toda das fontes": a Roboto tem várias variações e só
+  aparecia uma. Só havia a família e os botões B / I (peso 400 ou 700).
+- Agora, ao lado da fonte (barra de opções e painel Font), a caixa **Style** lista os estilos que a família tem de
+  verdade (`FontStyleBox`), do mais fino ao mais grosso, cada um seguido do itálico, e as larguras (Condensed...)
+  depois. A Roboto instalada como fonte variável tem 36: Thin... Black e Condensed Thin... Condensed Black Italic.
+- Vários estilos têm o mesmo peso (Black e Condensed Black são os dois 900), então o título guarda o **nome do
+  estilo** (`Element::fontStyle`, `"style"` no `.obstitle`) e desenha com `QFont::setStyleName`. Peso e itálico
+  continuam gravados: numa máquina sem aquele estilo, sai o mais parecido. B / I voltam a escolher só por peso e
+  itálico (o nome sai). Trocar a família mantém o estilo se a nova tiver um com o mesmo nome.
+- Testado na tela (Linux): título com "Condensed Black" abre estreito, a lista mostra os 36 estilos em ordem,
+  escolher "Light" muda o texto na hora e salva `"style": "Light"`, que volta selecionado ao reabrir.
+- Selftest `OBSMIX_SELFTEST_ONLY=title`: dois estilos do mesmo peso de uma família da máquina desenham larguras
+  diferentes e o nome volta igual do arquivo. 11 PASS.
+- Não testado: no Windows (a lista de estilos vem do DirectWrite e pode diferir).
