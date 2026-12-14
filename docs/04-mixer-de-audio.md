@@ -94,3 +94,13 @@ própria), só as saídas que estão em "default". As que têm uma placa escolhi
 Testado: com `--demo`, padrão EDIFIER → CABLE Input → EDIFIER; a sessão ativa do obsmix.exe passou de uma
 placa para a outra nas duas trocas (lido nas sessões de áudio do Windows). Não testado: ouvir a troca
 durante música (se há estalo no momento da troca), e no Linux (lá o aviso ainda não existe).
+
+## Minimizar um canal (2026-12-14)
+- Botão direito no nome de um canal de input do mixer o minimiza: vira uma faixa estreita (24 px, a mesma largura
+  de um input minimizado na barra de inputs), com o número em cima e o nome em pé. Botão direito na faixa volta ao
+  normal. Pedido do usuário: "igual é nos inputs de vídeo".
+- A faixa fica vermelho-escura enquanto o canal está mudo (a cor do botão de mudo), para o operador ver.
+- Independente do minimizar do input de vídeo (`Input::audioMinimized`, `Engine::setAudioMinimized`); salvo no
+  projeto (`"audioMinimized"`) e levado junto ao trocar o tipo do input. Master e buses não minimizam.
+- Testado na tela (Linux): minimizar e voltar, o projeto salva e tira a chave, canal mudo minimizado vermelho, reabre
+  minimizado.

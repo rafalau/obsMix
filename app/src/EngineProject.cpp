@@ -161,6 +161,8 @@ QJsonObject Engine::inputJson(const Input *in) const
 		o["hidden"] = true;
 	if (in->minimized)
 		o["minimized"] = true;
+	if (in->audioMinimized)
+		o["audioMinimized"] = true;
 	if (in->caption)
 		o["caption"] = true;
 	if (in->backColour.isValid())
@@ -382,6 +384,7 @@ Input *Engine::inputFromJson(const QJsonObject &o, QStringList *missingFiles)
 						   [&key](const auto &other) { return other->key == key; }))
 			in->key = key;
 		in->minimized = o["minimized"].toBool();
+		in->audioMinimized = o["audioMinimized"].toBool();
 		setCaption(in, o["caption"].toBool());
 		setBackColour(in, QColor(o["background"].toString())); // not there = not valid = none
 		in->triggers.clear();
@@ -509,6 +512,7 @@ Input *Engine::replaceInput(Input *old, Input *created)
 	// settings including colour adjustments, chroma key, position and multi view").
 	created->category = old->category;
 	created->minimized = old->minimized;
+	created->audioMinimized = old->audioMinimized;
 	setCaption(created, old->caption);
 	setBackColour(created, old->backColour);
 	if (old->hasTransport() && created->hasTransport()) {

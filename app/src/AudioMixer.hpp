@@ -91,6 +91,8 @@ protected:
 	void paintEvent(QPaintEvent *event) override;
 };
 
+// One input's channel. A right-click on its name minimizes it to a narrow strip (number and name, as
+// the input bar does); a right-click on the strip restores it.
 class InputStrip : public QFrame {
 	Q_OBJECT
 
@@ -107,12 +109,18 @@ public:
 signals:
 	void settingsRequested(Input *input);
 
+protected:
+	bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
 	Engine *engine;
 	AudioEngine *audio;
 	Input *in;
 	VolMeterTap *tap = nullptr;
 	QLabel *title = nullptr;
+	QWidget *body = nullptr;  // buttons and fader
+	QWidget *mini = nullptr;  // the minimized channel: number and name going up
+	bool miniShown = false;
 	FaderMeter *fader = nullptr;
 	QPushButton *solo = nullptr;
 	QPushButton *follow = nullptr;

@@ -234,6 +234,14 @@ void Engine::setMinimized(Input *input, bool minimized)
 	emit stateChanged(); // the tiles refresh; the project autosaves
 }
 
+void Engine::setAudioMinimized(Input *input, bool minimized)
+{
+	if (!input || input->audioMinimized == minimized)
+		return;
+	input->audioMinimized = minimized;
+	emit stateChanged(); // the mixer refreshes; the project autosaves
+}
+
 void Engine::moveInput(Input *input, int number)
 {
 	const int count = int(inputList.size());

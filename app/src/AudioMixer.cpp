@@ -27,6 +27,7 @@
 namespace {
 
 constexpr int StripWidth = 86;
+constexpr int MiniWidth = 24; // a minimized channel, as wide as a minimized input
 constexpr int StripHeight = 172;
 constexpr float MeterFloorDb = -60.0f;
 constexpr float DecayDbPerSecond = 24.0f;
@@ -61,6 +62,29 @@ QPushButton *glyphButton(Icons::Glyph glyph, QWidget *parent, const char *name =
 	b->setIconSize(QSize(15, 15));
 	return b;
 }
+
+// The minimized channel: the number at the top and the name going up; dark red while muted (the mute
+// button's colour), so the operator still sees it.
+class MiniStrip : public QWidget {
+public:
+	explicit MiniStrip(QWidget *parent) : QWidget(parent) {}
+	QString number, name;
+	bool muted = false;
+
+protected:
+	void paintEvent(QPaintEvent *) override
+	{
+		QPainter p(this);
+		p.fillRect(rect(), muted ? QColor(0x8B, 0x00, 0x00) : QColor(0x34, 0x39, 0x45));
+		p.setPen(Qt::white);
+		p.drawText(QRect(0, 4, width(), 18), Qt::AlignCenter, number);
+		p.translate(0, height() - 6);
+		p.rotate(-90);
+		const int length = height() - 34;
+		p.drawText(QRect(0, 0, length, width()), Qt::AlignLeft | Qt::AlignVCenter,
+			   fontMetrics().elidedText(name, Qt::ElideRight, length));
+	}
+};
 
 } // namespace
 
@@ -308,8 +332,13 @@ InputStrip::InputStrip(Engine *engine_, Input *input, QWidget *parent)
 
 	title = new QLabel(this);
 	layout->addWidget(title);
+	mini = new MiniStrip(this);
+	mini->hide();
+	layout->addWidget(mini, 1);
 
-	auto *middle = new QHBoxLayout;
+	body = new QWidget(this);
+	auto *middle = new QHBoxLayout(body);
+	middle->setContentsMargins(0, 0, 0, 0);
 	middle->setSpacing(2);
 	auto *buttons = new QVBoxLayout;
 	buttons->setSpacing(3);
@@ -350,7 +379,7 @@ InputStrip::InputStrip(Engine *engine_, Input *input, QWidget *parent)
 		return std::pair<float, float>{l, r};
 	});
 	middle->addWidget(fader, 1);
-	layout->addLayout(middle, 1);
+	layout->addWidget(body, 1);
 
 	busArea = new QWidget(this);
 	layout->addWidget(busArea);
@@ -362,7 +391,20 @@ InputStrip::InputStrip(Engine *engine_, Input *input, QWidget *parent)
 	connect(mute, &QPushButton::clicked, this, [this] { engine->toggleMute(in); });
 	connect(fader, &FaderMeter::valueChanged, this, [this](float v) { audio->setFader(in->source, v); });
 
+	title->installEventFilter(this);
+	mini->installEventFilter(this);
 	refresh();
+}
+
+bool InputStrip::eventFilter(QObject *watched, QEvent *event)
+{
+	if (watched != title && watched != mini)
+		return QFrame::eventFilter(watched, event);
+	if (event->type() == QEvent::MouseButtonPress && static_cast<QMouseEvent *>(event)->button() == Qt::RightButton) {
+		engine->setAudioMinimized(in, !in->audioMinimized);
+		return true;
+	}
+	return event->type() == QEvent::ContextMenu; // the right-click already minimized / restored
 }
 
 InputStrip::~InputStrip()
@@ -413,6 +455,24 @@ void InputStrip::refresh()
 	title->setText(title->fontMetrics().elidedText(text, Qt::ElideRight, StripWidth - 6));
 
 	const bool on = !engine->isMuted(in);
+	if (in->audioMinimized != miniShown) {
+		miniShown = in->audioMinimized;
+		title->setVisible(!miniShown);
+		body->setVisible(!miniShown);
+		busArea->setVisible(!miniShown);
+		mini->setVisible(miniShown);
+		layout()->setContentsMargins(miniShown ? QMargins(0, 0, 0, 0) : QMargins(2, 2, 2, 2));
+		setFixedSize(miniShown ? MiniWidth : StripWidth, StripHeight);
+		if (parentWidget() && parentWidget()->layout())
+			parentWidget()->layout()->invalidate();
+	}
+	auto *strip = static_cast<MiniStrip *>(mini);
+	if (miniShown && (strip->number != engine->numberText(in) || strip->name != in->name || strip->muted == on)) {
+		strip->number = engine->numberText(in);
+		strip->name = in->name;
+		strip->muted = !on;
+		strip->update();
+	}
 	mute->setChecked(on);
 	mute->setIcon(Icons::icon(on ? Icons::Glyph::Speaker : Icons::Glyph::SpeakerMuted));
 	solo->setChecked(audio->solo(in->source));

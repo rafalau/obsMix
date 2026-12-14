@@ -251,6 +251,7 @@ struct Input {
 	int category = -1;
 	bool hidden = false; // Hidden Inputs tab (H1, H2...): out of the main inputs, still usable as a layer (docs/38)
 	bool minimized = false; // the tile shows as a narrow strip (right-click on its title)
+	bool audioMinimized = false; // its audio mixer channel shows as a narrow strip (right-click on its name)
 	bool looping = false; // List: loop the whole list
 	bool audioFile = false; // "Audio": a Video input playing a sound file (setting obsmix_audio_file)
 	bool noAudio = false;   // picture only (a capture with Audio "None", setting obsmix_no_audio): no mixer channel
@@ -725,6 +726,7 @@ public:
 	void applyLayerCaption(Input *input, int layer);        // its text, place and visibility
 	void setLooping(Input *input, bool loop);
 	void setMinimized(Input *input, bool minimized); // only the tile; saved in the project
+	void setAudioMinimized(Input *input, bool minimized); // only its audio mixer channel; saved in the project
 	// Input Settings > Colour Adjust / Colour Key (EngineColour.cpp, docs/18).
 	void setColourAdjust(Input *input, const ColourAdjust &adjust);
 	void setColourKey(Input *input, const ColourKey &key);
