@@ -56,7 +56,7 @@ Referência: no programa de referência Trial da máquina foram vistas as págin
 - **Input Settings → Layers**:
   - 10 linhas, cada uma com o número, uma caixa de liga/desliga, a entrada (None ou outra entrada, por número e nome) e **Edit**.
   - Ao lado, **Layouts** prontos, com desenho próprio: Picture in picture (com borda), Side by side, Side by side cropped,
-    Top and bottom cropped, One and two, Four; desde 2026-12-14 são 37 (ver "Mais layouts prontos").
+    Top and bottom cropped, One and two, Four; desde 2026-12-14 são 22 (ver "Mais layouts prontos").
     - Clicar num layout posiciona as layers 1, 2, 3...; as entradas de cada layer são escolhidas na lista.
   - Ainda não feito: Import, Export, Add e Remove de layouts do usuário.
 - **Numeração 0 a 9** (pedido de 2026-11-12; o programa de referência usa 1 a 10): a layer 0 é a de baixo, para um fundo
@@ -201,6 +201,9 @@ transparente.
   (76,7 %) e, à direita, uma coluna de 1, 2 ou 3 janelas iguais (layers 2...), com 1 % de espaço entre todas e nas
   bordas. A coluna nunca passa da altura da grande: com uma, ela tem metade da altura, centralizada; com 2 ou 3, elas
   preenchem a altura da grande (`largeAndColumn`).
+- **15 removidos** (2026-12-14, escolhidos pelo usuário): Picture in picture; os 9 de uma janela pequena ao lado de
+  uma grande (Large and narrow right e Narrow left and large, cada um em 3 versões; Square left; Small left; Tall left,
+  spaced); Six, two strips; Six, cropped, margin; Six, cropped, spaced; Seven, small; Nine, small. Ficaram 22.
 - Um layout só posiciona as layers que usa. As outras continuam como estavam: ao passar de nove para duas janelas, as que
   sobram têm de ser desligadas na lista.
 - Por dentro: `LayerLayouts.*`. `rows()` monta fileiras iguais centradas e `pair()` uma janela grande com uma menor; um
