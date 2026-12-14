@@ -79,7 +79,8 @@ std::vector<LayerLayout> build()
 		{"Tall left and large, spaced", pair(0.245, 0.57, 0.57, 0.057, true)},
 
 		{"One and two", {window(0, 0, 0.5, 1), at(0.5, 0.5, 0.5), at(0.5, 0.5, -0.5)}},
-		{"Three in a row", rows({3}, 0.265, 0.265, 0.058)},
+		{"Three in a row", rows({3}, 0.32, 0.32, 0.01)},
+		{"Three in a row, cropped", rows({3}, 0.95 / 3, 0.4, 0.04 / 3)},
 		{"Four", rows({2, 2}, 0.5, 0.5)},
 
 		{"Six, edge to edge", rows({3, 3}, third, third)},

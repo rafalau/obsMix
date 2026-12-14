@@ -56,7 +56,7 @@ Referência: no programa de referência Trial da máquina foram vistas as págin
 - **Input Settings → Layers**:
   - 10 linhas, cada uma com o número, uma caixa de liga/desliga, a entrada (None ou outra entrada, por número e nome) e **Edit**.
   - Ao lado, **Layouts** prontos, com desenho próprio: Picture in picture (com borda), Side by side, Side by side cropped,
-    Top and bottom cropped, One and two, Four; desde 2026-12-08 são 33 (ver "Mais layouts prontos").
+    Top and bottom cropped, One and two, Four; desde 2026-12-14 são 34 (ver "Mais layouts prontos").
     - Clicar num layout posiciona as layers 1, 2, 3...; as entradas de cada layer são escolhidas na lista.
   - Ainda não feito: Import, Export, Add e Remove de layouts do usuário.
 - **Numeração 0 a 9** (pedido de 2026-11-12; o programa de referência usa 1 a 10): a layer 0 é a de baixo, para um fundo
@@ -191,6 +191,10 @@ transparente.
 - A lista ficou em três colunas de desenhos pequenos, sem nome embaixo, em ordem de número de janelas. O número no
   desenho é o da layer; a layer 0 continua livre para o fundo.
 - A imagem nunca estica: numa janela de outra proporção, o que sobra é cortado por igual dos dois lados (Cropping).
+- **Três em linha** (2026-12-14, a partir de dois modelos montados pelo usuário, fundo na layer 0): o antigo
+  (26,5 % com espaço largo) saiu. Entraram dois:
+  - **Three in a row**: três quadrados de 32 % da largura, com 1 % entre eles e nas bordas;
+  - **Three in a row, cropped**: três janelas de 31,7 % × 40 % (laterais cortadas), com 1,3 % entre elas.
 - Um layout só posiciona as layers que usa. As outras continuam como estavam: ao passar de nove para duas janelas, as que
   sobram têm de ser desligadas na lista.
 - Por dentro: `LayerLayouts.*`. `rows()` monta fileiras iguais centradas e `pair()` uma janela grande com uma menor; um
