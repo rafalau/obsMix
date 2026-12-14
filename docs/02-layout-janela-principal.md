@@ -90,6 +90,9 @@ Capturar as telas secundárias (Settings, Input Settings, Add Input, Audio Setti
   nas laterais (`AspectBox` em `Widgets.*`; segue Settings → Output Size).
 - A coluna do meio esconde os botões de transição que não cabem (do último para o primeiro); Quick Play, Cut, FTB,
   overlays e T-Bar ficam sempre. A linha do tempo diminui a fonte para caber.
+- A altura que o operador deixa na divisória (monitores × entradas) fica salva e volta ao abrir o app
+  (`SplitterMemory`, `window/monitorsShare` nas configurações do app, não no projeto). Fica salva como fração da
+  altura, então a proporção se mantém ao mudar o tamanho da janela ou de tela.
 
 ## Medidas refinadas pelo programa de referência (2026-11-11, medidas em pixels reais a 150 %)
 | Parte | programa de referência | obsMix (lógico ×1,5) |

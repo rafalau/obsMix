@@ -28,6 +28,7 @@
 #include "AudioEngine.hpp"
 #include "Placeholder.hpp"
 #include "InputTile.hpp"
+#include "SplitterMemory.hpp"
 #include "SystemStats.hpp"
 #include "ListPanel.hpp"
 #include "MonitorPtz.hpp"
@@ -215,6 +216,7 @@ MainWindow::MainWindow(Engine *engine_, QWidget *parent)
 	splitter->addWidget(lower);
 	splitter->setStretchFactor(0, 55);
 	splitter->setStretchFactor(1, 45);
+	SplitterMemory::keep(splitter, QStringLiteral("window/monitorsShare")); // the height the operator left
 	root->addWidget(splitter, 1);
 
 	// A thin, subtle line separates the bottom bar from the inputs above (marks the areas).

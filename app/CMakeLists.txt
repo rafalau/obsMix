@@ -170,10 +170,12 @@ target_sources(
     src/Icons.hpp
     src/Widgets.cpp
     src/Toast.cpp
+    src/SplitterMemory.cpp
     src/SingleInstance.cpp
     src/ShutdownWatchdog.cpp
     src/Widgets.hpp
     src/Toast.hpp
+    src/SplitterMemory.hpp
     src/SingleInstance.hpp
     src/ShutdownWatchdog.hpp
     src/FlowLayout.cpp
