@@ -465,4 +465,48 @@ void SelfTest::addTriggerChecks()
 		engine->removeInput(st->a);
 		engine->removeInput(st->b);
 	});
+	// A Video without Loop on an overlay with OnCompletion -> OverlayInput2 (itself) and Restart: at its
+	// end it leaves the overlay and goes back to the start. (obsMix pauses it just before the end, so
+	// the player's own "ended" never came and the triggers never ran.)
+	if (files.isEmpty())
+		return;
+	struct Video {
+		Input *in = nullptr;
+		qint64 duration = 0;
+		bool onOverlay = false;
+	};
+	auto v = std::make_shared<Video>();
+	add(0, [this, v] {
+		v->in = engine->addFileInput(files[0]);
+		if (!v->in)
+			return;
+		engine->setLooping(v->in, false);
+		engine->setTriggers(v->in, {{QStringLiteral("OnCompletion"), QStringLiteral("OverlayInput2"), QString(), QString(), 0},
+					    {QStringLiteral("OnCompletion"), QStringLiteral("Restart"), QString(), QString(), 0}});
+	});
+	add(1500, [this, v] {
+		if (!v->in)
+			return;
+		v->duration = obs_source_media_get_duration(v->in->source);
+		engine->toggleOverlay(1, v->in);
+		engine->scrubSeek(v->in, std::max<qint64>(0, v->duration - 1500));
+		if (!engine->isPlaying(v->in))
+			engine->togglePlay(v->in);
+	});
+	add(300, [this, v] { v->onOverlay = v->in && engine->overlay(1) == v->in; });
+	add(3500, [this, v] {
+		const bool off = v->in && engine->overlay(1) != v->in;
+		const qint64 time = v->in ? obs_source_media_get_time(v->in->source) : -1;
+		check(QStringLiteral("triggers: video sem Loop no fim (OnCompletion) sai do overlay e volta ao inicio"),
+		      v->onOverlay && off && time >= 0 && time < 1000,
+		      QStringLiteral("on overlay 2 while playing %1, off after the end %2; time %3 of %4 ms")
+			      .arg(v->onOverlay)
+			      .arg(off)
+			      .arg(time)
+			      .arg(v->duration));
+		if (engine->overlay(1) == v->in)
+			engine->toggleOverlay(1, v->in);
+		if (v->in)
+			engine->removeInput(v->in);
+	});
 }

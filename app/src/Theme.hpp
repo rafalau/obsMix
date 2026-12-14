@@ -76,6 +76,8 @@ QSlider#tbar::groove:vertical { width: 10px; background: #1B1D23; border-radius:
 QSlider#tbar::handle:vertical { background: #E7EAF0; height: 40px; margin: 0 -16px; border-radius: 6px; }
 QLineEdit, QComboBox, QSpinBox { background: #1B1D23; border: 1px solid #4A5163; border-radius: 6px; padding: 4px 8px; }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border-color: #8B6CFF; }
+/* the list opens under the select, as a list (Fusion put it over the select, the chosen item on the field: far outside it) */
+QComboBox { combobox-popup: 0; }
 QCheckBox, QRadioButton { spacing: 8px; }
 QCheckBox::indicator, QRadioButton::indicator { width: 16px; height: 16px; border: 2px solid #A3ABBA; background: #1B1D23; }
 QCheckBox::indicator { border-radius: 4px; }

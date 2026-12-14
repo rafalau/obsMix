@@ -302,8 +302,16 @@ void Engine::checkMarks()
 			const qint64 start = std::max<qint64>(markedIn, 0);
 			withAudioFaded(in, [start](Input *i) { obs_source_media_set_time(i->source, start); }, SeekSettleMs);
 		} else {
-			// Stops at Mark Out.
-			pauseMedia(in);
+			// Stops at Mark Out (or just before the end, holding the last picture). The player never
+			// reaches its end then, so its media_ended never comes: this is the video's completion.
+			// Told with the pause (after the audio fade), so its triggers come after it (see restart()).
+			withAudioFaded(
+				in,
+				[this](Input *i) {
+					obs_source_media_play_pause(i->source, true);
+					emit inputEvent(i, QStringLiteral("OnCompletion"));
+				},
+				0, false);
 		}
 	}
 }
@@ -339,8 +347,13 @@ void Engine::restart(Input *input)
 		return;
 	}
 	if (input && input->isMedia()) {
-		input->atMarkOut = false;
-		if (isPlaying(input))
+		// Stopped at its end (a Video without Loop): back to the start, paused - also while the pause
+		// is still on its way (libobs applies it on the next frame; an OnCompletion trigger's Restart
+		// comes right after it): restarted "playing" it played on and reached the end again.
+		const bool stoppedAtEnd = input->atMarkOut && input->type == InputType::Video && !input->looping;
+		if (!stoppedAtEnd)
+			input->atMarkOut = false; // (at the end it clears itself once the time is back: checkMarks)
+		if (isPlaying(input) && !stoppedAtEnd)
 			withAudioFaded(
 				input,
 				[this](Input *in) {

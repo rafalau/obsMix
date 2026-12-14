@@ -54,7 +54,12 @@ O Value é o bus: `M` (Master), `A` … `G`.
 - `Engine::inputEvent(input, evento)`:
   - `finishSwap` emite o OnTransitionIn do novo e o OnTransitionOut do antigo;
   - `toggleOverlay` emite os OnOverlayNIn/Out;
-  - o `media_ended` do Video, conectado em `addInput`, e o fim da List em `listItemEnded` emitem o OnCompletion.
+  - o fim da List em `listItemEnded` e o do Video emitem o OnCompletion. Um Video sem Loop é pausado pelo
+    `checkMarks` pouco antes do fim (ou no Mark Out), segurando a última imagem; o player nunca chega ao fim e o
+    `media_ended` dele não vem. Por isso o `checkMarks` emite o OnCompletion junto com essa pausa (depois do fade
+    do som). Antes, os triggers OnCompletion de um Video nunca rodavam.
+  - Um `Restart` logo depois (o trigger "OnCompletion → Restart") volta ao início **pausado**, mesmo que a pausa
+    ainda não tenha sido aplicada pela libobs. Se voltasse tocando, chegava ao fim de novo e disparava de novo.
 - `InputTriggers` (`InputTriggers.cpp`) roda cada trigger do evento com `QTimer` (o atraso, ou 0):
   - **nunca dentro** do corte que o causou;
   - na thread da interface, por `ApiFunctions::run`, igual a um atalho;
@@ -69,4 +74,9 @@ O Value é o bus: `M` (Master), `A` … `G`.
   - CutDirect para um input com OnTransitionIn → `BusXSendToMasterOn B`: o Bus B vai ao Master;
   - cortar para outro (OnTransitionOut → Off): sai;
   - OnOverlay1In → `SetBusBVolume 37` com Delay 400 ms: aos 150 ms ainda não mudou, aos 650 ms está em 37.
-- Não testado com o operador: a página na tela (só compilada e aberta), OnCompletion de um vídeo real.
+  - Video sem Loop no Overlay 2 com OnCompletion → `OverlayInput2` (ele mesmo) e `Restart`: no fim sai do Overlay e
+    volta ao início (tempo 33 ms). Sem a correção: ficava no Overlay, e o Restart rodava várias vezes.
+- Os selects (When, Input) abrem colados no campo: `combobox-popup: 0` no tema, para todos os selects do app.
+  Antes, com o estilo Fusion, a lista abria com o item escolhido em cima do campo. Com um input lá embaixo na lista
+  (o 17º, por exemplo), ela abria muito acima.
+- Não testado com o operador: OnCompletion de um vídeo real no ar.
