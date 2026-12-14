@@ -49,6 +49,7 @@ struct Usage {
 	QString value; // "Bus: M, A..G", "0-100"...; empty = no Value
 	QString text;  // "Sends a bus to the Master"
 	bool script = false; // the Value is the name of a script: chosen from the list
+	bool anyInput = false; // no Input = whatever is there (a trigger does not fill in its own input)
 };
 Usage usage(const QString &function);
 // GET /api/functions: [{"group": "...", "functions": [{"name", "input": "none|optional|required", "value", "text"}]}]

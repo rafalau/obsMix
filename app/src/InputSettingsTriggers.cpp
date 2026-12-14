@@ -72,6 +72,7 @@ bool editTrigger(QWidget *parent, Engine *engine, const Input *owner, InputTrigg
 		const ApiFunctions::Usage u = ApiFunctions::usage(function->function());
 		does->setText(function->function().isEmpty() ? QObject::tr("Choose a function in the list.") : u.text);
 		form->setRowVisible(input, u.input != ApiFunctions::Usage::InputUse::None);
+		input->setItemText(0, u.anyInput ? QObject::tr("(whatever is on it)") : QObject::tr("(this input)"));
 		form->setRowVisible(value, !u.value.isEmpty());
 		value->setUsage(u);
 	};

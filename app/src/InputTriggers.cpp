@@ -54,7 +54,10 @@ QString InputTriggers::eventText(const QString &event)
 bool InputTriggers::run(const Input *owner, const InputTrigger &t, QString *error)
 {
 	QMap<QString, QString> params;
-	const QString input = t.input.isEmpty() && owner ? owner->key : t.input;
+	// "(this input)" is the trigger's own input - except for a function where no Input means
+	// "whatever is there" (OverlayInputXOut / Off).
+	const bool own = owner && !ApiFunctions::usage(t.function).anyInput;
+	const QString input = t.input.isEmpty() && own ? owner->key : t.input;
 	if (!input.isEmpty())
 		params.insert(QStringLiteral("Input"), input);
 	if (!t.value.isEmpty())

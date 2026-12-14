@@ -54,7 +54,7 @@ maiúscula ou minúscula.
 | Grupo | Funções |
 |---|---|
 | Troca | PreviewInput, ActiveInput, CutDirect, Cut (com Input: direto), Transition1–4, Fade/Merge/Wipe/Slide/Swipe/Zoom/CubeZoom/Fly (slot com esse nome, senão o 1), QuickPlay, FadeToBlack, SetFader (0–255) |
-| Overlays | OverlayInput1–8 (alterna), OverlayInputNIn, OverlayInputNOut / Off, OverlayInputNLast, OverlayInputAllOff |
+| Overlays | OverlayInput1–8 (alterna), OverlayInputNIn, OverlayInputNOut (sai com a transição do Overlay) / OverlayInputNOff (sai na hora, sem transição) — os dois com Input opcional: só tiram se for aquele input que está no Overlay —, OverlayInputNLast, OverlayInputAllOff |
 | Títulos | SetText (Value `+=10` / `-=10` muda o número do campo, docs/40), SetImage (SelectedName `Campo.Text` ou `Campo`, ou SelectedIndex), TitleBeginAnimation (TransitionIn/Out), StartCountdown / PauseCountdown / StopCountdown |
 | Scripts (docs/40) | ScriptStart, ScriptStop (Value = nome), ScriptStopAll, ScriptStartDynamic (Value = código), ScriptStopDynamic |
 | Mídia | Play, Pause, PlayPause, Restart, Loop / LoopOn / LoopOff |

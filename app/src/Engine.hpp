@@ -853,6 +853,9 @@ public:
 
 	// Overlays (channels 1..8) and fade to black (channel 9)
 	void toggleOverlay(int index, Input *input);
+	// Takes overlay N's input out: with the overlay's transition (a title's TransitionOut first), or
+	// at once (instant: OverlayInputXOff). Nothing on it: nothing happens.
+	void overlayOut(int index, bool instant = false);
 	void toggleOverlayLast(int index);
 	Input *overlay(int index) const { return overlayInputs[index]; }
 	void toggleFTB();

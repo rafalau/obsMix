@@ -2,6 +2,7 @@
 
 #include "SelfTest.hpp"
 
+#include "ApiFunctions.hpp"
 #include "AudioEngine.hpp"
 #include "Engine.hpp"
 #include "FunctionPicker.hpp"
@@ -461,7 +462,25 @@ void SelfTest::addTriggerChecks()
 		a->setBusToMaster(1, st->savedBus.toMaster);
 		a->setBusFader(1, st->savedBus.fader);
 	});
+	// OverlayInputXOut / Off with an Input: only that input leaves; Off at once (no transition).
 	add(800, [this, st] {
+		engine->toggleOverlay(2, st->a);
+	});
+	add(500, [this, st] {
+		const auto key = [](Input *in) { return QMap<QString, QString>{{QStringLiteral("Input"), in->key}}; };
+		ApiFunctions::run(engine, QStringLiteral("OverlayInput3Out"), key(st->b)); // b is not on it
+		const bool stayed = engine->overlay(2) == st->a;
+		ApiFunctions::run(engine, QStringLiteral("OverlayInput3Off"), key(st->a));
+		obs_source_t *tr = obs_get_output_source(1 + 2); // overlay channels start at 1
+		// During a fade out the old input is still the transition's source A; at once it is gone.
+		obs_source_t *shown = tr ? obs_transition_get_source(tr, OBS_TRANSITION_SOURCE_A) : nullptr;
+		const bool gone = engine->overlay(2) == nullptr && !shown;
+		obs_source_release(shown);
+		obs_source_release(tr);
+		check(QStringLiteral("triggers: OverlayInputXOut/Off com Input so tira aquele input; Off sai na hora"), stayed && gone,
+		      QStringLiteral("Out with another input: stayed %1; Off with its input: gone at once %2").arg(stayed).arg(gone));
+	});
+	add(300, [this, st] {
 		engine->removeInput(st->a);
 		engine->removeInput(st->b);
 	});

@@ -76,6 +76,10 @@ O Value é o bus: `M` (Master), `A` … `G`.
   - OnOverlay1In → `SetBusBVolume 37` com Delay 400 ms: aos 150 ms ainda não mudou, aos 650 ms está em 37.
   - Video sem Loop no Overlay 2 com OnCompletion → `OverlayInput2` (ele mesmo) e `Restart`: no fim sai do Overlay e
     volta ao início (tempo 33 ms). Sem a correção: ficava no Overlay, e o Restart rodava várias vezes.
+- `OverlayInputXOut` / `Off`: sem Input escolhido, o trigger tira **o que estiver** no Overlay; nesse caso a
+  janela mostra "(whatever is on it)" no lugar de "(this input)". Para tirar só o próprio input, escolha-o na
+  lista: se outro já tiver entrado no Overlay, ele fica (`Usage::anyInput`).
+  Selftest: Out com outro input não tira nada; Off com o input tira na hora (a transição já não tem a fonte A).
 - Os selects (When, Input) abrem colados no campo: `combobox-popup: 0` no tema, para todos os selects do app.
   Antes, com o estilo Fusion, a lista abria com o item escolhido em cima do campo. Com um input lá embaixo na lista
   (o 17º, por exemplo), ela abria muito acima.

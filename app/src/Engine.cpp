@@ -968,11 +968,33 @@ void Engine::toggleOverlay(int index, Input *input)
 {
 	if (index < 0 || index >= OverlayCount || !input)
 		return;
-	obs_source_t *tr = overlayTransitions[index];
-	const int toggle = ++overlayToggles[index];
 	if (overlayInputs[index] == input) {
+		overlayOut(index);
+		return;
+	}
+	++overlayToggles[index];
+	obs_transition_start(overlayTransitions[index], OBS_TRANSITION_MODE_AUTO, OverlayDurationMs, input->sceneSource());
+	overlayInputs[index] = input;
+	overlayLast[index] = input;
+	goingOnAir(input);
+	emit inputEvent(input, QStringLiteral("OnOverlay%1In").arg(index + 1));
+	updateAudioOnAir(OverlayDurationMs);
+	emit stateChanged();
+}
+
+void Engine::overlayOut(int index, bool instant)
+{
+	if (index < 0 || index >= OverlayCount || !overlayInputs[index])
+		return;
+	Input *input = overlayInputs[index];
+	obs_source_t *tr = overlayTransitions[index];
+	const int toggle = ++overlayToggles[index]; // also cancels a TransitionOut still on its way
+	int outMs = 0;
+	if (instant) {
+		obs_transition_set(tr, nullptr);
+	} else {
 		// A title plays its TransitionOut first; the overlay goes when it has ended.
-		const int outMs = TitleSource::playOut(input->source);
+		outMs = TitleSource::playOut(input->source);
 		if (outMs > 0)
 			QTimer::singleShot(outMs, this, [this, index, toggle] {
 				if (overlayToggles[index] == toggle)
@@ -981,23 +1003,18 @@ void Engine::toggleOverlay(int index, Input *input)
 			});
 		else
 			obs_transition_start(tr, OBS_TRANSITION_MODE_AUTO, OverlayDurationMs, nullptr);
-		overlayInputs[index] = nullptr;
-		emit inputEvent(input, QStringLiteral("OnOverlay%1Out").arg(index + 1));
-		QTimer::singleShot(outMs + OverlayDurationMs + 100, this, [this, id = input->id] {
-			for (auto &in : inputList)
-				if (in->id == id) {
-					autoPauseIfIdle(in.get());
-					layersMaybeIdle(in.get());
-				}
-		});
-	} else {
-		obs_transition_start(tr, OBS_TRANSITION_MODE_AUTO, OverlayDurationMs, input->sceneSource());
-		overlayInputs[index] = input;
-		overlayLast[index] = input;
-		goingOnAir(input);
-		emit inputEvent(input, QStringLiteral("OnOverlay%1In").arg(index + 1));
 	}
-	updateAudioOnAir(OverlayDurationMs);
+	overlayInputs[index] = nullptr;
+	emit inputEvent(input, QStringLiteral("OnOverlay%1Out").arg(index + 1));
+	const int goneMs = instant ? 0 : outMs + OverlayDurationMs;
+	QTimer::singleShot(goneMs + 100, this, [this, id = input->id] {
+		for (auto &in : inputList)
+			if (in->id == id) {
+				autoPauseIfIdle(in.get());
+				layersMaybeIdle(in.get());
+			}
+	});
+	updateAudioOnAir(goneMs);
 	emit stateChanged();
 }
 

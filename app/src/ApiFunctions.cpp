@@ -246,9 +246,9 @@ Result dispatch(Engine *engine, const QString &functionName, const Params &p, bo
 			const QString m = mode.toLower();
 			if (m.isEmpty() || m == QLatin1String("in"))
 				return needInput() ? Result() : noInput;
-			return m == QLatin1String("out") || m == QLatin1String("off") || m == QLatin1String("last")
-				       ? Result()
-				       : fail(QStringLiteral("Unknown function: %1").arg(f));
+			if (m == QLatin1String("out") || m == QLatin1String("off"))
+				return inputParam.isEmpty() || in ? Result() : noInput;
+			return m == QLatin1String("last") ? Result() : fail(QStringLiteral("Unknown function: %1").arg(f));
 		}
 		Input *on = engine->overlay(index);
 		if (mode.isEmpty()) { // toggle with that input
@@ -262,8 +262,12 @@ Result dispatch(Engine *engine, const QString &functionName, const Params &p, bo
 				engine->toggleOverlay(index, in);
 		} else if (mode.compare(QLatin1String("Out"), Qt::CaseInsensitive) == 0 ||
 			   mode.compare(QLatin1String("Off"), Qt::CaseInsensitive) == 0) {
-			if (on)
-				engine->toggleOverlay(index, on);
+			// Out: with the overlay's transition; Off: at once. With an Input: only when that
+			// input is the one on the overlay (another one put there since stays).
+			if (!inputParam.isEmpty() && !in)
+				return noInput;
+			if (on && (!in || on == in))
+				engine->overlayOut(index, mode.compare(QLatin1String("Off"), Qt::CaseInsensitive) == 0);
 		} else if (mode.compare(QLatin1String("Last"), Qt::CaseInsensitive) == 0) {
 			engine->toggleOverlayLast(index);
 		} else {
@@ -1200,8 +1204,14 @@ Usage usage(const QString &function)
 		return {U::None, QString(), QObject::tr("All overlays off")};
 	if (f.startsWith(QLatin1String("overlayinput"))) {
 		const QString n = function.mid(12, 1);
-		if (f.endsWith(QLatin1String("out")) || f.endsWith(QLatin1String("off")))
-			return {U::None, QString(), QObject::tr("Overlay %1 off").arg(n)};
+		if (f.endsWith(QLatin1String("out")) || f.endsWith(QLatin1String("off"))) {
+			Usage u{U::Optional, QString(),
+				f.endsWith(QLatin1String("out"))
+					? QObject::tr("Overlay %1 out with its transition (an Input: only if that input is on it)").arg(n)
+					: QObject::tr("Overlay %1 off at once, no transition (an Input: only if that input is on it)").arg(n)};
+			u.anyInput = true;
+			return u;
+		}
 		if (f.endsWith(QLatin1String("last")))
 			return {U::None, QString(), QObject::tr("Overlay %1: the last input again, on / off").arg(n)};
 		return {U::Required, QString(), QObject::tr("The input on Overlay %1%2").arg(n, f.endsWith(QLatin1String("in")) ? QString() : QObject::tr(", on / off"))};
