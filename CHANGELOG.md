@@ -2,6 +2,20 @@
 
 Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Updates).
 
+## 1.0 beta 10 (build 10) — 2026-12-14
+
+- **Layers**: layouts prontos revistos: dois de três em linha (no lugar do antigo), "Six, spaced" com janelas maiores
+  e pouco espaço entre elas, janela grande com uma, duas ou três janelas à direita; 15 layouts que não eram usados
+  saíram.
+- **Janela principal**: a altura que você deixa entre Preview/PGM e os inputs fica guardada para a próxima vez.
+- **Audio mixer**: botão direito no nome de um canal de input o minimiza numa faixa estreita (número e nome na
+  vertical, vermelho escuro quando mudo); botão direito na faixa volta ao normal. Fica salvo no preset.
+- **Video sem Loop** que tocou até o fim: Restart volta a imagem e o tempo para o começo, e o primeiro Play toca.
+- **Triggers**: Video sem Loop dispara os OnCompletion ao terminar; as listas abrem presas ao campo.
+- **OverlayInputXOff** tira o overlay na hora (sem transição); Out e Off aceitam um Input.
+- **Title Designer**: caixa **Style** ao lado da fonte, com todos os estilos da família (Thin... Black, itálicos,
+  Condensed...).
+
 ## 1.0 beta 9 (build 9) — 2026-12-11
 
 - **SRT e obsMix Link**: numa rede que troca a ordem dos pacotes (ZeroTier, Wi-Fi), quem recebe espera o pacote
