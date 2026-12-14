@@ -330,6 +330,12 @@ int main(int argc, char *argv[])
 			splash.setProgress(99, QObject::tr("Opening the window..."));
 			window.showMaximized();
 			QTimer::singleShot(200, &splash, &QWidget::close);
+			// GNOME over XWayland ignores the maximise asked before the window is on screen (it came up
+			// at its normal size every time): asked again once it is mapped.
+			QTimer::singleShot(300, &window, [&window] {
+				if (!window.isMaximized() && !window.isFullScreen())
+					window.setWindowState(window.windowState() | Qt::WindowMaximized);
+			});
 			if (args.contains(QStringLiteral("--demo")))
 				addDemoInputs(engine);
 			// The control API (docs/15): other apps drive obsMix over HTTP / TCP.

@@ -93,6 +93,9 @@ Capturar as telas secundárias (Settings, Input Settings, Add Input, Audio Setti
 - A altura que o operador deixa na divisória (monitores × entradas) fica salva e volta ao abrir o app
   (`SplitterMemory`, `window/monitorsShare` nas configurações do app, não no projeto). Fica salva como fração da
   altura, então a proporção se mantém ao mudar o tamanho da janela ou de tela.
+  Só o arraste do operador é salvo: o QSplitter também avisa "movido" quando ele mesmo se ajusta ao abrir.
+- A janela principal abre sempre maximizada. No GNOME (XWayland), o pedido de maximizar feito antes de a janela
+  aparecer era ignorado e ela abria em 1600×950; agora o pedido é repetido 300 ms depois (`main.cpp`).
 
 ## Medidas refinadas pelo programa de referência (2026-11-11, medidas em pixels reais a 150 %)
 | Parte | programa de referência | obsMix (lógico ×1,5) |

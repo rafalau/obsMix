@@ -1,6 +1,7 @@
 #include "SplitterMemory.hpp"
 
 #include <QEvent>
+#include <QGuiApplication>
 #include <QSettings>
 #include <QSplitter>
 
@@ -15,6 +16,10 @@ public:
 		share = QSettings().value(key, -1.0).toDouble();
 		splitter->installEventFilter(this);
 		connect(splitter, &QSplitter::splitterMoved, this, [this] {
+			// Only the operator's drag: the splitter also reports moves it makes itself (a pane's
+			// minimum size while the window comes up), which are not a choice to keep.
+			if (!(QGuiApplication::mouseButtons() & Qt::LeftButton))
+				return;
 			const QList<int> sizes = this->splitter->sizes();
 			const int total = sizes.value(0) + sizes.value(1);
 			if (sizes.size() != 2 || total <= 0)
