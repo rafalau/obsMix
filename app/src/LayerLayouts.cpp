@@ -86,7 +86,7 @@ std::vector<LayerLayout> build()
 		{"Six, edge to edge", rows({3, 3}, third, third)},
 		{"Six, margin", rows({3, 3}, 0.296, 0.296)},
 		{"Six, two strips", rows({3, 3}, 0.296, 0.296, 0, 0.096)},
-		{"Six, spaced", rows({3, 3}, 0.296, 0.296, 0.033, 0.047)},
+		{"Six, spaced", rows({3, 3}, 0.32, 0.32, 0.01, 0.01 * 16 / 9)}, // the same small gap across and down
 		{"Six, medium", rows({3, 3}, 0.25, 0.25, 0.06, 0.093)},
 		{"Six, small", rows({3, 3}, 0.22, 0.22, 0.109, 0.196)},
 		{"Six, full screen", rows({3, 3}, third, 0.5)},

@@ -195,6 +195,8 @@ transparente.
   (26,5 % com espaço largo) saiu. Entraram dois:
   - **Three in a row**: três quadrados de 32 % da largura, com 1 % entre eles e nas bordas;
   - **Three in a row, cropped**: três janelas de 31,7 % × 40 % (laterais cortadas), com 1,3 % entre elas.
+- **Six, spaced** (2026-12-14, pedido do usuário: janelas maiores, só um espaço pequeno): de 29,6 % com 3,3 % / 4,7 %
+  de espaço para 32 %, com 1 % entre as janelas e nas bordas (na vertical o mesmo espaço em pixels, 1,8 % da altura).
 - Um layout só posiciona as layers que usa. As outras continuam como estavam: ao passar de nove para duas janelas, as que
   sobram têm de ser desligadas na lista.
 - Por dentro: `LayerLayouts.*`. `rows()` monta fileiras iguais centradas e `pair()` uma janela grande com uma menor; um
