@@ -361,3 +361,18 @@ os monitores fora da tela não diminuiu as perdas com o app parado (descartado).
 - Conferido com a proteção de tela em 40 s: aberto mais de 1 min sem mexer, o tempo parado do X nunca passou de ~30 s.
   (Com 40 s ela ainda pode apagar uma vez antes do primeiro reset; com os 10 min normais, não.)
 - Na máquina do TriCaster o apagamento também foi desligado no sistema (XFCE: Gerenciador de energia, "blank-on-ac" = 0).
+
+## Restart depois do fim de um vídeo sem Loop (2026-12-14)
+- O usuário: um vídeo sem Loop tocado até o fim; Restart voltava a linha do tempo, mas a imagem ficava no último
+  quadro (o certo é a imagem acompanhar a linha do tempo: o início dele é preto, tinha que ficar preto). Depois, o
+  1º Play só trazia a imagem do início e era preciso um 2º Play para tocar.
+- Causa: o obsMix pausa o vídeo um pouco antes do fim, mas o player já leu o arquivo até o fim e guarda essa marca.
+  Um seek (Restart, clique na linha do tempo) não limpava a marca: pausado, nada era lido depois do seek. No Play,
+  o player achava o fim na hora, voltava ao início e parava.
+- Correção no player do OBS (patch 0027): a marca de fim é limpa a cada seek que deu certo.
+- Medido pela API e na tela, com o vídeo do usuário (6,5 s): antes, depois do Restart a imagem do fim (brilho 13) e
+  o 1º Play parado; depois, a imagem do início (preta) e o 1º Play tocando. Clique no meio da linha do tempo depois
+  do fim: a imagem daquele ponto, e o Play toca.
+- Selftest "video sem Loop no fim: Restart volta a imagem ao inicio e o 1o Play ja toca" (`SelfTestAssets.cpp`,
+  também em `OBSMIX_SELFTEST_ONLY=assets`): falha sem o patch, passa com ele. Selftest completo no Linux: 193 PASS,
+  1 FAIL que já falhava antes (quadros perdidos ao enviar SRT/NDI/RTSP nesta máquina).

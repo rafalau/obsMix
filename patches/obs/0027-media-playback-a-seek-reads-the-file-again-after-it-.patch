@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Mon, 14 Dec 2026 13:45:13 -0300
+Subject: [PATCH] media-playback: a seek reads the file again after it reached
+ its end
+
+A video paused at its end (its reading had reached the end of the file) kept the end flag through a
+seek: a paused seek read nothing, so the time went back but the picture stayed on the last frame, and
+the next play hit the end at once and only brought the first frame back - a second play was needed.
+The flag is cleared once the seek has moved the reading.
+---
+ shared/media-playback/media-playback/media.c | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/shared/media-playback/media-playback/media.c b/shared/media-playback/media-playback/media.c
+index b2a73da46..ff8248a89 100644
+--- a/shared/media-playback/media-playback/media.c
++++ b/shared/media-playback/media-playback/media.c
+@@ -578,6 +578,12 @@ static void seek_to(mp_media_t *m, int64_t pos)
+ 			ret = av_seek_frame(m->fmt, 0, seek_target, seek_flags);
+ 		if (ret < 0) {
+ 			blog(LOG_WARNING, "MP: Failed to seek: %s", av_err2str(ret));
++		} else {
++			/* obsMix: the file is read again from the new point. Left set (the reading had reached
++			 * the end: a video paused at its end), nothing was read after a paused seek - the time
++			 * went back but the picture stayed on the last frame - and the next play hit the end at
++			 * once, only bringing the first frame back; a second play was needed. */
++			m->eof = false;
+ 		}
+ 	}
+ 

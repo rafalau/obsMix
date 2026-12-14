@@ -120,6 +120,7 @@ private:
 	void addOutputDeviceChangeChecks(); // SelfTestAssets.cpp
 	void addChromaControlChecks();   // SelfTestAssets.cpp (docs/18)
 	void addListEmptyChecks();       // SelfTestAssets.cpp
+	void addVideoEndRestartChecks(); // SelfTestAssets.cpp
 	void addAssetReloadChecks();     // SelfTestAssets.cpp (docs/17)
 	void addCaptionChecks();          // SelfTestCaption.cpp
 	void addTransitionChecks();       // SelfTestTransitions.cpp

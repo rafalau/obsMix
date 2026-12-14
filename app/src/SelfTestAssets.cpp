@@ -274,3 +274,88 @@ void SelfTest::addOutputDeviceChangeChecks()
 		a->setBusEnabled(bus, st->savedBus.enabled);
 	});
 }
+
+// A Video without Loop played to its end (the player has read the whole file), then Restart: the
+// picture goes back to the start with the time, and the first Play plays. (The seek used to leave the
+// last frame on screen, and only a second Play played.)
+void SelfTest::addVideoEndRestartChecks()
+{
+	if (files.isEmpty())
+		return;
+	struct State {
+		Input *in = nullptr;
+		QImage start, end, restarted;
+		qint64 duration = 0, endTime = 0, restartTime = 0, playTime = 0;
+		bool endPaused = false, playing = false;
+	};
+	auto st = std::make_shared<State>();
+	auto picture = [this](Input *in) { return in ? render(in->sceneSource(), 320, 180) : QImage(); };
+	auto difference = [](const QImage &a, const QImage &b) {
+		if (a.isNull() || b.isNull() || a.size() != b.size())
+			return -1.0;
+		double sum = 0;
+		int n = 0;
+		for (int y = 0; y < a.height(); y += 6)
+			for (int x = 0; x < a.width(); x += 8, n++)
+				sum += std::abs(qGray(a.pixel(x, y)) - qGray(b.pixel(x, y)));
+		return sum / std::max(1, n);
+	};
+	add(0, [this, st] {
+		st->in = engine->addFileInput(files[0]);
+		if (st->in)
+			engine->setLooping(st->in, false);
+	});
+	add(1500, [this, st] {
+		if (st->in && engine->isPlaying(st->in))
+			engine->togglePlay(st->in); // pause
+	});
+	add(500, [this, st] {
+		if (st->in)
+			engine->restart(st->in); // not at the end: an ordinary seek to the start
+	});
+	add(1000, [this, st, picture] {
+		st->start = picture(st->in);
+		st->duration = st->in ? obs_source_media_get_duration(st->in->source) : 0;
+		if (st->in && st->duration > 3000) {
+			engine->scrubSeek(st->in, st->duration - 1500);
+			engine->togglePlay(st->in); // play
+		}
+	});
+	add(3000, [this, st, picture] {
+		if (!st->in)
+			return;
+		st->end = picture(st->in);
+		st->endTime = obs_source_media_get_time(st->in->source);
+		st->endPaused = obs_source_media_get_state(st->in->source) == OBS_MEDIA_STATE_PAUSED;
+		engine->restart(st->in);
+	});
+	add(1000, [this, st, picture] {
+		if (!st->in)
+			return;
+		st->restarted = picture(st->in);
+		st->restartTime = obs_source_media_get_time(st->in->source);
+		engine->togglePlay(st->in); // the first Play
+	});
+	add(1200, [this, st, difference] {
+		if (st->in) {
+			st->playing = obs_source_media_get_state(st->in->source) == OBS_MEDIA_STATE_PLAYING;
+			st->playTime = obs_source_media_get_time(st->in->source);
+		}
+		const double toStart = difference(st->restarted, st->start), toEnd = difference(st->restarted, st->end);
+		check(QStringLiteral("video sem Loop no fim: Restart volta a imagem ao inicio e o 1o Play ja toca"),
+		      st->in && st->endPaused && st->endTime > st->duration - 1000 && st->restartTime < 300 && toStart >= 0 &&
+			      toStart < 1 && toEnd > toStart + 2 && st->playing && st->playTime > 500,
+		      QStringLiteral("paused at the end %1 (%2 of %3 ms); after Restart %4 ms, picture off the start %5 / off the end %6; "
+				     "first Play: playing %7 at %8 ms")
+			      .arg(st->endPaused)
+			      .arg(st->endTime)
+			      .arg(st->duration)
+			      .arg(st->restartTime)
+			      .arg(toStart, 0, 'f', 1)
+			      .arg(toEnd, 0, 'f', 1)
+			      .arg(st->playing)
+			      .arg(st->playTime));
+		if (st->in)
+			engine->removeInput(st->in);
+	});
+}

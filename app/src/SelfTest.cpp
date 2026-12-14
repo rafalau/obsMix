@@ -261,6 +261,7 @@ void SelfTest::start()
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("assets")) {
 		addAssetReloadChecks();
 		addListEmptyChecks();
+		addVideoEndRestartChecks();
 		addDropsAfterFormatChecks();
 		addChromaControlChecks();
 		addOutputDeviceChangeChecks();
@@ -805,6 +806,7 @@ void SelfTest::start()
 	addOutputDeviceChangeChecks();
 	addChromaControlChecks();
 	addListEmptyChecks();
+	addVideoEndRestartChecks();
 	addAssetReloadChecks();
 	addCaptionChecks();
 	addLayoutChecks();

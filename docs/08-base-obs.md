@@ -20,6 +20,7 @@ Ficam no branch `obsmix` de `obs-studio/`, **um commit por assunto**, exportados
 | 0010 | player: durante o seek exato, informa o tempo do destino | o tempo voltava por um instante depois de um seek ou troca de velocidade (320 ms medidos com decodificação por software) | `shared/media-playback/` |
 | 0011 | monitoração (PulseAudio/PipeWire): o dispositivo escolhido não se mexe; "padrão" segue o padrão do sistema | no Linux o Master ia junto quando se trocava o padrão do sistema (docs/31) | `libobs/audio-monitoring/pulse/` |
 | 0012 | cena privada usa o canvas principal | a libobs avisava "Attempted to add Scene without specifying a canvas!" a cada entrada (não há função pública de cena privada com canvas; o resultado é o mesmo de antes) | `libobs/obs-scene.c` |
+| 0027 | player: um seek volta a ler o arquivo depois de ele ter chegado ao fim | vídeo sem Loop tocado até o fim: Restart voltava o tempo mas a imagem ficava no último quadro, e só o 2º Play tocava (o 1º só trazia o 1º quadro) (docs/09) | `shared/media-playback/` |
 
 Regra: **mudar o OBS só quando não der para resolver no app**, e sempre como commit separado e explicado no branch `obsmix`, seguido de `scripts\obs-export-patches.ps1`.
 
