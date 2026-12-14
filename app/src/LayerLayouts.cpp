@@ -55,6 +55,22 @@ std::vector<Placement> pair(double smallW, double smallH, double large, double g
 	return {window(smallX, (1 - smallH) / 2, smallW, smallH), window(largeX, (1 - large) / 2, large, large)};
 }
 
+// A large window (layer 1) and on its right a column of n equal windows (layers 2..), all with
+// the same small gap (1% of the width; down, the same in pixels). The column is never taller than
+// the large window: one window is half its height, centred; 2 or 3 fill its height.
+std::vector<Placement> largeAndColumn(int n)
+{
+	const double gap = 0.01, gapDown = gap * 16 / 9;
+	const double large = 0.767, top = (1 - large) / 2;
+	const double columnX = gap + large + gap, columnW = 1 - gap - columnX;
+	std::vector<Placement> out{window(gap, top, large, large)};
+	const double h = n == 1 ? large / 2 : (large - (n - 1) * gapDown) / n;
+	double y = n == 1 ? (1 - h) / 2 : top;
+	for (int i = 0; i < n; i++, y += h + gapDown)
+		out.push_back(window(columnX, y, columnW, h));
+	return out;
+}
+
 std::vector<LayerLayout> build()
 {
 	Placement pip = at(0.3, 0.62, 0.58);
@@ -77,6 +93,9 @@ std::vector<LayerLayout> build()
 		{"Square left and large", pair(0.35, 0.65, 0.65, 0, true)},
 		{"Small left and large", pair(0.27, 0.27, 0.62, 0.031, true)},
 		{"Tall left and large, spaced", pair(0.245, 0.57, 0.57, 0.057, true)},
+		{"Large and one right", largeAndColumn(1)},
+		{"Large and two right", largeAndColumn(2)},
+		{"Large and three right", largeAndColumn(3)},
 
 		{"One and two", {window(0, 0, 0.5, 1), at(0.5, 0.5, 0.5), at(0.5, 0.5, -0.5)}},
 		{"Three in a row", rows({3}, 0.32, 0.32, 0.01)},
