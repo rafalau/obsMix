@@ -2,6 +2,17 @@
 
 Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Updates).
 
+## 1.0 beta 11 (build 11) — 2026-12-14
+
+- **Title Designer abre arquivos do Photoshop** (.psd e .psb), em Open ou em Add Input > Title:
+  - cada camada no seu lugar, grupos como grupos, camadas escondidas continuam escondidas;
+  - **textos viram texto editável** (fonte, tamanho, cor, alinhamento, espaçamento, sombra e contorno), prontos
+    para ligar a dados e trocar ao vivo;
+  - imagens com máscara, recorte e efeitos (sombra, brilho, contorno, sobreposição de cor) iguais ao Photoshop;
+  - texto com várias cores/fontes ou com uma fonte que não está instalada entra como imagem, igual ao original;
+  - salve como .obstitle para usar como título.
+- **Letter spacing** nas propriedades do texto do título.
+
 ## 1.0 beta 10 (build 10) — 2026-12-14
 
 - **Layers**: layouts prontos revistos: dois de três em linha (no lugar do antigo), "Six, spaced" com janelas maiores
