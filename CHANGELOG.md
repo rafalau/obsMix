@@ -2,6 +2,17 @@
 
 Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Updates).
 
+## 1.0 beta 14 (build 14) — 2026-12-15
+
+- **List: transição entre os itens.** Botão **Transition** ao lado de Interlaced: Cut, Fade (com duração) ou Stinger
+  (vídeo e ponto de corte próprios da List). Vale para Next, Previous, duplo clique e Auto Next; fica salvo no preset.
+  - no Fade, o item antigo fica parado na última imagem enquanto o novo entra já andando;
+  - o Stinger da List toca sem som e só aparece com a List no ar; com Auto Next ele começa antes do fim do item.
+- **Stinger com ponto de corte à vista**: a janela mostra o quadro do vídeo no momento do corte; arraste, digite os
+  milissegundos ou ande quadro a quadro. Onde aparecem quadradinhos, o vídeo é transparente.
+- **Remove** tira o vídeo do Stinger (na janela e no menu do botão de transição).
+- **Stinger sempre por cima**: passa acima de todas as layers e dos 8 overlays; só o Fade to Black o cobre.
+
 ## 1.0 beta 13 (build 13) — 2026-12-14
 
 - **PSD: todos os textos vêm editáveis.** Antes, texto com fonte não instalada ou com mais de uma cor entrava
