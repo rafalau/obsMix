@@ -763,7 +763,9 @@ nome; **Save** grava em `.obstitle`. Leitor próprio do formato publicado, sem b
 O que vira o quê:
 - **Camada de texto → texto editável**: conteúdo, fonte (o nome PostScript do Photoshop, "Montserrat-ExtraBold",
   procurado entre as fontes instaladas, com o estilo pelo nome), tamanho, cor, alinhamento, MAIÚSCULAS,
-  espaçamento entre letras (tracking), sombra e contorno (efeitos de camada). Texto de caixa quebra linha na
+  espaçamento entre letras (tracking), sombra e contorno (efeitos de camada), **degradê no preenchimento**
+  (Gradient Overlay) e **degradê na borda** (Stroke com Fill Type Gradient): viram o degradê do próprio título
+  (Fill / Border > Linear ou Radial), editáveis no Designer. Texto de caixa quebra linha na
   caixa; texto de ponto não quebra.
   - A posição é acertada pelo próprio desenho do Photoshop (os pixels da camada): o tamanho das linhas de cada
     fonte não bate exatamente com o motor de texto do Photoshop.
@@ -771,11 +773,15 @@ O que vira o quê:
     tamanhos diferentes) e texto com fonte **não instalada** neste computador (o log diz qual fonte falta).
 - **Camada de imagem** (pixels, forma, objeto inteligente) → imagem no lugar, com opacidade e visibilidade; máscara
   de camada e máscara de recorte (clipping) aplicadas. Efeitos **desenhados na imagem**: sombra, brilho externo,
-  contorno (fora, dentro, centro), sobreposição de cor; Fill do Photoshop só no pixel, não nos efeitos.
+  contorno (fora, dentro, centro; cor ou degradê), sobreposição de cor e de degradê; Fill do Photoshop só no
+  pixel, não nos efeitos.
+- **Degradês** (2026-12-14): paradas de cor e de transparência com ponto médio, ângulo, escala, deslocamento,
+  inverter; tipos Linear, Radial, Refletido, Ângulo (na imagem; no texto vira linear) e Losango (vira linear).
+  No texto, o degradê cobre as letras como no Photoshop (a área dos pixels da camada).
 - **Grupo** → grupo, com nome, opacidade e visibilidade.
 - Camadas de ajuste e vazias ficam de fora. Arquivo sem camadas: a imagem achatada.
 - RGB, tons de cinza e CMYK (conversão simples, sem perfil de cor); 8 e 16 bits. 32 bits não.
-- Não reproduz: modos de mesclagem (tudo vira Normal), gradiente/padrão sobreposto, chanfro, brilho interno,
+- Não reproduz: modos de mesclagem (tudo vira Normal), padrão sobreposto, chanfro, brilho interno,
   texto em curva. Texto com rotação mantém a rotação, sem o acerto de posição pelos pixels.
 
 **Letter spacing** (novo no título, em pixels) aparece nas propriedades do texto e é salvo no `.obstitle`
@@ -787,7 +793,11 @@ Testado (2026-12-14):
   deles, 2,7 % num com texto em fonte diferente; nos CMYK a ferramenta de comparação lê errado, o nosso está certo
   na conferência visual;
 - aberto no Title Designer: grupos, camadas e textos editáveis no lugar;
-- selftest "titulo: PSD abre com grupo, camadas no lugar, transparencia e camada escondida" (gera um PSD pequeno).
+- selftest "titulo: PSD abre com grupo, camadas no lugar, transparencia e camada escondida" (gera um PSD pequeno);
+- selftest "titulo: PSD com degrade no preenchimento e na borda ... em imagem e texto": o PSD de teste tem uma
+  camada de imagem e uma de texto com Gradient Overlay vermelho→azul e Stroke de 4 px com degradê verde→amarelo;
+  confere as cores nas duas pontas e que o texto continua texto, com os dois degradês no Fill e na Border.
 
-Não testado: efeitos de camada em texto e em imagem num arquivo real (os PSDs de teste não têm efeito ligado),
+Não testado: efeitos de camada num arquivo real feito no Photoshop (os PSDs do usuário não têm efeito ligado; os
+efeitos foram testados no PSD que o selftest escreve),
 máscaras, recorte, 16 bits e PSB com camadas.

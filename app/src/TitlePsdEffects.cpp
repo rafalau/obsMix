@@ -137,7 +137,140 @@ QImage tinted(const std::vector<uint8_t> &a, int w, int h, const QColor &color, 
 	return out;
 }
 
+// Photoshop's gradient ("Grad"): colour stops and transparency stops apart, each with a midpoint
+// between it and the one before. Sampled into one list of stops.
+Gradient gradientFrom(const QVariantMap &m)
+{
+	Gradient g;
+	const QVariantMap grad = m.value(QStringLiteral("Grad")).toMap();
+	struct Stop {
+		double at, mid;
+		QColor color;
+		double alpha;
+	};
+	auto stopsOf = [](const QVariantList &list, bool colour) {
+		std::vector<Stop> out;
+		for (const QVariant &v : list) {
+			const QVariantMap s = v.toMap();
+			Stop st;
+			st.at = number(s.value(QStringLiteral("Lctn"))) / 4096.0;
+			st.mid = number(s.value(QStringLiteral("Mdpn")), 50.0) / 100.0;
+			st.color = colour ? colorOf(s.value(QStringLiteral("Clr "))) : QColor();
+			st.alpha = colour ? 1.0 : number(s.value(QStringLiteral("Opct")), 100.0) / 100.0;
+			out.push_back(st);
+		}
+		std::stable_sort(out.begin(), out.end(), [](const Stop &a, const Stop &b) { return a.at < b.at; });
+		return out;
+	};
+	const std::vector<Stop> colours = stopsOf(grad.value(QStringLiteral("Clrs")).toList(), true);
+	std::vector<Stop> alphas = stopsOf(grad.value(QStringLiteral("Trns")).toList(), false);
+	if (colours.empty())
+		return g;
+	if (alphas.empty())
+		alphas.push_back({0.0, 0.5, {}, 1.0});
+	// Where p falls between two stops: 0..1 from the first to the second, bent by the midpoint.
+	auto between = [](const std::vector<Stop> &s, double p, size_t *i, double *f) {
+		if (p <= s.front().at) {
+			*i = 0;
+			*f = 0;
+			return;
+		}
+		for (size_t k = 1; k < s.size(); k++)
+			if (p <= s[k].at) {
+				const double t = (p - s[k - 1].at) / std::max(1e-9, s[k].at - s[k - 1].at);
+				const double mid = std::clamp(s[k].mid, 0.01, 0.99);
+				*i = k - 1;
+				*f = t < mid ? 0.5 * t / mid : 0.5 + 0.5 * (t - mid) / (1.0 - mid);
+				return;
+			}
+		*i = s.size() - 1;
+		*f = 0;
+	};
+	for (int k = 0; k <= 32; k++) {
+		const double p = k / 32.0;
+		size_t ci, i;
+		double fc, fa;
+		between(colours, p, &ci, &fc);
+		between(alphas, p, &i, &fa);
+		const QColor a = colours[ci].color, b = colours[std::min(ci + 1, colours.size() - 1)].color;
+		const double alpha = alphas[i].alpha + (alphas[std::min(i + 1, alphas.size() - 1)].alpha - alphas[i].alpha) * fa;
+		QColor c = QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * fc, a.greenF() + (b.greenF() - a.greenF()) * fc,
+					    a.blueF() + (b.blueF() - a.blueF()) * fc, std::clamp(alpha, 0.0, 1.0));
+		g.stops.push_back({p, c});
+	}
+	if (m.value(QStringLiteral("Rvrs")).toBool()) {
+		QGradientStops reversed;
+		for (auto it = g.stops.rbegin(); it != g.stops.rend(); ++it)
+			reversed.push_back({1.0 - it->first, it->second});
+		g.stops = reversed;
+	}
+	const QString type = m.value(QStringLiteral("Type")).toString();
+	g.type = type.startsWith(QLatin1String("Rdl")) ? Gradient::Radial
+		 : type.startsWith(QLatin1String("Angl")) ? Gradient::Angle
+		 : type.startsWith(QLatin1String("Rflc")) ? Gradient::Reflected
+		 : type.startsWith(QLatin1String("Dmnd")) ? Gradient::Diamond
+							   : Gradient::Linear;
+	g.angle = number(m.value(QStringLiteral("Angl")), 90.0);
+	g.scale = number(m.value(QStringLiteral("Scl ")), 100.0) / 100.0;
+	const QVariantMap offset = m.value(QStringLiteral("Ofst")).toMap();
+	g.offset = QPointF(number(offset.value(QStringLiteral("Hrzn"))) / 100.0, number(offset.value(QStringLiteral("Vrtc"))) / 100.0);
+	g.opacity = number(m.value(QStringLiteral("Opct")), 100.0) / 100.0;
+	g.on = true;
+	return g;
+}
+
 } // namespace
+
+QGradient Gradient::over(const QRectF &box) const
+{
+	const QPointF centre = box.center() + QPointF(offset.x() * box.width(), offset.y() * box.height());
+	const double a = qDegreesToRadians(angle);
+	const QPointF dir(std::cos(a), -std::sin(a));
+	// Photoshop stretches a linear gradient over the box along its angle.
+	const double half = (std::abs(box.width() * dir.x()) + std::abs(box.height() * dir.y())) / 2.0 * scale;
+	if (type == Radial) {
+		QRadialGradient g(centre, std::max(1.0, std::hypot(box.width(), box.height()) / 2.0 * scale));
+		g.setStops(stops);
+		return g;
+	}
+	if (type == Angle) {
+		QConicalGradient g(centre, angle); // counter-clockwise from the angle, as Photoshop's
+		g.setStops(stops);
+		return g;
+	}
+	if (type == Reflected) {
+		QLinearGradient g(centre, centre + dir * half);
+		g.setStops(stops);
+		g.setSpread(QGradient::ReflectSpread);
+		return g;
+	}
+	QLinearGradient g(centre - dir * half, centre + dir * half);
+	g.setStops(stops);
+	return g;
+}
+
+void Gradient::linear(const QRectF &box, const QRectF &element, QPointF *start, QPointF *end, QGradientStops *out) const
+{
+	const QPointF centre = box.center() + QPointF(offset.x() * box.width(), offset.y() * box.height());
+	const double a = qDegreesToRadians(angle);
+	const QPointF dir(std::cos(a), -std::sin(a));
+	const double half = (std::abs(box.width() * dir.x()) + std::abs(box.height() * dir.y())) / 2.0 * scale;
+	auto fraction = [&](QPointF p) {
+		return QPointF((p.x() - element.left()) / std::max(1.0, element.width()), (p.y() - element.top()) / std::max(1.0, element.height()));
+	};
+	*start = fraction(centre - dir * half);
+	*end = fraction(centre + dir * half);
+	out->clear();
+	if (type == Reflected) { // from the centre out to both ends: mirrored over the whole line
+		for (auto it = stops.rbegin(); it != stops.rend(); ++it)
+			out->push_back({0.5 - it->first / 2.0, it->second});
+		for (const auto &s : stops)
+			if (s.first > 0.0)
+				out->push_back({0.5 + s.first / 2.0, s.second});
+	} else {
+		*out = stops;
+	}
+}
 
 Effects effectsFrom(const QVariantMap &fx, double globalAngle)
 {
@@ -175,7 +308,14 @@ Effects effectsFrom(const QVariantMap &fx, double globalAngle)
 		e.stroke.size = number(stroke.value(QStringLiteral("Sz  ")), 3.0);
 		const QString style = stroke.value(QStringLiteral("Styl")).toString();
 		e.stroke.position = style.startsWith(QLatin1String("InsF")) ? 1 : style.startsWith(QLatin1String("CtrF")) ? 2 : 0;
+		if (stroke.value(QStringLiteral("PntT")).toString().startsWith(QLatin1String("GrFl"))) {
+			e.stroke.gradient = gradientFrom(stroke);
+			e.stroke.gradient.opacity = 1.0; // the stroke's own opacity applies
+		}
 	}
+	const QVariantMap gradient = effect(fx, "GrFl", "gradientFillMulti");
+	if (gradient.value(QStringLiteral("enab")).toBool())
+		e.gradientOverlay = gradientFrom(gradient);
 	const QVariantMap overlay = effect(fx, "SoFi", "solidFillMulti");
 	if (overlay.value(QStringLiteral("enab")).toBool()) {
 		e.overlay.on = true;
@@ -210,6 +350,13 @@ QImage bake(const QImage &pixels, QPoint *origin, const Effects &fx, double fill
 		const QRgb *line = reinterpret_cast<const QRgb *>(body.constScanLine(y));
 		for (int x = 0; x < w; x++)
 			alpha[size_t(y) * w + x] = uint8_t(qAlpha(line[x]));
+	}
+	const QRectF box(pad, pad, pixels.width(), pixels.height()); // the layer, in this picture
+	if (fx.gradientOverlay.on) {
+		QPainter p(&body);
+		p.setCompositionMode(QPainter::CompositionMode_SourceAtop);
+		p.setOpacity(fx.gradientOverlay.opacity);
+		p.fillRect(body.rect(), QBrush(fx.gradientOverlay.over(box)));
 	}
 	if (fx.overlay.on) {
 		QPainter p(&body);
@@ -258,7 +405,21 @@ QImage bake(const QImage &pixels, QPoint *origin, const Effects &fx, double fill
 				cover = std::clamp(outer - outside[i] + 0.5, 0.0, 1.0);
 			ring[i] = uint8_t(std::lround(cover * 255.0));
 		}
-		p.drawImage(0, 0, tinted(ring, w, h, fx.stroke.color, fx.stroke.opacity));
+		if (fx.stroke.gradient.on) {
+			// The gradient over the stroke's own extent, kept only where the ring is.
+			QImage paint(w, h, QImage::Format_ARGB32_Premultiplied);
+			paint.fill(Qt::transparent);
+			QPainter gp(&paint);
+			gp.fillRect(paint.rect(), QBrush(fx.stroke.gradient.over(box.adjusted(-outer, -outer, outer, outer))));
+			gp.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+			gp.drawImage(0, 0, tinted(ring, w, h, Qt::white, 1.0));
+			gp.end();
+			p.setOpacity(fx.stroke.opacity);
+			p.drawImage(0, 0, paint);
+			p.setOpacity(1.0);
+		} else {
+			p.drawImage(0, 0, tinted(ring, w, h, fx.stroke.color, fx.stroke.opacity));
+		}
 	}
 	p.end();
 	*origin -= QPoint(pad, pad);

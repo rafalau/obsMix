@@ -126,17 +126,147 @@ void SelfTest::addTitleAnimationChecks()
 			int section; // 0 picture, 1 group, 3 end of group
 			QByteArray name;
 			bool hidden;
+			QByteArray fx;   // "lfx2" block
+			QByteArray text; // "TySh" block
 		};
-		const QVector<L> layers = {{{}, {}, 3, "</Group>", false},
-					   {QRect(10, 20, 30, 40), QColor(255, 0, 0, 255), 0, "Red", false},
-					   {QRect(50, 10, 20, 20), QColor(0, 0, 255, 128), 0, "Blue", false},
-					   {QRect(80, 60, 10, 10), QColor(0, 255, 0, 255), 0, "Hidden", true},
-					   {{}, {}, 1, "Group", false}};
+		// Layer effects (an action descriptor): a red-to-blue Gradient Overlay and a 4 px outside
+		// stroke filled with a green-to-yellow gradient, both left to right.
+		QByteArray d;
+		auto du32 = [&](quint32 v) {
+			for (int s = 24; s >= 0; s -= 8)
+				d.append(char(v >> s));
+		};
+		auto dkey = [&](const QByteArray &k) {
+			du32(k.size() == 4 ? 0 : k.size());
+			d.append(k);
+		};
+		auto ddouble = [&](double v) {
+			quint64 bits;
+			memcpy(&bits, &v, 8);
+			for (int s = 56; s >= 0; s -= 8)
+				d.append(char(bits >> s));
+		};
+		auto dobj = [&](int count) { // descriptor header: no class name, class "null"
+			du32(0);
+			dkey("null");
+			du32(count);
+		};
+		auto unit = [&](const QByteArray &k, double v) {
+			dkey(k);
+			d.append("UntF#Prc");
+			ddouble(v);
+		};
+		auto en = [&](const QByteArray &k, const QByteArray &v) {
+			dkey(k);
+			d.append("enum");
+			dkey("type");
+			dkey(v);
+		};
+		auto flag = [&](const QByteArray &k, bool v) {
+			dkey(k);
+			d.append("bool");
+			d.append(char(v));
+		};
+		auto gradient = [&](QColor a, QColor b) {
+			dkey("Grad");
+			d.append("Objc");
+			dobj(2);
+			dkey("Clrs");
+			d.append("VlLs");
+			du32(2);
+			for (const auto &[c, at] : {std::pair{a, 0}, std::pair{b, 4096}}) {
+				d.append("Objc");
+				dobj(3);
+				dkey("Clr ");
+				d.append("Objc");
+				dobj(3);
+				for (const auto &[k, v] : {std::pair{"Rd  ", c.red()}, std::pair{"Grn ", c.green()}, std::pair{"Bl  ", c.blue()}}) {
+					dkey(k);
+					d.append("doub");
+					ddouble(v);
+				}
+				dkey("Lctn");
+				d.append("long");
+				du32(at);
+				dkey("Mdpn");
+				d.append("long");
+				du32(50);
+			}
+			dkey("Trns");
+			d.append("VlLs");
+			du32(0);
+			dkey("Angl");
+			d.append("UntF#Ang");
+			ddouble(0.0);
+			en("Type", "Lnr ");
+		};
+		du32(0);  // effects version
+		du32(16); // descriptor version
+		dobj(3);
+		flag("masterFXSwitch", true);
+		dkey("GrFl");
+		d.append("Objc");
+		dobj(5);
+		flag("enab", true);
+		unit("Opct", 100);
+		gradient(QColor(255, 0, 0), QColor(0, 0, 255));
+		dkey("FrFX");
+		d.append("Objc");
+		dobj(8);
+		flag("enab", true);
+		en("Styl", "OutF");
+		en("PntT", "GrFl");
+		unit("Opct", 100);
+		dkey("Sz  ");
+		d.append("UntF#Pxl");
+		ddouble(4.0);
+		gradient(QColor(0, 255, 0), QColor(255, 255, 0));
+		while (d.size() % 4)
+			d.append(char(0));
+		const QByteArray effects = d;
+		// A text layer "WW" (Arial Bold 40 px, its baseline at 20,170) with the same effects.
+		d.clear();
+		d.append(char(0)).append(char(1)); // version
+		for (double t : {1.0, 0.0, 0.0, 1.0, 20.0, 170.0})
+			ddouble(t);
+		d.append(char(0)).append(char(50)); // text version
+		du32(16);
+		dobj(3);
+		dkey("Txt ");
+		d.append("TEXT");
+		du32(2);
+		d.append(char(0)).append('W').append(char(0)).append('W');
+		dkey("EngineData");
+		d.append("tdta");
+		const QByteArray engine = "<< /EngineDict << /StyleRun << /RunArray [ << /StyleSheet << /StyleSheetData << /Font 0 "
+					  "/FontSize 40.0 /FillColor << /Type 1 /Values [ 1.0 1.0 1.0 1.0 ] >> >> >> >> ] >> >> "
+					  "/ResourceDict << /FontSet [ << /Name (Arial-BoldMT) >> ] >> >>";
+		du32(engine.size());
+		d.append(engine);
+		dkey("bounds");
+		d.append("Objc");
+		dobj(4);
+		for (const auto &[k, v] : {std::pair{"Left", 0.0}, std::pair{"Top ", -36.0}, std::pair{"Rght", 75.0}, std::pair{"Btom", 9.0}}) {
+			dkey(k);
+			d.append("UntF#Pxl");
+			ddouble(v);
+		}
+		while (d.size() % 4)
+			d.append(char(0));
+		const QByteArray textLayer = d;
+		d = effects;
+		const QVector<L> layers = {{{}, {}, 3, "</Group>", false, {}, {}},
+					   {QRect(10, 20, 30, 40), QColor(255, 0, 0, 255), 0, "Red", false, {}, {}},
+					   {QRect(50, 10, 20, 20), QColor(0, 0, 255, 128), 0, "Blue", false, {}, {}},
+					   {QRect(80, 60, 10, 10), QColor(0, 255, 0, 255), 0, "Hidden", true, {}, {}},
+					   {{}, {}, 1, "Group", false, {}, {}},
+					   {QRect(100, 60, 40, 20), QColor(255, 255, 255, 255), 0, "Gradient", false, effects, {}},
+					   {QRect(), QColor(), 0, "Lot", false, effects, textLayer}};
 		text("8BPS");
 		u16(1);
 		psd.append(QByteArray(6, 0));
 		u16(3);
-		u32(100);
+		u32(200);
 		u32(160);
 		u16(8);
 		u16(3);
@@ -165,7 +295,8 @@ void SelfTest::addTitleAnimationChecks()
 				QByteArray name = QByteArray(1, char(l.name.size())) + l.name;
 				while (name.size() % 4)
 					name.append(char(0));
-				const int extra = 8 + name.size() + (l.section ? 16 : 0);
+				const int extra = 8 + name.size() + (l.section ? 16 : 0) + (l.fx.isEmpty() ? 0 : 12 + int(l.fx.size())) +
+						  (l.text.isEmpty() ? 0 : 12 + int(l.text.size()));
 				u32(extra);
 				u32(0);
 				u32(0);
@@ -174,6 +305,16 @@ void SelfTest::addTitleAnimationChecks()
 					text("8BIMlsct");
 					u32(4);
 					u32(l.section);
+				}
+				if (!l.fx.isEmpty()) {
+					text("8BIMlfx2");
+					u32(l.fx.size());
+					psd.append(l.fx);
+				}
+				if (!l.text.isEmpty()) {
+					text("8BIMTySh");
+					u32(l.text.size());
+					psd.append(l.text);
 				}
 			}
 			for (const L &l : layers)
@@ -189,7 +330,7 @@ void SelfTest::addTitleAnimationChecks()
 		psd.append(info);
 		u32(0); // global layer mask
 		u16(0); // the flattened picture (not read when there are layers)
-		psd.append(QByteArray(160 * 100 * 3, char(0)));
+		psd.append(QByteArray(160 * 200 * 3, char(0)));
 
 		const QString file = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation)).filePath(QStringLiteral("obsmix-selftest.psd"));
 		QFile out(file);
@@ -199,15 +340,58 @@ void SelfTest::addTitleAnimationChecks()
 		QString error;
 		const bool loaded = written && Title::load(file, &doc, &error);
 		QFile::remove(file);
-		const Title::Element *group = doc.elements.size() == 1 ? &doc.elements[0] : nullptr;
+		const Title::Element *group = doc.elements.size() == 3 ? &doc.elements[0] : nullptr;
 		const bool shape = group && group->kind == Title::Element::Group && group->name == QLatin1String("Group") &&
 				   group->children.size() == 3 && group->children[0].rect == QRectF(10, 20, 30, 40) &&
 				   group->children[1].rect == QRectF(50, 10, 20, 20) && !group->children[2].visible;
 		const QImage img = loaded ? Title::render(doc, {}) : QImage();
 		const QRgb red = img.isNull() ? 0 : img.pixel(25, 40), blue = img.isNull() ? 0 : img.pixel(60, 20),
 			   hidden = img.isNull() ? 0 : img.pixel(85, 65);
+		// The gradient layer: red at its left, blue at its right; its stroke green at the left, yellow at the right.
+		const QRgb gLeft = img.isNull() ? 0 : img.pixel(102, 70), gRight = img.isNull() ? 0 : img.pixel(137, 70),
+			   sLeft = img.isNull() ? 0 : img.pixel(97, 70), sRight = img.isNull() ? 0 : img.pixel(142, 70),
+			   sTop = img.isNull() ? 0 : img.pixel(120, 58);
 		const bool pixels = qRed(red) > 240 && qAlpha(red) == 255 && qBlue(blue) > 100 && qAlpha(blue) > 110 && qAlpha(blue) < 145 &&
 				    qAlpha(hidden) == 0;
+		const bool gradients = qRed(gLeft) > 200 && qBlue(gLeft) < 60 && qBlue(gRight) > 200 && qRed(gRight) < 60 &&
+				       qGreen(sLeft) > 200 && qRed(sLeft) < 80 && qRed(sRight) > 200 && qGreen(sRight) > 200 && qAlpha(sTop) > 200;
+		// The text: editable, filled red (left) to blue (right), its border green to yellow.
+		const Title::Element *lot = doc.elements.size() == 3 ? &doc.elements[2] : nullptr;
+		const bool textBrushes = lot && lot->kind == Title::Element::Text && lot->text == QLatin1String("WW") &&
+					 lot->fill.kind == Title::Brush::Linear && lot->stroke.kind == Title::Brush::Linear &&
+					 lot->fill.stops.size() > 2 && lot->fill.stops.front().color.red() > 200 &&
+					 lot->fill.stops.back().color.blue() > 200 && lot->stroke.stops.front().color.green() > 200 &&
+					 lot->stroke.stops.back().color.red() > 200 && lot->strokeWidth > 3.5;
+		int fillLeft = -1, fillRight = -1;
+		QRgb textLeft = 0, textRight = 0;
+		for (int x = 0; x < 100 && !img.isNull(); x++)
+			for (int y = 125; y < 180; y++) {
+				const QRgb c = img.pixel(x, y);
+				if (qAlpha(c) == 255 && qGreen(c) < 60 && (qRed(c) > 120 || qBlue(c) > 120)) { // the fill, not the border
+					if (fillLeft < 0) {
+						fillLeft = x;
+						textLeft = c;
+					}
+					fillRight = x;
+					textRight = c;
+				}
+			}
+		const bool textPixels = fillLeft >= 0 && qRed(textLeft) > qBlue(textLeft) && qBlue(textRight) > qRed(textRight);
+		check(QStringLiteral("titulo: PSD com degrade no preenchimento e na borda (Gradient Overlay, Stroke com degrade) em imagem e texto"),
+		      loaded && gradients && textBrushes && textPixels,
+		      QStringLiteral("text %6 (fill %7, stroke %8), letters x %9..%10 #%11 .. #%12; picture fill left #%1 right #%2; stroke left #%3 right #%4 top #%5")
+			      .arg(gLeft, 8, 16, QLatin1Char('0'))
+			      .arg(gRight, 8, 16, QLatin1Char('0'))
+			      .arg(sLeft, 8, 16, QLatin1Char('0'))
+			      .arg(sRight, 8, 16, QLatin1Char('0'))
+			      .arg(sTop, 8, 16, QLatin1Char('0'))
+			      .arg(textBrushes)
+			      .arg(lot ? int(lot->fill.kind) : -1)
+			      .arg(lot ? int(lot->stroke.kind) : -1)
+			      .arg(fillLeft)
+			      .arg(fillRight)
+			      .arg(textLeft, 8, 16, QLatin1Char('0'))
+			      .arg(textRight, 8, 16, QLatin1Char('0')));
 		check(QStringLiteral("titulo: PSD abre com grupo, camadas no lugar, transparencia e camada escondida"), loaded && shape && pixels,
 		      QStringLiteral("loaded %1 %2; %3 elements, group %4 with %5; red #%6 blue #%7 hidden #%8")
 			      .arg(loaded)

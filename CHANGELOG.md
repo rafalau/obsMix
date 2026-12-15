@@ -2,6 +2,12 @@
 
 Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Updates).
 
+## 1.0 beta 12 (build 12) — 2026-12-14
+
+- **PSD com degradê**: o degradê de preenchimento (Gradient Overlay) e o de borda (Stroke com degradê) vêm do
+  Photoshop. No texto viram o degradê do próprio título (continua editável, dá para mudar as cores no Designer);
+  na imagem ficam desenhados igual ao Photoshop. Linear, radial e refletido, com transparência.
+
 ## 1.0 beta 11 (build 11) — 2026-12-14
 
 - **Title Designer abre arquivos do Photoshop** (.psd e .psb), em Open ou em Add Input > Title:

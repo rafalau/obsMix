@@ -761,6 +761,25 @@ Element textElement(const Layer &l, const Effects &fx, QStringList *missing)
 		e.strokeWidth = fx.stroke.size;
 		e.strokeOutside = fx.stroke.position != 2;
 	}
+	// Gradients: Photoshop lays them over the letters' own extent (the layer's pixels).
+	const QRectF ink = l.image.isNull() ? e.rect : QRectF(l.rect);
+	auto gradientBrush = [&](const Gradient &g, const QRectF &box, double alpha, Brush *out) {
+		out->kind = g.type == Gradient::Radial ? Brush::Radial : Brush::Linear;
+		QGradientStops stops;
+		g.linear(box, e.rect, &out->start, &out->end, &stops);
+		out->stops.clear();
+		for (const auto &s : stops) {
+			QColor c = s.second;
+			c.setAlphaF(c.alphaF() * alpha);
+			out->stops.push_back({s.first, c});
+		}
+	};
+	if (fx.gradientOverlay.on && !fx.overlay.on) // a colour overlay covers it
+		gradientBrush(fx.gradientOverlay, ink, fx.gradientOverlay.opacity * std::clamp(l.fillOpacity / 255.0, 0.0, 1.0), &e.fill);
+	if (fx.stroke.on && fx.stroke.gradient.on) {
+		const double grow = fx.stroke.position == 1 ? 0.0 : fx.stroke.size;
+		gradientBrush(fx.stroke.gradient, ink.adjusted(-grow, -grow, grow, grow), fx.stroke.opacity, &e.stroke);
+	}
 	return e;
 }
 
