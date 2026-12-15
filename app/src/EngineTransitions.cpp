@@ -75,6 +75,19 @@ void Engine::setSlotStinger(int i, const StingerSettings &stinger)
 	}).detach();
 }
 
+void Engine::removeSlotStinger(int i)
+{
+	if (i < 0 || i >= TransitionSlotCount)
+		return;
+	TransitionSlot &s = transitionSlots[size_t(i)];
+	s.stinger = {};
+	s.stingerLengthMs = -1;
+	if (s.typeId == QLatin1String("Stinger"))
+		setSlotType(i, QStringLiteral("Fade"));
+	else
+		emit stateChanged();
+}
+
 int Engine::slotRunMs(int i) const
 {
 	const TransitionSlot &s = transitionSlots[size_t(i)];

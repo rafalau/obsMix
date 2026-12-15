@@ -845,6 +845,7 @@ public:
 	void setSlotType(int i, const QString &effectName); // TransitionEffects name (old projects: libobs id)
 	void setSlotDuration(int i, int durationMs);
 	void setSlotStinger(int i, const StingerSettings &stinger); // and makes the slot a Stinger
+	void removeSlotStinger(int i); // forgets its video; a Stinger button goes back to Fade
 	// How long the slot's transition runs: its duration, or a stinger's whole video.
 	int slotRunMs(int i) const;
 	// API Fade / Zoom / CubeZoom...: that effect now, with Duration (ms; <= 0: the slot's or 1 s).

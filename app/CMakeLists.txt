@@ -10,7 +10,7 @@ find_package(Qt6 REQUIRED Widgets Svg Network)
 if(Qt6_VERSION VERSION_GREATER_EQUAL 6.9)
   find_package(Qt6 REQUIRED CorePrivate)
 endif()
-find_package(FFmpeg REQUIRED COMPONENTS avformat avcodec avutil)
+find_package(FFmpeg REQUIRED COMPONENTS avformat avcodec avutil swscale)
 find_package(LibDataChannel 0.20 REQUIRED)
 
 add_executable(obsmix WIN32)
@@ -196,6 +196,10 @@ target_sources(
     src/ListPanel.cpp
     src/ListPanel.hpp
     src/MediaProbe.cpp
+    src/VideoFrames.cpp
+    src/VideoFrames.hpp
+    src/StingerDialog.cpp
+    src/StingerDialog.hpp
     src/MediaProbe.hpp
     src/Ndi.cpp
     src/NdiLoad.cpp
@@ -387,7 +391,7 @@ else()
   set_source_files_properties(third_party/quickjs/quickjs-amalgam.c PROPERTIES COMPILE_OPTIONS "-w;-D_GNU_SOURCE")
 endif()
 
-target_link_libraries(obsmix PRIVATE OBS::libobs Qt6::Widgets Qt6::Svg Qt6::Network Qt6::CorePrivate FFmpeg::avformat FFmpeg::avcodec FFmpeg::avutil
+target_link_libraries(obsmix PRIVATE OBS::libobs Qt6::Widgets Qt6::Svg Qt6::Network Qt6::CorePrivate FFmpeg::avformat FFmpeg::avcodec FFmpeg::avutil FFmpeg::swscale
                                      LibDataChannel::LibDataChannel)
 
 # Example titles (own designs, JSON) next to the program: Add Input > Title > Examples.

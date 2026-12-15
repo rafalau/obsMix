@@ -19,6 +19,7 @@
 #include "ObsDisplay.hpp"
 #include "Theme.hpp"
 #include "SettingsDialog.hpp"
+#include "StingerDialog.hpp"
 #include "Widgets.hpp"
 #include "PerformanceWindow.hpp"
 
@@ -107,6 +108,11 @@ void MainWindow::showSlotMenu(int slot, QPushButton *anchor)
 						  : tr("Stinger..."));
 	stinger->setCheckable(true);
 	stinger->setChecked(current.typeId == QLatin1String("Stinger"));
+	QAction *cutPoint = nullptr, *removeStinger = nullptr;
+	if (!current.stinger.path.isEmpty()) {
+		cutPoint = menu.addAction(tr("Stinger cut point: %1 ms...").arg(current.stinger.pointMs));
+		removeStinger = menu.addAction(tr("Remove Stinger"));
+	}
 	menu.addSeparator();
 	QAction *duration = menu.addAction(tr("Duration: %1 ms...").arg(current.durationMs));
 	duration->setEnabled(current.typeId != QLatin1String("Stinger")); // a stinger runs as long as its video
@@ -120,15 +126,16 @@ void MainWindow::showSlotMenu(int slot, QPushButton *anchor)
 						    10000, 100, &ok);
 		if (ok)
 			engine->setSlotDuration(slot, ms);
-	} else if (chosen == stinger) {
+	} else if (chosen == removeStinger) {
+		engine->removeSlotStinger(slot);
+	} else if (chosen == stinger || chosen == cutPoint) {
 		editStinger(slot, current.stinger);
 	} else {
 		engine->setSlotType(slot, chosen->data().toString());
 	}
 }
 
-// The stinger of a transition button: its video (a logo or vignette over the picture, with alpha or not)
-// and the moment the picture underneath switches.
+// The Stinger window: the video of a transition button and its cut point (StingerDialog).
 void MainWindow::editStinger(int slot, const StingerSettings &settings)
 {
 	const QString name = QStringLiteral("stinger%1").arg(slot);
@@ -136,54 +143,15 @@ void MainWindow::editStinger(int slot, const StingerSettings &settings)
 		AppWindow::show(open);
 		return;
 	}
-	auto *dialog = new QDialog(this);
+	auto *dialog = new StingerDialog(slot, settings, this);
 	dialog->setObjectName(name);
-	dialog->setWindowTitle(tr("Stinger %1").arg(slot + 1));
-	auto *l = new QVBoxLayout(dialog);
-	auto *info = new QLabel(tr("A video played over the picture; the picture underneath switches at the cut point "
-				   "(when the video covers the screen). WebM / MOV with alpha keep their transparency."),
-				dialog);
-	info->setWordWrap(true);
-	l->addWidget(info);
-	auto *grid = new QGridLayout;
-	auto *path = new QLineEdit(QDir::toNativeSeparators(settings.path), dialog);
-	path->setMinimumWidth(420);
-	auto *browse = new QPushButton(tr("Browse"), dialog);
-	auto *point = new QSpinBox(dialog);
-	point->setRange(0, 60000);
-	point->setSingleStep(50);
-	point->setSuffix(tr(" ms"));
-	point->setValue(settings.pointMs);
-	grid->addWidget(new QLabel(tr("Video"), dialog), 0, 0);
-	grid->addWidget(path, 0, 1);
-	grid->addWidget(browse, 0, 2);
-	grid->addWidget(new QLabel(tr("Cut point"), dialog), 1, 0);
-	grid->addWidget(point, 1, 1, Qt::AlignLeft);
-	l->addLayout(grid);
-	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, dialog);
-	l->addWidget(buttons);
-	connect(browse, &QPushButton::clicked, dialog, [dialog, path] {
-		const QString start = path->text().isEmpty() ? QString() : QFileInfo(path->text()).absolutePath();
-		const QString file = QFileDialog::getOpenFileName(
-			dialog, tr("Stinger video"), start,
-			tr("Videos (*.webm *.mov *.mp4 *.mkv *.avi *.m4v *.mxf);;All files (*)"));
-		if (!file.isEmpty())
-			path->setText(QDir::toNativeSeparators(file));
-	});
-	connect(buttons, &QDialogButtonBox::accepted, dialog, [dialog, path] {
-		if (QFileInfo(QDir::fromNativeSeparators(path->text().trimmed())).isFile())
-			dialog->accept();
-		else
-			path->setFocus();
-	});
-	connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
-	AppWindow::showDialog(dialog, [this, slot, path, point](bool accepted) {
+	AppWindow::showDialog(dialog, [this, slot, dialog](bool accepted) {
 		if (!accepted)
 			return;
-		StingerSettings updated = engine->slot(slot).stinger;
-		updated.path = QDir::fromNativeSeparators(path->text().trimmed());
-		updated.pointMs = point->value();
-		engine->setSlotStinger(slot, updated);
+		if (dialog->removed())
+			engine->removeSlotStinger(slot);
+		else
+			engine->setSlotStinger(slot, dialog->settings());
 	});
 }
 

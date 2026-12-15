@@ -27,12 +27,21 @@ nuvem, cortina, leque, espiral, aquarela, zigue-zague...), Fade to Color e Sting
   **ponto de corte** em ms (quando o vídeo cobre a tela, a imagem de baixo troca). O botão roda pelo tamanho do
   vídeo + 250 ms (lido numa thread de trabalho, `MediaProbe`); o vídeo fica em memória (`preload`), nada é lido do
   disco no ar. Salvo no projeto (`stingerPath`, `stingerPointMs`).
+- **Janela do Stinger** (`StingerDialog.*`): mostra o quadro do vídeo no ponto de corte. Escolhe-se arrastando,
+  digitando os milissegundos (de 1 em 1) ou com Previous frame / Next frame. O xadrez aparece onde o vídeo é
+  transparente: o corte certo é onde não sobra xadrez. Os quadros são lidos numa thread própria (`VideoFrames.*`,
+  FFmpeg); fechar a janela não espera o disco. O menu do botão mostra o ponto atual ("Stinger cut point: N ms...").
+- **Remove** (na janela) e **Remove Stinger** (no menu): esquece o vídeo, também no projeto; o botão volta ao Fade.
 - **API**: `Function=<efeito>` para todos (Fade, Merge, Zoom, CrossZoom, Fly, FlyRotate, Cube, CubeZoom, Iris,
   Clock, VerticalSlide...), com `Duration` em ms. Se algum botão tem o efeito, usa esse botão; senão o efeito roda
   sozinho (1 s sem Duration). `Stinger1`..`Stinger4`: os botões que são Stinger, na ordem.
 
 ## Testado
 
+- 2026-12-15 (Windows): `OBSMIX_SELFTEST_ONLY=transitions`, 6 PASS, com três novos: a imagem de baixo troca no ponto
+  escolhido (vídeo transparente feito pelo teste, corte em 1200 ms: antiga em ~1050, nova em ~1350), a janela mostra o
+  quadro do instante pedido com a transparência, e remover volta ao Fade. No app, com um MOV com alfa: avançar quadro,
+  arrastar, OK e Remove, conferidos no projeto salvo.
 - No app (projeto do usuário, pela API, fotos no meio de cada transição): Cube Zoom, Zoom, Cross Zoom, Fly,
   Fly Rotate, Merge, Cube, Iris, Clock, Spiral, Vertical Slide — todos desenharam certo.
 - Stinger no botão 4 com um vídeo de teste de 2 s (gancho temporário, removido; o `last.obsmix` do usuário foi
@@ -44,5 +53,5 @@ nuvem, cortina, leque, espiral, aquarela, zigue-zague...), Fade to Color e Sting
 
 - Som do vídeo do Stinger: o OBS mistura o áudio da transição fora do mixer do obsMix; pode sair sem passar pelo
   fader do Master ou ir para os buses. Conferir antes de usar Stinger com som.
-- A janela do Stinger e o menu clicados de verdade; T-Bar com os efeitos novos; Windows (shader só visto no Linux/GL).
+- Browse da janela do Stinger e WebM com alfa na prévia dela; T-Bar com os efeitos novos; Windows (shader só visto no Linux/GL).
 - Os efeitos de Photos (SlideShow) continuam com a lista própria (docs/19).
