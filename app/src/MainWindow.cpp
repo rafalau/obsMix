@@ -966,6 +966,7 @@ QWidget *MainWindow::buildInputArea()
 	connect(mixer, &AudioMixer::inputSettingsRequested, this, &MainWindow::showInputAudio);
 	connect(mixer, &AudioMixer::outputSettingsRequested, this, [this] { showSettings(SettingsDialog::AudioOutputs); });
 	listPanel = new ListPanel(engine, sideStack);
+	connect(listPanel, &ListPanel::transitionRequested, this, &MainWindow::editListTransition);
 	sideStack->addWidget(mixer);     // SideMixer
 	sideStack->addWidget(listPanel); // SideList
 	ptzPanel = new PtzPositionsPanel(engine, sideStack);

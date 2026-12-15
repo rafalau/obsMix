@@ -26,6 +26,11 @@ public:
 	Input *input() const;
 	void refresh();
 
+signals:
+	// Its Transition button. The window belongs to the main window, not to this panel: floated, the panel is in a
+	// window of its own, and one opened from there would outlive obsMix.
+	void transitionRequested(Input *input);
+
 protected:
 	void dragEnterEvent(QDragEnterEvent *event) override;
 	void dropEvent(QDropEvent *event) override;
@@ -42,8 +47,6 @@ private:
 	void shuffle();
 	void exportM3u();
 	void moveSelected(int delta);
-	void transitionChosen(int mode);
-	void editStinger();
 
 	Engine *engine;
 	int inputId = 0;
@@ -59,9 +62,7 @@ private:
 	QPushButton *loop = nullptr;
 	QPushButton *interlaced = nullptr;
 	QSpinBox *imageSeconds = nullptr;
-	QComboBox *transition = nullptr; // between items: Cut, Fade, Stinger
-	QSpinBox *fadeMs = nullptr;
-	QPushButton *stinger = nullptr;
+	QPushButton *transition = nullptr; // between items (ListTransitionDialog)
 	QLineEdit *filter = nullptr;
 	QTreeWidget *items = nullptr;
 };

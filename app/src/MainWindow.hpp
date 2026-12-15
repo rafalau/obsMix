@@ -130,6 +130,7 @@ private:
 	std::map<int, int> guestMessagesSeen; // input id -> messages already told
 	void confirmCloseInput(Input *input);
 	void showSlotMenu(int slot, QPushButton *anchor);
+	void editListTransition(Input *list); // MainWindowOutputs.cpp
 	void editStinger(int slot, const struct StingerSettings &settings); // MainWindowOutputs.cpp
 	void renameCategory(int index);
 	void toggleRecord();

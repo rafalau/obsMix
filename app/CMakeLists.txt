@@ -33,6 +33,8 @@ target_sources(
     src/EngineList.cpp
     src/EngineListTransition.cpp
     src/ListFader.cpp
+    src/ListTransitionDialog.cpp
+    src/ListTransitionDialog.hpp
     src/ListFader.hpp
     src/Stinger.cpp
     src/Stinger.hpp

@@ -23,7 +23,8 @@ A entrada **List** é uma única entrada com vários arquivos tocados em sequên
 
 ## Troca de item: Cut, Fade ou Stinger (2026-12-15)
 
-No painel da List, **Item change**. Vale para Next/Previous, duplo clique, API e Auto Next; salvo no projeto
+No painel da List, botão **Transition** ao lado de Interlaced (verde quando não é Cut): abre uma janela pequena
+(`ListTransitionDialog.*`). Vale para Next/Previous, duplo clique, API e Auto Next; salvo no projeto
 (`itemTransition`, `itemFadeMs`, `itemStingerPath`, `itemStingerPointMs`).
 
 - **Cut**: como sempre foi.

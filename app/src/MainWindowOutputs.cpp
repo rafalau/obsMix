@@ -16,6 +16,7 @@
 #include "InputTile.hpp"
 #include "TitleDesigner.hpp"
 #include "ListPanel.hpp"
+#include "ListTransitionDialog.hpp"
 #include "ObsDisplay.hpp"
 #include "Theme.hpp"
 #include "SettingsDialog.hpp"
@@ -152,6 +153,25 @@ void MainWindow::editStinger(int slot, const StingerSettings &settings)
 			engine->removeSlotStinger(slot);
 		else
 			engine->setSlotStinger(slot, dialog->settings());
+	});
+}
+
+// List panel > Transition: how that List goes from one item to the next.
+void MainWindow::editListTransition(Input *list)
+{
+	const QString name = QStringLiteral("listTransition%1").arg(list->id);
+	if (QDialog *open = AppWindow::find(this, name)) {
+		AppWindow::show(open);
+		return;
+	}
+	StingerSettings suggested;
+	for (int i = 0; suggested.path.isEmpty() && i < Engine::TransitionSlotCount; i++)
+		suggested = engine->slot(i).stinger;
+	auto *dialog = new ListTransitionDialog(list, suggested, this);
+	dialog->setObjectName(name);
+	AppWindow::showDialog(dialog, [this, dialog, id = list->id](bool accepted) {
+		if (Input *edited = engine->findInput(id); edited && accepted)
+			engine->setListTransition(edited, dialog->transition(), dialog->fadeMs(), dialog->stinger());
 	});
 }
 
