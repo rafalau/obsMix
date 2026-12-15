@@ -11,59 +11,9 @@
 #include <QFile>
 #include <QImage>
 
-extern "C" {
-#include <libavformat/avformat.h>
-}
-
 #include <memory>
 
 namespace {
-
-// A 2 s, 25 fps see-through video (no encoder needed: raw BGRA), whose top-left quarter of frame n has the
-// blue value n * 4 and is solid: the picture underneath shows through the rest, and a frame tells its number.
-bool writeClearVideo(const QString &path)
-{
-	constexpr int W = 320, H = 180;
-	AVFormatContext *f = nullptr;
-	const QByteArray name = path.toUtf8();
-	if (avformat_alloc_output_context2(&f, nullptr, "mov", name.constData()) < 0)
-		return false;
-	AVStream *s = avformat_new_stream(f, nullptr);
-	s->codecpar->codec_type = AVMEDIA_TYPE_VIDEO;
-	s->codecpar->codec_id = AV_CODEC_ID_RAWVIDEO;
-	s->codecpar->codec_tag = MKTAG('B', 'G', 'R', 'A');
-	s->codecpar->format = AV_PIX_FMT_BGRA;
-	s->codecpar->bits_per_coded_sample = 32;
-	s->codecpar->width = W;
-	s->codecpar->height = H;
-	s->time_base = {1, 25};
-	s->avg_frame_rate = {25, 1};
-	bool ok = avio_open(&f->pb, name.constData(), AVIO_FLAG_WRITE) >= 0 && avformat_write_header(f, nullptr) >= 0;
-	AVPacket *packet = av_packet_alloc();
-	for (int n = 0; ok && n < 50; n++) {
-		ok = av_new_packet(packet, W * H * 4) >= 0;
-		if (!ok)
-			break;
-		memset(packet->data, 0, size_t(packet->size));
-		for (int y = 0; y < H / 2; y++)
-			for (int x = 0; x < W / 2; x++) {
-				packet->data[(y * W + x) * 4] = uint8_t(n * 4);
-				packet->data[(y * W + x) * 4 + 3] = 255;
-			}
-		packet->stream_index = 0;
-		packet->pts = packet->dts = av_rescale_q(n, {1, 25}, s->time_base);
-		packet->duration = av_rescale_q(1, {1, 25}, s->time_base);
-		packet->flags = AV_PKT_FLAG_KEY;
-		ok = av_write_frame(f, packet) >= 0;
-		av_packet_unref(packet);
-	}
-	av_packet_free(&packet);
-	if (ok)
-		ok = av_write_trailer(f) >= 0;
-	avio_closep(&f->pb);
-	avformat_free_context(f);
-	return ok;
-}
 
 struct TransitionTest {
 	QString clear; // the see-through stinger
@@ -163,7 +113,9 @@ void SelfTest::addTransitionChecks()
 	// new one from it. And the Stinger window's pictures are the frames of the moments asked for.
 	add(0, [this, st] {
 		st->clear = QDir::temp().filePath(QStringLiteral("obsmix-selftest-stinger.mov"));
-		const bool written = writeClearVideo(st->clear);
+		const bool written = writeTestVideo(st->clear, 50, [](int x, int y, int n) {
+			return x == 0 && y == 0 ? 0xFF000000u + uint32_t(n * 4) : 0u; // 2 s, see-through but a quarter; its blue is n * 4
+		});
 		StingerSettings stinger;
 		stinger.path = st->clear;
 		stinger.pointMs = 1200;

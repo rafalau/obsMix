@@ -26,6 +26,8 @@
 #include "OutputInput.hpp"
 #include "PortraitSource.hpp"
 #include "CleanFeed.hpp"
+#include "ListFader.hpp"
+#include "Stinger.hpp"
 #include "PtzManager.hpp"
 #include "PtzView.hpp"
 
@@ -50,8 +52,9 @@ namespace {
 
 constexpr uint32_t ProgramChannel = 0;
 constexpr uint32_t FirstOverlayChannel = 1;
-constexpr uint32_t FtbChannel = 9;
+constexpr uint32_t StingerChannel = 9; // above every layer and overlay (Stinger.hpp)
 constexpr uint32_t AudioChannel = 10; // AudioEngine mixer: audio only, draws nothing
+constexpr uint32_t FtbChannel = 11;    // covers everything (CleanFeed.cpp knows these too)
 constexpr int OverlayDurationMs = 500;
 constexpr int FtbDurationMs = 1000;
 constexpr int QuickPlayDurationMs = 500;
@@ -329,6 +332,8 @@ bool Engine::start(QString *error, const Progress &progress)
 
 	report(95, tr("Preparing transitions and outputs..."));
 	ShaderTransitions::registerSources();
+	Stinger::registerSources();
+	ListFader::registerSource();
 	const char *defaultSlots[TransitionSlotCount] = {"Fade", "Wipe", "Slide", "Swipe"};
 	for (int i = 0; i < TransitionSlotCount; i++)
 		setSlotType(i, defaultSlots[i]);
@@ -351,6 +356,8 @@ bool Engine::start(QString *error, const Progress &progress)
 	blackSource = obs_source_create_private("color_source", "FTB Black", black);
 	ftbTransition = makeTransition("fade_transition", "FTB");
 	obs_set_output_source(FtbChannel, ftbTransition);
+	OBSSourceAutoRelease stingerTop = Stinger::createTop();
+	obs_set_output_source(StingerChannel, stingerTop);
 
 	cpuInfo = os_cpu_usage_info_start();
 
@@ -434,6 +441,8 @@ void Engine::shutdown()
 	for (auto &input : inputList) {
 		delete input->listTimer;
 		photosRemoved(input.get());
+		input->listWaitIndex = -1;
+		releaseListStinger(input.get());
 		if (input->listImage)
 			obs_source_dec_showing(input->listImage);
 		if (input->listImageNext)
@@ -595,6 +604,8 @@ void Engine::removeInput(Input *input)
 	input->listTimer = nullptr;
 	photosRemoved(input);
 	input->mediaEnded.Disconnect();
+	input->listWaitIndex = -1;
+	releaseListStinger(input);
 	if (input->listImage)
 		obs_source_dec_showing(input->listImage);
 	if (input->listImageNext)

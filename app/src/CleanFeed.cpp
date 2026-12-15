@@ -8,7 +8,7 @@
 namespace {
 
 // The main channels, as Engine.cpp sets them.
-constexpr uint32_t ProgramChannel = 0, FirstOverlayChannel = 1, OverlayCount = 8, FtbChannel = 9;
+constexpr uint32_t ProgramChannel = 0, FirstOverlayChannel = 1, OverlayCount = 8, FtbChannel = 11; // 9: stinger
 
 struct Feed {
 	std::atomic<uint8_t> overlays{CleanFeed::AllOverlays};

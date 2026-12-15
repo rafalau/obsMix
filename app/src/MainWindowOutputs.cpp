@@ -143,7 +143,7 @@ void MainWindow::editStinger(int slot, const StingerSettings &settings)
 		AppWindow::show(open);
 		return;
 	}
-	auto *dialog = new StingerDialog(slot, settings, this);
+	auto *dialog = new StingerDialog(tr("Stinger %1").arg(slot + 1), settings, this);
 	dialog->setObjectName(name);
 	AppWindow::showDialog(dialog, [this, slot, dialog](bool accepted) {
 		if (!accepted)

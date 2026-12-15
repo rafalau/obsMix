@@ -214,6 +214,8 @@ void Engine::onVideoEnded(void *param, calldata_t *)
 
 void Engine::listItemEnded(Input *in, const char *reason)
 {
+	if (in->listWaitIndex >= 0)
+		return; // its transition to the next item is already running
 	// One line per item change, so a List that runs on by itself can be understood from the log.
 	if (in->listIndex >= 0 && in->listIndex < int(in->list.size()))
 		blog(LOG_INFO, "[obsMix List] '%s': item %d '%s' ended (%s) at %lld of %lld ms, state %d", in->name.toUtf8().constData(),
@@ -266,6 +268,10 @@ void Engine::setListItems(Input *input, std::vector<ListItem> items)
 	if (!input || input->type != InputType::List)
 		return;
 	input->listPendingIndex = -1; // the indexes change
+	const bool stingerComing = input->listWaitIndex >= 0 && input->listWaitStinger &&
+				   input->listWaitIndex < int(input->list.size());
+	const QString goingTo = stingerComing ? input->list[size_t(input->listWaitIndex)].path : QString();
+	cancelListTransition(input);
 	// No items, or all of them off: the List stays (black) until items are added / switched on.
 	if (items.empty()) {
 		clearList(input);
@@ -296,6 +302,11 @@ void Engine::setListItems(Input *input, std::vector<ListItem> items)
 		}
 	if (keep >= 0) {
 		input->listIndex = keep;
+		for (size_t i = 0; stingerComing && i < input->list.size(); i++)
+			if (input->list[i].path == goingTo && input->list[i].enabled) {
+				input->listWaitIndex = int(i); // the stinger on screen still cuts to its item
+				break;
+			}
 		updateCaption(input); // a List's caption is its current video
 		emit listChanged(input);
 		emit stateChanged();
@@ -323,7 +334,8 @@ void Engine::showNoListItem(Input *input)
 	input->listPlaying = false;
 	input->atMarkOut = false;
 	// Nothing on screen: the media player closes its file and the proxy shows the (empty) player.
-	VideoProxy::setTarget(input->proxy, input->source);
+	cancelListTransition(input);
+	showListPicture(input, false);
 	OBSDataAutoRelease media = obs_source_get_settings(input->source);
 	obs_data_set_string(media, "local_file", "");
 	obs_data_set_string(media, "next_file", ""); // nothing opened ahead either
@@ -447,7 +459,7 @@ bool Engine::loadListItem(Input *input, int index, bool play)
 			obs_data_set_string(image, "file", file.toUtf8().constData());
 			obs_source_update(input->listImage, image);
 		}
-		VideoProxy::setTarget(input->proxy, input->listImage);
+		showListPicture(input, true);
 		// The previous item may have been a video: silence and hold the media player.
 		if (obs_source_media_get_state(input->source) == OBS_MEDIA_STATE_PLAYING)
 			obs_source_media_play_pause(input->source, true);
@@ -474,7 +486,7 @@ bool Engine::loadListItem(Input *input, int index, bool play)
 		obs_data_set_int(media, "next_play_at", int64_t(input->listPlayAt));
 		setNextListFile(input, media, index);
 		obs_source_update(input->source, media);
-		VideoProxy::setTarget(input->proxy, input->source);
+		showListPicture(input, false);
 		prefetchListImage(input, index);
 		return sameFile;
 	}
@@ -520,7 +532,7 @@ void Engine::prefetchListImage(Input *input, int afterIndex)
 	}
 }
 
-void Engine::listGoTo(Input *input, int index, bool play)
+void Engine::switchListItem(Input *input, int index, bool play)
 {
 	if (!input || input->type != InputType::List || index < 0 || index >= int(input->list.size()))
 		return;
@@ -565,6 +577,7 @@ void Engine::listGoTo(Input *input, int index, bool play)
 			in->listPlayAt = prepared ? takeOver : 0;
 			const bool sameFile = loadListItem(in, index, play);
 			in->listPlayAt = 0;
+			listItemTaken(in, prepared ? takeOver : 0);
 			// Prepared: the old file's sound has faded out; the new one comes in with a short fade
 			// from the instant it took over (its timestamps start at the clock:
 			// media_playback_play_now) - the old file's last buffered samples never sound.
@@ -630,8 +643,14 @@ void Engine::finishPendingListItem(Input *input)
 	input->listPendingIndex = -1;
 	blog(LOG_INFO, "[obsMix List] '%s': item %d ready after %llu ms", input->name.toUtf8().constData(), index + 1,
 	     (unsigned long long)((os_gettime_ns() - input->listPendingSince) / 1000000ULL));
-	if (index >= 0 && index < int(input->list.size()))
-		listGoTo(input, index, true); // now the prepared switch
+	if (index < 0 || index >= int(input->list.size()))
+		return;
+	if (input->listWaitIndex >= 0 && input->listWaitStinger)
+		return; // ready before the stinger's cut, which switches to it
+	if (input->listTransition == ListTransition::Fade && input->listFader)
+		beginListFade(input, index);
+	else
+		switchListItem(input, index, true); // now the prepared switch
 }
 
 void Engine::listNext(Input *input)
@@ -707,8 +726,10 @@ void Engine::goingOnAir(Input *input)
 	if (input && input->type == InputType::List && input->listAutoFirst) {
 		const int first = firstEnabledItem(input);
 		if (first >= 0) {
-			// Same item: rewound by listGoTo; another item: opened playing from its start.
-			listGoTo(input, first, true);
+			// Same item: rewound; another item: opened playing from its start. Without the List's own
+			// transition: the Output's one is bringing it in.
+			cancelListTransition(input);
+			switchListItem(input, first, true);
 			layersGoingOnAir(input);
 			return;
 		}

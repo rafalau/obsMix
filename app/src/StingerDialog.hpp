@@ -12,13 +12,13 @@ class QSpinBox;
 class StingerPicture;
 class VideoFrames;
 
-// The stinger of a transition button: its video and the moment the picture underneath switches, chosen by
+// A stinger, of a transition button or of a List: its video and the moment the picture underneath switches, chosen by
 // looking at the video (docs/36).
 class StingerDialog : public QDialog {
 	Q_OBJECT
 
 public:
-	StingerDialog(int slot, const StingerSettings &settings, QWidget *parent);
+	StingerDialog(const QString &title, const StingerSettings &settings, QWidget *parent);
 
 	StingerSettings settings() const;  // what OK applies
 	bool removed() const { return removing; } // Remove was clicked: the button has no stinger any more

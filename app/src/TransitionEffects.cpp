@@ -1,5 +1,7 @@
 #include "TransitionEffects.hpp"
 
+#include "Stinger.hpp"
+
 namespace {
 
 QString key(const QString &name)
@@ -18,7 +20,7 @@ const std::vector<TransitionEffect> &TransitionEffects::list()
 		{"Merge", "Merge", "", "obsmix_merge_transition"},
 		{"Cut", "Cut", "", "cut_transition"},
 		{"FadeToBlack", "Fade to Black", "", "fade_to_color_transition"},
-		{"Stinger", "Stinger", "", "obs_stinger_transition"},
+		{"Stinger", "Stinger", "", Stinger::TransitionId},
 
 		{"Zoom", "Zoom", "3D", "obsmix_zoom_transition"},
 		{"CrossZoom", "Cross Zoom", "3D", "obsmix_cross_zoom_transition"},
@@ -85,7 +87,7 @@ const TransitionEffect *TransitionEffects::find(const QString &name)
 
 bool TransitionEffects::isStinger(const TransitionEffect &effect)
 {
-	return qstrcmp(effect.id, "obs_stinger_transition") == 0;
+	return qstrcmp(effect.id, Stinger::TransitionId) == 0;
 }
 
 OBSSourceAutoRelease TransitionEffects::create(const TransitionEffect &effect, const QString &sourceName,
@@ -100,10 +102,7 @@ OBSSourceAutoRelease TransitionEffects::create(const TransitionEffect &effect, c
 		obs_data_set_string(settings, "direction", effect.direction);
 	if (isStinger(effect)) {
 		obs_data_set_string(settings, "path", stinger.path.toUtf8().constData());
-		obs_data_set_int(settings, "tp_type", 0); // the switch point in milliseconds
 		obs_data_set_int(settings, "transition_point", stinger.pointMs);
-		obs_data_set_bool(settings, "hw_decode", true);
-		obs_data_set_bool(settings, "preload", true); // in memory: nothing read from disk on air
 	}
 	return obs_source_create_private(effect.id, sourceName.toUtf8().constData(), settings);
 }

@@ -36,6 +36,8 @@ public:
 	void start();
 	// Renders a source (as it shows on Output) into an image, to check what is really drawn.
 	static QImage render(obs_source_t *source, uint32_t w, uint32_t h);
+	// A short 25 fps video, with transparency: the colour (0xAARRGGBB) of each quarter (0/1, 0/1) of frame n.
+	static bool writeTestVideo(const QString &path, int frames, const std::function<uint32_t(int, int, int)> &bgra);
 	// Clicks in a capture of the Master (count, and where in seconds).
 	static int clickCount(const std::vector<float> &audio, QString *where);
 
@@ -94,6 +96,7 @@ private:
 	qint64 freezeLongest = 0, freezeRunStart = -1;
 	QByteArray freezeLast;
 	void addCutToAirChecks();
+	void addListTransitionChecks(); // SelfTestListTransition.cpp: Fade / Stinger between items
 	void addTriggerChecks();         // SelfTestShortcuts.cpp (docs/35)
 	void addShortcutChecks();        // SelfTestShortcuts.cpp         // SelfTestListSwitch.cpp
 	Input *cutInput = nullptr;

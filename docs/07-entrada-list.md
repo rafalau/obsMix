@@ -21,6 +21,26 @@ A entrada **List** é uma única entrada com vários arquivos tocados em sequên
 - **⏮ ⏭** dos monitores vão para o item anterior/próximo. **Restart** volta ao primeiro item ativo.
 - O nome mostra o item atual: "List - video2.mp4" (bloco, cabeçalho dos monitores).
 
+## Troca de item: Cut, Fade ou Stinger (2026-12-15)
+
+No painel da List, **Item change**. Vale para Next/Previous, duplo clique, API e Auto Next; salvo no projeto
+(`itemTransition`, `itemFadeMs`, `itemStingerPath`, `itemStingerPointMs`).
+
+- **Cut**: como sempre foi.
+- **Fade** (50 a 5000 ms): a última imagem do item antigo fica guardada e se dissolve no novo, que já está andando
+  (a List tem um player só, então o antigo fica parado durante o Fade). `ListFader.*`; o proxy da List só aponta para
+  ele enquanto o Fade roda, então as layers que mostram a List acompanham.
+- **Stinger**: vídeo e ponto de corte próprios da List (a janela do docs/36; começa com o de um botão de transição,
+  se houver). Desenhado acima de todas as layers e overlays (`Stinger.*`). O próximo vídeo é aberto enquanto o
+  Stinger corre e entra no ponto de corte. Com Auto Next o Stinger começa antes, para o corte cair no fim do item.
+  Só com a List no ar (Output, overlay ou layer); no Preview a troca é Cut, porque o Stinger cobre a saída toda.
+  O vídeo é lido do disco ao tocar e sai **sem som** (o do botão de transição tem som).
+- A mesma mídia de novo (Loop de um item) não usa transição; Auto First ao entrar no ar também não.
+
+`EngineListTransition.cpp`; teste `OBSMIX_SELFTEST_ONLY=listtransition` (lê cada quadro do Program): Fade de 1000 ms
+sem quadro preto; corte do Stinger a 1235-1268 ms (pedido 1200); com Auto Next o vídeo de 5000 ms ficou 4870-4940 ms.
+Os três vídeos de `listmotion` precisam ser diferentes entre si. Não testado no Linux.
+
 ## Como funciona
 
 - `Engine.cpp`: a lista é um `std::vector<ListItem>` (caminho, nome, ativo, duração). Vídeo e áudio tocam no `ffmpeg_source` da entrada; o fim chega pelo sinal `media_ended` e avança (se Auto Next). Imagens usam um `image_source` próprio e um temporizador (`imageSeconds`, padrão 10 s); a fonte "só vídeo" troca de alvo (`AudioEngine::setVideoProxyTarget`).

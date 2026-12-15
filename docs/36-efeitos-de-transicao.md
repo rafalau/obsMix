@@ -31,6 +31,9 @@ nuvem, cortina, leque, espiral, aquarela, zigue-zague...), Fade to Color e Sting
   digitando os milissegundos (de 1 em 1) ou com Previous frame / Next frame. O xadrez aparece onde o vídeo é
   transparente: o corte certo é onde não sobra xadrez. Os quadros são lidos numa thread própria (`VideoFrames.*`,
   FFmpeg); fechar a janela não espera o disco. O menu do botão mostra o ponto atual ("Stinger cut point: N ms...").
+- **Acima de tudo** (2026-12-15): o Stinger é desenhado num canal próprio da saída (9), acima de todas as layers e
+  dos 8 overlays; só o Fade to Black (canal 11) o cobre. Por isso a transição é nossa (`obsmix_stinger_transition`,
+  `Stinger.*`) e não a do OBS, que desenha embaixo dos overlays. As saídas com overlays escolhidos (`CleanFeed`) também o mostram.
 - **Remove** (na janela) e **Remove Stinger** (no menu): esquece o vídeo, também no projeto; o botão volta ao Fade.
 - **API**: `Function=<efeito>` para todos (Fade, Merge, Zoom, CrossZoom, Fly, FlyRotate, Cube, CubeZoom, Iris,
   Clock, VerticalSlide...), com `Duration` em ms. Se algum botão tem o efeito, usa esse botão; senão o efeito roda

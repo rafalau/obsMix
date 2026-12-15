@@ -1,7 +1,9 @@
 #include "ListPanel.hpp"
 #include "Widgets.hpp"
 
+#include "AppWindow.hpp"
 #include "Engine.hpp"
+#include "StingerDialog.hpp"
 #include "Icons.hpp"
 
 #include <QDragEnterEvent>
@@ -151,6 +153,23 @@ ListPanel::ListPanel(Engine *engine_, QWidget *parent) : QWidget(parent), engine
 	l->addWidget(items, 1);
 	l->addLayout(toggles);
 	l->addLayout(imageRow);
+	// How it goes from one item to the next.
+	auto *changeRow = new QHBoxLayout;
+	changeRow->setSpacing(6);
+	transition = new QComboBox(editor);
+	transition->addItems({tr("Cut"), tr("Fade"), tr("Stinger")}); // as ListTransition
+	fadeMs = new QSpinBox(editor);
+	fadeMs->setRange(50, 5000);
+	fadeMs->setSingleStep(50);
+	fadeMs->setSuffix(tr(" ms"));
+	fadeMs->setKeyboardTracking(false);
+	stinger = action(QString(), editor);
+	changeRow->addWidget(new QLabel(tr("Item change:"), editor));
+	changeRow->addWidget(transition);
+	changeRow->addWidget(fadeMs);
+	changeRow->addWidget(stinger);
+	changeRow->addStretch(1);
+	l->addLayout(changeRow);
 
 	pages->addWidget(editor);
 
@@ -178,6 +197,13 @@ ListPanel::ListPanel(Engine *engine_, QWidget *parent) : QWidget(parent), engine
 	connect(interlaced, &QPushButton::toggled, this, [this](bool on) {
 		if (!rebuilding)
 			engine->setListInterlaced(input(), on);
+	});
+	connect(transition, &QComboBox::activated, this, &ListPanel::transitionChosen);
+	connect(stinger, &QPushButton::clicked, this, &ListPanel::editStinger);
+	connect(fadeMs, &QSpinBox::valueChanged, this, [this](int ms) {
+		Input *in = input();
+		if (in && !rebuilding)
+			engine->setListTransition(in, in->listTransition, ms, in->listStinger);
 	});
 	connect(filter, &QLineEdit::textChanged, this, &ListPanel::applyFilter);
 	connect(add, &QPushButton::clicked, this, &ListPanel::addFiles);
@@ -287,6 +313,13 @@ void ListPanel::refresh()
 	loop->setChecked(in->looping);
 	interlaced->setChecked(in->listInterlaced);
 	imageSeconds->setValue(in->imageSeconds);
+	transition->setCurrentIndex(int(in->listTransition));
+	fadeMs->setValue(in->listFadeMs);
+	fadeMs->setVisible(in->listTransition == ListTransition::Fade);
+	stinger->setVisible(in->listTransition == ListTransition::Stinger);
+	stinger->setText(tr("%1, cut at %2 ms...")
+				 .arg(stinger->fontMetrics().elidedText(QFileInfo(in->listStinger.path).fileName(), Qt::ElideMiddle, 150))
+				 .arg(in->listStinger.pointMs));
 	rebuilding = false;
 
 	QString signature = QString::number(in->imageSeconds) + QLatin1Char(';'); // image items show this time
@@ -362,6 +395,45 @@ void ListPanel::applyCheckboxes()
 	for (int i = 0; i < items->topLevelItemCount() && i < int(list.size()); i++)
 		list[size_t(i)].enabled = items->topLevelItem(i)->checkState(0) == Qt::Checked;
 	engine->setListItems(in, std::move(list)); // all off is allowed: the List shows nothing
+}
+
+void ListPanel::transitionChosen(int mode)
+{
+	Input *in = input();
+	if (!in)
+		return;
+	const auto chosen = ListTransition(mode);
+	if (chosen == ListTransition::Stinger && in->listStinger.path.isEmpty())
+		editStinger(); // no video yet: it is a Stinger once one is chosen
+	else
+		engine->setListTransition(in, chosen, in->listFadeMs, in->listStinger);
+	refresh();
+}
+
+void ListPanel::editStinger()
+{
+	Input *in = input();
+	if (!in)
+		return;
+	const QString name = QStringLiteral("listStinger%1").arg(in->id);
+	if (QDialog *open = AppWindow::find(window(), name)) {
+		AppWindow::show(open);
+		return;
+	}
+	StingerSettings settings = in->listStinger;
+	for (int i = 0; settings.path.isEmpty() && i < Engine::TransitionSlotCount; i++)
+		settings = engine->slot(i).stinger; // start from the one of a transition button, if there is one
+	auto *dialog = new StingerDialog(tr("Stinger - %1").arg(in->name), settings, window());
+	dialog->setObjectName(name);
+	AppWindow::showDialog(dialog, [this, dialog, id = in->id](bool accepted) {
+		Input *edited = engine->findInput(id);
+		if (!edited || !accepted)
+			return;
+		if (dialog->removed())
+			engine->setListTransition(edited, ListTransition::Cut, edited->listFadeMs, {});
+		else
+			engine->setListTransition(edited, ListTransition::Stinger, edited->listFadeMs, dialog->settings());
+	});
 }
 
 void ListPanel::addFiles()

@@ -279,6 +279,8 @@ void Engine::checkMarks()
 {
 	for (auto &owned : inputList) {
 		Input *in = owned.get();
+		if (in->type == InputType::List)
+			pollListTransition(in);
 		if (!listItemReady(in))
 			continue; // the player still has the previous item's file: its time is not this item's
 		const qint64 out = stopPoint(in);

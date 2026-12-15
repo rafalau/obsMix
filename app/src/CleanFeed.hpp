@@ -7,7 +7,7 @@ typedef struct obs_source obs_source_t;
 
 // "obsmix_clean_feed": the Program with only some of its overlays (Settings > Outputs > gear > Overlays,
 // docs/21). Draws what is on the main channels now - the picture on air with its transition, the chosen
-// overlays, Fade To Black - so it is always in step with the Program.
+// overlays, a stinger, Fade To Black - so it is always in step with the Program.
 namespace CleanFeed {
 
 constexpr const char *SourceId = "obsmix_clean_feed";

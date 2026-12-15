@@ -31,6 +31,11 @@ target_sources(
     src/ShaderTransitions.hpp
     src/TransitionEffects.hpp
     src/EngineList.cpp
+    src/EngineListTransition.cpp
+    src/ListFader.cpp
+    src/ListFader.hpp
+    src/Stinger.cpp
+    src/Stinger.hpp
     src/EnginePhotos.cpp
     src/EngineRaffle.cpp
     src/EngineNetwork.cpp
@@ -286,6 +291,7 @@ target_sources(
     src/SelfTestSlides.cpp
     src/SelfTestCaption.cpp
     src/SelfTestTransitions.cpp
+    src/SelfTestListTransition.cpp
     src/SelfTestAssets.cpp
     src/Ptz.hpp
     src/PtzManager.hpp

@@ -61,10 +61,10 @@ private:
 	QString text;
 };
 
-StingerDialog::StingerDialog(int slot, const StingerSettings &settings, QWidget *parent)
+StingerDialog::StingerDialog(const QString &title, const StingerSettings &settings, QWidget *parent)
 	: QDialog(parent), frames(new VideoFrames(this)), picture(new StingerPicture(this))
 {
-	setWindowTitle(tr("Stinger %1").arg(slot + 1));
+	setWindowTitle(title);
 	auto *l = new QVBoxLayout(this);
 
 	auto *fileRow = new QHBoxLayout;

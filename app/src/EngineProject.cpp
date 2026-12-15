@@ -208,6 +208,13 @@ QJsonObject Engine::inputJson(const Input *in) const
 		o["autoFirst"] = in->listAutoFirst;
 		o["interlaced"] = in->listInterlaced;
 		o["imageSeconds"] = in->imageSeconds;
+		if (in->listTransition != ListTransition::Cut)
+			o["itemTransition"] = in->listTransition == ListTransition::Fade ? "Fade" : "Stinger";
+		o["itemFadeMs"] = in->listFadeMs;
+		if (!in->listStinger.path.isEmpty()) {
+			o["itemStingerPath"] = in->listStinger.path;
+			o["itemStingerPointMs"] = in->listStinger.pointMs;
+		}
 		if (in->noAudio)
 			o["noAudio"] = true; // added without a mixer channel
 	} else if (in->photos) {
@@ -346,6 +353,15 @@ Input *Engine::inputFromJson(const QJsonObject &o, QStringList *missingFiles)
 			in->listInterlaced = o["interlaced"].toBool();
 			in->imageSeconds = qMax(1, o["imageSeconds"].toInt(10));
 			in->looping = o["loop"].toBool();
+			const QString change = o["itemTransition"].toString();
+			StingerSettings stinger;
+			stinger.path = o["itemStingerPath"].toString();
+			stinger.pointMs = o["itemStingerPointMs"].toInt(500);
+			setListTransition(in,
+					  change == QLatin1String("Fade")      ? ListTransition::Fade
+					  : change == QLatin1String("Stinger") ? ListTransition::Stinger
+									       : ListTransition::Cut,
+					  o["itemFadeMs"].toInt(500), stinger);
 			if (!items.empty() && std::any_of(items.begin(), items.end(), [](const ListItem &i) { return i.enabled; })) {
 				setListItems(in, std::move(items));
 				if (position > 0 && position < int(in->list.size()) && in->list[size_t(position)].enabled)

@@ -73,6 +73,9 @@ struct TitleBinding {
 	bool linked() const { return kind != Kind::Data || !source.isEmpty(); }
 };
 
+// The change from one List item to the next (docs/07).
+enum class ListTransition { Cut, Fade, Stinger };
+
 // One entry of a List input ("List"): a file, a display name (Edit only renames this, never
 // the file), a checkbox (unchecked items are skipped) and its duration once known.
 struct ListItem {
@@ -321,6 +324,19 @@ struct Input {
 	qint64 listLoadedAtMs = 0;
 	bool listAutoNext = true;    // play the next item when one ends (default: on)
 	bool listAutoFirst = false;  // jump to the first item before going to Output
+	// How it goes from an item to the next (EngineListTransition.cpp).
+	ListTransition listTransition = ListTransition::Cut;
+	int listFadeMs = 500;
+	StingerSettings listStinger;
+	OBSSourceAutoRelease listFader;        // shown by the proxy while a fade runs (ListFader)
+	OBSSourceAutoRelease listStingerMedia; // the stinger's video, open while the List uses one
+	int listWaitIndex = -1; // the item it is going to: at the stinger's cut, or once the fade kept the old picture
+	bool listWaitStinger = false; // which of the two
+	uint64_t listWaitSince = 0;   // when the transition started (os_gettime_ns)
+	bool listFading = false, listStingerPlaying = false;
+	uint64_t listFadeStart = 0;  // 0 = the new picture is still on its way
+	int listFadePolls = 0;       // waiting for the old picture to be kept
+	bool listShowsImage = false; // listImage is on screen, not the player
 	bool listInterlaced = false; // per-list interlaced flag (stored; not used by the renderer)
 	int imageSeconds = 10;       // how long an image in the list stays before the next item
 	bool listPlaying = false;
@@ -789,7 +805,8 @@ public:
 	void setListAutoFirst(Input *input, bool on);
 	void setListImageSeconds(Input *input, int seconds); // how long an image item stays (default 10)
 	void setListInterlaced(Input *input, bool on);
-	void listGoTo(Input *input, int index, bool play);
+	void listGoTo(Input *input, int index, bool play); // with the List's transition when it plays
+	void setListTransition(Input *input, ListTransition transition, int fadeMs, const StingerSettings &stinger);
 	void listNext(Input *input);
 	void listPrevious(Input *input);
 	// The whole list (enabled items): time played up to now and total, both in ms. False while a
@@ -1022,6 +1039,20 @@ private:
 	void syncListTimer(Input *input, bool playing);
 	// Opens the item, playing or paused on its first frame; true if the player already had that file.
 	bool loadListItem(Input *input, int index, bool play);
+	// EngineListTransition.cpp
+	void switchListItem(Input *input, int index, bool play); // the change itself (EngineList.cpp)
+	bool startListTransition(Input *input, int index);       // false: just switch
+	void beginListFade(Input *input, int index);
+	void endListFade(Input *input);
+	void cancelListTransition(Input *input);
+	void pollListTransition(Input *input);
+	void pollListFade(Input *input);
+	void pollListStinger(Input *input);
+	void startListStingerAhead(Input *input);
+	void releaseListStinger(Input *input);
+	static obs_source_t *listPicture(const Input *input); // the player or the image on screen
+	void showListPicture(Input *input, bool image);
+	void listItemTaken(Input *input, uint64_t takeOverNs); // the new item is in (0 = at no exact instant)
 	void clearList(Input *input); // no items left: shows nothing
 	void showNoListItem(Input *input); // no item to show (none, or all off): black, waiting for items
 	void prefetchListImage(Input *input, int afterIndex);

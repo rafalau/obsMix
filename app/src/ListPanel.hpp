@@ -42,6 +42,8 @@ private:
 	void shuffle();
 	void exportM3u();
 	void moveSelected(int delta);
+	void transitionChosen(int mode);
+	void editStinger();
 
 	Engine *engine;
 	int inputId = 0;
@@ -57,6 +59,9 @@ private:
 	QPushButton *loop = nullptr;
 	QPushButton *interlaced = nullptr;
 	QSpinBox *imageSeconds = nullptr;
+	QComboBox *transition = nullptr; // between items: Cut, Fade, Stinger
+	QSpinBox *fadeMs = nullptr;
+	QPushButton *stinger = nullptr;
 	QLineEdit *filter = nullptr;
 	QTreeWidget *items = nullptr;
 };
