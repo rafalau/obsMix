@@ -971,6 +971,11 @@ void TitleDesigner::openFile(const QString &file)
 				self->dirty = self->path.isEmpty();
 				emit self->documentChanged();
 				emit self->selectionChanged();
+				if (!loaded->missingFonts.isEmpty())
+					showMessage(self, tr("Fonts"),
+						    tr("These fonts are not installed on this computer:\n\n%1\n\nThe texts are editable and "
+						       "use another font until you install them; then they look as in the file.")
+							    .arg(loaded->missingFonts.join(QLatin1Char('\n'))));
 			},
 			Qt::QueuedConnection);
 	}).detach();

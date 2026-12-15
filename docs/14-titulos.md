@@ -769,8 +769,12 @@ O que vira o quê:
   caixa; texto de ponto não quebra.
   - A posição é acertada pelo próprio desenho do Photoshop (os pixels da camada): o tamanho das linhas de cada
     fonte não bate exatamente com o motor de texto do Photoshop.
-  - Vira **imagem** (igual ao original, mas não editável): texto com mais de um estilo (duas cores, duas fontes,
-    tamanhos diferentes) e texto com fonte **não instalada** neste computador (o log diz qual fonte falta).
+  - **Todo texto vem editável** (pedido do usuário, 2026-12-14: no GC os textos são os campos):
+    - fonte **não instalada** neste computador: o texto guarda o nome da fonte do arquivo ("Open Sans", estilo
+      "Bold") e é desenhado com outra até ela ser instalada; ao abrir, o Designer diz quais fontes faltam (janela
+      Fonts) e o log também;
+    - texto com mais de um estilo (duas cores, duas fontes, tamanhos diferentes): editável com o estilo que cobre
+      a maior parte dele.
 - **Camada de imagem** (pixels, forma, objeto inteligente) → imagem no lugar, com opacidade e visibilidade; máscara
   de camada e máscara de recorte (clipping) aplicadas. Efeitos **desenhados na imagem**: sombra, brilho externo,
   contorno (fora, dentro, centro; cor ou degradê), sobreposição de cor e de degradê; Fill do Photoshop só no

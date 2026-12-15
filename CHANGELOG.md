@@ -2,6 +2,14 @@
 
 Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Updates).
 
+## 1.0 beta 13 (build 13) — 2026-12-14
+
+- **PSD: todos os textos vêm editáveis.** Antes, texto com fonte não instalada ou com mais de uma cor entrava
+  como imagem. Agora:
+  - fonte que falta no computador: o texto fica editável com o nome da fonte do arquivo e usa outra até você
+    instalar; ao abrir, o Title Designer mostra quais fontes faltam;
+  - texto com várias cores ou fontes: editável, com o estilo da maior parte dele.
+
 ## 1.0 beta 12 (build 12) — 2026-12-14
 
 - **PSD com degradê**: o degradê de preenchimento (Gradient Overlay) e o de borda (Stroke com degradê) vêm do

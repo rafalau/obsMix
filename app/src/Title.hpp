@@ -9,6 +9,7 @@
 #include <QRectF>
 #include <QSize>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 // Titles (docs/14): the model of a title, its file format (.obstitle, JSON) and rendering. Everything here is plain data + QPainter and runs on worker
@@ -118,6 +119,9 @@ struct Document {
 	// Title Designer guides (title pixels): vertical lines at guidesX, horizontal at guidesY. Only for
 	// designing: never drawn in the title.
 	QVector<double> guidesX, guidesY;
+	// Fonts the file asks for that this computer does not have ("Open Sans Bold"). Set when a
+	// Photoshop file is opened; not saved.
+	QStringList missingFonts;
 };
 
 // GT storyboards (.gtzip, and .obstitle version 1 which copied them), turned into the elements'

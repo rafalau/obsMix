@@ -547,6 +547,18 @@ QString squash(QString s)
 	return s.toLower();
 }
 
+// "OpenSans" -> "Open Sans", "ExtraBoldItalic" -> "Extra Bold Italic": a PostScript name read as words.
+QString spaced(const QString &name)
+{
+	QString out;
+	for (int i = 0; i < name.size(); i++) {
+		if (i > 0 && name[i].isUpper() && name[i - 1].isLower())
+			out.append(QLatin1Char(' '));
+		out.append(name[i]);
+	}
+	return out;
+}
+
 void applyFont(Element &e, const QString &postscript, QStringList *missing)
 {
 	QString familyPart = postscript.section(QLatin1Char('-'), 0, 0);
@@ -573,9 +585,13 @@ void applyFont(Element &e, const QString &postscript, QStringList *missing)
 			stylePart = familyPart.mid(squash(family).size()) + stylePart;
 	}
 	if (family.isEmpty()) {
-		e.fontFamily = familyPart;
-		if (missing && !missing->contains(postscript))
-			missing->push_back(postscript);
+		// Not on this computer: the text stays editable with the font's own name, so it is drawn with it
+		// as soon as the font is installed (another font until then).
+		e.fontFamily = spaced(familyPart);
+		e.fontStyle = stylePart.isEmpty() ? QString() : spaced(stylePart);
+		const QString readable = (e.fontFamily + QLatin1Char(' ') + e.fontStyle).trimmed();
+		if (missing && !missing->contains(readable))
+			missing->push_back(readable);
 	} else {
 		e.fontFamily = family;
 	}
@@ -606,39 +622,20 @@ void applyFont(Element &e, const QString &postscript, QStringList *missing)
 	e.italic = style.contains(QLatin1String("italic")) || style.contains(QLatin1String("oblique"));
 }
 
-// A text layer Photoshop draws with several styles (colours, fonts, sizes) or with a font this
-// computer does not have: kept as its picture, so it looks as designed.
-bool textAsPicture(const Layer &l, QStringList *missing)
+// The style that covers most of a text (a text in several colours or fonts is edited as one).
+QVariantMap mainStyle(const QVariant &engine)
 {
-	const QVariant engine = parseEngineData(l.text.value(QStringLiteral("EngineData")).toByteArray());
 	const QVariantList runs = path(engine, {"EngineDict", "StyleRun", "RunArray"}).toList();
-	const QString text = l.text.value(QStringLiteral("Txt ")).toString();
 	const QVariantList lengths = path(engine, {"EngineDict", "StyleRun", "RunLengthArray"}).toList();
-	QVariantMap first;
+	int best = 0, longest = -1;
 	for (int i = 0; i < runs.size(); i++) {
-		// A run of only the closing line break does not count.
-		if (i < lengths.size() && i == runs.size() - 1 && lengths[i].toInt() <= 1 && i > 0)
-			break;
-		const QVariantMap s = path(runs[i], {"StyleSheet", "StyleSheetData"}).toMap();
-		const QVariantMap look{{QStringLiteral("Font"), s.value(QStringLiteral("Font"))},
-				       {QStringLiteral("FontSize"), s.value(QStringLiteral("FontSize"))},
-				       {QStringLiteral("FillColor"), s.value(QStringLiteral("FillColor"))}};
-		if (i == 0)
-			first = look;
-		else if (look != first)
-			return true;
+		const int length = i < lengths.size() ? lengths[i].toInt() : 0;
+		if (length > longest) {
+			longest = length;
+			best = i;
+		}
 	}
-	const QVariantList fonts = path(engine, {"ResourceDict", "FontSet"}).toList();
-	Element probe;
-	QStringList none;
-	applyFont(probe, path(fonts, {QByteArray::number(first.value(QStringLiteral("Font")).toInt()).constData(), "Name"}).toString(),
-		  &none);
-	if (!none.isEmpty()) {
-		missing->append(none);
-		return true;
-	}
-	Q_UNUSED(text);
-	return false;
+	return path(runs.value(best), {"StyleSheet", "StyleSheetData"}).toMap();
 }
 
 // A text layer as editable text.
@@ -658,7 +655,7 @@ Element textElement(const Layer &l, const Effects &fx, QStringList *missing)
 
 	const QVariant engine = parseEngineData(l.text.value(QStringLiteral("EngineData")).toByteArray());
 	const QVariantList fonts = path(engine, {"ResourceDict", "FontSet"}).toList();
-	const QVariantMap style = path(engine, {"EngineDict", "StyleRun", "RunArray", "0", "StyleSheet", "StyleSheetData"}).toMap();
+	const QVariantMap style = mainStyle(engine);
 	const QVariantMap paragraph =
 		path(engine, {"EngineDict", "ParagraphRun", "RunArray", "0", "ParagraphSheet", "Properties"}).toMap();
 	const int shapeType = path(engine, {"EngineDict", "Rendered", "Shapes", "Children", "0", "ShapeType"}).toInt();
@@ -966,7 +963,7 @@ bool loadPsd(const QString &path, Document *doc, QString *error)
 		if (!l.clipping)
 			bases.last().clipBase = &l;
 		Element e;
-		if (l.hasText && (l.image.isNull() || !textAsPicture(l, &missingFonts))) {
+		if (l.hasText) {
 			e = textElement(l, fx, &missingFonts);
 			e.name = uniqueName(l.name);
 		} else if (!l.image.isNull()) {
@@ -1008,8 +1005,9 @@ bool loadPsd(const QString &path, Document *doc, QString *error)
 		}
 		doc->elements.push_back(addPicture(flat, QPoint(0, 0), QStringLiteral("Background")));
 	}
+	doc->missingFonts = missingFonts;
 	if (!missingFonts.isEmpty())
-		blog(LOG_WARNING, "[obsMix title] %s: fonts not installed (those texts come in as pictures): %s", qUtf8Printable(path),
+		blog(LOG_WARNING, "[obsMix title] %s: fonts not installed (drawn with another until installed): %s", qUtf8Printable(path),
 		     qUtf8Printable(missingFonts.join(QStringLiteral(", "))));
 	blog(LOG_INFO, "[obsMix title] opened %s: %dx%d, %d layers, %d pictures", qUtf8Printable(QFileInfo(path).fileName()),
 	     width, height, int(layers.size()), pictures);
