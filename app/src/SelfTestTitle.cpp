@@ -112,6 +112,113 @@ int barAlpha(obs_source_t *source)
 
 void SelfTest::addTitleAnimationChecks()
 {
+	// Photoshop files (docs/14): a small .psd written here (a group holding two picture layers, one
+	// half transparent, one hidden layer) opens as a group with two pictures in their places.
+	add(0, [this] {
+		QByteArray psd;
+		auto u8 = [&](int v) { psd.append(char(v)); };
+		auto u16 = [&](int v) { u8(v >> 8); u8(v); };
+		auto u32 = [&](qint64 v) { u16(int(v >> 16)); u16(int(v & 0xFFFF)); };
+		auto text = [&](const char *t) { psd.append(t); };
+		struct L {
+			QRect rect;
+			QColor color;
+			int section; // 0 picture, 1 group, 3 end of group
+			QByteArray name;
+			bool hidden;
+		};
+		const QVector<L> layers = {{{}, {}, 3, "</Group>", false},
+					   {QRect(10, 20, 30, 40), QColor(255, 0, 0, 255), 0, "Red", false},
+					   {QRect(50, 10, 20, 20), QColor(0, 0, 255, 128), 0, "Blue", false},
+					   {QRect(80, 60, 10, 10), QColor(0, 255, 0, 255), 0, "Hidden", true},
+					   {{}, {}, 1, "Group", false}};
+		text("8BPS");
+		u16(1);
+		psd.append(QByteArray(6, 0));
+		u16(3);
+		u32(100);
+		u32(160);
+		u16(8);
+		u16(3);
+		u32(0); // colour mode data
+		u32(0); // image resources
+		QByteArray info;
+		{
+			QByteArray keep;
+			keep.swap(psd);
+			u16(layers.size());
+			for (const L &l : layers) {
+				u32(l.rect.top());
+				u32(l.rect.left());
+				u32(l.rect.top() + l.rect.height());
+				u32(l.rect.left() + l.rect.width());
+				u16(4);
+				for (int id : {-1, 0, 1, 2}) {
+					u16(id & 0xFFFF);
+					u32(2 + l.rect.width() * l.rect.height());
+				}
+				text("8BIMnorm");
+				u8(255);
+				u8(0);
+				u8(l.hidden ? 2 : 0);
+				u8(0);
+				QByteArray name = QByteArray(1, char(l.name.size())) + l.name;
+				while (name.size() % 4)
+					name.append(char(0));
+				const int extra = 8 + name.size() + (l.section ? 16 : 0);
+				u32(extra);
+				u32(0);
+				u32(0);
+				psd.append(name);
+				if (l.section) {
+					text("8BIMlsct");
+					u32(4);
+					u32(l.section);
+				}
+			}
+			for (const L &l : layers)
+				for (int v : {l.color.alpha(), l.color.red(), l.color.green(), l.color.blue()}) {
+					u16(0); // raw
+					psd.append(QByteArray(l.rect.width() * l.rect.height(), char(v)));
+				}
+			info.swap(psd);
+			psd.swap(keep);
+		}
+		u32(info.size() + 8);
+		u32(info.size());
+		psd.append(info);
+		u32(0); // global layer mask
+		u16(0); // the flattened picture (not read when there are layers)
+		psd.append(QByteArray(160 * 100 * 3, char(0)));
+
+		const QString file = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation)).filePath(QStringLiteral("obsmix-selftest.psd"));
+		QFile out(file);
+		const bool written = out.open(QIODevice::WriteOnly) && out.write(psd) == psd.size();
+		out.close();
+		Title::Document doc;
+		QString error;
+		const bool loaded = written && Title::load(file, &doc, &error);
+		QFile::remove(file);
+		const Title::Element *group = doc.elements.size() == 1 ? &doc.elements[0] : nullptr;
+		const bool shape = group && group->kind == Title::Element::Group && group->name == QLatin1String("Group") &&
+				   group->children.size() == 3 && group->children[0].rect == QRectF(10, 20, 30, 40) &&
+				   group->children[1].rect == QRectF(50, 10, 20, 20) && !group->children[2].visible;
+		const QImage img = loaded ? Title::render(doc, {}) : QImage();
+		const QRgb red = img.isNull() ? 0 : img.pixel(25, 40), blue = img.isNull() ? 0 : img.pixel(60, 20),
+			   hidden = img.isNull() ? 0 : img.pixel(85, 65);
+		const bool pixels = qRed(red) > 240 && qAlpha(red) == 255 && qBlue(blue) > 100 && qAlpha(blue) > 110 && qAlpha(blue) < 145 &&
+				    qAlpha(hidden) == 0;
+		check(QStringLiteral("titulo: PSD abre com grupo, camadas no lugar, transparencia e camada escondida"), loaded && shape && pixels,
+		      QStringLiteral("loaded %1 %2; %3 elements, group %4 with %5; red #%6 blue #%7 hidden #%8")
+			      .arg(loaded)
+			      .arg(error)
+			      .arg(doc.elements.size())
+			      .arg(group ? group->name : QString())
+			      .arg(group ? group->children.size() : 0)
+			      .arg(red, 8, 16, QLatin1Char('0'))
+			      .arg(blue, 8, 16, QLatin1Char('0'))
+			      .arg(hidden, 8, 16, QLatin1Char('0')));
+	});
 	// A border is outside the shape by default (Title Designer > Border > Outside); unchecked, it is
 	// centred on the edge (half over the fill). A white box 200..400 with a 10 px red border.
 	add(0, [this] {

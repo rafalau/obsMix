@@ -352,6 +352,8 @@ TitleProperties::TitleProperties(TitleDesigner *owner) : designer(owner)
 		loaders << [style](const Title::Element &e) { style->show(e.fontFamily, e.fontStyle, e.fontWeight, e.italic); };
 		number(font, tr("Size"), 4, 1000, 0, [](const Title::Element &e) { return e.fontSize; },
 		       [](Title::Element &e, double v) { e.fontSize = v; });
+		number(font, tr("Letter spacing"), -200, 1000, 1, [](const Title::Element &e) { return e.letterSpacing; },
+		       [](Title::Element &e, double v) { e.letterSpacing = v; });
 		auto check = [this, form, font](const QString &label, std::function<bool(const Title::Element &)> get,
 					       std::function<void(Title::Element &, bool)> set) {
 			auto *box = new QCheckBox(label, font);

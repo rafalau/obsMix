@@ -28,6 +28,8 @@ Sprite tickerSprite(const Document &doc, const QHash<QString, QString> &values, 
 	font.setItalic(e.italic);
 	if (!e.fontStyle.isEmpty())
 		font.setStyleName(e.fontStyle);
+	if (e.letterSpacing != 0.0)
+		font.setLetterSpacing(QFont::AbsoluteSpacing, e.letterSpacing);
 	font.setHintingPreference(QFont::PreferNoHinting);
 	const double textWidth = std::ceil(QFontMetricsF(font).horizontalAdvance(text)) + 2.0;
 	const double period = e.ticker.continuous ? textWidth + std::max(0.0, e.ticker.gap) : textWidth;

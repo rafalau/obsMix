@@ -217,6 +217,9 @@ target_sources(
     src/TitleFile.cpp
     src/TitleTicker.cpp
     src/TitleConvert.cpp
+    src/TitlePsd.cpp
+    src/TitlePsd.hpp
+    src/TitlePsdEffects.cpp
     src/TitleDesigner.cpp
     src/TitleDesignerSelection.cpp
     src/IconsDesigner.cpp

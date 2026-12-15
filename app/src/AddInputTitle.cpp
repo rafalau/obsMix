@@ -164,7 +164,7 @@ QWidget *AddInputDialog::titlePage()
 		QString start = path->text().isEmpty() ? root : QFileInfo(path->text()).absolutePath();
 		const QString file =
 			QFileDialog::getOpenFileName(this, tr("Open Title"), start,
-						     tr("Titles (*.obstitle *.gtzip);;obsMix titles (*.obstitle);;GT titles to import (*.gtzip);;All files (*)"));
+						     tr("Titles (*.obstitle *.gtzip *.psd *.psb);;obsMix titles (*.obstitle);;GT titles to import (*.gtzip);;Photoshop (*.psd *.psb);;All files (*)"));
 		if (file.isEmpty())
 			return;
 		// First in Recent at once, shown and chosen there.

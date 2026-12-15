@@ -391,7 +391,7 @@ mesmas contas de antes); `rotate` e `pulse` desenhados no ar (só a conta foi ve
    - à direita, camadas (olho, cadeado, arrastar para reordenar) e propriedades do item escolhido;
    - aba de animação com linha do tempo e botão de prévia;
    - desfazer / refazer; abre .obstitle / .gtzip, salva .obstitle.
-3. Importar PSD com as mesmas camadas e textos editáveis (leitor próprio).
+3. ✅ Importar PSD com as mesmas camadas e textos editáveis (leitor próprio, 2026-12-14; seção abaixo).
 4. Ligação com o obsMix: "Edit in Designer" num input de título, que se atualiza ao salvar.
 
 ## Title Designer, etapa 2: a janela (2026-11-19)
@@ -753,3 +753,41 @@ mesma coisa se eu der um Browse e selecionar um arquivo de título."
 - Selftest `OBSMIX_SELFTEST_ONLY=title`: dois estilos do mesmo peso de uma família da máquina desenham larguras
   diferentes e o nome volta igual do arquivo. 11 PASS.
 - Não testado: no Windows (a lista de estilos vem do DirectWrite e pode diferir).
+
+## Photoshop (.psd / .psb) como título (2026-12-14)
+
+**Title Designer → Open** (ou Add Input > Title) aceita `.psd` e `.psb`. O arquivo abre como um título novo, sem
+nome; **Save** grava em `.obstitle`. Leitor próprio do formato publicado, sem biblioteca de fora
+(`TitlePsd.cpp`: arquivo, camadas e texto; `TitlePsdEffects.cpp`: efeitos e o texto interno do Photoshop).
+
+O que vira o quê:
+- **Camada de texto → texto editável**: conteúdo, fonte (o nome PostScript do Photoshop, "Montserrat-ExtraBold",
+  procurado entre as fontes instaladas, com o estilo pelo nome), tamanho, cor, alinhamento, MAIÚSCULAS,
+  espaçamento entre letras (tracking), sombra e contorno (efeitos de camada). Texto de caixa quebra linha na
+  caixa; texto de ponto não quebra.
+  - A posição é acertada pelo próprio desenho do Photoshop (os pixels da camada): o tamanho das linhas de cada
+    fonte não bate exatamente com o motor de texto do Photoshop.
+  - Vira **imagem** (igual ao original, mas não editável): texto com mais de um estilo (duas cores, duas fontes,
+    tamanhos diferentes) e texto com fonte **não instalada** neste computador (o log diz qual fonte falta).
+- **Camada de imagem** (pixels, forma, objeto inteligente) → imagem no lugar, com opacidade e visibilidade; máscara
+  de camada e máscara de recorte (clipping) aplicadas. Efeitos **desenhados na imagem**: sombra, brilho externo,
+  contorno (fora, dentro, centro), sobreposição de cor; Fill do Photoshop só no pixel, não nos efeitos.
+- **Grupo** → grupo, com nome, opacidade e visibilidade.
+- Camadas de ajuste e vazias ficam de fora. Arquivo sem camadas: a imagem achatada.
+- RGB, tons de cinza e CMYK (conversão simples, sem perfil de cor); 8 e 16 bits. 32 bits não.
+- Não reproduz: modos de mesclagem (tudo vira Normal), gradiente/padrão sobreposto, chanfro, brilho interno,
+  texto em curva. Texto com rotação mantém a rotação, sem o acerto de posição pelos pixels.
+
+**Letter spacing** (novo no título, em pixels) aparece nas propriedades do texto e é salvo no `.obstitle`
+(`letterSpacing`).
+
+Testado (2026-12-14):
+- os 15 PSD/PSB da pasta de logos do usuário abrem (10 ms a 4,7 s; o maior, 56 MB, CMYK);
+- desenho comparado com a imagem achatada que o Photoshop guarda no arquivo: diferença média abaixo de 1 % em 12
+  deles, 2,7 % num com texto em fonte diferente; nos CMYK a ferramenta de comparação lê errado, o nosso está certo
+  na conferência visual;
+- aberto no Title Designer: grupos, camadas e textos editáveis no lugar;
+- selftest "titulo: PSD abre com grupo, camadas no lugar, transparencia e camada escondida" (gera um PSD pequeno).
+
+Não testado: efeitos de camada em texto e em imagem num arquivo real (os PSDs de teste não têm efeito ligado),
+máscaras, recorte, 16 bits e PSB com camadas.

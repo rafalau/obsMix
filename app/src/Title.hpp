@@ -99,6 +99,7 @@ struct Element {
 	bool wrap = true;
 	bool shrink = false; // AutoSize="Shrink": scale the text down to fit the box
 	bool uppercase = false;
+	double letterSpacing = 0.0; // pixels added after every letter (Photoshop's tracking)
 	Ticker ticker; // a single line running across the box
 	// Image
 	QString source;
@@ -155,6 +156,9 @@ QJsonObject toJson(const Document &doc);
 bool fromJson(const QJsonObject &o, Document *doc, QString *error);
 
 bool loadGtzip(const QString &path, Document *doc, QString *error); // Title.cpp
+// Photoshop (.psd / .psb): layers as elements, text layers as editable text (TitlePsd.cpp).
+bool loadPsd(const QString &path, Document *doc, QString *error);
+bool isPsd(const QString &path);
 QImage gtzipThumbnail(const QString &path);
 
 QVector<Field> fields(const Document &doc);

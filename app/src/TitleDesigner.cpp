@@ -940,7 +940,7 @@ void TitleDesigner::openTitle()
 	if (!confirmDiscard())
 		return;
 	const QString file = QFileDialog::getOpenFileName(this, tr("Open title"), QSettings().value("titleDesigner/dir").toString(),
-							  tr("Titles (*.obstitle *.gtzip)"));
+							  tr("Titles (*.obstitle *.gtzip *.psd *.psb)"));
 	if (!file.isEmpty())
 		openFile(file);
 }
@@ -963,7 +963,7 @@ void TitleDesigner::openFile(const QString &file)
 					return;
 				}
 				self->doc = *loaded;
-				// A .gtzip is opened to be saved as an obsMix title.
+				// A .gtzip or a Photoshop file is opened to be saved as an obsMix title.
 				self->path = file.endsWith(QLatin1String(".obstitle"), Qt::CaseInsensitive) ? file : QString();
 				self->undoStack.clear();
 				self->redoStack.clear();

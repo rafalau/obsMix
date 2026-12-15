@@ -173,6 +173,8 @@ QJsonObject elementJson(const Element &e)
 		o["shrink"] = e.shrink;
 		if (e.uppercase)
 			o["uppercase"] = true;
+		if (e.letterSpacing != 0.0)
+			o["letterSpacing"] = e.letterSpacing;
 		if (e.ticker.on)
 			o["ticker"] = QJsonObject{{"direction", e.ticker.toRight ? "right" : "left"},
 						  {"speed", e.ticker.speed},
@@ -295,6 +297,7 @@ Element elementFrom(const QJsonObject &o)
 	e.wrap = o["wrap"].toBool(false);
 	e.shrink = o["shrink"].toBool(true);
 	e.uppercase = o["uppercase"].toBool(false);
+	e.letterSpacing = o["letterSpacing"].toDouble(0.0);
 	if (o.contains("ticker")) {
 		const QJsonObject t = o["ticker"].toObject();
 		e.ticker.on = true;
@@ -407,6 +410,8 @@ bool load(const QString &path, Document *doc, QString *error)
 {
 	if (path.endsWith(QLatin1String(".gtzip"), Qt::CaseInsensitive))
 		return loadGtzip(path, doc, error);
+	if (isPsd(path))
+		return loadPsd(path, doc, error);
 	QFile file(path);
 	if (!file.open(QIODevice::ReadOnly)) {
 		*error = file.errorString();
