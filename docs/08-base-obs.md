@@ -22,6 +22,8 @@ Ficam no branch `obsmix` de `obs-studio/`, **um commit por assunto**, exportados
 | 0012 | cena privada usa o canvas principal | a libobs avisava "Attempted to add Scene without specifying a canvas!" a cada entrada (não há função pública de cena privada com canvas; o resultado é o mesmo de antes) | `libobs/obs-scene.c` |
 | 0027 | player: um seek volta a ler o arquivo depois de ele ter chegado ao fim | vídeo sem Loop tocado até o fim: Restart voltava o tempo mas a imagem ficava no último quadro, e só o 2º Play tocava (o 1º só trazia o 1º quadro) (docs/09) | `shared/media-playback/` |
 | 0028 | libobs / player: som atrasado de um arquivo não atrasa todo o som | um engasgo do player aumentava o buffer de áudio de tudo, e a troca seguinte da List o levava a 960 ms (docs/07) | `libobs/obs-audio.c`, `obs-source.c`, `obs.h`, `obs-internal.h`, `plugins/obs-ffmpeg/` |
+| 0029 | player: arquivo local lido antes, por uma thread própria; log do quadro atrasado | um disco ocupado por 50 ms era um buraco no som e imagem parada (docs/07) | `shared/media-playback/` |
+| 0030 | libobs: a primeira imagem de uma linha de tempo nova aparece na hora | Play logo depois de abrir ou pausar deixava a imagem parada até ~1 s (docs/07) | `libobs/obs-source.c`, `obs.h`, `obs-internal.h`, `obs-audio.c`, `plugins/obs-ffmpeg/` |
 
 Regra: **mudar o OBS só quando não der para resolver no app**, e sempre como commit separado e explicado no branch `obsmix`, seguido de `scripts\obs-export-patches.ps1`.
 

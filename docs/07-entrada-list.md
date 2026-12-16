@@ -476,7 +476,7 @@ só aumenta e só volta ao normal reiniciando.
 
 **O que os logs mostram** (o mesmo em vários dias):
 1. no meio de um item, sem troca nenhuma, o player engasga por um instante e o som chega tarde: a libobs soma
-   85 a 250 ms de buffer. A causa do engasgo não foi achada;
+   85 a 250 ms de buffer (a causa está na seção seguinte);
 2. com o buffer acima de 80 ms, a List deixa de trocar com instante combinado (`timedStartsOk`), e o arquivo novo
    entra no relógio do próprio player;
 3. o primeiro bloco de som dele era posto na linha de tempo nova sem acerto (patch 0025): horas no passado. O buffer
@@ -501,4 +501,36 @@ só aumenta e só volta ao normal reiniciando.
 Não testado: um show inteiro, com convidados de verdade.
 Selftest completo: 205 checagens, 0 FAIL. `listfreeze` repetido na versão nova e na anterior, 25 vezes cada: 1 falha em cada
 uma, por 1–2 ms acima do limite. Numa rodada à parte da versão nova a imagem ficou 2,5 s parada, junto com uma parada do
-app inteiro (interface 1,1 s, 111 quadros de render perdidos); na anterior, uma vez 1,9 s no Loop. Causa não achada.
+app inteiro (interface 1,1 s, 111 quadros de render perdidos); na anterior, uma vez 1,9 s no Loop. Ver a seção seguinte;
+a parada do app inteiro não se repetiu e não foi explicada.
+
+## Por que o player engasgava, e a imagem parada até ~1 s (2026-12-16)
+
+**Engasgo: a leitura do disco.** O player lia, decodificava e entregava numa thread só, com um quadro de reserva. O log
+novo "MP: frame N ms late (reading ..., decoding ...)" diz qual etapa segurou a thread. Com um projeto real tocando:
+- PC tranquilo (7 min): nenhum quadro atrasado. Todos os núcleos ocupados (90 s): nenhum;
+- disco ocupado: leituras de 45 a 275 ms, som e imagem até 2,9 s para trás. Nas outras etapas, 0 a 6 ms.
+
+Que o engasgo do show foi leitura é uma dedução: aquele log ainda não tinha o medidor.
+
+O programa de referência usa três threads (leitura, imagem, som), com pacotes em fila e até 1 s de som decodificado.
+
+**Correção** (patch 0029, `media-playback/file-ahead.c`): uma thread por arquivo mantém os próximos 10 MB na memória
+(~4 s a 20 Mb/s), em blocos de 512 KB. O player só espera o disco no começo e num pulo. Usa até 24 MB por arquivo aberto;
+arquivos com menos de 4 MB ficam como antes. Mesmo teste de disco ocupado, 220 s: nenhum quadro atrasado.
+
+**Imagem parada ao dar Play.** Play menos de ~2 s depois de abrir ou pausar: os quadros saíam com horário adiantado em
+relação ao relógio da fonte na libobs, que segurava a imagem até chegar lá ou até a fila encher (30 quadros, ~1 s). Vinha
+daí também a primeira troca lenta de vez em quando depois do Play (~1 s).
+
+**Correção** (patch 0030): o primeiro quadro de uma linha de tempo nova aparece na hora, e o Play depois de uma pausa
+conta como linha de tempo nova. Uma imagem segura por mais de 200 ms vai para o log ("the next picture is held").
+
+| Maior imagem parada | antes | depois |
+|---|---|---|
+| Play 1 s depois de abrir | 1031 ms | 57–71 ms |
+| item fora da ordem direto ao ar | 149–252 ms (raras vezes ~2,5 s) | 69–80 ms |
+
+Selftest completo: 207 checagens, 0 FAIL; 40 formatos, 0 FAIL (antes do patch 0030); `listmotion` 12 vezes e `listfreeze`
+15 vezes, 0 FAIL.
+Não testado: Linux, disco de rede, disco USB, um show inteiro.

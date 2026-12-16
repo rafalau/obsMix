@@ -1,0 +1,141 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Wed, 16 Dec 2026 11:29:37 -0300
+Subject: [PATCH] libobs, media source: the first picture of a new timeline
+ shows at once
+
+Frames stamped up to 2 s ahead of the source's clock were held until it got there or the queue was full
+(30 frames): a video played right after it was opened or paused stood still for up to a second. The log says
+when a picture is held, and late sound is logged at most once a second.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ libobs/obs-audio.c                     |  4 +++-
+ libobs/obs-internal.h                  |  3 +++
+ libobs/obs-source.c                    | 25 +++++++++++++++++++++++++
+ libobs/obs.h                           |  2 ++
+ plugins/obs-ffmpeg/obs-ffmpeg-source.c |  2 ++
+ 5 files changed, 35 insertions(+), 1 deletion(-)
+
+diff --git a/libobs/obs-audio.c b/libobs/obs-audio.c
+index d166a18f5..8d80c3552 100644
+--- a/libobs/obs-audio.c
++++ b/libobs/obs-audio.c
+@@ -164,7 +164,9 @@ static bool ignore_audio(obs_source_t *source, size_t channels, size_t sample_ra
+ #endif
+ 	}
+ 
+-	if (!source->audio_pending || num_floats) {
++	/* obsMix: at most once a second (with a late limit it may come at every block) */
++	if ((!source->audio_pending || num_floats) && start_ts > source->audio_late_logged_ts + 1000000000ULL) {
++		source->audio_late_logged_ts = start_ts;
+ 		blog(LOG_WARNING,
+ 		     "Source %s audio is lagging (over by %.02f ms) "
+ 		     "(max audio buffering, or its late limit). Restarting source audio.",
+diff --git a/libobs/obs-internal.h b/libobs/obs-internal.h
+index 783a6da5a..71f99f80f 100644
+--- a/libobs/obs-internal.h
++++ b/libobs/obs-internal.h
+@@ -854,6 +854,8 @@ struct obs_source {
+ 	uint64_t next_audio_sys_ts_min;
+ 	uint64_t last_frame_ts;
+ 	uint64_t last_sys_timestamp;
++	uint64_t async_held_since; /* obsMix: the next picture waits for its time since then */
++	volatile bool async_new_timeline; /* obsMix: the next frame that comes in is the first of it */
+ 	volatile bool async_resync; /* obsMix: obs_source_resync_async_media (video) */
+ 	volatile bool audio_resync; /* obsMix: obs_source_resync_async_media (audio) */
+ 	bool async_rendered;
+@@ -893,6 +895,7 @@ struct obs_source {
+ 	/* obsMix: an audio source that only carries a mix to a device (its data comes from the mix
+ 	 * itself): never a reason to add audio buffering */
+ 	bool audio_not_buffering;
++	uint64_t audio_late_logged_ts;
+ 	uint64_t audio_late_limit_ns; /* obsMix: see obs_source_set_audio_late_limit */
+ 
+ 	/* async video data */
+diff --git a/libobs/obs-source.c b/libobs/obs-source.c
+index bff5e9a58..4bbba4dd6 100644
+--- a/libobs/obs-source.c
++++ b/libobs/obs-source.c
+@@ -3631,6 +3631,8 @@ static void obs_source_output_video_internal(obs_source_t *source, const struct
+ 			obs_source_frame_destroy(output);
+ 			output = NULL;
+ 		} else {
++			if (os_atomic_set_bool(&source->async_new_timeline, false))
++				output->flags |= OBS_SOURCE_FRAME_NEW_TIMELINE;
+ 			da_push_back(source->async_frames, &output);
+ 			source->async_active = true;
+ 		}
+@@ -4141,6 +4143,7 @@ void obs_source_resync_async_media(obs_source_t *source)
+ 	if (!obs_source_valid(source, "obs_source_resync_async_media"))
+ 		return;
+ 	os_atomic_set_bool(&source->async_resync, true);
++	os_atomic_set_bool(&source->async_new_timeline, true);
+ 	os_atomic_set_bool(&source->audio_resync, true);
+ }
+ 
+@@ -4181,6 +4184,17 @@ static bool ready_async_frame(obs_source_t *source, uint64_t sys_time)
+ 		source->last_frame_ts = sys_time - sys_offset;
+ 	}
+ 
++	/* obsMix: a new timeline on the media's own clock: its first picture shows now. Up to 2 s ahead of the
++	 * source's clock it was held until the clock got there, or the queue was full (30 frames, ~1 s): a
++	 * video played right after it was opened or paused stood still. */
++	if (next_frame->flags & OBS_SOURCE_FRAME_NEW_TIMELINE) {
++		next_frame->flags &= ~OBS_SOURCE_FRAME_NEW_TIMELINE;
++		if (os_atomic_set_bool(&source->async_resync, false)) {
++			source->last_frame_ts = next_frame->timestamp;
++			return true;
++		}
++	}
++
+ 	/* account for timestamp invalidation */
+ 	if (frame_out_of_bounds(source, frame_time)) {
+ #if DEBUG_ASYNC_FRAMES
+@@ -4253,9 +4267,20 @@ static inline struct obs_source_frame *get_closest_frame(obs_source_t *source, u
+ 		if (!source->last_frame_ts)
+ 			source->last_frame_ts = frame->timestamp;
+ 
++		source->async_held_since = 0;
+ 		return frame;
+ 	}
+ 
++	/* obsMix: a picture waiting for the source's clock to reach it, said once when it is long */
++	if (!source->async_held_since) {
++		source->async_held_since = sys_time;
++	} else if (source->async_held_since != UINT64_MAX && sys_time - source->async_held_since > 200000000ULL) {
++		blog(LOG_INFO, "'%s': the next picture is held, %d ms ahead of the source's clock (%d waiting, resync %d, %d ms from the system's)",
++		     source->context.name, (int)((int64_t)(source->async_frames.array[0]->timestamp - source->last_frame_ts) / 1000000),
++		     (int)source->async_frames.num, (int)os_atomic_load_bool(&source->async_resync),
++		     (int)((int64_t)(source->async_frames.array[0]->timestamp - sys_time) / 1000000));
++		source->async_held_since = UINT64_MAX;
++	}
+ 	return NULL;
+ }
+ 
+diff --git a/libobs/obs.h b/libobs/obs.h
+index 96141b9f3..090f8c9a8 100644
+--- a/libobs/obs.h
++++ b/libobs/obs.h
+@@ -270,6 +270,8 @@ struct obs_source_cea_708 {
+  * file to another turns with the picture, not before it. Without ROTATION: obs_source_set_async_rotation's. */
+ #define OBS_SOURCE_FRAME_ROTATION (1 << 1)
+ #define OBS_SOURCE_FRAME_TURNS_SHIFT 2
++/* obsMix: libobs's own: the first frame of a new timeline (obs_source_resync_async_media) */
++#define OBS_SOURCE_FRAME_NEW_TIMELINE (1 << 4)
+ #define OBS_SOURCE_FRAME_TURNS(flags) (((flags) >> OBS_SOURCE_FRAME_TURNS_SHIFT) & 3)
+ 
+ /**
+diff --git a/plugins/obs-ffmpeg/obs-ffmpeg-source.c b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+index 0e72d0dea..84852b23e 100644
+--- a/plugins/obs-ffmpeg/obs-ffmpeg-source.c
++++ b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+@@ -1044,6 +1044,8 @@ static void ffmpeg_source_play_pause(void *data, bool pause)
+ 	if (!s->media)
+ 		return;
+ 
++	if (!pause && s->is_local_file && s->state == OBS_MEDIA_STATE_PAUSED)
++		obs_source_resync_async_media(s->source); /* obsMix: plays on at once (see there) */
+ 	media_playback_play_pause(s->media, pause);
+ 
+ 	if (pause) {

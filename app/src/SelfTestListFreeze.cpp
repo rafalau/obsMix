@@ -95,6 +95,34 @@ void SelfTest::addListFreezeChecks()
 			engine->removeInput(freezeList);
 		freezeList = nullptr;
 	});
+	// Play soon after it was opened, and again after a short pause: the picture moves at once (it was held up to
+	// ~1 s, until libobs's clock got to the new frames' times).
+	add(0, [this] {
+		OBSDataAutoRelease s = obs_data_create();
+		obs_data_set_string(s, "local_file", files[0].toUtf8().constData());
+		freezeList = engine->addInput(InputType::Video, QStringLiteral("selftest play at once"), s);
+	});
+	for (int kind = 0; kind < 2; kind++) {
+		add(kind ? 400 : 1000, [this] {
+			if (!freezeList)
+				return;
+			if (!engine->isPlaying(freezeList))
+				engine->togglePlay(freezeList);
+			startFreezeSampler(freezeList);
+		});
+		add(1500, [this, kind] {
+			const qint64 longest = stopFreezeSampler();
+			check(kind ? QStringLiteral("Video: Play depois de uma pausa curta anda na hora")
+				   : QStringLiteral("Video: Play logo depois de abrir anda na hora"),
+			      freezeList && longest <= 250, QStringLiteral("longest still picture %1 ms after Play").arg(longest));
+			if (freezeList && !kind)
+				engine->togglePlay(freezeList); // paused
+			else if (freezeList)
+				engine->removeInput(freezeList);
+			if (kind)
+				freezeList = nullptr;
+		});
+	}
 	// Out of order, from Preview to Output at once.
 	add(0, [this] {
 		freezeList = engine->addListInput(QStringLiteral("selftest list pick"), {files[0], files[1]});

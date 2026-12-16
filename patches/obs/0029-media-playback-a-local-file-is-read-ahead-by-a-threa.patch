@@ -1,0 +1,459 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Wed, 16 Dec 2026 11:29:36 -0300
+Subject: [PATCH] media-playback: a local file is read ahead by a thread of its
+ own
+
+The player reads, decodes and paces on one thread with one frame ahead: a disk busy for 50 ms was a hole in
+the sound and a still picture. The next 10 MB of the file are now kept in memory. A frame leaving late says
+in the log which step held the thread.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ shared/media-playback/CMakeLists.txt          |   2 +
+ shared/media-playback/media-playback/decode.c |   3 +
+ .../media-playback/file-ahead.c               | 246 ++++++++++++++++++
+ .../media-playback/file-ahead.h               |  12 +
+ shared/media-playback/media-playback/media.c  |  37 +++
+ shared/media-playback/media-playback/media.h  |   6 +
+ 6 files changed, 306 insertions(+)
+ create mode 100644 shared/media-playback/media-playback/file-ahead.c
+ create mode 100644 shared/media-playback/media-playback/file-ahead.h
+
+diff --git a/shared/media-playback/CMakeLists.txt b/shared/media-playback/CMakeLists.txt
+index 711c09b11..1d460765d 100644
+--- a/shared/media-playback/CMakeLists.txt
++++ b/shared/media-playback/CMakeLists.txt
+@@ -13,6 +13,8 @@ target_sources(
+     media-playback/closest-format.h
+     media-playback/decode.c
+     media-playback/decode.h
++    media-playback/file-ahead.c
++    media-playback/file-ahead.h
+     media-playback/media-playback.c
+     media-playback/media-playback.h
+     media-playback/media.c
+diff --git a/shared/media-playback/media-playback/decode.c b/shared/media-playback/media-playback/decode.c
+index c5787c0d2..18d0c18bb 100644
+--- a/shared/media-playback/media-playback/decode.c
++++ b/shared/media-playback/media-playback/decode.c
+@@ -23,6 +23,7 @@
+ #include <libavutil/display.h>
+ #include <math.h>
+ #include <util/threading.h>
++#include <util/platform.h>
+ 
+ enum AVHWDeviceType hw_priority[] = {
+ 	AV_HWDEVICE_TYPE_CUDA,  AV_HWDEVICE_TYPE_D3D11VA, AV_HWDEVICE_TYPE_DXVA2,        AV_HWDEVICE_TYPE_VAAPI,
+@@ -358,7 +359,9 @@ static int decode_packet(struct mp_decode *d, int *got_frame)
+ 
+ 		av_frame_unref(d->sw_frame);
+ 
++		const uint64_t copy_start = os_gettime_ns();
+ 		int err = av_hwframe_transfer_data(d->sw_frame, d->hw_frame, 0);
++		d->m->spent_copy += os_gettime_ns() - copy_start;
+ 		if (err == 0) {
+ 			err = av_frame_copy_props(d->sw_frame, d->hw_frame);
+ 		}
+diff --git a/shared/media-playback/media-playback/file-ahead.c b/shared/media-playback/media-playback/file-ahead.c
+new file mode 100644
+index 000000000..b6fcf7a91
+--- /dev/null
++++ b/shared/media-playback/media-playback/file-ahead.c
+@@ -0,0 +1,246 @@
++/* obsMix: a local file read ahead of the player, by a thread of its own.
++ *
++ * The player reads, decodes and paces on one thread, with one frame ahead: a disk busy for 50 ms was a
++ * hole in the sound and a still picture. Here the next seconds of the file are already in memory, in blocks;
++ * the player only waits for the disk where nothing was read ahead (the start, a jump).
++ *
++ * Blocks are kept by last use, so a file read in two places at once (its sound stored far from its picture)
++ * keeps both. */
++
++#include "file-ahead.h"
++
++#include <libavformat/avformat.h>
++#include <util/bmem.h>
++#include <util/platform.h>
++#include <util/threading.h>
++
++#include <stdio.h>
++#include <string.h>
++
++#define BLOCK_SIZE (512 * 1024)
++#define BLOCKS_AHEAD 20 /* 10 MB: 4 s of a 20 Mb/s video */
++#define BLOCK_COUNT 48  /* room for what is ahead in two places, and a little behind */
++#define MIN_FILE_SIZE (4 * 1024 * 1024)
++#define IO_BUFFER_SIZE (64 * 1024)
++
++struct block {
++	int64_t index; /* in the file; -1 = empty */
++	uint8_t *data;
++	size_t size; /* less than BLOCK_SIZE: the end of the file */
++	uint64_t used;
++	int error;
++};
++
++struct file_ahead {
++	FILE *file; /* the thread's only, once it runs */
++	AVIOContext *io;
++	int64_t pos; /* the player's only */
++
++	pthread_t thread;
++	pthread_mutex_t mutex;
++	os_event_t *work;  /* for the thread: the player moved on */
++	os_event_t *ready; /* for the player: a block came in */
++	struct block blocks[BLOCK_COUNT];
++	uint64_t clock;
++	int64_t current; /* the block the player reads */
++	bool stop;
++};
++
++static struct block *find_block(struct file_ahead *f, int64_t index)
++{
++	for (size_t i = 0; i < BLOCK_COUNT; i++)
++		if (f->blocks[i].index == index)
++			return &f->blocks[i];
++	return NULL;
++}
++
++/* The next block to read: the player's own first, then the ones after it; -1 = nothing to do */
++static int64_t next_wanted(struct file_ahead *f)
++{
++	for (int64_t i = f->current; i <= f->current + BLOCKS_AHEAD; i++) {
++		const struct block *b = find_block(f, i);
++		if (!b)
++			return i;
++		if (b->error || b->size < BLOCK_SIZE)
++			break; /* the end */
++	}
++	return -1;
++}
++
++static void *read_thread(void *data)
++{
++	struct file_ahead *f = data;
++	uint8_t *spare = bmalloc(BLOCK_SIZE);
++	os_set_thread_name("obsMix: file read ahead");
++
++	pthread_mutex_lock(&f->mutex);
++	while (!f->stop) {
++		const int64_t index = next_wanted(f);
++		if (index < 0) {
++			pthread_mutex_unlock(&f->mutex);
++			os_event_wait(f->work);
++			pthread_mutex_lock(&f->mutex);
++			continue;
++		}
++		pthread_mutex_unlock(&f->mutex);
++
++		size_t size = 0;
++		int error = 0;
++		if (os_fseeki64(f->file, index * BLOCK_SIZE, SEEK_SET) == 0)
++			size = fread(spare, 1, BLOCK_SIZE, f->file);
++		if (size < BLOCK_SIZE && ferror(f->file))
++			error = AVERROR(EIO);
++		clearerr(f->file);
++
++		pthread_mutex_lock(&f->mutex);
++		struct block *into = &f->blocks[0];
++		for (size_t i = 1; i < BLOCK_COUNT; i++)
++			if (f->blocks[i].used < into->used)
++				into = &f->blocks[i];
++		uint8_t *old = into->data;
++		into->data = spare;
++		spare = old ? old : bmalloc(BLOCK_SIZE);
++		into->index = index;
++		into->size = size;
++		into->error = error;
++		into->used = ++f->clock;
++		os_event_signal(f->ready);
++	}
++	pthread_mutex_unlock(&f->mutex);
++	bfree(spare);
++	return NULL;
++}
++
++static int read_packet(void *opaque, uint8_t *buf, int buf_size)
++{
++	struct file_ahead *f = opaque;
++	const int64_t index = f->pos / BLOCK_SIZE;
++	const size_t offset = (size_t)(f->pos % BLOCK_SIZE);
++	bool asked_again = false;
++	int ret = AVERROR_EOF;
++
++	pthread_mutex_lock(&f->mutex);
++	if (f->current != index) {
++		f->current = index;
++		os_event_signal(f->work);
++	}
++	for (;;) {
++		struct block *b = find_block(f, index);
++		if (b && (b->error || offset >= b->size) && !asked_again) {
++			/* the end, or a failed read: asked once more (a file still being recorded grows) */
++			asked_again = true;
++			b->index = -1;
++			b->used = 0;
++			b = NULL;
++			os_event_signal(f->work);
++		}
++		if (b) {
++			b->used = ++f->clock;
++			if (b->size > offset) {
++				const size_t left = b->size - offset;
++				const size_t size = left < (size_t)buf_size ? left : (size_t)buf_size;
++				memcpy(buf, b->data + offset, size);
++				f->pos += (int64_t)size;
++				ret = (int)size;
++			} else if (b->error) {
++				ret = b->error;
++			}
++			break;
++		}
++		pthread_mutex_unlock(&f->mutex);
++		os_event_wait(f->ready);
++		pthread_mutex_lock(&f->mutex);
++	}
++	pthread_mutex_unlock(&f->mutex);
++	return ret;
++}
++
++static int64_t file_size(struct file_ahead *f)
++{
++	return os_get_file_size((const char *)(f + 1));
++}
++
++static int64_t seek(void *opaque, int64_t offset, int whence)
++{
++	struct file_ahead *f = opaque;
++	whence &= ~AVSEEK_FORCE;
++	if (whence == AVSEEK_SIZE)
++		return file_size(f);
++	if (whence == SEEK_CUR)
++		offset += f->pos;
++	else if (whence == SEEK_END)
++		offset += file_size(f);
++	if (offset < 0)
++		return AVERROR(EINVAL);
++	f->pos = offset;
++	return offset;
++}
++
++struct file_ahead *file_ahead_open(const char *path)
++{
++	if (!path || os_get_file_size(path) < MIN_FILE_SIZE)
++		return NULL;
++	FILE *file = os_fopen(path, "rb");
++	if (!file)
++		return NULL;
++	setvbuf(file, NULL, _IONBF, 0); /* whole blocks: no second copy */
++
++	const size_t length = strlen(path) + 1;
++	struct file_ahead *f = bzalloc(sizeof(*f) + length); /* the path after it */
++	memcpy(f + 1, path, length);
++	f->file = file;
++	for (size_t i = 0; i < BLOCK_COUNT; i++)
++		f->blocks[i].index = -1;
++
++	uint8_t *buffer = av_malloc(IO_BUFFER_SIZE);
++	f->io = buffer ? avio_alloc_context(buffer, IO_BUFFER_SIZE, 0, f, read_packet, NULL, seek) : NULL;
++	if (!f->io) {
++		av_free(buffer);
++		goto fail;
++	}
++	if (pthread_mutex_init(&f->mutex, NULL) != 0)
++		goto fail;
++	if (os_event_init(&f->work, OS_EVENT_TYPE_AUTO) != 0 || os_event_init(&f->ready, OS_EVENT_TYPE_AUTO) != 0 ||
++	    pthread_create(&f->thread, NULL, read_thread, f) != 0) {
++		pthread_mutex_destroy(&f->mutex);
++		goto fail;
++	}
++	return f;
++
++fail:
++	os_event_destroy(f->work);
++	os_event_destroy(f->ready);
++	if (f->io) {
++		av_freep(&f->io->buffer);
++		avio_context_free(&f->io);
++	}
++	fclose(file);
++	bfree(f);
++	return NULL;
++}
++
++AVIOContext *file_ahead_io(struct file_ahead *f)
++{
++	return f->io;
++}
++
++void file_ahead_close(struct file_ahead *f)
++{
++	if (!f)
++		return;
++	pthread_mutex_lock(&f->mutex);
++	f->stop = true;
++	pthread_mutex_unlock(&f->mutex);
++	os_event_signal(f->work);
++	pthread_join(f->thread, NULL);
++
++	os_event_destroy(f->work);
++	os_event_destroy(f->ready);
++	pthread_mutex_destroy(&f->mutex);
++	for (size_t i = 0; i < BLOCK_COUNT; i++)
++		bfree(f->blocks[i].data);
++	av_freep(&f->io->buffer);
++	avio_context_free(&f->io);
++	fclose(f->file);
++	bfree(f);
++}
+diff --git a/shared/media-playback/media-playback/file-ahead.h b/shared/media-playback/media-playback/file-ahead.h
+new file mode 100644
+index 000000000..ba038b0d1
+--- /dev/null
++++ b/shared/media-playback/media-playback/file-ahead.h
+@@ -0,0 +1,12 @@
++/* obsMix: a local file read ahead of the player, by a thread of its own (see file-ahead.c) */
++#pragma once
++
++#include <stdbool.h>
++
++struct AVIOContext;
++struct file_ahead;
++
++/* NULL: not a file this is for (small, not a plain file): FFmpeg opens it itself */
++struct file_ahead *file_ahead_open(const char *path);
++struct AVIOContext *file_ahead_io(struct file_ahead *f);
++void file_ahead_close(struct file_ahead *f);
+diff --git a/shared/media-playback/media-playback/media.c b/shared/media-playback/media-playback/media.c
+index ff8248a89..33f4f7b93 100644
+--- a/shared/media-playback/media-playback/media.c
++++ b/shared/media-playback/media-playback/media.c
+@@ -20,6 +20,7 @@
+ 
+ #include "media-playback.h"
+ #include "media.h"
++#include "file-ahead.h"
+ #include "closest-format.h"
+ 
+ #include <libavdevice/avdevice.h>
+@@ -175,7 +176,9 @@ static int mp_media_next_packet(mp_media_t *media)
+ 		pkt = av_packet_alloc();
+ 	}
+ 
++	const uint64_t read_start = os_gettime_ns();
+ 	int ret = av_read_frame(media->fmt, pkt);
++	media->spent_read += os_gettime_ns() - read_start;
+ 	if (ret < 0) {
+ 		if (ret != AVERROR_EOF && ret != AVERROR_EXIT)
+ 			blog(LOG_WARNING, "MP: av_read_frame failed: %s (%d)", av_err2str(ret), ret);
+@@ -308,10 +311,14 @@ again:
+ 		 * threading issue) */
+ 		m->obsframe.data[0] = NULL;
+ 
++		const uint64_t video_start = os_gettime_ns();
+ 		if (m->has_video && !mp_decode_frame(&m->v))
+ 			return false;
++		const uint64_t audio_start = os_gettime_ns();
++		m->spent_video += audio_start - video_start;
+ 		if (m->has_audio && !mp_decode_frame(&m->a))
+ 			return false;
++		m->spent_audio += os_gettime_ns() - audio_start;
+ 	}
+ 
+ 	if (mp_media_skip_to_seek_target(m))
+@@ -664,6 +671,7 @@ static inline bool mp_media_sleep(mp_media_t *m)
+ 				static const uint32_t timeout_ms = 200;
+ 				timeout = delta_ms > timeout_ms;
+ 				os_sleep_ms(timeout ? timeout_ms : delta_ms);
++				m->spent_sleep = os_gettime_ns() - t;
+ 			}
+ 		}
+ 	}
+@@ -747,6 +755,12 @@ static bool init_avformat(mp_media_t *m)
+ 		m->fmt->interrupt_callback.opaque = m;
+ 	}
+ 
++	if (m->is_local_file) {
++		m->ahead = file_ahead_open(m->path);
++		if (m->ahead)
++			m->fmt->pb = file_ahead_io(m->ahead);
++	}
++
+ 	int ret = avformat_open_input(&m->fmt, m->path, format, opts ? &opts : NULL);
+ 	av_dict_free(&opts);
+ 
+@@ -800,6 +814,23 @@ bool mp_media_init2(mp_media_t *m)
+ 	return true;
+ }
+ 
++/* obsMix: a frame leaving late is a gap in the sound: says which step held the thread (at most once a second) */
++static void log_late_frame(mp_media_t *m)
++{
++	const uint64_t now = os_gettime_ns();
++	if (m->is_local_file && now > m->next_ns + 40000000ULL && now > m->late_logged + 1000000000ULL) {
++		m->late_logged = now;
++		blog(LOG_INFO,
++		     "MP: frame %d ms late (reading %d, decoding picture %d of which copy %d, decoding sound %d, "
++		     "handing picture %d, handing sound %d, sleeping %d ms) '%s'",
++		     (int)((now - m->next_ns) / 1000000), (int)(m->spent_read / 1000000),
++		     (int)(m->spent_video / 1000000), (int)(m->spent_copy / 1000000), (int)(m->spent_audio / 1000000),
++		     (int)(m->spent_out_video / 1000000), (int)(m->spent_out_audio / 1000000),
++		     (int)(m->spent_sleep / 1000000), m->path);
++	}
++	m->spent_read = m->spent_video = m->spent_copy = m->spent_audio = m->spent_sleep = 0;
++}
++
+ static inline bool mp_media_thread(mp_media_t *m)
+ {
+ 	os_set_thread_name("mp_media_thread");
+@@ -893,10 +924,15 @@ static inline bool mp_media_thread(mp_media_t *m)
+ 
+ 		/* frames are ready */
+ 		if (is_active && !timeout) {
++			log_late_frame(m);
++			const uint64_t out_start = os_gettime_ns();
+ 			if (m->has_video)
+ 				mp_media_next_video(m, false);
++			const uint64_t out_audio = os_gettime_ns();
+ 			if (m->has_audio)
+ 				mp_media_next_audio(m);
++			m->spent_out_video = out_audio - out_start;
++			m->spent_out_audio = os_gettime_ns() - out_audio;
+ 
+ 			if (!mp_media_prepare_frames(m))
+ 				return false;
+@@ -1015,6 +1051,7 @@ void mp_media_free(mp_media_t *media)
+ 		av_packet_free(&media->packet_pool.array[i]);
+ 	da_free(media->packet_pool);
+ 	avformat_close_input(&media->fmt);
++	file_ahead_close(media->ahead);
+ 	pthread_mutex_destroy(&media->mutex);
+ 	os_sem_destroy(media->sem);
+ 	sws_freeContext(media->swscale);
+diff --git a/shared/media-playback/media-playback/media.h b/shared/media-playback/media-playback/media.h
+index 59f5227c3..cdda42d0e 100644
+--- a/shared/media-playback/media-playback/media.h
++++ b/shared/media-playback/media-playback/media.h
+@@ -38,8 +38,11 @@ extern "C" {
+ #pragma warning(pop)
+ #endif
+ 
++struct file_ahead;
++
+ struct mp_media {
+ 	AVFormatContext *fmt;
++	struct file_ahead *ahead; /* obsMix: a local file is read by a thread of its own */
+ 
+ 	mp_video_cb v_preload_cb;
+ 	int64_t file_start; /* obsMix: where a TS / PS file's clock starts (us); positions are from there */
+@@ -115,6 +118,9 @@ struct mp_media {
+ 	/* obsMix: the next unpause starts the timestamps at direct_start_ns, system clock (mp_media_play_at) */
+ 	bool direct_ts;
+ 	int64_t direct_start_ns;
++	/* obsMix: where the thread's time went since it last slept (ns), logged when a frame comes late */
++	uint64_t spent_read, spent_video, spent_copy, spent_audio, spent_out_video, spent_out_audio, spent_sleep;
++	uint64_t late_logged;
+ };
+ 
+ typedef struct mp_media mp_media_t;
