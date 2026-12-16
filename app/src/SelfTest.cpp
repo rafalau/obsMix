@@ -228,6 +228,12 @@ void SelfTest::start()
 		next();
 		return;
 	}
+	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("audiobuffer")) {
+		addAudioBufferChecks();
+		add(0, [this] { finish(); });
+		next();
+		return;
+	}
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("listfreeze")) {
 		addListFreezeChecks();
 		add(0, [this] { finish(); });
@@ -1782,6 +1788,7 @@ void SelfTest::start()
 		waitForNdi();
 	});
 	add(0, [] {}); // placeholder, replaced by waitForNdi's own timing
+	addAudioBufferChecks(); // last: they leave the buffering large
 	add(0, [this] { finish(); });
 
 	blog(LOG_INFO, "[selftest] start: %s | %s | %s", video1.toUtf8().constData(), video2.toUtf8().constData(),

@@ -467,3 +467,38 @@ alguns milissegundos. Soltou, tem que rodar. Avançou, voltou, não pode ter tel
   de 2 (3 de ~30 rodadas; aparecia também antes do acerto do relógio).
 - Selftest completo: 193 PASS, 0 FAIL (2 SKIP: pasta de formatos e porta MIDI).
 - Não testado: com os vídeos do usuário no Dropbox e com a carga de um show (chamadas, NVENC, chroma).
+
+## O som de tudo ficava ~1 s atrasado durante o show (2026-12-16)
+
+Reclamação: no meio do evento, a voz dos convidados da Video Call saía fora da imagem; com Delay de -800 a -920 ficava
+"quase bom", e só reiniciar resolvia. Não era a chamada: era o buffer de áudio da libobs, que atrasa **todo** o som,
+só aumenta e só volta ao normal reiniciando.
+
+**O que os logs mostram** (o mesmo em vários dias):
+1. no meio de um item, sem troca nenhuma, o player engasga por um instante e o som chega tarde: a libobs soma
+   85 a 250 ms de buffer. A causa do engasgo não foi achada;
+2. com o buffer acima de 80 ms, a List deixa de trocar com instante combinado (`timedStartsOk`), e o arquivo novo
+   entra no relógio do próprio player;
+3. o primeiro bloco de som dele era posto na linha de tempo nova sem acerto (patch 0025): horas no passado. O buffer
+   ia ao máximo, 960 ms ("audio is lagging (over by 11906420 ms)").
+
+**Correção** (patch 0028):
+- `obs_source_set_audio_late_limit`: o som do player de arquivos (Video, List, Stinger) pode atrasar até 64 ms. Além
+  disso, o trecho atrasado é descartado **só dele**; o resto continua na hora. Microfones, rede e chamada não têm
+  limite. Um Delay negativo é somado ao limite, porque ele precisa do buffer para funcionar;
+- o primeiro bloco de uma linha de tempo nova que não está no relógio do sistema é posto como primeiro bloco.
+- `MaxTimedBufferingNs` passou de 80 para 110 ms, para o limite de 64 ms não desligar a troca combinada.
+
+**Medido** (`OBSMIX_SELFTEST_ONLY=audiobuffer`; o teste trava a thread do player por 250 ms):
+
+| | antes | depois |
+|---|---|---|
+| depois do engasgo | 173 ms | 1–3 ms |
+| depois de cada troca da List | 961–964 ms | 1–3 ms |
+| trocas com um Delay de -300 ms em outra entrada | 960–962 ms | 300–302 ms |
+
+**Atenção:** Delay negativo numa entrada atrasa o som de todas as outras nesse tanto. Para acertar a chamada, usar 0.
+Não testado: um show inteiro, com convidados de verdade.
+Selftest completo: 205 checagens, 0 FAIL. `listfreeze` repetido na versão nova e na anterior, 25 vezes cada: 1 falha em cada
+uma, por 1–2 ms acima do limite. Numa rodada à parte da versão nova a imagem ficou 2,5 s parada, junto com uma parada do
+app inteiro (interface 1,1 s, 111 quadros de render perdidos); na anterior, uma vez 1,9 s no Loop. Causa não achada.

@@ -1,0 +1,141 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Wed, 16 Dec 2026 00:39:07 -0300
+Subject: [PATCH] libobs, media source: a file whose sound comes late no longer
+ delays all the sound
+
+A file player that stalled for a moment made libobs add audio buffering for every source, for good; a
+source can now have a late limit (obs_source_set_audio_late_limit), past which its own sound is dropped.
+The first block of a new timeline that is not on the system clock is placed as a first block: it landed
+hours in the past and pushed the buffering to its maximum (960 ms).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ libobs/obs-audio.c                     | 18 ++++++++++++++++--
+ libobs/obs-internal.h                  |  1 +
+ libobs/obs-source.c                    | 15 ++++++++++++++-
+ libobs/obs.h                           |  7 +++++++
+ plugins/obs-ffmpeg/obs-ffmpeg-source.c |  3 +++
+ 5 files changed, 41 insertions(+), 3 deletions(-)
+
+diff --git a/libobs/obs-audio.c b/libobs/obs-audio.c
+index eabc50d6c..d166a18f5 100644
+--- a/libobs/obs-audio.c
++++ b/libobs/obs-audio.c
+@@ -167,7 +167,7 @@ static bool ignore_audio(obs_source_t *source, size_t channels, size_t sample_ra
+ 	if (!source->audio_pending || num_floats) {
+ 		blog(LOG_WARNING,
+ 		     "Source %s audio is lagging (over by %.02f ms) "
+-		     "at max audio buffering. Restarting source audio.",
++		     "(max audio buffering, or its late limit). Restarting source audio.",
+ 		     name, (start_ts - source->audio_ts) / 1000000.);
+ 	}
+ 
+@@ -559,6 +559,19 @@ uint64_t obs_get_audio_render_ts(void)
+ 	return obs ? obs->audio.render_ts : 0;
+ }
+ 
++/* obsMix: a source with a late limit (obs_source_set_audio_late_limit) whose sound is later than it, against
++ * the block that has just come in (not the one being mixed: that one is already behind by the buffering) */
++static inline bool audio_past_late_limit(const obs_source_t *source, uint64_t newest_ts)
++{
++	if (!source->audio_late_limit_ns || source->info.audio_render)
++		return false;
++	uint64_t limit = source->audio_late_limit_ns;
++	const int64_t sync_offset = source->sync_offset;
++	if (sync_offset < 0)
++		limit += (uint64_t)-sync_offset;
++	return source->audio_ts + limit < newest_ts;
++}
++
+ bool audio_callback(void *param, uint64_t start_ts_in, uint64_t end_ts_in, uint64_t *out_ts, uint32_t mixers,
+ 		    struct audio_output_data *mixes)
+ {
+@@ -658,7 +671,8 @@ bool audio_callback(void *param, uint64_t start_ts_in, uint64_t end_ts_in, uint6
+ 
+ 		/* if a source has gone backward in time and we can no
+ 		 * longer buffer, drop some or all of its audio */
+-		if (audio_buffering_maxed(audio) && source->audio_ts != 0 && source->audio_ts < ts.start) {
++		if (source->audio_ts != 0 && source->audio_ts < ts.start &&
++		    (audio_buffering_maxed(audio) || audio_past_late_limit(source, start_ts_in))) {
+ 			if (source->info.audio_render) {
+ 				blog(LOG_DEBUG,
+ 				     "render audio source %s timestamp has "
+diff --git a/libobs/obs-internal.h b/libobs/obs-internal.h
+index 42147b7eb..783a6da5a 100644
+--- a/libobs/obs-internal.h
++++ b/libobs/obs-internal.h
+@@ -893,6 +893,7 @@ struct obs_source {
+ 	/* obsMix: an audio source that only carries a mix to a device (its data comes from the mix
+ 	 * itself): never a reason to add audio buffering */
+ 	bool audio_not_buffering;
++	uint64_t audio_late_limit_ns; /* obsMix: see obs_source_set_audio_late_limit */
+ 
+ 	/* async video data */
+ 	gs_texture_t *async_textures[MAX_AV_PLANES];
+diff --git a/libobs/obs-source.c b/libobs/obs-source.c
+index dffba3cfe..bff5e9a58 100644
+--- a/libobs/obs-source.c
++++ b/libobs/obs-source.c
+@@ -1605,8 +1605,14 @@ static void source_output_audio_data(obs_source_t *source, const struct audio_da
+ 	/* obsMix: a new timeline (obs_source_resync_async_media): this block goes at its own time, not
+ 	 * glued to where the previous one ended */
+ 	const bool resync = os_atomic_set_bool(&source->audio_resync, false);
+-	if (resync)
++	if (resync) {
+ 		source->next_audio_ts_min = 0;
++		/* stamped on the media's own clock after all (not the system's): place it as a first block.
++		 * Left as it came, with no adjustment from the previous timeline, it landed far in the
++		 * past and pushed the audio buffering of everything to its maximum (960 ms) for good */
++		if (!using_direct_ts)
++			source->timing_set = false;
++	}
+ 
+ 	if (!source->timing_set) {
+ 		reset_audio_timing(source, in.timestamp, os_time);
+@@ -5688,6 +5694,13 @@ void obs_source_set_audio_not_buffering(obs_source_t *source, bool not_buffering
+ 	source->audio_not_buffering = not_buffering;
+ }
+ 
++void obs_source_set_audio_late_limit(obs_source_t *source, uint32_t ms)
++{
++	if (!obs_source_valid(source, "obs_source_set_audio_late_limit"))
++		return;
++	source->audio_late_limit_ns = (uint64_t)ms * 1000000ULL;
++}
++
+ void obs_source_set_async_unbuffered(obs_source_t *source, bool unbuffered)
+ {
+ 	if (!obs_source_valid(source, "obs_source_set_async_unbuffered"))
+diff --git a/libobs/obs.h b/libobs/obs.h
+index 9518c4462..96141b9f3 100644
+--- a/libobs/obs.h
++++ b/libobs/obs.h
+@@ -1569,6 +1569,13 @@ EXPORT void obs_source_set_async_unbuffered(obs_source_t *source, bool unbuffere
+ /* obsMix: the source's audio is left out of the audio buffering (a source fed from the mix itself,
+  * playing it to a device: one tick behind by nature, it would push the buffering up to its maximum) */
+ EXPORT void obs_source_set_audio_not_buffering(obs_source_t *source, bool not_buffering);
++
++/**
++ * obsMix: how late this source's sound may come. Within it libobs adds audio buffering as usual; later
++ * sound is dropped instead of delaying every other source for good. A negative sync offset is allowed on
++ * top of it. 0 (default) = no limit.
++ */
++EXPORT void obs_source_set_audio_late_limit(obs_source_t *source, uint32_t ms);
+ EXPORT bool obs_source_async_unbuffered(const obs_source_t *source);
+ 
+ /** Used to decouple audio from video so that audio doesn't attempt to sync up
+diff --git a/plugins/obs-ffmpeg/obs-ffmpeg-source.c b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+index b90e86e00..0e72d0dea 100644
+--- a/plugins/obs-ffmpeg/obs-ffmpeg-source.c
++++ b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+@@ -776,6 +776,9 @@ static void ffmpeg_source_update(void *data, obs_data_t *settings)
+ 	s->buffering_mb = (int)obs_data_get_int(settings, "buffering_mb");
+ 	s->speed_percent = speed_percent;
+ 	s->is_local_file = is_local_file;
++	/* obsMix: a file player that stalls for a moment loses that bit of sound; it does not delay the
++	 * sound of everything else from then on (64 ms: 3 blocks of the mix, its normal jitter fits) */
++	obs_source_set_audio_late_limit(s->source, is_local_file ? 64 : 0);
+ 	s->seekable = obs_data_get_bool(settings, "seekable");
+ 	s->ffmpeg_options = ffmpeg_options ? bstrdup(ffmpeg_options) : NULL;
+ 	s->is_stinger = is_stinger;

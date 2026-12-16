@@ -294,6 +294,7 @@ target_sources(
     src/SelfTestCaption.cpp
     src/SelfTestTransitions.cpp
     src/SelfTestListTransition.cpp
+    src/SelfTestAudioBuffer.cpp
     src/SelfTestAssets.cpp
     src/Ptz.hpp
     src/PtzManager.hpp

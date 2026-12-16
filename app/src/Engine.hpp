@@ -1074,7 +1074,7 @@ private:
 	// A List's prepared switch is timed only while libobs's audio buffering is small:
 	// with a large one (a source with bad timestamps makes libobs add up to ~1 s) the timed sound
 	// lands off the mix; the settling hold is used instead.
-	static constexpr uint64_t MaxTimedBufferingNs = 80000000ULL;
+	static constexpr uint64_t MaxTimedBufferingNs = 110000000ULL; // over a file player's late limit (64 ms) + a mix block
 	void setNextListFile(Input *input, obs_data_t *media, int afterIndex);
 	void goingOnAir(Input *input);
 	void restartForAir(Input *input); // "Automatically Restart with Transition"

@@ -97,6 +97,7 @@ private:
 	QByteArray freezeLast;
 	void addCutToAirChecks();
 	void addListTransitionChecks(); // SelfTestListTransition.cpp: Fade / Stinger between items
+	void addAudioBufferChecks();    // SelfTestAudioBuffer.cpp: a stalled player and List changes never delay all the sound
 	void addTriggerChecks();         // SelfTestShortcuts.cpp (docs/35)
 	void addShortcutChecks();        // SelfTestShortcuts.cpp         // SelfTestListSwitch.cpp
 	Input *cutInput = nullptr;
