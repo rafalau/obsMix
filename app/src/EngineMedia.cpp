@@ -344,8 +344,11 @@ void Engine::restart(Input *input)
 		return;
 	}
 	if (input && input->type == InputType::List) {
-		// Restart on a List goes back to the first item.
-		listGoTo(input, firstEnabledItem(input), isPlaying(input));
+		// Only the current item, from its start (Auto First is what goes back to the first one). A change
+		// to another item still on its way is given up.
+		const bool current = input->listIndex >= 0 && input->listIndex < int(input->list.size());
+		cancelListTransition(input);
+		switchListItem(input, current ? input->listIndex : firstEnabledItem(input), isPlaying(input));
 		return;
 	}
 	if (input && input->isMedia()) {

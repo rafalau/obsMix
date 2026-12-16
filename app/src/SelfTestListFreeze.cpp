@@ -148,4 +148,42 @@ void SelfTest::addListFreezeChecks()
 			engine->removeInput(freezeList);
 		freezeList = nullptr;
 	});
+	// Restart: the current item again, not the first of the List (Loop on, Auto Next off), playing and paused.
+	add(0, [this] {
+		freezeList = engine->addListInput(QStringLiteral("selftest list restart"), {files[0], files[1]});
+		if (!freezeList)
+			return;
+		engine->setLooping(freezeList, true);
+		engine->setListAutoNext(freezeList, false);
+		engine->cutDirect(freezeList);
+		engine->listGoTo(freezeList, 1, true);
+	});
+	for (int paused = 0; paused < 2; paused++) {
+		add(3000, [this, paused] {
+			if (!freezeList)
+				return;
+			if (paused)
+				engine->togglePlay(freezeList);
+		});
+		add(500, [this] {
+			if (!freezeList)
+				return;
+			restartFrom = obs_source_media_get_time(freezeList->source);
+			engine->restart(freezeList);
+		});
+		add(1000, [this, paused] {
+			const qint64 t = freezeList ? obs_source_media_get_time(freezeList->source) : -1;
+			const int item = freezeList ? freezeList->listIndex : -1;
+			const bool playing = freezeList && engine->isPlaying(freezeList);
+			check(paused ? QStringLiteral("List: Restart pausado recomeca o video atual, pausado")
+				     : QStringLiteral("List: Restart recomeca so o video atual"),
+			      item == 1 && playing == !paused && restartFrom > 1500 && t >= 0 && t < (paused ? 200 : 1500),
+			      QStringLiteral("item %1 (was 2), from %2 ms to %3 ms a second later, playing %4")
+				      .arg(item + 1).arg(restartFrom).arg(t).arg(playing));
+			if (paused && freezeList) {
+				engine->removeInput(freezeList);
+				freezeList = nullptr;
+			}
+		});
+	}
 }

@@ -91,6 +91,7 @@ private:
 	void startFreezeSampler(Input *input);
 	qint64 stopFreezeSampler();
 	Input *freezeList = nullptr;
+	qint64 restartFrom = 0; // the time of a List before its Restart
 	class QTimer *freezeSampler = nullptr;
 	QElapsedTimer freezeClock;
 	qint64 freezeLongest = 0, freezeRunStart = -1;

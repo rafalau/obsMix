@@ -18,7 +18,8 @@ A entrada **List** é uma única entrada com vários arquivos tocados em sequên
   - **Add** (ou arrastar arquivos do Explorer para o painel), **Edit** (renomeia só o nome mostrado, o arquivo não muda), **Remove** (precisa sobrar pelo menos um item ativo), **Shuffle**, **Export** (salva `.m3u`), **▲ ▼** para reordenar.
   - Caixa de seleção em cada item: desmarcado = pulado. Item atual em verde com ▶. **Duplo clique** toca o item.
   - Coluna **Duração** (lida do arquivo com FFmpeg, em segundo plano) e, embaixo, **Tempo restante da lista** (a partir da posição atual, só itens ativos).
-- **⏮ ⏭** dos monitores vão para o item anterior/próximo. **Restart** volta ao primeiro item ativo.
+- **⏮ ⏭** dos monitores vão para o item anterior/próximo. **Restart** recomeça só o item atual, do início ou do Mark In
+  (até 2026-12-16 voltava ao primeiro da lista; para isso há o Auto First e o duplo clique).
 - O nome mostra o item atual: "List - video2.mp4" (bloco, cabeçalho dos monitores).
 
 ## Troca de item: Cut, Fade ou Stinger (2026-12-15)
