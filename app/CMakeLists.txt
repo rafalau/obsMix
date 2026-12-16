@@ -120,6 +120,10 @@ target_sources(
     src/EngineTitleTime.cpp
     src/InputSettingsColour.cpp
     src/InputSettingsWidgets.hpp
+    src/EngineWipe.cpp
+    src/WipeDeckWindow.cpp
+    src/WipeDeckWindow.hpp
+    src/SelfTestWipe.cpp
     src/AssetsWindow.cpp
     src/AssetsWindow.hpp
     src/OpenPresetDialog.cpp

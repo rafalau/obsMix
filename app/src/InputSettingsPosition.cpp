@@ -37,37 +37,6 @@ using namespace SettingsWidgets;
 
 namespace {
 
-constexpr QSize LayoutIconSize(80, 45);
-
-// A layout drawn as boxes on the output (16:9), numbered like the layers.
-QIcon layoutIcon(const LayerLayout &layout)
-{
-	const QSize size = LayoutIconSize;
-	QPixmap pm(size * 2);
-	pm.setDevicePixelRatio(2);
-	pm.fill(QColor(0x3A, 0x44, 0x50)); // the output (the main picture)
-	QPainter p(&pm);
-	p.setRenderHint(QPainter::Antialiasing);
-	static const QColor colours[] = {QColor(0x8B, 0x6C, 0xFF), QColor(0xE0, 0x4F, 0x4F), QColor(0x3F, 0xB9, 0x6B),
-					 QColor(0xC9, 0x8A, 0x1E), QColor(0x2F, 0x86, 0xD6), QColor(0xD0, 0x55, 0x9A),
-					 QColor(0x2A, 0x9D, 0x96), QColor(0xD9, 0x6B, 0x2B), QColor(0x6E, 0x9E, 0x1F)};
-	QFont f = p.font();
-	f.setPixelSize(9);
-	f.setBold(true);
-	p.setFont(f);
-	for (size_t i = 0; i < layout.layers.size(); i++) {
-		const Placement &l = layout.layers[i];
-		const QRectF part = placementBox(l);
-		const QRectF box(part.x() * size.width(), part.y() * size.height(), part.width() * size.width(),
-				 part.height() * size.height());
-		p.setPen(l.border ? QPen(Qt::white, 1) : Qt::NoPen);
-		p.setBrush(colours[i % std::size(colours)]);
-		p.drawRoundedRect(box, l.border ? 2 : 0, l.border ? 2 : 0);
-		p.setPen(Qt::white);
-		p.drawText(box, Qt::AlignCenter, QString::number(i + 1));
-	}
-	return QIcon(pm);
-}
 
 } // namespace
 

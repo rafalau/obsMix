@@ -163,6 +163,7 @@ struct Asset {
 	QString name;     // the file name until the operator renames it
 	int folderId = 0; // AssetFolder (0 = top level)
 	bool video = false;
+	bool deck = false; // made by the Wipe Deck: goes with the last input that shows it (docs/45)
 	OBSSourceAutoRelease source; // media player (looping) or still image
 };
 
@@ -720,6 +721,15 @@ public:
 	int assetNumber(const Asset *asset) const; // 1-based position (saved in the layers)
 	QStringList assetUsers(const Asset *asset) const; // names of the inputs that show it
 	bool isAssetOnAir(const Asset *asset) const;
+
+	// Wipe Deck (EngineWipe.cpp, docs/45): the project's videos to make wipes with. addWipe makes a new
+	// input showing 2 to 8 of them at once, each on a layer in its window of the layout, in a loop.
+	static constexpr int WipeMin = 2, WipeMax = 8;
+	static bool isVideoFile(const QString &path);
+	const QStringList &wipeDeck() const { return deckFiles; }
+	void addToWipeDeck(const QStringList &paths);      // videos only, each once
+	void removeFromWipeDeck(const QStringList &paths); // the wipes already made stay
+	Input *addWipe(const QStringList &paths, const std::vector<Placement> &windows);
 	// Moves an input to another number (1 = first).
 	void moveInput(Input *input, int number);
 	// "Clone": a new input with the same source and settings, right after this one.
@@ -989,6 +999,7 @@ signals:
 	void inputAboutToBeRemoved(Input *input);
 	void inputsChanged();
 	void assetsChanged();
+	void wipeDeckChanged();
 	void listChanged(Input *input); // items, options or durations of a List changed
 	void frameStatsReset(); // resetFrameStats(): the counters shown start again
 	// Something a trigger can follow happened to the input (InputTrigger::event names); InputTriggers runs them.
@@ -1027,6 +1038,9 @@ private:
 	void playAsset(Asset *asset);
 	void assetMaybeIdle(Asset *asset); // pause and rewind unless still on air
 	void assetsToJson(QJsonObject &project) const;
+	void wipeDeckToJson(QJsonObject &project) const;
+	void loadWipeDeck(const QJsonObject &project);
+	QStringList deckFiles; // the Wipe Deck
 	void loadAssets(const QJsonObject &project, QStringList *missingFiles);
 	void assetsTouched(); // assetsChanged + autosave, or later at the end of a batch
 	int assetBatch = 0;

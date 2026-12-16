@@ -90,14 +90,16 @@ template<typename Visit> QJsonObject walk(QJsonObject project, Visit visit)
 	}
 	project["inputs"] = inputs;
 
-	QJsonArray assets = project["assets"].toArray();
-	for (int i = 0; i < assets.size(); i++) {
-		QJsonObject a = assets[i].toObject();
-		a["path"] = visit(a["path"].toString(), false);
-		assets[i] = a;
+	for (const QString &key : {QStringLiteral("assets"), QStringLiteral("wipeDeck")}) {
+		QJsonArray list = project[key].toArray();
+		for (int i = 0; i < list.size(); i++) {
+			QJsonObject a = list[i].toObject();
+			a["path"] = visit(a["path"].toString(), false);
+			list[i] = a;
+		}
+		if (project.contains(key))
+			project[key] = list;
 	}
-	if (project.contains("assets"))
-		project["assets"] = assets;
 
 	QJsonArray sources = project["dataSources"].toArray();
 	for (int i = 0; i < sources.size(); i++) {

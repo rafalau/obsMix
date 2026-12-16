@@ -11,6 +11,7 @@
 #include "SrtStatsWindow.hpp"
 #include "UpdateWindow.hpp"
 #include "Updater.hpp"
+#include "WipeDeckWindow.hpp"
 
 #include "AddInputDialog.hpp"
 #include "AssetsWindow.hpp"
@@ -1159,6 +1160,15 @@ QWidget *MainWindow::buildBottomBar()
 	l->addSpacing(22);
 	l->addWidget(assets);
 	connect(assets, &QPushButton::clicked, this, [this] { AssetsWindow::showWindow(engine, this); });
+
+	// Wipe Deck (docs/45): pick 2 to 8 videos, get an input with them side by side.
+	auto *wipeDeck = labelButton(tr("Wipe Deck"), 86);
+	l->addSpacing(6);
+	l->addWidget(wipeDeck);
+	connect(wipeDeck, &QPushButton::clicked, this, [this] {
+		connect(WipeDeckWindow::showWindow(engine, this), &WipeDeckWindow::created, this, &MainWindow::putInShownCategory,
+			Qt::UniqueConnection);
+	});
 
 	l->addStretch();
 

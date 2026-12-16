@@ -183,6 +183,10 @@ transparente.
   que falharam, por a câmera de teste não ter iniciado, passaram repetidas no grupo `rtsp`). **Falta**: escolher a cor pela
   janela de cores e uma chamada de verdade com o celular em pé.
 
+## Mais layouts prontos (2026-12-16)
+
+Para o Wipe Deck (docs/45), são 31: entraram três em tela cheia, quatro com espaço e em tela cheia, cinco (3) e oito (3).
+
 ## Mais layouts prontos (2026-12-08)
 
 ⚙ do input > Layers > **Layouts**: 27 novos, além dos 6 que já existiam. São 9 de duas janelas (uma grande e uma menor),

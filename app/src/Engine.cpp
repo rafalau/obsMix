@@ -594,10 +594,13 @@ void Engine::removeInput(Input *input)
 	}
 
 	// Its asset layers stop playing unless another composition on air shows them.
+	std::vector<int> deckAssets;
 	for (Layer &l : input->layers) {
 		Asset *asset = l.assetId ? findAsset(l.assetId) : nullptr;
 		l.assetId = 0;
 		assetMaybeIdle(asset);
+		if (asset && asset->deck)
+			deckAssets.push_back(asset->id);
 	}
 
 	delete input->listTimer;
@@ -620,6 +623,10 @@ void Engine::removeInput(Input *input)
 			break;
 		}
 	}
+	// A wipe's videos close with the last input that shows them.
+	for (int id : deckAssets)
+		if (Asset *asset = findAsset(id); asset && assetUsers(asset).isEmpty())
+			removeAsset(asset);
 
 	emit inputsChanged();
 	emit stateChanged();

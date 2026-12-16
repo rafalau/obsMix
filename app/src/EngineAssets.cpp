@@ -33,6 +33,11 @@ bool byName(const QString &a, const QString &b)
 
 } // namespace
 
+bool Engine::isVideoFile(const QString &path)
+{
+	return AssetVideoTypes.contains(QFileInfo(path).suffix().toLower());
+}
+
 bool Engine::isAssetFile(const QString &path)
 {
 	const QString ext = QFileInfo(path).suffix().toLower();
@@ -380,6 +385,8 @@ void Engine::assetsToJson(QJsonObject &project) const
 			o["name"] = asset->name;
 		if (asset->folderId)
 			o["folder"] = folderNumber[asset->folderId];
+		if (asset->deck)
+			o["deck"] = true;
 		assets.append(o);
 	}
 	if (!folders.isEmpty())
@@ -410,6 +417,8 @@ void Engine::loadAssets(const QJsonObject &project, QStringList *missingFiles)
 		Asset *asset = addAsset(path, folder >= 1 && folder <= int(folderIds.size()) ? folderIds[size_t(folder - 1)] : 0);
 		if (asset && o.contains("name"))
 			asset->name = o["name"].toString();
+		if (asset)
+			asset->deck = o["deck"].toBool();
 	}
 	endAssetBatch();
 }
