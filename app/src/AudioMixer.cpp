@@ -155,15 +155,6 @@ void FaderMeter::mouseMoveEvent(QMouseEvent *event)
 		setFromY(int(event->position().y()));
 }
 
-void FaderMeter::mouseDoubleClickEvent(QMouseEvent *)
-{
-	if (!handle)
-		return;
-	val = 1.0f;
-	update();
-	emit valueChanged(val);
-}
-
 void FaderMeter::wheelEvent(QWheelEvent *event)
 {
 	if (!handle || !wheel) {

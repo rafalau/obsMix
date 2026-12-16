@@ -22,7 +22,8 @@ struct Input;
 
 using LevelSource = std::function<std::pair<float, float>()>; // peak dBFS left/right
 
-// Channel fader: dB scale, stereo peak meter with hold, and a draggable cap.
+// Channel fader: dB scale, stereo peak meter with hold, and a draggable cap. A double click does nothing more
+// than a click (it used to go to 100 %: done by accident on air, it was very loud).
 // With the cap hidden it is just a meter (used in the audio settings dialog).
 class FaderMeter : public QWidget {
 	Q_OBJECT
@@ -44,7 +45,6 @@ protected:
 	void paintEvent(QPaintEvent *event) override;
 	void mousePressEvent(QMouseEvent *event) override;
 	void mouseMoveEvent(QMouseEvent *event) override;
-	void mouseDoubleClickEvent(QMouseEvent *event) override;
 	void wheelEvent(QWheelEvent *event) override;
 
 private:

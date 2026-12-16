@@ -4,6 +4,7 @@
 #include "SelfTest.hpp"
 
 #include "AppWindow.hpp"
+#include "AudioMixer.hpp"
 #include "CallManager.hpp"
 #include "Engine.hpp"
 #include "MainWindow.hpp"
@@ -11,11 +12,13 @@
 
 #include <QApplication>
 #include <QDialog>
+#include <QMouseEvent>
 #include <QPoint>
 #include <QPointer>
 #include <QTimer>
 #include <QWindow>
 
+#include <algorithm>
 #include <memory>
 
 #ifdef _WIN32
@@ -49,6 +52,23 @@ void SelfTest::addWindowChecks()
 		bool questionFree = false, questionGone = false;
 	};
 	auto st = std::make_shared<State>();
+	// A double click on a volume fader never takes it up (it used to go to 100 %).
+	add(0, [this] {
+		FaderMeter fader;
+		fader.resize(46, 212);
+		fader.setValue(0.3f);
+		float loudest = 0.0f;
+		connect(&fader, &FaderMeter::valueChanged, &fader, [&loudest](float v) { loudest = std::max(loudest, v); });
+		const QPointF cap(23, 205 - 0.3 * 200);
+		for (QEvent::Type type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease, QEvent::MouseButtonDblClick, QEvent::MouseButtonRelease}) {
+			QMouseEvent click(type, cap, fader.mapToGlobal(cap), Qt::LeftButton,
+					  type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+			QApplication::sendEvent(&fader, &click);
+		}
+		check(QStringLiteral("mixer: duplo clique no volume nao sobe para 100 %"), fader.value() < 0.35f && loudest < 0.35f,
+		      QStringLiteral("at 30 %, after a double click on its cap %1 %, loudest sent %2 %")
+			      .arg(qRound(fader.value() * 100)).arg(qRound(loudest * 100)));
+	});
 	add(0, [this, st] {
 		for (QWidget *w : QApplication::topLevelWidgets())
 			if (auto *m = qobject_cast<MainWindow *>(w))

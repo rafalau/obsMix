@@ -61,6 +61,7 @@ Feito no obsMix (2026-11-12, `InputTile.cpp`):
 - Abas verticais **OUTPUTS** e **INPUTS**.
 - Canais de saída: **Master** e os barramentos (aqui: B), cada um com ⚙, S (solo), i, mute, fader com medidor e botão de fone.
 - Canais de entrada (ex.: CALL, VINHETA, TRILHAS): número + nome, pan, ⚙, S, → (roteamento), mute, fader com medidor, e botões de barramento **M** (Master) e **A–G**.
+- Duplo clique no volume não faz nada além do clique (até 2026-12-16 levava a 100 %: sem querer, no ar, ficava alto demais).
 
 ## Paleta (amostrada do screenshot)
 
