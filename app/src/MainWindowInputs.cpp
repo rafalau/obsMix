@@ -26,6 +26,7 @@
 #include "PtzPositions.hpp"
 #include "TitleEditor.hpp"
 #include "PhotosWindow.hpp"
+#include "WipeDeckWindow.hpp"
 #include "RaffleWindow.hpp"
 #include "SlidesWeb.hpp"
 #include "BrowserInteract.hpp"
@@ -667,6 +668,12 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 		raffleReset = menu.addAction(tr("Reset Raffle"));
 		menu.addSeparator();
 	}
+	// A wipe of the Wipe Deck: its videos can be changed (docs/45).
+	QAction *editWipe = nullptr;
+	if (engine->isWipe(input)) {
+		editWipe = menu.addAction(tr("Edit Wipe"));
+		menu.addSeparator();
+	}
 	QAction *titleEditor = nullptr, *titleReload = nullptr;
 	QList<QHash<QString, QString>> titlePresets;
 	if (input->type == InputType::Title) {
@@ -762,6 +769,8 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 		engine->setShowSpeed(input, !input->showSpeed);
 	} else if (slideShow && chosen == slideShow) {
 		PhotosWindow::showFor(engine, input, this);
+	} else if (editWipe && chosen == editWipe) {
+		WipeDeckWindow::editWipe(engine, input, this);
 	} else if (raffleWindow && chosen == raffleWindow) {
 		RaffleWindow::showFor(engine, input, this);
 	} else if (raffleDraw && chosen == raffleDraw) {

@@ -739,6 +739,11 @@ public:
 	void addToWipeDeck(const QStringList &paths);      // videos only, each once
 	void removeFromWipeDeck(const QStringList &paths); // the wipes already made stay
 	Input *addWipe(const QStringList &paths, const std::vector<Placement> &windows, const WipeOptions &options = {});
+	bool isWipe(const Input *input) const;       // made by the Wipe Deck (a Colour input showing deck videos)
+	QStringList wipeVideos(const Input *wipe) const; // its windows' videos, in order
+	WipeOptions wipeOptions(const Input *wipe) const;
+	// Edit Wipe: other videos (2 to 8) in the same input. `windows` null keeps each window where it is (same number).
+	bool updateWipe(Input *wipe, const QStringList &paths, const std::vector<Placement> *windows, const WipeOptions &options);
 	// Moves an input to another number (1 = first).
 	void moveInput(Input *input, int number);
 	// "Clone": a new input with the same source and settings, right after this one.
@@ -1050,6 +1055,7 @@ private:
 	void wipeDeckToJson(QJsonObject &project) const;
 	void loadWipeDeck(const QJsonObject &project);
 	QStringList deckFiles; // the Wipe Deck
+	Asset *wipeAsset(const QString &path); // a deck video's Asset, opened once for every wipe
 	void loadAssets(const QJsonObject &project, QStringList *missingFiles);
 	void assetsTouched(); // assetsChanged + autosave, or later at the end of a batch
 	int assetBatch = 0;

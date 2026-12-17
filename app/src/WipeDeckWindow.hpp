@@ -6,6 +6,7 @@
 class Engine;
 class QDragEnterEvent;
 class QDropEvent;
+class QHideEvent;
 class QLabel;
 class QCheckBox;
 class QComboBox;
@@ -28,10 +29,14 @@ class WipeDeckWindow : public QDialog {
 public:
 	WipeDeckWindow(Engine *engine, QWidget *parent = nullptr);
 	static WipeDeckWindow *showWindow(Engine *engine, QWidget *parent);
+	// Edit Wipe (the input's menu): the same window with that wipe's videos picked; Apply changes them in it.
+	static WipeDeckWindow *editWipe(Engine *engine, Input *wipe, QWidget *parent);
+	void startEdit(Input *wipe);
+	void stopEdit();
 
 	void addPaths(const QStringList &paths); // videos, and folders with their videos (read on a worker thread)
 	void toggle(const QString &path);        // picks it (from the deck or a List), or lets it go
-	Input *create();
+	Input *create(); // or, editing, applies (the wipe); closes the window
 	void showList(const Input *list);        // its videos as the tiles (nullptr: the deck); its active one picked first
 	int tileCount() const;
 	void setFilter(const QString &text);     // only the videos whose name has it
@@ -46,6 +51,7 @@ signals:
 protected:
 	void dragEnterEvent(QDragEnterEvent *event) override;
 	void dropEvent(QDropEvent *event) override;
+	void hideEvent(QHideEvent *event) override;
 
 private:
 	void refill();
@@ -72,6 +78,9 @@ private:
 	QCheckBox *captionsBox = nullptr;
 	QCheckBox *borderBox = nullptr;
 	QString lastLists;
+	int editing = 0;            // the wipe being edited (its input id), 0 = making new ones
+	QStringList editVideos;     // its videos when the edit began
+	bool layoutChosen = false;  // a layout clicked while editing: the windows move to it
 	QStringList picked;
 	int layoutsFor = -1; // how many videos the layouts shown are for
 

@@ -14,6 +14,7 @@
 #include <QJsonArray>
 #include <QPointer>
 
+#include <algorithm>
 #include <memory>
 
 namespace {
@@ -222,6 +223,46 @@ void SelfTest::addWipeChecks()
 			const bool inOrder = fromList && fromList->path == files[1] && fromDeck && fromDeck->path == st->paths[0];
 			const int opened = int(engine->assets().size() - st->assetsBefore); // both videos
 			const bool onBackground = background && background == st->background;
+			// Edit Wipe: its videos come picked; one swapped and one more (3: the windows take a layout), then
+			// one swapped again with the same number (a window moved by hand stays where it is).
+			const int id = st->mixed->id;
+			const Asset *gone = fromDeck;
+			engine->addToWipeDeck(st->paths);
+			auto *edit = new WipeDeckWindow(engine);
+			edit->startEdit(st->mixed);
+			const bool prefilled = edit->picks() == QStringList{files[1], st->paths[0]};
+			edit->toggle(st->paths[0]);
+			edit->toggle(st->paths[5]);
+			edit->toggle(st->paths[6]);
+			const bool applied = edit->create() == st->mixed;
+			const QStringList three = engine->wipeVideos(st->mixed);
+			const bool closed = std::none_of(engine->assets().begin(), engine->assets().end(), [gone](const auto &a) { return a.get() == gone; });
+			Placement moved = engine->placement(st->mixed, Input::layerSlot(3));
+			moved.panX = 0.37;
+			engine->setPlacement(st->mixed, Input::layerSlot(3), moved);
+			edit->startEdit(st->mixed);
+			edit->toggle(st->paths[6]);
+			edit->toggle(st->paths[7]);
+			edit->create();
+			const bool kept = engine->placement(st->mixed, Input::layerSlot(3)).panX == 0.37;
+			const QStringList after = engine->wipeVideos(st->mixed);
+			const QString renamed = st->mixed->name;
+			delete edit;
+			check(QStringLiteral("wipe deck: Edit Wipe troca e inclui videos no mesmo input"),
+			      prefilled && applied && engine->findInput(id) == st->mixed &&
+				      three == QStringList{files[1], st->paths[5], st->paths[6]} && closed && kept &&
+				      after == QStringList{files[1], st->paths[5], st->paths[7]} &&
+				      engine->layerAsset(st->mixed, Input::layerSlot(0)) == st->background && renamed.endsWith(QLatin1String("obsmix-wipe-8")),
+			      QStringLiteral("picked from the wipe %1, applied %2, videos %3 then %4; the one taken out closed %5; a window moved "
+					     "by hand kept %6; background kept %7; name '%8'")
+				      .arg(prefilled)
+				      .arg(applied)
+				      .arg(three.size())
+				      .arg(after.size())
+				      .arg(closed)
+				      .arg(kept)
+				      .arg(engine->layerAsset(st->mixed, Input::layerSlot(0)) == st->background)
+				      .arg(renamed));
 			engine->removeInput(st->mixed);
 			const bool listStays = engine->findInput(st->list->id) == st->list &&
 					       engine->findAsset(st->background->id) == st->background; // and the background

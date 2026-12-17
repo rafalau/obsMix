@@ -13,6 +13,7 @@
 #include <QDragEnterEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QHideEvent>
 #include <QHBoxLayout>
 #include <QHash>
 #include <QLabel>
@@ -318,6 +319,7 @@ WipeDeckWindow::WipeDeckWindow(Engine *engine_, QWidget *parent) : QDialog(paren
 	connect(captionsBox, &QCheckBox::toggled, this, [](bool on) { QSettings().setValue(CaptionsKey, on); });
 	connect(borderBox, &QCheckBox::toggled, this, [](bool on) { QSettings().setValue(BorderKey, on); });
 	connect(tiles, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) { toggle(item->data(PathRole).toString()); });
+	connect(layouts, &QListWidget::itemClicked, this, [this] { layoutChosen = true; });
 	connect(layouts, &QListWidget::currentItemChanged, this, [this](QListWidgetItem *item) {
 		if (item)
 			QSettings().setValue(layoutKey(layoutsFor), item->data(PathRole).toString());
@@ -326,6 +328,8 @@ WipeDeckWindow::WipeDeckWindow(Engine *engine_, QWidget *parent) : QDialog(paren
 	connect(close, &QPushButton::clicked, this, &QDialog::close);
 	connect(engine, &Engine::wipeDeckChanged, this, &WipeDeckWindow::refill);
 	connect(engine, &Engine::inputsChanged, this, [this] {
+		if (editing && !engine->findInput(editing))
+			stopEdit(); // the wipe was removed
 		if (listsNow() != lastLists)
 			fillSources();
 		fillBackgrounds();
@@ -340,8 +344,58 @@ WipeDeckWindow *WipeDeckWindow::showWindow(Engine *engine, QWidget *parent)
 		window = new WipeDeckWindow(engine, parent);
 		window->setAttribute(Qt::WA_DeleteOnClose);
 	}
+	window->stopEdit();
 	AppWindow::show(window);
 	return window;
+}
+
+WipeDeckWindow *WipeDeckWindow::editWipe(Engine *engine, Input *wipe, QWidget *parent)
+{
+	WipeDeckWindow *window = showWindow(engine, parent);
+	window->startEdit(wipe);
+	return window;
+}
+
+void WipeDeckWindow::startEdit(Input *wipe)
+{
+	if (!engine->isWipe(wipe))
+		return;
+	editing = wipe->id;
+	editVideos = engine->wipeVideos(wipe);
+	layoutChosen = false;
+	picked = editVideos;
+	setOptions(engine->wipeOptions(wipe));
+	setWindowTitle(tr("Edit Wipe: %1").arg(wipe->name));
+	createButton->setText(tr("Apply"));
+	showPicked();
+}
+
+void WipeDeckWindow::stopEdit()
+{
+	if (!editing)
+		return;
+	editing = 0;
+	editVideos.clear();
+	picked.clear();
+	setWindowTitle(tr("Wipe Deck"));
+	createButton->setText(tr("Create"));
+	{
+		// Back to the operator's own choices for new ones.
+		const QSettings s;
+		const QSignalBlocker b1(captionsBox), b2(borderBox);
+		captionsBox->setChecked(s.value(CaptionsKey, false).toBool());
+		borderBox->setChecked(s.value(BorderKey, false).toBool());
+	}
+	backgroundBox->clear();
+	fillBackgrounds();
+	showPicked();
+}
+
+void WipeDeckWindow::hideEvent(QHideEvent *event)
+{
+	if (!event->spontaneous()) // closed (a minimised window keeps editing)
+		stopEdit();
+	QDialog::hideEvent(event);
 }
 
 namespace {
@@ -477,7 +531,7 @@ QStringList WipeDeckWindow::shownVideos() const
 
 bool WipeDeckWindow::known(const QString &path) const
 {
-	if (engine->wipeDeck().contains(path))
+	if (engine->wipeDeck().contains(path) || editVideos.contains(path))
 		return true;
 	for (const auto &in : engine->inputs())
 		if (in->type == InputType::List && listVideos(in.get()).contains(path))
@@ -587,13 +641,22 @@ Input *WipeDeckWindow::create()
 		options.backgroundAsset = chosen.mid(1).toInt();
 	options.captions = captionsBox->isChecked();
 	options.border = borderBox->isChecked();
+	if (editing) {
+		// The windows stay where they are (moved by hand, too) unless their number changed or a layout was clicked.
+		Input *wipe = engine->findInput(editing);
+		const bool move = picked.size() != editVideos.size() || layoutChosen;
+		if (!wipe || (move && !layout) || !engine->updateWipe(wipe, picked, move ? &layout->layers : nullptr, options))
+			return nullptr;
+		close();
+		return wipe;
+	}
 	Input *input = layout ? engine->addWipe(picked, layout->layers, options) : nullptr;
 	if (!input)
 		return nullptr;
 	emit created(input);
 	picked.clear(); // ready for the next one
 	showPicked();
-	info->setText(tr("Created: input %1, %2").arg(engine->numberText(input), input->name));
+	close(); // straight back to the show
 	return input;
 }
 

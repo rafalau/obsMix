@@ -19,7 +19,15 @@ Botão **Wipe Deck** embaixo, ao lado de Assets.
    é aberto, economiza memória; None = transparente), **Layer
    captions** (Show Caption em cada janela) e **Border** (preta, 65 % transparente, 5 px, para fora). Ficam
    guardados para o próximo.
-5. **Create**: o input novo leva o nome dos vídeos ("A + B") e entra na aba aberta. A escolha é limpa para o próximo.
+5. **Create**: o input novo leva o nome dos vídeos ("A + B"), entra na aba aberta e a janela fecha.
+
+## Edit Wipe (2026-12-17)
+
+No menu do input (botão direito), só nos wipes: **Edit Wipe** abre a mesma janela com os vídeos dele já escolhidos,
+na ordem, e o fundo, legendas e borda dele. Trocar, tirar ou incluir vídeos e **Apply** muda o mesmo input
+(`Engine::updateWipe`). Com o mesmo número de vídeos e nenhum modelo clicado, cada janela fica onde está (ajustes
+feitos à mão em Layers ficam); com outro número, ou um modelo clicado, as janelas vão para o modelo. O nome acompanha os
+vídeos, se não foi trocado à mão. Os vídeos que saem e nenhum wipe mostra mais fecham.
 
 **Remove from Deck** tira da janela os vídeos escolhidos; os wipes já criados com eles continuam.
 
@@ -43,6 +51,6 @@ preciso criar List nova para isso, e o wipe não depende da List depois de criad
 
 `OBSMIX_SELFTEST_ONLY=wipe`: ordem do clique, um vídeo só é recusado, loop no ar, criar um de 8 com outro no ar, 8 janelas
 com imagem, projeto salvo e reaberto, apagar fecha os vídeos, todos os layouts no lugar; um vídeo de uma List (o ativo, já escolhido; o filtro deixa 1 de 2) + um do
-deck com um Asset do projeto de fundo (fica ao apagar o wipe), legendas e borda; Reset esvazia o deck e o wipe criado fica.
+deck com um Asset do projeto de fundo (fica ao apagar o wipe), legendas e borda; Reset esvazia o deck e o wipe criado fica; Edit Wipe troca e inclui vídeos no mesmo input, uma janela movida à mão fica.
 
 Não testado: arrastar do Explorer, pasta de rede, 8 vídeos 4K ao mesmo tempo, Linux.
