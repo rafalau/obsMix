@@ -39,6 +39,8 @@ public:
 	Input *create(); // or, editing, applies (the wipe); closes the window
 	void showList(const Input *list);        // its videos as the tiles (nullptr: the deck); its active one picked first
 	int tileCount() const;
+	void setView(int view); // 0 large icons, 1 small icons, 2 list (only this window: the saved choice stays)
+	int currentView() const;
 	int shownListId() const; // the List whose videos are shown (0: the deck)
 	void setFilter(const QString &text);     // only the videos whose name has it
 	int visibleTiles() const;
@@ -66,6 +68,7 @@ private:
 	bool known(const QString &path) const; // in the deck or a List
 	void sourceChosen();                    // the box on top changed
 	void applyFilter();
+	void applyView();
 
 	Engine *engine;
 	QListWidget *tiles = nullptr;
@@ -75,6 +78,8 @@ private:
 	QPushButton *removeButton = nullptr;
 	QComboBox *sourceBox = nullptr;
 	QLineEdit *filterEdit = nullptr;
+	QComboBox *viewBox = nullptr;
+	int viewMode = 0;
 	QComboBox *backgroundBox = nullptr;
 	QCheckBox *captionsBox = nullptr;
 	QCheckBox *borderBox = nullptr;

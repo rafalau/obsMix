@@ -187,7 +187,11 @@ void SelfTest::addWipeChecks()
 		st->second = new WipeDeckWindow(engine);
 		st->second->setOptions(options);
 		st->second->showList(st->list); // its active video (the first) comes picked
-		st->listTiles = st->second->tileCount();
+		st->second->setView(2); // as a list, then small icons: the same videos and picks
+		const bool asList = st->second->currentView() == 2 && st->second->tileCount() == 2;
+		st->second->setView(1);
+		st->listTiles = asList && st->second->tileCount() == 2 && st->second->picks().size() == 1 ? st->second->tileCount() : -1;
+		st->second->setView(0);
 		st->activeFirst = st->second->picks() == QStringList{files[1]};
 		st->second->setFilter(QStringLiteral("WIPE 4"));
 		st->filtered = st->second->visibleTiles();

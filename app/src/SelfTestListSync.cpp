@@ -55,9 +55,12 @@ void SelfTest::addListSyncChecks()
 		}
 		st->list = engine->addListInput(QStringLiteral("obsmix-sync"), first, false);
 		engine->setListFolder(st->list, st->folder, true);
-		engine->cutDirect(st->list);
 		st->window = new WipeDeckWindow(engine);
 		st->window->showList(st->list);
+	});
+	add(1500, [this, st] {
+		if (st->list)
+			engine->cutDirect(st->list); // once its first item is open
 	});
 	add(2500, [this, st] {
 		if (!st->list)

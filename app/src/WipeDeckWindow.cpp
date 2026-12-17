@@ -45,12 +45,13 @@ QPushButton#create:disabled { background: #2A2E38; border-color: #343945; }
 QLabel, QCheckBox { color: #E7EAF0; background: transparent; }
 QLineEdit#filter { background: #1A2027; color: #E7EAF0; border: 1px solid #4A5163; border-radius: 6px; padding: 4px 8px;
 	min-height: 22px; }
-QComboBox#source, QComboBox#background { background: #2A2E38; color: #FFFFFF; border: 1px solid #4A5163; border-radius: 6px; padding: 4px 10px;
+QComboBox#source, QComboBox#background, QComboBox#view { background: #2A2E38; color: #FFFFFF; border: 1px solid #4A5163; border-radius: 6px; padding: 4px 10px;
 	min-width: 240px; min-height: 22px; }
-QComboBox#source QAbstractItemView, QComboBox#background QAbstractItemView { background: #2A2E38; color: #FFFFFF; selection-background-color: #6B4FE0;
+QComboBox#source QAbstractItemView, QComboBox#background QAbstractItemView, QComboBox#view QAbstractItemView { background: #2A2E38; color: #FFFFFF; selection-background-color: #6B4FE0;
 	border: 1px solid #4A5163; outline: none; }
-QComboBox#source QAbstractItemView::item, QComboBox#background QAbstractItemView::item { color: #FFFFFF; background: #2A2E38; min-height: 26px; padding: 0 8px; }
-QComboBox#source QAbstractItemView::item:selected, QComboBox#background QAbstractItemView::item:selected { background: #6B4FE0; }
+QComboBox#source QAbstractItemView::item, QComboBox#background QAbstractItemView::item, QComboBox#view QAbstractItemView::item { color: #FFFFFF; background: #2A2E38; min-height: 26px; padding: 0 8px; }
+QComboBox#source QAbstractItemView::item:selected, QComboBox#background QAbstractItemView::item:selected, QComboBox#view QAbstractItemView::item:selected { background: #6B4FE0; }
+QComboBox#view { min-width: 110px; }
 QListWidget { background: #1F2228; color: #E7EAF0; border: 1px solid #343945; outline: none; }
 QListWidget#layouts::item { border: 2px solid transparent; }
 QListWidget#layouts::item:selected { border: 2px solid #8B6CFF; background: #3A2F6B; }
@@ -60,6 +61,7 @@ constexpr const char *FolderKey = "wipedeck/folder";
 constexpr const char *BackgroundKey = "wipedeck/background";
 constexpr const char *CaptionsKey = "wipedeck/captions";
 constexpr const char *BorderKey = "wipedeck/border";
+constexpr const char *ViewKey = "wipedeck/view";
 constexpr QSize Picture(192, 108);
 constexpr QSize Tile(208, 146);
 constexpr int PathRole = Qt::UserRole;
@@ -75,62 +77,110 @@ QHash<QString, QImage> &pictures()
 	return cache;
 }
 
+// How the tiles are shown (the box on top): big pictures, small ones, or a list with a small picture by each name.
+enum View { LargeIcons, SmallIcons, ListView };
+
+QSize pictureSize(int view)
+{
+	return view == LargeIcons ? Picture : view == SmallIcons ? QSize(112, 63) : QSize(64, 36);
+}
+
+QSize tileSize(int view)
+{
+	return view == LargeIcons ? Tile : view == SmallIcons ? QSize(126, 98) : QSize(0, 46);
+}
+
 class TileDelegate : public QStyledItemDelegate {
 public:
-	using QStyledItemDelegate::QStyledItemDelegate;
-	QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override { return Tile; }
+	TileDelegate(QListView *view_, const int *mode_) : QStyledItemDelegate(view_), view(view_), mode(mode_) {}
+	QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override
+	{
+		// A list row is as wide as the window.
+		return *mode == ListView ? QSize(std::max(200, view->viewport()->width() - 4), tileSize(ListView).height())
+					 : tileSize(*mode);
+	}
 	void paint(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const override
 	{
+		const bool list = *mode == ListView, small = *mode == SmallIcons;
 		const int order = index.data(OrderRole).toInt();
-		const QRect box = option.rect.adjusted(3, 3, -3, -3);
+		const QRect box = list ? option.rect.adjusted(2, 1, -2, -1) : option.rect.adjusted(3, 3, -3, -3);
+		const QSize picture = pictureSize(*mode);
 		p->save();
 		p->setRenderHint(QPainter::Antialiasing);
 		p->setRenderHint(QPainter::SmoothPixmapTransform);
 		const bool over = option.state & QStyle::State_MouseOver;
-		p->setPen(order ? QPen(QColor(0x8B, 0x6C, 0xFF), 3) : QPen(over ? QColor(0x6B, 0x75, 0x80) : QColor(0x34, 0x39, 0x45), 1));
+		p->setPen(order ? QPen(QColor(0x8B, 0x6C, 0xFF), list ? 2 : 3) : QPen(over ? QColor(0x6B, 0x75, 0x80) : QColor(0x34, 0x39, 0x45), 1));
 		p->setBrush(order ? QColor(0x3A, 0x2F, 0x6B) : QColor(0x2A, 0x2E, 0x38));
-		p->drawRoundedRect(box, 6, 6);
-		const QRect frame(box.x() + (box.width() - Picture.width()) / 2, box.y() + 5, Picture.width(), Picture.height());
+		p->drawRoundedRect(box, list ? 4 : 6, list ? 4 : 6);
+		// The badge (number picked) sits on the picture's left, the NOW tag on its right (a list: at the row's end).
+		const int badgeSize = list ? 26 : small ? 22 : 30;
+		const QRect frame = list ? QRect(box.x() + 6 + badgeSize + 6, box.y() + (box.height() - picture.height()) / 2, picture.width(), picture.height())
+					 : QRect(box.x() + (box.width() - picture.width()) / 2, box.y() + 5, picture.width(), picture.height());
 		p->fillRect(frame, Qt::black);
 		const auto found = pictures().constFind(index.data(PathRole).toString());
 		const bool read = found != pictures().constEnd();
-		if (found != pictures().constEnd() && !found->isNull()) {
+		if (read && !found->isNull()) {
 			QRect at(QPoint(), found->size().scaled(frame.size(), Qt::KeepAspectRatio));
 			at.moveCenter(frame.center());
 			p->drawImage(at, *found);
-		} else {
+		} else if (!list) {
+			QFont f = option.font;
+			if (small)
+				f.setPixelSize(11);
+			p->setFont(f);
 			p->setPen(QColor(0x9A, 0xA3, 0xB2));
 			p->drawText(frame, Qt::AlignCenter, read ? WipeDeckWindow::tr("No picture") : WipeDeckWindow::tr("Loading..."));
+			p->setFont(option.font);
 		}
-		const QRect name(box.x() + 6, frame.bottom() + 3, box.width() - 12, box.bottom() - frame.bottom() - 5);
+		const bool active = index.data(ActiveRole).toBool();
+		QFont tagFont = option.font;
+		tagFont.setPixelSize(small ? 10 : 11);
+		tagFont.setBold(true);
+		const QSize tagSize = small ? QSize(32, 15) : QSize(38, 18);
 		p->setPen(Qt::white);
-		p->drawText(name, Qt::AlignCenter, option.fontMetrics.elidedText(index.data(Qt::DisplayRole).toString(), Qt::ElideMiddle, name.width()));
-		if (index.data(ActiveRole).toBool()) {
+		if (list) {
+			const int right = box.right() - (active ? tagSize.width() + 12 : 8);
+			const QRect name(frame.right() + 12, box.y(), right - frame.right() - 12, box.height());
+			p->drawText(name, Qt::AlignVCenter | Qt::AlignLeft,
+				    option.fontMetrics.elidedText(index.data(Qt::DisplayRole).toString(), Qt::ElideMiddle, name.width()));
+		} else {
 			QFont f = option.font;
-			f.setPixelSize(11);
-			f.setBold(true);
-			const QRect tag(frame.right() - 44, frame.y() + 6, 38, 18);
+			if (small)
+				f.setPixelSize(11);
+			p->setFont(f);
+			const QRect name(box.x() + 4, frame.bottom() + 3, box.width() - 8, box.bottom() - frame.bottom() - 5);
+			p->drawText(name, Qt::AlignCenter, QFontMetrics(f).elidedText(index.data(Qt::DisplayRole).toString(), Qt::ElideMiddle, name.width()));
+			p->setFont(option.font);
+		}
+		if (active) {
+			const QRect tag = list ? QRect(QPoint(box.right() - tagSize.width() - 8, box.center().y() - tagSize.height() / 2), tagSize)
+					       : QRect(QPoint(frame.right() - tagSize.width() - 4, frame.y() + 4), tagSize);
 			p->setPen(Qt::NoPen);
 			p->setBrush(QColor(0xD9, 0x3A, 0x3A));
 			p->drawRoundedRect(tag, 4, 4);
 			p->setPen(Qt::white);
-			p->setFont(f);
+			p->setFont(tagFont);
 			p->drawText(tag, Qt::AlignCenter, WipeDeckWindow::tr("NOW"));
 			p->setFont(option.font);
 		}
 		if (order) {
-			const QRect badge(frame.x() + 6, frame.y() + 6, 30, 30);
+			const QRect badge = list ? QRect(box.x() + 6, box.center().y() - badgeSize / 2, badgeSize, badgeSize)
+						 : QRect(frame.x() + 4, frame.y() + 4, badgeSize, badgeSize);
 			p->setPen(QPen(Qt::white, 2));
 			p->setBrush(QColor(0x6B, 0x4F, 0xE0));
 			p->drawEllipse(badge);
 			QFont f = option.font;
-			f.setPixelSize(17);
+			f.setPixelSize(list ? 14 : small ? 13 : 17);
 			f.setBold(true);
 			p->setFont(f);
 			p->drawText(badge, Qt::AlignCenter, QString::number(order));
 		}
 		p->restore();
 	}
+
+private:
+	QListView *view;
+	const int *mode;
 };
 
 // The layout first offered for a number of videos: whole pictures, side by side.
@@ -191,8 +241,16 @@ WipeDeckWindow::WipeDeckWindow(Engine *engine_, QWidget *parent) : QDialog(paren
 	filterEdit->setObjectName("filter");
 	filterEdit->setPlaceholderText(tr("Type to filter"));
 	filterEdit->setClearButtonEnabled(true);
-	filterEdit->setFixedWidth(220);
+	filterEdit->setFixedWidth(190);
 	toolbar->addWidget(filterEdit);
+	viewBox = new QComboBox(this);
+	viewBox->setObjectName("view");
+	viewBox->setFixedWidth(150);
+	viewBox->addItem(tr("Large Icons"), int(LargeIcons));
+	viewBox->addItem(tr("Small Icons"), int(SmallIcons));
+	viewBox->addItem(tr("List"), int(ListView));
+	viewBox->setCurrentIndex(std::clamp(QSettings().value(ViewKey, int(LargeIcons)).toInt(), 0, 2));
+	toolbar->addWidget(viewBox);
 	toolbar->addSpacing(12);
 	auto *addVideos = new QPushButton(tr("Add Videos..."), this);
 	auto *addFolder = new QPushButton(tr("Add Folder..."), this);
@@ -214,7 +272,8 @@ WipeDeckWindow::WipeDeckWindow(Engine *engine_, QWidget *parent) : QDialog(paren
 	tiles->setAcceptDrops(false); // dropped files go to the window
 	tiles->viewport()->setAcceptDrops(false);
 	tiles->setMouseTracking(true);
-	tiles->setItemDelegate(new TileDelegate(tiles));
+	tiles->setItemDelegate(new TileDelegate(tiles, &viewMode));
+	applyView();
 	outer->addWidget(tiles, 1);
 
 	layouts = new QListWidget(this);
@@ -311,6 +370,10 @@ WipeDeckWindow::WipeDeckWindow(Engine *engine_, QWidget *parent) : QDialog(paren
 	connect(reset, &QPushButton::clicked, this, &WipeDeckWindow::reset);
 	connect(sourceBox, &QComboBox::activated, this, &WipeDeckWindow::sourceChosen);
 	connect(filterEdit, &QLineEdit::textChanged, this, &WipeDeckWindow::applyFilter);
+	connect(viewBox, &QComboBox::activated, this, [this] {
+		QSettings().setValue(ViewKey, viewBox->currentData().toInt());
+		applyView();
+	});
 	connect(backgroundBox, &QComboBox::activated, this, [this] {
 		// Kept by its name too: the numbers belong to the project open now.
 		QSettings().setValue(BackgroundKey, QStringList{backgroundBox->currentData().toString(), backgroundBox->currentText()});
@@ -583,6 +646,34 @@ void WipeDeckWindow::refill()
 	}
 	applyFilter(); // also showPicked()
 	nextPicture();
+}
+
+void WipeDeckWindow::applyView()
+{
+	viewMode = viewBox->currentData().toInt();
+	const bool list = viewMode == ListView;
+	tiles->setViewMode(list ? QListView::ListMode : QListView::IconMode);
+	// setViewMode puts back its own movement, flow and wrapping.
+	tiles->setMovement(QListView::Static);
+	tiles->setFlow(list ? QListView::TopToBottom : QListView::LeftToRight);
+	tiles->setWrapping(!list);
+	tiles->setResizeMode(QListView::Adjust);
+	tiles->setUniformItemSizes(!list);
+	tiles->setSpacing(list ? 1 : 0);
+	tiles->setGridSize(list ? QSize() : tileSize(viewMode));
+	tiles->doItemsLayout();
+	tiles->viewport()->update();
+}
+
+int WipeDeckWindow::currentView() const
+{
+	return viewMode;
+}
+
+void WipeDeckWindow::setView(int view)
+{
+	viewBox->setCurrentIndex(std::clamp(view, 0, 2));
+	applyView();
 }
 
 void WipeDeckWindow::nextPicture()

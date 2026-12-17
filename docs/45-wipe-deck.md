@@ -11,7 +11,9 @@ Botão **Wipe Deck** embaixo, ao lado de Assets.
    Ou escolher uma List do projeto em **Videos from**: as janelinhas viram os vídeos dela. Dá para escolher vídeos de
    várias Lists e do deck no mesmo wipe (a escolha fica ao trocar). O vídeo ativo da List (etiqueta NOW, o que está
    na tela nela) já vem escolhido como 1 se nada estava escolhido. O campo **Type to filter** mostra só os vídeos com
-   todas as palavras digitadas no nome (sem diferença de maiúsculas e acentos); as miniaturas deles são lidas primeiro. **Reset** esvazia o deck e a escolha para puxar
+   todas as palavras digitadas no nome (sem diferença de maiúsculas e acentos); as miniaturas deles são lidas primeiro.
+   Ao lado, a visualização: **Large Icons**, **Small Icons** ou **List** (uma linha por vídeo, miniatura pequena); fica
+   guardada. **Reset** esvazia o deck e a escolha para puxar
    outra pasta ou List; os wipes já criados ficam.
 2. Clicar nos vídeos na ordem em que devem aparecer: cada um mostra o seu número. Clicar de novo tira.
 3. Embaixo aparecem os modelos para aquela quantidade. O último usado em cada quantidade volta escolhido.
