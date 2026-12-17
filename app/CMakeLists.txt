@@ -121,9 +121,11 @@ target_sources(
     src/InputSettingsColour.cpp
     src/InputSettingsWidgets.hpp
     src/EngineWipe.cpp
+    src/EngineListSync.cpp
     src/WipeDeckWindow.cpp
     src/WipeDeckWindow.hpp
     src/SelfTestWipe.cpp
+    src/SelfTestListSync.cpp
     src/AssetsWindow.cpp
     src/AssetsWindow.hpp
     src/OpenPresetDialog.cpp

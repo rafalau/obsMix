@@ -207,6 +207,14 @@ QJsonObject Engine::inputJson(const Input *in) const
 		o["autoNext"] = in->listAutoNext;
 		o["autoFirst"] = in->listAutoFirst;
 		o["interlaced"] = in->listInterlaced;
+		if (!in->listFolder.isEmpty()) {
+			o["folder"] = in->listFolder;
+			o["sync"] = in->listSync;
+			QJsonArray seen;
+			for (const QString &name : in->listSyncSeen)
+				seen.append(name);
+			o["syncSeen"] = seen;
+		}
 		o["imageSeconds"] = in->imageSeconds;
 		if (in->listTransition != ListTransition::Cut)
 			o["itemTransition"] = in->listTransition == ListTransition::Fade ? "Fade" : "Stinger";
@@ -371,6 +379,13 @@ Input *Engine::inputFromJson(const QJsonObject &o, QStringList *missingFiles)
 					applyMediaMarks(in);
 			} else if (!items.empty()) {
 				setListItems(in, std::move(items)); // all off: kept off, the List shows nothing
+			}
+			// Folder sync: what arrived in the folder while obsMix was closed comes in on the first round.
+			if (o.contains("folder")) {
+				in->listFolder = o["folder"].toString();
+				for (const QJsonValue &name : o["syncSeen"].toArray())
+					in->listSyncSeen.insert(name.toString());
+				setListSync(in, o["sync"].toBool(true));
 			}
 		}
 	} else {

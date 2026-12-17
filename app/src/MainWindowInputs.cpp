@@ -404,9 +404,11 @@ void MainWindow::dropEvent(QDropEvent *event)
 				for (const Dropped &d : *dropped) {
 					if (d.files.isEmpty())
 						self->addFile(d.path);
-					else // a folder comes in as a List, in the open tab too
-						self->putInShownCategory(
-							self->engine->addListInput(QFileInfo(d.path).fileName(), d.files));
+					else { // a folder comes in as a List that follows the folder, in the open tab too
+						Input *list = self->engine->addListInput(QFileInfo(d.path).fileName(), d.files);
+						self->engine->setListFolder(list, d.path, true);
+						self->putInShownCategory(list);
+					}
 				}
 				if (ignored)
 					self->showNotice(tr("%n dropped item(s) skipped: no video, picture or sound in them", nullptr, ignored));
@@ -623,7 +625,7 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 		});
 	};
 	// A List shows its items first, then Edit Items.
-	QAction *editList = nullptr;
+	QAction *editList = nullptr, *syncFolder = nullptr;
 	if (input->type == InputType::List) {
 		QStringList titles;
 		std::vector<bool> enabled;
@@ -642,6 +644,12 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 		}
 		addItems(titles, input->listIndex, enabled, times);
 		editList = menu.addAction(tr("Edit Items"));
+		if (!input->listFolder.isEmpty()) {
+			// Made from a folder: new files in it come in by themselves (docs/07).
+			syncFolder = menu.addAction(tr("Sync with Folder"));
+			syncFolder->setCheckable(true);
+			syncFolder->setChecked(input->listSync);
+		}
 		menu.addSeparator();
 	}
 	// A Photos input lists its photos, then its own actions.
@@ -769,6 +777,8 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 		engine->setShowSpeed(input, !input->showSpeed);
 	} else if (slideShow && chosen == slideShow) {
 		PhotosWindow::showFor(engine, input, this);
+	} else if (syncFolder && chosen == syncFolder) {
+		engine->setListSync(input, syncFolder->isChecked());
 	} else if (editWipe && chosen == editWipe) {
 		WipeDeckWindow::editWipe(engine, input, this);
 	} else if (raffleWindow && chosen == raffleWindow) {

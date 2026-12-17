@@ -327,6 +327,10 @@ WipeDeckWindow::WipeDeckWindow(Engine *engine_, QWidget *parent) : QDialog(paren
 	connect(createButton, &QPushButton::clicked, this, [this] { create(); });
 	connect(close, &QPushButton::clicked, this, &QDialog::close);
 	connect(engine, &Engine::wipeDeckChanged, this, &WipeDeckWindow::refill);
+	connect(engine, &Engine::listChanged, this, [this] {
+		if (listsNow() != lastLists) // a List's videos changed (a synced folder, an edit)
+			fillSources();
+	});
 	connect(engine, &Engine::inputsChanged, this, [this] {
 		if (editing && !engine->findInput(editing))
 			stopEdit(); // the wipe was removed

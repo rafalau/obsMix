@@ -8,8 +8,10 @@
 #include "Ndi.hpp"
 #include "Omt.hpp"
 
+#include <QApplication>
 #include <QButtonGroup>
 #include <QCheckBox>
+#include <QCollator>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QDir>
@@ -38,6 +40,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <thread>
 
 namespace {
 
@@ -419,10 +422,12 @@ QWidget *AddInputDialog::listPage()
 	l->addWidget(files, 1);
 	auto *row = new QHBoxLayout;
 	auto *add = new QPushButton(tr("Add"), w);
+	auto *addFolder = new QPushButton(tr("Add Folder..."), w);
 	auto *remove = new QPushButton(tr("Remove"), w);
 	auto *clear = new QPushButton(tr("Clear"), w);
 	auto *shuffle = new QPushButton(tr("Shuffle"), w);
 	row->addWidget(add);
+	row->addWidget(addFolder);
 	row->addWidget(remove);
 	row->addWidget(clear);
 	row->addStretch(1);
@@ -430,8 +435,59 @@ QWidget *AddInputDialog::listPage()
 	l->addLayout(row);
 	auto *inMixer = audioInMixerBox(w);
 	l->addWidget(inMixer);
+	auto *syncNote = new QLabel(w);
+	syncNote->setWordWrap(true);
+	syncNote->hide();
+	l->addWidget(syncNote);
+	// A folder alone: the List follows it (new files come in by themselves). Files picked one by one: no.
+	struct Source {
+		QString folder;
+		bool loose = false; // files added one by one too
+	};
+	auto source = std::make_shared<Source>();
+	auto showSync = [source, syncNote] {
+		const bool sync = !source->folder.isEmpty() && !source->loose;
+		syncNote->setText(sync ? tr("Sync with Folder: new files in %1 come into the List by themselves.")
+					       .arg(QDir::toNativeSeparators(source->folder))
+				       : QString());
+		syncNote->setVisible(sync);
+	};
+	connect(addFolder, &QPushButton::clicked, w, [this, files, source, showSync] {
+		const QString folder = QFileDialog::getExistingDirectory(this, tr("Add a folder to the List"),
+									 QSettings().value("addInput/listFolder").toString());
+		if (folder.isEmpty())
+			return;
+		QSettings().setValue("addInput/listFolder", folder);
+		if (source->folder.isEmpty() && files->count() == 0)
+			source->folder = folder;
+		else
+			source->loose = true; // a second folder or files already there: a fixed List
+		showSync();
+		// Read on a worker thread (a network folder may be slow).
+		QPointer<QListWidget> view(files);
+		std::thread([view, folder] {
+			QStringList found;
+			for (const QFileInfo &entry : QDir(folder).entryInfoList(QDir::Files))
+				if (Engine::isListFile(entry.fileName()))
+					found << entry.absoluteFilePath();
+			QCollator order;
+			order.setNumericMode(true);
+			order.setCaseSensitivity(Qt::CaseInsensitive);
+			std::sort(found.begin(), found.end(), [&order](const QString &x, const QString &y) {
+				return order.compare(QFileInfo(x).fileName(), QFileInfo(y).fileName()) < 0;
+			});
+			QMetaObject::invokeMethod(
+				qApp,
+				[view, found] {
+					if (view)
+						for (const QString &file : found)
+							view->addItem(QDir::toNativeSeparators(file));
+				},
+				Qt::QueuedConnection);
+		}).detach();
+	});
 
-	connect(add, &QPushButton::clicked, w, [this, files] {
+	connect(add, &QPushButton::clicked, w, [this, files, source, showSync] {
 		const QStringList chosen = QFileDialog::getOpenFileNames(
 			this, tr("Adicionar à List"), QString(),
 			tr("Vídeos, áudios, imagens e listas (*.mp4 *.m4v *.mov *.mkv *.avi *.wmv *.flv *.webm *.ts *.mts "
@@ -440,9 +496,17 @@ QWidget *AddInputDialog::listPage()
 			   "*.tiff);;Todos (*)"));
 		for (const QString &file : chosen)
 			files->addItem(QDir::toNativeSeparators(file));
+		if (!chosen.isEmpty()) {
+			source->loose = true;
+			showSync();
+		}
 	});
 	connect(remove, &QPushButton::clicked, w, [files] { qDeleteAll(files->selectedItems()); });
-	connect(clear, &QPushButton::clicked, files, &QListWidget::clear);
+	connect(clear, &QPushButton::clicked, w, [files, source, showSync] {
+		files->clear();
+		*source = Source();
+		showSync();
+	});
 	connect(shuffle, &QPushButton::clicked, w, [files] {
 		QStringList all;
 		for (int i = 0; i < files->count(); i++)
@@ -452,14 +516,17 @@ QWidget *AddInputDialog::listPage()
 		files->addItems(all);
 	});
 
-	makers[List] = [this, files, inMixer](QString *problem) -> Input * {
+	makers[List] = [this, files, inMixer, source](QString *problem) -> Input * {
 		QStringList all;
 		for (int i = 0; i < files->count(); i++)
 			all << QDir::fromNativeSeparators(files->item(i)->text());
+		const bool sync = !source->folder.isEmpty() && !source->loose;
 		// No files is fine: an empty List (black) whose items are added later in the List panel.
-		Input *in = engine->addListInput(tr("List"), all, inMixer->isChecked());
+		Input *in = engine->addListInput(sync ? QFileInfo(source->folder).fileName() : tr("List"), all, inMixer->isChecked());
 		if (!in)
 			*problem = tr("Não foi possível criar a List.");
+		else if (sync)
+			engine->setListFolder(in, source->folder, true);
 		return in;
 	};
 	return w;

@@ -348,6 +348,12 @@ struct Input {
 	int listFadePolls = 0;       // waiting for the old picture to be kept
 	bool listShowsImage = false; // listImage is on screen, not the player
 	bool listInterlaced = false; // per-list interlaced flag (stored; not used by the renderer)
+	// Folder sync (EngineListSync.cpp, docs/07): a List made from a folder takes the files that arrive in it.
+	QString listFolder;                // the folder it was made from (empty: files picked one by one)
+	bool listSync = false;
+	QSet<QString> listSyncSeen;        // the folder's file names already taken (or taken out by hand: not again)
+	QHash<QString, QPair<qint64, qint64>> listSyncPending; // new files: size and time when last seen
+	bool listSyncScanning = false;
 	int imageSeconds = 10;       // how long an image in the list stays before the next item
 	bool listPlaying = false;
 	OBSSourceAutoRelease listImage;     // obsMix still-image source on screen for image items
@@ -829,6 +835,11 @@ public:
 	void setListAutoFirst(Input *input, bool on);
 	void setListImageSeconds(Input *input, int seconds); // how long an image item stays (default 10)
 	void setListInterlaced(Input *input, bool on);
+	// Folder sync: on, a new file in the folder goes to the end of the List once it is whole (copied), and a file
+	// deleted from it leaves the List (not the one on screen). Read every few seconds on a worker thread.
+	void setListFolder(Input *input, const QString &folder, bool sync = true);
+	void setListSync(Input *input, bool on);
+	void scanListFolderNow(Input *input); // without waiting for the next round (tests)
 	void listGoTo(Input *input, int index, bool play); // with the List's transition when it plays
 	void setListTransition(Input *input, ListTransition transition, int fadeMs, const StingerSettings &stinger);
 	void listNext(Input *input);
@@ -1187,6 +1198,10 @@ private:
 	void applyDataSource(DataSource *source); // its bound title fields take the new values
 	// Cleared when the engine is destroyed, so background work (duration probes) stops reporting.
 	std::shared_ptr<std::atomic<bool>> engineAlive = std::make_shared<std::atomic<bool>>(true);
+	QTimer *listSyncTimer = nullptr; // the synced Lists' folders are read on each tick
+	void syncListFolders();
+	void applyListScan(int inputId, bool reached, const QStringList &present, const QStringList &ready,
+			   const QList<qint64> &durations, const QHash<QString, QPair<qint64, qint64>> &pending);
 
 	std::vector<std::unique_ptr<Input>> inputList;
 	std::vector<std::unique_ptr<Asset>> assetList;

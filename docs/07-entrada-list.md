@@ -535,3 +535,23 @@ conta como linha de tempo nova. Uma imagem segura por mais de 200 ms vai para o 
 Selftest completo: 207 checagens, 0 FAIL; 40 formatos, 0 FAIL (antes do patch 0030); `listmotion` 12 vezes e `listfreeze`
 15 vezes, 0 FAIL.
 Não testado: Linux, disco de rede, disco USB, um show inteiro.
+
+## List que acompanha a pasta (Sync with Folder, 2026-12-17)
+
+Pedido: uma List feita de uma pasta recebe sozinha os vídeos que chegam nela; escolhendo vídeos soltos, não.
+
+- **Liga sozinha** quando a List nasce de uma pasta: pasta arrastada para o obsMix, ou **Add Folder...** em Add
+  Input > List (uma pasta só, sem arquivos soltos; a janela avisa embaixo). Com **Add** (arquivos) ou duas pastas, a
+  List fica fixa.
+- **Desligar/ligar**: botão direito na List > **Sync with Folder** (só aparece nas Lists feitas de pasta).
+- `EngineListSync.cpp`: a pasta é lida a cada 3 s numa thread própria (pasta de rede também; nada de disco na thread
+  da interface). Um arquivo novo entra **no fim**, em ordem de nome, só quando está **inteiro**: tamanho e hora iguais
+  entre duas leituras, nenhum programa com ele aberto para escrita (cópia em andamento) e a duração legível. Só
+  acrescentar no fim não mexe no que está na tela; se o próximo item mudou, o player abre o novo próximo antes.
+- Apagado da pasta: sai da List (o item na tela fica até deixar de ser o atual). Tirado da List à mão: não volta.
+  Pasta fora de alcance (rede caiu): nada muda.
+- Projeto: `"folder"`, `"sync"`, `"syncSeen"` (nomes já tomados). Ao abrir, o que chegou com o obsMix fechado entra.
+- O Wipe Deck acompanha (os vídeos da List aparecem lá).
+- Teste: `OBSMIX_SELFTEST_ONLY=listsync` (também no completo): com a List no ar, cópia entra no fim e o vídeo segue;
+  arquivo sendo escrito só entra inteiro; tirado à mão não volta; apagado sai; Sync desligado não recebe; o Wipe Deck
+  mostra o novo.

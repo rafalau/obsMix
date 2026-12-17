@@ -308,6 +308,12 @@ void SelfTest::start()
 		next();
 		return;
 	}
+	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("listsync")) {
+		addListSyncChecks();
+		add(0, [this] { finish(); });
+		next();
+		return;
+	}
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("wipe")) {
 		addWipeChecks();
 		addLayoutChecks();
@@ -828,6 +834,7 @@ void SelfTest::start()
 	addListEmptyChecks();
 	addVideoEndRestartChecks();
 	addWipeChecks();
+	addListSyncChecks();
 	addAssetReloadChecks();
 	addCaptionChecks();
 	addLayoutChecks();
