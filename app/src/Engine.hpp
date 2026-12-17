@@ -167,6 +167,20 @@ struct Asset {
 	OBSSourceAutoRelease source; // media player (looping) or still image
 };
 
+// Wipe Deck (docs/45): one window of a wipe, a video of the deck (opened as an Asset) or an input of the
+// project (a List) shown as it is, with no player of its own.
+struct WipePick {
+	QString path;
+	struct Input *input = nullptr;
+};
+
+// Wipe Deck: what goes with the windows.
+struct WipeOptions {
+	QString background;    // a picture (or video) on layer 0, under the windows; empty = transparent
+	bool captions = false; // Show Caption on every window
+	bool border = false;   // black, 55 % transparent, 10 px, outside
+};
+
 // A folder of the Assets window (like a bin in an editor); folders can hold folders.
 struct AssetFolder {
 	int id = 0;
@@ -729,7 +743,7 @@ public:
 	const QStringList &wipeDeck() const { return deckFiles; }
 	void addToWipeDeck(const QStringList &paths);      // videos only, each once
 	void removeFromWipeDeck(const QStringList &paths); // the wipes already made stay
-	Input *addWipe(const QStringList &paths, const std::vector<Placement> &windows);
+	Input *addWipe(const std::vector<WipePick> &picks, const std::vector<Placement> &windows, const WipeOptions &options = {});
 	// Moves an input to another number (1 = first).
 	void moveInput(Input *input, int number);
 	// "Clone": a new input with the same source and settings, right after this one.

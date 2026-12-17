@@ -6,6 +6,7 @@
 #include "VideoFrames.hpp"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QCollator>
 #include <QDirIterator>
 #include <QDragEnterEvent>
@@ -26,6 +27,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cstring>
 
 namespace {
 
@@ -38,17 +40,23 @@ QPushButton:disabled { color: #6B7580; }
 QPushButton#create { background: #6B4FE0; border-color: #8B6CFF; padding: 5px 28px; }
 QPushButton#create:hover { background: #7A5EF0; }
 QPushButton#create:disabled { background: #2A2E38; border-color: #343945; }
-QLabel { color: #E7EAF0; background: transparent; }
+QLabel, QCheckBox { color: #E7EAF0; background: transparent; }
 QListWidget { background: #1F2228; color: #E7EAF0; border: 1px solid #343945; outline: none; }
 QListWidget#layouts::item { border: 2px solid transparent; }
 QListWidget#layouts::item:selected { border: 2px solid #8B6CFF; background: #3A2F6B; }
 )";
 
 constexpr const char *FolderKey = "wipedeck/folder";
+constexpr const char *ListsKey = "wipedeck/lists";
+constexpr const char *BackgroundKey = "wipedeck/background";
+constexpr const char *CaptionsKey = "wipedeck/captions";
+constexpr const char *BorderKey = "wipedeck/border";
+constexpr const char *ListPrefix = "list:";
 constexpr QSize Picture(192, 108);
 constexpr QSize Tile(208, 146);
 constexpr int PathRole = Qt::UserRole;
 constexpr int OrderRole = Qt::UserRole + 1; // 1.. while picked, 0 not
+constexpr int PictureRole = Qt::UserRole + 2; // the file whose picture the tile shows (a List: its video now)
 constexpr int MaxFiles = 500;               // a whole drive dropped by mistake stops here
 constexpr int FrameWaitMs = 8000;
 
@@ -76,9 +84,9 @@ public:
 		p->drawRoundedRect(box, 6, 6);
 		const QRect frame(box.x() + (box.width() - Picture.width()) / 2, box.y() + 5, Picture.width(), Picture.height());
 		p->fillRect(frame, Qt::black);
-		const auto found = pictures().constFind(index.data(PathRole).toString());
-		const bool read = found != pictures().constEnd();
-		if (read && !found->isNull()) {
+		const auto found = pictures().constFind(index.data(PictureRole).toString());
+		const bool read = found != pictures().constEnd() || index.data(PictureRole).toString().isEmpty();
+		if (found != pictures().constEnd() && !found->isNull()) {
 			QRect at(QPoint(), found->size().scaled(frame.size(), Qt::KeepAspectRatio));
 			at.moveCenter(frame.center());
 			p->drawImage(at, *found);
@@ -89,6 +97,19 @@ public:
 		const QRect name(box.x() + 6, frame.bottom() + 3, box.width() - 12, box.bottom() - frame.bottom() - 5);
 		p->setPen(Qt::white);
 		p->drawText(name, Qt::AlignCenter, option.fontMetrics.elidedText(index.data(Qt::DisplayRole).toString(), Qt::ElideMiddle, name.width()));
+		if (index.data(PathRole).toString().startsWith(QLatin1String(ListPrefix))) {
+			QFont f = option.font;
+			f.setPixelSize(11);
+			f.setBold(true);
+			const QRect tag(frame.right() - 44, frame.y() + 6, 38, 18);
+			p->setPen(Qt::NoPen);
+			p->setBrush(QColor(0x1F, 0x8A, 0x5B));
+			p->drawRoundedRect(tag, 4, 4);
+			p->setPen(Qt::white);
+			p->setFont(f);
+			p->drawText(tag, Qt::AlignCenter, WipeDeckWindow::tr("LIST"));
+			p->setFont(option.font);
+		}
 		if (order) {
 			const QRect badge(frame.x() + 6, frame.y() + 6, 30, 30);
 			p->setPen(QPen(Qt::white, 2));
@@ -160,6 +181,9 @@ WipeDeckWindow::WipeDeckWindow(Engine *engine_, QWidget *parent) : QDialog(paren
 	for (QPushButton *b : {addVideos, addFolder, removeButton})
 		toolbar->addWidget(b);
 	toolbar->addStretch(1);
+	listsBox = new QCheckBox(tr("Show the project's Lists"), this);
+	listsBox->setChecked(QSettings().value(ListsKey, true).toBool());
+	toolbar->addWidget(listsBox);
 	outer->addLayout(toolbar);
 
 	tiles = new QListWidget(this);
@@ -188,6 +212,29 @@ WipeDeckWindow::WipeDeckWindow(Engine *engine_, QWidget *parent) : QDialog(paren
 	layouts->setGridSize(LayoutIconSize + QSize(16, 14));
 	layouts->setFixedHeight(LayoutIconSize.height() + 34);
 	outer->addWidget(layouts);
+
+	auto *options = new QHBoxLayout;
+	options->setSpacing(8);
+	options->addWidget(new QLabel(tr("Background:"), this));
+	backgroundButton = new QPushButton(this);
+	noBackground = new QPushButton(tr("None"), this);
+	captionsBox = new QCheckBox(tr("Layer captions"), this);
+	borderBox = new QCheckBox(tr("Border"), this);
+	options->addWidget(backgroundButton);
+	options->addWidget(noBackground);
+	options->addSpacing(18);
+	options->addWidget(captionsBox);
+	options->addSpacing(12);
+	options->addWidget(borderBox);
+	options->addStretch(1);
+	outer->addLayout(options);
+	{
+		const QSettings s;
+		background = s.value(BackgroundKey).toString();
+		captionsBox->setChecked(s.value(CaptionsKey, false).toBool());
+		borderBox->setChecked(s.value(BorderKey, false).toBool());
+	}
+	showBackground();
 
 	auto *bottom = new QHBoxLayout;
 	bottom->setSpacing(8);
@@ -245,6 +292,28 @@ WipeDeckWindow::WipeDeckWindow(Engine *engine_, QWidget *parent) : QDialog(paren
 		addPaths({dir});
 	});
 	connect(removeButton, &QPushButton::clicked, this, [this] { engine->removeFromWipeDeck(QStringList(picked)); });
+	connect(listsBox, &QCheckBox::toggled, this, [this](bool on) {
+		QSettings().setValue(ListsKey, on);
+		refill();
+	});
+	connect(backgroundButton, &QPushButton::clicked, this, [this] {
+		const QString dir = background.isEmpty() ? QSettings().value(FolderKey).toString() : QFileInfo(background).absolutePath();
+		const QString path = QFileDialog::getOpenFileName(
+			this, tr("Background"), dir,
+			tr("Pictures and videos (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.tga *.mp4 *.mov *.mkv *.webm *.avi);;All (*)"));
+		if (path.isEmpty())
+			return;
+		background = path;
+		QSettings().setValue(BackgroundKey, background);
+		showBackground();
+	});
+	connect(noBackground, &QPushButton::clicked, this, [this] {
+		background.clear();
+		QSettings().remove(BackgroundKey);
+		showBackground();
+	});
+	connect(captionsBox, &QCheckBox::toggled, this, [](bool on) { QSettings().setValue(CaptionsKey, on); });
+	connect(borderBox, &QCheckBox::toggled, this, [](bool on) { QSettings().setValue(BorderKey, on); });
 	connect(tiles, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) { toggle(item->data(PathRole).toString()); });
 	connect(layouts, &QListWidget::currentItemChanged, this, [this](QListWidgetItem *item) {
 		if (item)
@@ -253,6 +322,10 @@ WipeDeckWindow::WipeDeckWindow(Engine *engine_, QWidget *parent) : QDialog(paren
 	connect(createButton, &QPushButton::clicked, this, [this] { create(); });
 	connect(close, &QPushButton::clicked, this, &QDialog::close);
 	connect(engine, &Engine::wipeDeckChanged, this, &WipeDeckWindow::refill);
+	connect(engine, &Engine::inputsChanged, this, [this] {
+		if (listsShown() != lastLists)
+			refill();
+	});
 	refill();
 }
 
@@ -267,18 +340,59 @@ WipeDeckWindow *WipeDeckWindow::showWindow(Engine *engine, QWidget *parent)
 	return window;
 }
 
+QString WipeDeckWindow::listKey(const Input *list)
+{
+	return QLatin1String(ListPrefix) + QString::number(list->id);
+}
+
+namespace {
+
+// The video a List shows now (or would show first).
+QString listPicture(const Input *list)
+{
+	if (list->listIndex >= 0 && list->listIndex < int(list->list.size()))
+		return list->list[size_t(list->listIndex)].path;
+	for (const ListItem &item : list->list)
+		if (item.enabled)
+			return item.path;
+	return {};
+}
+
+} // namespace
+
+QString WipeDeckWindow::listsShown() const
+{
+	QString shown;
+	if (listsBox->isChecked())
+		for (const auto &in : engine->inputs())
+			if (in->type == InputType::List)
+				shown += listKey(in.get()) + QLatin1Char('\n') + in->name + QLatin1Char('\n') + listPicture(in.get()) + QLatin1Char('\n');
+	return shown;
+}
+
 void WipeDeckWindow::refill()
 {
 	const QStringList deck = engine->wipeDeck();
-	picked.removeIf([&deck](const QString &p) { return !deck.contains(p); });
+	QStringList keys = deck;
 	tiles->clear();
 	toRead.clear();
-	for (const QString &path : deck) {
-		auto *item = new QListWidgetItem(QFileInfo(path).completeBaseName(), tiles);
-		item->setData(PathRole, path);
-		if (!pictures().contains(path) && path != reading)
-			toRead << path;
-	}
+	auto addTile = [this](const QString &key, const QString &name, const QString &picture) {
+		auto *item = new QListWidgetItem(name, tiles);
+		item->setData(PathRole, key);
+		item->setData(PictureRole, picture);
+		if (!picture.isEmpty() && !pictures().contains(picture) && picture != reading && !toRead.contains(picture))
+			toRead << picture;
+	};
+	lastLists = listsShown();
+	if (listsBox->isChecked())
+		for (const auto &in : engine->inputs())
+			if (in->type == InputType::List) {
+				addTile(listKey(in.get()), in->name, listPicture(in.get()));
+				keys << listKey(in.get());
+			}
+	for (const QString &path : deck)
+		addTile(path, QFileInfo(path).completeBaseName(), path);
+	picked.removeIf([&keys](const QString &p) { return !keys.contains(p); });
 	showPicked();
 	nextPicture();
 }
@@ -295,6 +409,9 @@ void WipeDeckWindow::nextPicture()
 void WipeDeckWindow::toggle(const QString &path)
 {
 	if (!picked.removeOne(path)) {
+		if (path.startsWith(QLatin1String(ListPrefix)) ? !engine->findInput(path.mid(int(strlen(ListPrefix))).toInt())
+							       : !engine->wipeDeck().contains(path))
+			return;
 		if (picked.size() >= Engine::WipeMax) {
 			info->setText(tr("%1 videos at most in one wipe.").arg(Engine::WipeMax));
 			return;
@@ -311,15 +428,15 @@ void WipeDeckWindow::showPicked()
 	const int count = int(picked.size());
 	const bool enough = count >= Engine::WipeMin;
 	createButton->setEnabled(enough);
-	removeButton->setEnabled(count > 0);
+	removeButton->setEnabled(std::any_of(picked.begin(), picked.end(), [](const QString &p) { return !p.startsWith(QLatin1String(ListPrefix)); }));
 	if (tiles->count() == 0)
 		info->setText(tr("Drop videos or a folder here."));
 	else if (count == 0)
-		info->setText(tr("Click 2 to %1 videos, in the order they appear.").arg(Engine::WipeMax));
+		info->setText(tr("Click 2 to %1 videos or Lists, in the order they appear.").arg(Engine::WipeMax));
 	else if (!enough)
-		info->setText(tr("1 video picked: one more at least."));
+		info->setText(tr("1 picked: one more at least."));
 	else
-		info->setText(tr("%1 videos picked.").arg(count));
+		info->setText(tr("%1 picked.").arg(count));
 	if (count == layoutsFor)
 		return;
 	layoutsFor = count;
@@ -353,7 +470,23 @@ const LayerLayout *WipeDeckWindow::chosenLayout() const
 Input *WipeDeckWindow::create()
 {
 	const LayerLayout *layout = chosenLayout();
-	Input *input = layout ? engine->addWipe(picked, layout->layers) : nullptr;
+	std::vector<WipePick> picks;
+	for (const QString &key : picked) {
+		WipePick pick;
+		if (key.startsWith(QLatin1String(ListPrefix))) {
+			pick.input = engine->findInput(key.mid(int(strlen(ListPrefix))).toInt());
+			if (!pick.input)
+				return nullptr;
+		} else {
+			pick.path = key;
+		}
+		picks.push_back(pick);
+	}
+	WipeOptions options;
+	options.background = background;
+	options.captions = captionsBox->isChecked();
+	options.border = borderBox->isChecked();
+	Input *input = layout ? engine->addWipe(picks, layout->layers, options) : nullptr;
 	if (!input)
 		return nullptr;
 	emit created(input);
@@ -361,6 +494,22 @@ Input *WipeDeckWindow::create()
 	showPicked();
 	info->setText(tr("Created: input %1, %2").arg(engine->numberText(input), input->name));
 	return input;
+}
+
+void WipeDeckWindow::setOptions(const WipeOptions &options)
+{
+	// Only this window: the operator's choice for the next time stays as it is.
+	background = options.background;
+	showBackground();
+	const QSignalBlocker b1(captionsBox), b2(borderBox);
+	captionsBox->setChecked(options.captions);
+	borderBox->setChecked(options.border);
+}
+
+void WipeDeckWindow::showBackground()
+{
+	backgroundButton->setText(background.isEmpty() ? tr("Choose Picture...") : QFileInfo(background).fileName());
+	noBackground->setVisible(!background.isEmpty());
 }
 
 void WipeDeckWindow::addPaths(const QStringList &paths)

@@ -1,6 +1,7 @@
 // --selftest: the Wipe Deck (docs/45): videos picked in the window make an input with them side by side, in a loop on
 // air; the next one leaves it as it was; the project keeps the deck and the wipes; a removed wipe closes its videos.
-// OBSMIX_SELFTEST_ONLY=wipe runs only these (and the ready-made layouts).
+// A List of the project in a wipe is shown as it is (no player of its own), with the background, captions and border
+// asked for. OBSMIX_SELFTEST_ONLY=wipe runs only these (and the ready-made layouts).
 
 #include "SelfTest.hpp"
 
@@ -57,6 +58,7 @@ void SelfTest::addWipeChecks()
 		QList<int> twoLayers;
 		QJsonObject project;
 		std::vector<Input *> opened;
+		Input *list = nullptr, *mixed = nullptr;
 	};
 	auto st = std::make_shared<State>();
 	add(0, [this, st] {
@@ -70,6 +72,7 @@ void SelfTest::addWipeChecks()
 		st->assetsBefore = engine->assets().size();
 		st->deckBefore = engine->wipeDeck().size();
 		st->window = new WipeDeckWindow(engine);
+		st->window->setOptions({}); // not the operator's last choice
 		st->window->addPaths(st->paths);
 		st->window->toggle(st->paths[1]);
 		const bool refused = !st->window->create(); // one video is not a wipe
@@ -166,6 +169,56 @@ void SelfTest::addWipeChecks()
 		      QStringLiteral("%1 wipes; the first with %2 videos, the second shows %3 of 8").arg(st->opened.size()).arg(layers).arg(shown));
 		for (Input *in : st->opened)
 			engine->removeInput(in);
+		// A List of the project beside a video, on a background, with captions and a border.
+		st->list = engine->addListInput(QStringLiteral("obsmix-wipe-list"), {files[1]}, false);
+		st->assetsBefore = engine->assets().size();
+		WipeOptions options;
+		options.background = files[0];
+		options.captions = true;
+		options.border = true;
+		const LayerLayout *side = nullptr;
+		for (const LayerLayout &l : layerLayouts())
+			if (!side && l.layers.size() == 2)
+				side = &l;
+		if (st->list && side)
+			st->mixed = engine->addWipe({WipePick{{}, st->list}, WipePick{st->paths[0], nullptr}}, side->layers, options);
+		if (st->mixed)
+			engine->cutDirect(st->mixed);
+	});
+	add(3000, [this, st] {
+		const QString name = QStringLiteral("wipe deck: uma List do projeto entra como ela e, com fundo, legenda e borda");
+		if (!st->mixed) {
+			check(name, false, QStringLiteral("not made"));
+		} else {
+			const int one = Input::layerSlot(1), two = Input::layerSlot(2);
+			const Asset *background = engine->layerAsset(st->mixed, Input::layerSlot(0));
+			const Layer &listLayer = st->mixed->layers[size_t(one - 1)];
+			const Layer &videoLayer = st->mixed->layers[size_t(two - 1)];
+			const Placement &p = videoLayer.placement;
+			const bool border = p.border && p.borderOutside && p.thickness == 10 && p.borderColour == QColor(0, 0, 0, 115);
+			const bool captions = listLayer.caption && videoLayer.caption;
+			const QImage image = render(st->mixed->sceneSource(), engine->baseWidth(), engine->baseHeight());
+			const QRectF box = placementBox(listLayer.placement);
+			const bool listShown = !image.isNull() &&
+					       qAlpha(image.pixel(int(box.center().x() * image.width()), int(box.center().y() * image.height()))) > 200;
+			const bool listIsLayer = engine->layerInput(st->mixed, one) == st->list;
+			const int opened = int(engine->assets().size() - st->assetsBefore); // the background and the one video
+			const bool onBackground = background && background->path == files[0];
+			engine->removeInput(st->mixed);
+			const bool listStays = engine->findInput(st->list->id) == st->list;
+			check(name, listIsLayer && listShown && opened == 2 && onBackground && captions && border && listStays,
+			      QStringLiteral("List as the layer %1, its picture %2; files opened %3 (background %4); captions %5; border %6; "
+					     "the List after removing the wipe %7")
+				      .arg(listIsLayer)
+				      .arg(listShown)
+				      .arg(opened)
+				      .arg(onBackground)
+				      .arg(captions)
+				      .arg(border)
+				      .arg(listStays));
+		}
+		if (st->list)
+			engine->removeInput(st->list);
 		engine->removeFromWipeDeck(st->paths);
 	});
 	add(1500, [st] {

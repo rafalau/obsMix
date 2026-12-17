@@ -1,5 +1,6 @@
 // Wipe Deck (docs/45): a list of videos kept in the project, and wipes made with them: a new transparent input with
-// 2 to 8 videos side by side, each on its own layer. The videos are Assets (no sound, in a loop while on air).
+// 2 to 8 windows side by side, each on its own layer. The videos are Assets (no sound, in a loop while on air); the
+// project's Lists are shown as they are (layers of the input).
 #include "Engine.hpp"
 
 #include <QFileInfo>
@@ -28,36 +29,59 @@ void Engine::removeFromWipeDeck(const QStringList &paths)
 	emit stateChanged();
 }
 
-Input *Engine::addWipe(const QStringList &paths, const std::vector<Placement> &windows)
+Input *Engine::addWipe(const std::vector<WipePick> &picks, const std::vector<Placement> &windows, const WipeOptions &options)
 {
-	const int count = int(paths.size());
+	const int count = int(picks.size());
 	if (count < WipeMin || count > WipeMax || windows.size() < size_t(count))
 		return nullptr;
 	QStringList names;
-	for (const QString &path : paths) {
-		if (!isVideoFile(path))
+	for (const WipePick &pick : picks) {
+		if (pick.input) {
+			const bool here = std::any_of(inputList.begin(), inputList.end(), [&pick](const auto &in) { return in.get() == pick.input; });
+			if (!here)
+				return nullptr;
+			names << pick.input->name;
+		} else if (isVideoFile(pick.path)) {
+			names << QFileInfo(pick.path).completeBaseName();
+		} else {
 			return nullptr;
-		names << QFileInfo(path).completeBaseName();
+		}
 	}
 	Input *wipe = addColourInput(QColor(0, 0, 0, 0), names.join(QStringLiteral(" + ")));
 	if (!wipe)
 		return nullptr;
-	beginAssetBatch();
-	for (int i = 0; i < count; i++) {
-		// The same video in two wipes is opened once.
-		Asset *asset = nullptr;
+	// The same file in two wipes is opened once.
+	auto deckAsset = [this](const QString &path) {
 		for (const auto &a : assetList)
-			if (a->deck && a->path == paths[i])
-				asset = a.get();
-		if (!asset) {
-			asset = addAsset(paths[i]);
-			if (asset)
-				asset->deck = true;
-		}
-		// Layer 0 stays free (a background), as the ready-made layouts do.
+			if (a->deck && a->path == path)
+				return a.get();
+		Asset *asset = addAsset(path);
+		if (asset)
+			asset->deck = true;
+		return asset;
+	};
+	beginAssetBatch();
+	// Layer 0 (under the windows, as in the ready-made layouts) holds the background.
+	if (!options.background.isEmpty())
+		if (Asset *background = deckAsset(options.background))
+			setLayerAsset(wipe, Input::layerSlot(0), background);
+	for (int i = 0; i < count; i++) {
 		const int slot = Input::layerSlot(i + 1);
-		setLayerAsset(wipe, slot, asset);
-		setPlacement(wipe, slot, windows[size_t(i)]);
+		const WipePick &pick = picks[size_t(i)];
+		if (pick.input)
+			setLayerInput(wipe, slot, pick.input); // a List plays as it is: no second player
+		else
+			setLayerAsset(wipe, slot, deckAsset(pick.path));
+		Placement window = windows[size_t(i)];
+		if (options.border) {
+			window.border = true;
+			window.borderColour = QColor(0, 0, 0, 115); // 45 % opaque
+			window.thickness = 10;
+			window.borderOutside = true;
+		}
+		setPlacement(wipe, slot, window);
+		if (options.captions)
+			setLayerCaption(wipe, slot, true);
 	}
 	endAssetBatch();
 	emit inputsChanged();

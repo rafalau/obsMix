@@ -205,8 +205,10 @@ QWidget *InputSettingsDialog::positionPage()
 			r.setEnabled(on);
 		edit([on](Placement &p) {
 			p.border = on;
-			if (on && p.thickness <= 0 && p.radius <= 0)
+			if (on && p.thickness <= 0 && p.radius <= 0) {
 				p.thickness = 4; // something to see
+				p.borderOutside = true; // a new border goes around the picture
+			}
 		});
 		if (on && refreshPosition)
 			refreshPosition(); // the 4 px it may have started with

@@ -215,3 +215,8 @@ Para o Wipe Deck (docs/45), são 31: entraram três em tela cheia, quatro com es
 - Testado: grupo `caption` do selftest (6 de 6), com a verificação nova "camadas: layouts prontos, cada janela no seu
   lugar" (os 33, lidos nos pixels), e na tela, clicando num layout de seis. **Não testado**: o selftest completo depois
   desta mudança, formato vertical, imagem de câmera ou chamada nas janelas.
+
+## Borda para fora por padrão (2026-12-17)
+
+Ligar a borda de uma layer (ou do input) que ainda não tinha borda já escolhe **Outside** (em volta da imagem). Projetos
+salvos com borda por dentro continuam por dentro.
