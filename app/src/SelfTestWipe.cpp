@@ -181,7 +181,8 @@ void SelfTest::addWipeChecks()
 		for (Input *in : st->opened)
 			engine->removeInput(in);
 		// A video of a List and one of another, on a background, with captions and a border.
-		st->list = engine->addListInput(QStringLiteral("obsmix-wipe-list"), {files[1], st->paths[3]}, false);
+		// It holds both videos of the wipe made below: Edit Wipe opens on it (other tests leave Lists with files[1]).
+		st->list = engine->addListInput(QStringLiteral("obsmix-wipe-list"), {files[1], st->paths[3], st->paths[0]}, false);
 		st->source = engine->addListInput(QStringLiteral("obsmix-wipe-source"), st->paths, false);
 		st->background = engine->addAsset(files[0]); // the project's own: the wipe opens nothing for it
 		st->assetsBefore = engine->assets().size();
@@ -193,9 +194,9 @@ void SelfTest::addWipeChecks()
 		st->second->setOptions(options);
 		st->second->showList(st->list); // its active video (the first) comes picked
 		st->second->setView(2); // as a list, then small icons: the same videos and picks
-		const bool asList = st->second->currentView() == 2 && st->second->tileCount() == 2;
+		const bool asList = st->second->currentView() == 2 && st->second->tileCount() == 3;
 		st->second->setView(1);
-		st->listTiles = asList && st->second->tileCount() == 2 && st->second->picks().size() == 1 ? st->second->tileCount() : -1;
+		st->listTiles = asList && st->second->tileCount() == 3 && st->second->picks().size() == 1 ? st->second->tileCount() : -1;
 		st->second->setView(0);
 		st->activeFirst = st->second->picks() == QStringList{files[1]};
 		st->second->setFilter(QStringLiteral("WIPE 4"));
@@ -275,7 +276,7 @@ void SelfTest::addWipeChecks()
 			engine->removeInput(st->mixed);
 			const bool listStays = engine->findInput(st->list->id) == st->list &&
 					       engine->findAsset(st->background->id) == st->background; // and the background
-			check(name, st->listTiles == 2 && st->activeFirst && st->filtered == 1 && st->resetLeft == 0 && inOrder && listShown && opened == 2 && onBackground && captions && border && listStays,
+			check(name, st->listTiles == 3 && st->activeFirst && st->filtered == 1 && st->resetLeft == 0 && inOrder && listShown && opened == 2 && onBackground && captions && border && listStays,
 			      QStringLiteral("the List shows %1 videos (its active one picked %10, filtered %11); picked in order %2, its picture %3; files opened %4 (background %5); "
 					     "captions %6; border %7; the List and the background after removing the wipe %8; after Reset %9 picked or hidden")
 				      .arg(st->listTiles)

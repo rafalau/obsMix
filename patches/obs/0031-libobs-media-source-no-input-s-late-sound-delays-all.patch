@@ -1,0 +1,118 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Thu, 17 Dec 2026 17:46:54 -0300
+Subject: [PATCH] libobs, media source: no input's late sound delays all the
+ sound
+
+Every source now drops a sound block that comes more than 85 ms late (a local file 64 ms, patch 0028) instead
+of making libobs buffer more audio for everyone; the next block goes at its own time. A source whose times
+are late again and again for over a second (a device or network clock that is off) is then placed when its
+sound arrives, so it never goes silent. Sources that do not buffer audio are left alone.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ libobs/obs-audio.c                     | 12 +++++++++++-
+ libobs/obs-internal.h                  |  4 ++++
+ libobs/obs-source.c                    |  8 +++++++-
+ libobs/obs.h                           |  3 ++-
+ plugins/obs-ffmpeg/obs-ffmpeg-source.c |  2 +-
+ 5 files changed, 25 insertions(+), 4 deletions(-)
+
+diff --git a/libobs/obs-audio.c b/libobs/obs-audio.c
+index 8d80c3552..001a88a1e 100644
+--- a/libobs/obs-audio.c
++++ b/libobs/obs-audio.c
+@@ -178,6 +178,16 @@ static bool ignore_audio(obs_source_t *source, size_t channels, size_t sample_ra
+ 	/* tell the timestamp adjustment code in source_output_audio_data to
+ 	 * reset everything, and hopefully fix the timestamps */
+ 	source->timing_set = false;
++	/* obsMix: the next block goes at its own time, not glued to the late one. Late again and again for over
++	 * a second, the source's times are off (a device's clock): it is then placed when it arrives */
++	os_atomic_set_bool(&source->audio_resync, true);
++	if (start_ts > source->audio_late_last_ts + 500000000ULL)
++		source->audio_late_since_ts = start_ts;
++	source->audio_late_last_ts = start_ts;
++	if (start_ts > source->audio_late_since_ts + 1000000000ULL) {
++		source->audio_late_since_ts = start_ts;
++		os_atomic_set_bool(&source->audio_late_always, true);
++	}
+ 	return false;
+ }
+ 
+@@ -565,7 +575,7 @@ uint64_t obs_get_audio_render_ts(void)
+  * the block that has just come in (not the one being mixed: that one is already behind by the buffering) */
+ static inline bool audio_past_late_limit(const obs_source_t *source, uint64_t newest_ts)
+ {
+-	if (!source->audio_late_limit_ns || source->info.audio_render)
++	if (!source->audio_late_limit_ns || source->info.audio_render || source->audio_not_buffering)
+ 		return false;
+ 	uint64_t limit = source->audio_late_limit_ns;
+ 	const int64_t sync_offset = source->sync_offset;
+diff --git a/libobs/obs-internal.h b/libobs/obs-internal.h
+index 71f99f80f..9973eb83c 100644
+--- a/libobs/obs-internal.h
++++ b/libobs/obs-internal.h
+@@ -897,6 +897,10 @@ struct obs_source {
+ 	bool audio_not_buffering;
+ 	uint64_t audio_late_logged_ts;
+ 	uint64_t audio_late_limit_ns; /* obsMix: see obs_source_set_audio_late_limit */
++	uint64_t audio_late_since_ts; /* obsMix: dropped for being late since, and last at */
++	uint64_t audio_late_last_ts;
++	volatile bool audio_late_always; /* obsMix: late for over a second: its times are off, see audio_late_shift */
++	uint64_t audio_late_shift;       /* obsMix: added to the system-clock times of such a source */
+ 
+ 	/* async video data */
+ 	gs_texture_t *async_textures[MAX_AV_PLANES];
+diff --git a/libobs/obs-source.c b/libobs/obs-source.c
+index 4bbba4dd6..d73d8cb67 100644
+--- a/libobs/obs-source.c
++++ b/libobs/obs-source.c
+@@ -261,6 +261,7 @@ static bool obs_source_init(struct obs_source *source)
+ 
+ 	source->deinterlace_top_first = true;
+ 	source->audio_mixers = 0xFF;
++	source->audio_late_limit_ns = 85000000ULL; /* obsMix: see obs_source_set_audio_late_limit */
+ 
+ 	source->private_settings = obs_data_create();
+ 	return true;
+@@ -1597,7 +1598,12 @@ static void source_output_audio_data(obs_source_t *source, const struct audio_da
+ 	/* detects 'directly' set timestamps as long as they're within
+ 	 * a certain threshold */
+ 	if (uint64_diff(in.timestamp, os_time) < MAX_TS_VAR) {
+-		source->timing_adjust = 0;
++		if (os_atomic_set_bool(&source->audio_late_always, false)) {
++			source->audio_late_shift = os_time > in.timestamp ? os_time - in.timestamp : 0;
++			blog(LOG_WARNING, "'%s': its sound always comes late, now placed %d ms later", source->context.name,
++			     (int)(source->audio_late_shift / 1000000));
++		}
++		source->timing_adjust = source->audio_late_shift;
+ 		source->timing_set = true;
+ 		using_direct_ts = true;
+ 	}
+diff --git a/libobs/obs.h b/libobs/obs.h
+index 090f8c9a8..b430ec7a9 100644
+--- a/libobs/obs.h
++++ b/libobs/obs.h
+@@ -1575,7 +1575,8 @@ EXPORT void obs_source_set_audio_not_buffering(obs_source_t *source, bool not_bu
+ /**
+  * obsMix: how late this source's sound may come. Within it libobs adds audio buffering as usual; later
+  * sound is dropped instead of delaying every other source for good. A negative sync offset is allowed on
+- * top of it. 0 (default) = no limit.
++ * top of it. Default: 85 ms (4 blocks of the mix); 0 = no limit. A source whose times are always later than
++ * that is placed when its sound arrives.
+  */
+ EXPORT void obs_source_set_audio_late_limit(obs_source_t *source, uint32_t ms);
+ EXPORT bool obs_source_async_unbuffered(const obs_source_t *source);
+diff --git a/plugins/obs-ffmpeg/obs-ffmpeg-source.c b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+index 84852b23e..16ddeda2f 100644
+--- a/plugins/obs-ffmpeg/obs-ffmpeg-source.c
++++ b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+@@ -778,7 +778,7 @@ static void ffmpeg_source_update(void *data, obs_data_t *settings)
+ 	s->is_local_file = is_local_file;
+ 	/* obsMix: a file player that stalls for a moment loses that bit of sound; it does not delay the
+ 	 * sound of everything else from then on (64 ms: 3 blocks of the mix, its normal jitter fits) */
+-	obs_source_set_audio_late_limit(s->source, is_local_file ? 64 : 0);
++	obs_source_set_audio_late_limit(s->source, is_local_file ? 64 : 85);
+ 	s->seekable = obs_data_get_bool(settings, "seekable");
+ 	s->ffmpeg_options = ffmpeg_options ? bstrdup(ffmpeg_options) : NULL;
+ 	s->is_stinger = is_stinger;

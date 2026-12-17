@@ -505,6 +505,16 @@ uma, por 1–2 ms acima do limite. Numa rodada à parte da versão nova a imagem
 app inteiro (interface 1,1 s, 111 quadros de render perdidos); na anterior, uma vez 1,9 s no Loop. Ver a seção seguinte;
 a parada do app inteiro não se repetiu e não foi explicada.
 
+**Todos os inputs** (patch 0031, 2026-12-17): o limite vale para toda fonte com som, não só o player de arquivos.
+Microfone, placa, NDI, SRT, câmera IP e chamada podem atrasar até 85 ms (4 blocos da mistura); além disso, só o trecho
+atrasado daquele input é descartado e o bloco seguinte entra na hora dele. Uma fonte com o horário sempre atrasado (o
+relógio do aparelho ou da rede fora) por mais de 1 s passa a ser posta quando o som chega, com o atraso somado
+(log: "its sound always comes late, now placed N ms later"), e nunca fica muda. Fontes que não fazem buffer de som
+ficam de fora. Teste: `audiobuffer` com uma entrada ao vivo de mentira que engasga 400 ms e depois fica sempre 400 ms
+atrasada (buffer 65 ms, som 100 % do tempo); no completo, o NDI de volta confere o som 100 % do tempo na mistura.
+Selftest completo: 224 checagens, 0 FAIL (a volta Output → NDI falhou com 0 quadros em 2 de 8 rodadas, sempre na
+primeira depois de compilar, também antes desta mudança).
+
 ## Por que o player engasgava, e a imagem parada até ~1 s (2026-12-16)
 
 **Engasgo: a leitura do disco.** O player lia, decodificava e entregava numa thread só, com um quadro de reserva. O log

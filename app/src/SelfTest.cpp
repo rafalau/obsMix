@@ -23,6 +23,8 @@
 #include <QStandardPaths>
 #include <QTimer>
 
+#include <util/platform.h>
+
 #include <cmath>
 #include <cstdio>
 
@@ -1016,13 +1018,21 @@ void SelfTest::start()
 		if (srtDead)
 			engine->removeInput(srtDead);
 		srtDead = nullptr;
-		if (Ndi::available())
-			check(QStringLiteral("NDI: a saida chega a uma entrada NDI"),
-			      ndiBack && Ndi::videoFrames(ndiBack->source) > 30 && Ndi::audioFrames(ndiBack->source) > 30,
-			      QStringLiteral("%1 video frames, %2 audio frames, %3 receiver(s)")
+		if (Ndi::available()) {
+			// Its sound is in the mix all the time (not dropped as late): sampled for half a second.
+			int heard = 0;
+			for (int i = 0; ndiBack && i < 50; i++) {
+				heard += obs_source_audio_pending(ndiBack->source) ? 0 : 2;
+				os_sleep_ms(10);
+			}
+			check(QStringLiteral("NDI: a saida chega a uma entrada NDI, com o som sempre na mistura"),
+			      ndiBack && Ndi::videoFrames(ndiBack->source) > 30 && Ndi::audioFrames(ndiBack->source) > 30 && heard >= 80,
+			      QStringLiteral("%1 video frames, %2 audio frames, %3 receiver(s); sound in the mix %4 % of the time")
 				      .arg(ndiBack ? Ndi::videoFrames(ndiBack->source) : 0)
 				      .arg(ndiBack ? Ndi::audioFrames(ndiBack->source) : 0)
-				      .arg(engine->ndiConnections()));
+				      .arg(engine->ndiConnections())
+				      .arg(heard));
+		}
 		if (Omt::available())
 			check(QStringLiteral("OMT: a saida chega a uma entrada OMT"),
 			      omtBack && Omt::videoFrames(omtBack->source) > 30 && Omt::audioFrames(omtBack->source) > 30,

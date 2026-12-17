@@ -2,6 +2,27 @@
 
 Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Updates).
 
+## 1.0 beta 15 (build 15) — 2026-12-17
+
+- **Wipe Deck** (botão embaixo, ao lado de Assets): escolha de 2 a 8 vídeos das Lists do projeto, na ordem do clique,
+  e **Create** faz um input novo com eles lado a lado, sempre em loop (sem som). Os wipes já criados ficam.
+  - ao abrir já vem a List que está no ar, com o vídeo ativo dela (etiqueta NOW) escolhido como 1;
+  - campo de filtro para achar o vídeo pelo nome; visualização em ícones grandes, pequenos ou lista;
+  - embaixo: o modelo das janelas, o fundo (um input ou Asset do projeto), legendas das camadas e borda (preta, 65 %
+    transparente, 5 px, para fora); **Reset** limpa a escolha;
+  - **Edit Wipe** no menu do wipe (botão direito): troca ou inclui vídeos no mesmo input.
+- **List acompanha a pasta (Sync with Folder)**: List feita de uma pasta (arrastada ou **Add Folder...** em Add Input >
+  List) recebe sozinha os vídeos novos da pasta, no fim, só quando terminam de copiar; apagado da pasta sai. Desliga no
+  botão direito da List. Escolhendo vídeos soltos, a List fica fixa.
+- **Som não atrasa mais tudo**: quando um vídeo, a List ou um input ao vivo (NDI, câmera, chamada, SRT) engasgava, o
+  som de todo o programa podia ficar até 1 s atrasado até reabrir. Agora só o som atrasado daquele input é descartado,
+  e uma entrada com o horário sempre atrasado volta a soar no lugar.
+- **Vídeos leem o arquivo antes**: disco ocupado não faz mais o vídeo engasgar; Play logo depois de abrir ou pausar não
+  segura mais a imagem.
+- **List: Restart** toca de novo o item atual (antes voltava ao primeiro da lista).
+- **Mixer**: duplo clique no fader não leva mais o volume a 100 %.
+- Bordas novas em Layers começam **para fora**.
+
 ## 1.0 beta 14 (build 14) — 2026-12-15
 
 - **List: transição entre os itens.** Botão **Transition** ao lado de Interlaced: Cut, Fade (com duração) ou Stinger
