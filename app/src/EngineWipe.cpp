@@ -55,9 +55,10 @@ Input *Engine::addWipe(const QStringList &paths, const std::vector<Placement> &w
 	};
 	beginAssetBatch();
 	// Layer 0 (under the windows, as in the ready-made layouts) holds the background.
-	if (!options.background.isEmpty())
-		if (Asset *background = deckAsset(options.background))
-			setLayerAsset(wipe, Input::layerSlot(0), background);
+	if (Input *background = findInput(options.backgroundInput))
+		setLayerInput(wipe, Input::layerSlot(0), background);
+	else if (Asset *picture = findAsset(options.backgroundAsset))
+		setLayerAsset(wipe, Input::layerSlot(0), picture);
 	for (int i = 0; i < count; i++) {
 		const int slot = Input::layerSlot(i + 1);
 		setLayerAsset(wipe, slot, deckAsset(paths[i]));

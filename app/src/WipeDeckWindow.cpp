@@ -41,12 +41,12 @@ QPushButton#create { background: #6B4FE0; border-color: #8B6CFF; padding: 5px 28
 QPushButton#create:hover { background: #7A5EF0; }
 QPushButton#create:disabled { background: #2A2E38; border-color: #343945; }
 QLabel, QCheckBox { color: #E7EAF0; background: transparent; }
-QComboBox#source { background: #2A2E38; color: #FFFFFF; border: 1px solid #4A5163; border-radius: 6px; padding: 4px 10px;
+QComboBox#source, QComboBox#background { background: #2A2E38; color: #FFFFFF; border: 1px solid #4A5163; border-radius: 6px; padding: 4px 10px;
 	min-width: 240px; min-height: 22px; }
-QComboBox#source QAbstractItemView { background: #2A2E38; color: #FFFFFF; selection-background-color: #6B4FE0;
+QComboBox#source QAbstractItemView, QComboBox#background QAbstractItemView { background: #2A2E38; color: #FFFFFF; selection-background-color: #6B4FE0;
 	border: 1px solid #4A5163; outline: none; }
-QComboBox#source QAbstractItemView::item { color: #FFFFFF; background: #2A2E38; min-height: 26px; padding: 0 8px; }
-QComboBox#source QAbstractItemView::item:selected { background: #6B4FE0; }
+QComboBox#source QAbstractItemView::item, QComboBox#background QAbstractItemView::item { color: #FFFFFF; background: #2A2E38; min-height: 26px; padding: 0 8px; }
+QComboBox#source QAbstractItemView::item:selected, QComboBox#background QAbstractItemView::item:selected { background: #6B4FE0; }
 QListWidget { background: #1F2228; color: #E7EAF0; border: 1px solid #343945; outline: none; }
 QListWidget#layouts::item { border: 2px solid transparent; }
 QListWidget#layouts::item:selected { border: 2px solid #8B6CFF; background: #3A2F6B; }
@@ -209,12 +209,12 @@ WipeDeckWindow::WipeDeckWindow(Engine *engine_, QWidget *parent) : QDialog(paren
 	auto *options = new QHBoxLayout;
 	options->setSpacing(8);
 	options->addWidget(new QLabel(tr("Background:"), this));
-	backgroundButton = new QPushButton(this);
-	noBackground = new QPushButton(tr("None"), this);
+	backgroundBox = new QComboBox(this);
+	backgroundBox->setObjectName("background");
+	backgroundBox->setMaxVisibleItems(20);
 	captionsBox = new QCheckBox(tr("Layer captions"), this);
 	borderBox = new QCheckBox(tr("Border"), this);
-	options->addWidget(backgroundButton);
-	options->addWidget(noBackground);
+	options->addWidget(backgroundBox);
 	options->addSpacing(18);
 	options->addWidget(captionsBox);
 	options->addSpacing(12);
@@ -223,11 +223,10 @@ WipeDeckWindow::WipeDeckWindow(Engine *engine_, QWidget *parent) : QDialog(paren
 	outer->addLayout(options);
 	{
 		const QSettings s;
-		background = s.value(BackgroundKey).toString();
 		captionsBox->setChecked(s.value(CaptionsKey, false).toBool());
 		borderBox->setChecked(s.value(BorderKey, false).toBool());
 	}
-	showBackground();
+	fillBackgrounds();
 
 	auto *bottom = new QHBoxLayout;
 	bottom->setSpacing(8);
@@ -287,22 +286,11 @@ WipeDeckWindow::WipeDeckWindow(Engine *engine_, QWidget *parent) : QDialog(paren
 	connect(removeButton, &QPushButton::clicked, this, [this] { engine->removeFromWipeDeck(QStringList(picked)); });
 	connect(reset, &QPushButton::clicked, this, &WipeDeckWindow::reset);
 	connect(sourceBox, &QComboBox::activated, this, [this] { refill(); });
-	connect(backgroundButton, &QPushButton::clicked, this, [this] {
-		const QString dir = background.isEmpty() ? QSettings().value(FolderKey).toString() : QFileInfo(background).absolutePath();
-		const QString path = QFileDialog::getOpenFileName(
-			this, tr("Background"), dir,
-			tr("Pictures and videos (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.tga *.mp4 *.mov *.mkv *.webm *.avi);;All (*)"));
-		if (path.isEmpty())
-			return;
-		background = path;
-		QSettings().setValue(BackgroundKey, background);
-		showBackground();
+	connect(backgroundBox, &QComboBox::activated, this, [this] {
+		// Kept by its name too: the numbers belong to the project open now.
+		QSettings().setValue(BackgroundKey, QStringList{backgroundBox->currentData().toString(), backgroundBox->currentText()});
 	});
-	connect(noBackground, &QPushButton::clicked, this, [this] {
-		background.clear();
-		QSettings().remove(BackgroundKey);
-		showBackground();
-	});
+	connect(engine, &Engine::assetsChanged, this, &WipeDeckWindow::fillBackgrounds);
 	connect(captionsBox, &QCheckBox::toggled, this, [](bool on) { QSettings().setValue(CaptionsKey, on); });
 	connect(borderBox, &QCheckBox::toggled, this, [](bool on) { QSettings().setValue(BorderKey, on); });
 	connect(tiles, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) { toggle(item->data(PathRole).toString()); });
@@ -316,6 +304,7 @@ WipeDeckWindow::WipeDeckWindow(Engine *engine_, QWidget *parent) : QDialog(paren
 	connect(engine, &Engine::inputsChanged, this, [this] {
 		if (listsNow() != lastLists)
 			fillSources();
+		fillBackgrounds();
 	});
 	fillSources();
 }
@@ -496,7 +485,11 @@ Input *WipeDeckWindow::create()
 {
 	const LayerLayout *layout = chosenLayout();
 	WipeOptions options;
-	options.background = background;
+	const QString chosen = backgroundBox->currentData().toString();
+	if (chosen.startsWith(QLatin1Char('i')))
+		options.backgroundInput = chosen.mid(1).toInt();
+	else if (chosen.startsWith(QLatin1Char('a')))
+		options.backgroundAsset = chosen.mid(1).toInt();
 	options.captions = captionsBox->isChecked();
 	options.border = borderBox->isChecked();
 	Input *input = layout ? engine->addWipe(picked, layout->layers, options) : nullptr;
@@ -512,17 +505,36 @@ Input *WipeDeckWindow::create()
 void WipeDeckWindow::setOptions(const WipeOptions &options)
 {
 	// Only this window: the operator's choice for the next time stays as it is.
-	background = options.background;
-	showBackground();
+	const QString key = options.backgroundInput	? QStringLiteral("i%1").arg(options.backgroundInput)
+			    : options.backgroundAsset ? QStringLiteral("a%1").arg(options.backgroundAsset)
+						      : QString();
+	backgroundBox->setCurrentIndex(std::max(0, backgroundBox->findData(key)));
 	const QSignalBlocker b1(captionsBox), b2(borderBox);
 	captionsBox->setChecked(options.captions);
 	borderBox->setChecked(options.border);
 }
 
-void WipeDeckWindow::showBackground()
+void WipeDeckWindow::fillBackgrounds()
 {
-	backgroundButton->setText(background.isEmpty() ? tr("Choose Picture...") : QFileInfo(background).fileName());
-	noBackground->setVisible(!background.isEmpty());
+	// "i<id>" an input, "a<id>" an asset (the wipes' own videos left out), "" none.
+	QString key = backgroundBox->currentData().toString(), name = backgroundBox->currentText();
+	const bool fromSettings = backgroundBox->count() == 0;
+	if (fromSettings) {
+		const QStringList saved = QSettings().value(BackgroundKey).toStringList();
+		key = saved.value(0);
+		name = saved.value(1);
+	}
+	const QSignalBlocker block(backgroundBox);
+	backgroundBox->clear();
+	backgroundBox->addItem(tr("None (transparent)"), QString());
+	for (const auto &in : engine->inputs())
+		backgroundBox->addItem(tr("Input %1: %2").arg(engine->numberText(in.get()), in->name), QStringLiteral("i%1").arg(in->id));
+	for (const auto &asset : engine->assets())
+		if (!asset->deck)
+			backgroundBox->addItem(tr("Asset: %1").arg(asset->name), QStringLiteral("a%1").arg(asset->id));
+	const int at = backgroundBox->findData(key);
+	// The saved one only if it is still the same (same number and name); later, the one chosen while it exists.
+	backgroundBox->setCurrentIndex(at > 0 && (!fromSettings || backgroundBox->itemText(at) == name) ? at : 0);
 }
 
 void WipeDeckWindow::addPaths(const QStringList &paths)

@@ -13,7 +13,8 @@ Botão **Wipe Deck** embaixo, ao lado de Assets.
    outra pasta ou List; os wipes já criados ficam.
 2. Clicar nos vídeos na ordem em que devem aparecer: cada um mostra o seu número. Clicar de novo tira.
 3. Embaixo aparecem os modelos para aquela quantidade. O último usado em cada quantidade volta escolhido.
-4. Embaixo: **Background** (uma imagem ou vídeo na layer 0, sob as janelas; None = transparente), **Layer
+4. Embaixo: **Background** (um input ou um Asset que já estão no projeto, na layer 0, sob as janelas: nada novo
+   é aberto, economiza memória; None = transparente), **Layer
    captions** (Show Caption em cada janela) e **Border** (preta, 55 % transparente, 10 px, para fora). Ficam
    guardados para o próximo.
 5. **Create**: o input novo leva o nome dos vídeos ("A + B") e entra na aba aberta. A escolha é limpa para o próximo.
@@ -40,6 +41,6 @@ preciso criar List nova para isso, e o wipe não depende da List depois de criad
 
 `OBSMIX_SELFTEST_ONLY=wipe`: ordem do clique, um vídeo só é recusado, loop no ar, criar um de 8 com outro no ar, 8 janelas
 com imagem, projeto salvo e reaberto, apagar fecha os vídeos, todos os layouts no lugar; um vídeo de uma List + um do
-deck com fundo, legendas e borda; Reset esvazia o deck e o wipe criado fica.
+deck com um Asset do projeto de fundo (fica ao apagar o wipe), legendas e borda; Reset esvazia o deck e o wipe criado fica.
 
 Não testado: arrastar do Explorer, pasta de rede, 8 vídeos 4K ao mesmo tempo, Linux.

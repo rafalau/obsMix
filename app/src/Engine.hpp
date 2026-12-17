@@ -169,7 +169,9 @@ struct Asset {
 
 // Wipe Deck: what goes with the windows.
 struct WipeOptions {
-	QString background;    // a picture (or video) on layer 0, under the windows; empty = transparent
+	// On layer 0, under the windows: an input or an asset already in the project (nothing new opened); 0 = none.
+	int backgroundInput = 0;
+	int backgroundAsset = 0;
 	bool captions = false; // Show Caption on every window
 	bool border = false;   // black, 55 % transparent, 10 px, outside
 };

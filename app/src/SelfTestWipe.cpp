@@ -61,6 +61,7 @@ void SelfTest::addWipeChecks()
 		Input *list = nullptr, *mixed = nullptr;
 		int listTiles = 0;
 		int resetLeft = -1;
+		Asset *background = nullptr;
 		QPointer<WipeDeckWindow> second;
 	};
 	auto st = std::make_shared<State>();
@@ -174,9 +175,10 @@ void SelfTest::addWipeChecks()
 			engine->removeInput(in);
 		// A video of a List (not in the deck) and one of the deck, on a background, with captions and a border.
 		st->list = engine->addListInput(QStringLiteral("obsmix-wipe-list"), {files[1], st->paths[3]}, false);
+		st->background = engine->addAsset(files[0]); // the project's own: the wipe opens nothing for it
 		st->assetsBefore = engine->assets().size();
 		WipeOptions options;
-		options.background = files[0];
+		options.backgroundAsset = st->background ? st->background->id : 0;
 		options.captions = true;
 		options.border = true;
 		st->second = new WipeDeckWindow(engine);
@@ -213,13 +215,14 @@ void SelfTest::addWipeChecks()
 			const bool listShown = !image.isNull() &&
 					       qAlpha(image.pixel(int(box.center().x() * image.width()), int(box.center().y() * image.height()))) > 200;
 			const bool inOrder = fromList && fromList->path == files[1] && fromDeck && fromDeck->path == st->paths[0];
-			const int opened = int(engine->assets().size() - st->assetsBefore); // the background and both videos
-			const bool onBackground = background && background->path == files[0];
+			const int opened = int(engine->assets().size() - st->assetsBefore); // both videos
+			const bool onBackground = background && background == st->background;
 			engine->removeInput(st->mixed);
-			const bool listStays = engine->findInput(st->list->id) == st->list;
-			check(name, st->listTiles == 2 && st->resetLeft == 0 && inOrder && listShown && opened == 3 && onBackground && captions && border && listStays,
+			const bool listStays = engine->findInput(st->list->id) == st->list &&
+					       engine->findAsset(st->background->id) == st->background; // and the background
+			check(name, st->listTiles == 2 && st->resetLeft == 0 && inOrder && listShown && opened == 2 && onBackground && captions && border && listStays,
 			      QStringLiteral("the List shows %1 videos; picked in order %2, its picture %3; files opened %4 (background %5); "
-					     "captions %6; border %7; the List after removing the wipe %8; after Reset %9 left in the deck")
+					     "captions %6; border %7; the List and the background after removing the wipe %8; after Reset %9 left in the deck")
 				      .arg(st->listTiles)
 				      .arg(inOrder)
 				      .arg(listShown)
@@ -232,6 +235,8 @@ void SelfTest::addWipeChecks()
 		}
 		if (st->list)
 			engine->removeInput(st->list);
+		if (st->background && engine->findAsset(st->background->id) == st->background)
+			engine->removeAsset(st->background);
 		engine->removeFromWipeDeck(st->paths);
 	});
 	add(1500, [st] {

@@ -19,7 +19,7 @@ struct WipeOptions;
 
 // Wipe Deck (docs/45): the deck's videos as tiles, or the videos of one of the project's Lists (chosen on top). A click
 // picks one (numbered in the order picked; from any of them), 2 to 8 and Create make a new input showing them side by
-// side, in a loop. Below, the background picture, captions and border of the next one. Then others can be picked for the next
+// side, in a loop. Below, the background (an input or asset of the project), captions and border of the next one. Then others can be picked for the next
 // one: the wipes already made stay as they are. The "Wipe Deck" button of the bottom bar.
 class WipeDeckWindow : public QDialog {
 	Q_OBJECT
@@ -48,7 +48,7 @@ private:
 	void showPicked();
 	const LayerLayout *chosenLayout() const;
 	void nextPicture(); // the tiles' pictures, one video at a time
-	void showBackground();
+	void fillBackgrounds(); // the project's inputs and assets
 	void fillSources();          // the deck and the project's Lists, in the box on top
 	QString listsNow() const;    // the Lists and their videos (the tiles follow a change)
 	QStringList shownVideos() const;
@@ -61,11 +61,9 @@ private:
 	QPushButton *createButton = nullptr;
 	QPushButton *removeButton = nullptr;
 	QComboBox *sourceBox = nullptr;
-	QPushButton *backgroundButton = nullptr;
-	QPushButton *noBackground = nullptr;
+	QComboBox *backgroundBox = nullptr;
 	QCheckBox *captionsBox = nullptr;
 	QCheckBox *borderBox = nullptr;
-	QString background;
 	QString lastLists;
 	QStringList picked;
 	int layoutsFor = -1; // how many videos the layouts shown are for
