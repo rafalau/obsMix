@@ -65,8 +65,8 @@ Input *Engine::addWipe(const QStringList &paths, const std::vector<Placement> &w
 		Placement window = windows[size_t(i)];
 		if (options.border) {
 			window.border = true;
-			window.borderColour = QColor(0, 0, 0, 115); // 45 % opaque
-			window.thickness = 10;
+			window.borderColour = QColor(0, 0, 0, 89); // 35 % opaque
+			window.thickness = 5;
 			window.borderOutside = true;
 		}
 		setPlacement(wipe, slot, window);

@@ -208,7 +208,7 @@ void SelfTest::addWipeChecks()
 			const Asset *fromList = engine->layerAsset(st->mixed, one);
 			const Asset *fromDeck = engine->layerAsset(st->mixed, two);
 			const Placement &p = videoLayer.placement;
-			const bool border = p.border && p.borderOutside && p.thickness == 10 && p.borderColour == QColor(0, 0, 0, 115);
+			const bool border = p.border && p.borderOutside && p.thickness == 5 && p.borderColour == QColor(0, 0, 0, 89);
 			const bool captions = listLayer.caption && videoLayer.caption;
 			const QImage image = render(st->mixed->sceneSource(), engine->baseWidth(), engine->baseHeight());
 			const QRectF box = placementBox(listLayer.placement);

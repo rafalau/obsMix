@@ -173,7 +173,7 @@ struct WipeOptions {
 	int backgroundInput = 0;
 	int backgroundAsset = 0;
 	bool captions = false; // Show Caption on every window
-	bool border = false;   // black, 55 % transparent, 10 px, outside
+	bool border = false;   // black, 65 % transparent, 5 px, outside
 };
 
 // A folder of the Assets window (like a bin in an editor); folders can hold folders.

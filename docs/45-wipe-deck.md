@@ -15,7 +15,7 @@ Botão **Wipe Deck** embaixo, ao lado de Assets.
 3. Embaixo aparecem os modelos para aquela quantidade. O último usado em cada quantidade volta escolhido.
 4. Embaixo: **Background** (um input ou um Asset que já estão no projeto, na layer 0, sob as janelas: nada novo
    é aberto, economiza memória; None = transparente), **Layer
-   captions** (Show Caption em cada janela) e **Border** (preta, 55 % transparente, 10 px, para fora). Ficam
+   captions** (Show Caption em cada janela) e **Border** (preta, 65 % transparente, 5 px, para fora). Ficam
    guardados para o próximo.
 5. **Create**: o input novo leva o nome dos vídeos ("A + B") e entra na aba aberta. A escolha é limpa para o próximo.
 
