@@ -1,6 +1,6 @@
 // Wipe Deck (docs/45): a list of videos kept in the project, and wipes made with them: a new transparent input with
-// 2 to 8 windows side by side, each on its own layer. The videos are Assets (no sound, in a loop while on air); the
-// project's Lists are shown as they are (layers of the input).
+// 2 to 8 videos side by side, each on its own layer. The videos are Assets (no sound, in a loop while on air), picked
+// from the deck or from the project's Lists.
 #include "Engine.hpp"
 
 #include <QFileInfo>
@@ -29,23 +29,16 @@ void Engine::removeFromWipeDeck(const QStringList &paths)
 	emit stateChanged();
 }
 
-Input *Engine::addWipe(const std::vector<WipePick> &picks, const std::vector<Placement> &windows, const WipeOptions &options)
+Input *Engine::addWipe(const QStringList &paths, const std::vector<Placement> &windows, const WipeOptions &options)
 {
-	const int count = int(picks.size());
+	const int count = int(paths.size());
 	if (count < WipeMin || count > WipeMax || windows.size() < size_t(count))
 		return nullptr;
 	QStringList names;
-	for (const WipePick &pick : picks) {
-		if (pick.input) {
-			const bool here = std::any_of(inputList.begin(), inputList.end(), [&pick](const auto &in) { return in.get() == pick.input; });
-			if (!here)
-				return nullptr;
-			names << pick.input->name;
-		} else if (isVideoFile(pick.path)) {
-			names << QFileInfo(pick.path).completeBaseName();
-		} else {
+	for (const QString &path : paths) {
+		if (!isVideoFile(path))
 			return nullptr;
-		}
+		names << QFileInfo(path).completeBaseName();
 	}
 	Input *wipe = addColourInput(QColor(0, 0, 0, 0), names.join(QStringLiteral(" + ")));
 	if (!wipe)
@@ -67,11 +60,7 @@ Input *Engine::addWipe(const std::vector<WipePick> &picks, const std::vector<Pla
 			setLayerAsset(wipe, Input::layerSlot(0), background);
 	for (int i = 0; i < count; i++) {
 		const int slot = Input::layerSlot(i + 1);
-		const WipePick &pick = picks[size_t(i)];
-		if (pick.input)
-			setLayerInput(wipe, slot, pick.input); // a List plays as it is: no second player
-		else
-			setLayerAsset(wipe, slot, deckAsset(pick.path));
+		setLayerAsset(wipe, slot, deckAsset(paths[i]));
 		Placement window = windows[size_t(i)];
 		if (options.border) {
 			window.border = true;

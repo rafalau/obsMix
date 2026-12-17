@@ -8,7 +8,9 @@ input com esses vídeos lado a lado, sempre em loop, até 8. Depois dá para esc
 Botão **Wipe Deck** embaixo, ao lado de Assets.
 
 1. **Add Videos...**, **Add Folder...** (com as subpastas, até 500 vídeos) ou arrastar do Explorer para a janela.
-   As **Lists do projeto** também aparecem (etiqueta LIST; "Show the project's Lists" esconde).
+   Ou escolher uma List do projeto em **Videos from**: as janelinhas viram os vídeos dela. Dá para escolher vídeos de
+   várias Lists e do deck no mesmo wipe (a escolha fica ao trocar). **Reset** esvazia o deck e a escolha para puxar
+   outra pasta ou List; os wipes já criados ficam.
 2. Clicar nos vídeos na ordem em que devem aparecer: cada um mostra o seu número. Clicar de novo tira.
 3. Embaixo aparecem os modelos para aquela quantidade. O último usado em cada quantidade volta escolhido.
 4. Embaixo: **Background** (uma imagem ou vídeo na layer 0, sob as janelas; None = transparente), **Layer
@@ -18,11 +20,11 @@ Botão **Wipe Deck** embaixo, ao lado de Assets.
 
 **Remove from Deck** tira da janela os vídeos escolhidos; os wipes já criados com eles continuam.
 
-## Lists do projeto (2026-12-17)
+## Vídeos das Lists do projeto (2026-12-17)
 
-Pedido: montar wipes com várias playlists gastava muita memória. Uma List escolhida entra no wipe **como ela é**:
-a layer mostra o próprio input (`setLayerInput`), sem abrir outro player. Ela toca como toca no projeto (itens, Auto
-Next, Loop), não em loop de Asset. Apagar o wipe não mexe na List.
+Pedido: montar wipes criando várias playlists gastava muita memória. Agora a List só serve de fonte: escolhida em
+**Videos from**, a janela mostra os vídeos dela, que entram no wipe como os do deck (Assets sem som, em loop). Não é
+preciso criar List nova para isso, e o wipe não depende da List depois de criado.
 
 ## Por dentro
 
@@ -37,7 +39,7 @@ Next, Loop), não em loop de Asset. Apagar o wipe não mexe na List.
 ## Testes
 
 `OBSMIX_SELFTEST_ONLY=wipe`: ordem do clique, um vídeo só é recusado, loop no ar, criar um de 8 com outro no ar, 8 janelas
-com imagem, projeto salvo e reaberto, apagar fecha os vídeos, todos os layouts no lugar; uma List + um vídeo com
-fundo, legendas e borda (a List é a layer, sem player novo, e fica depois de apagar o wipe).
+com imagem, projeto salvo e reaberto, apagar fecha os vídeos, todos os layouts no lugar; um vídeo de uma List + um do
+deck com fundo, legendas e borda; Reset esvazia o deck e o wipe criado fica.
 
 Não testado: arrastar do Explorer, pasta de rede, 8 vídeos 4K ao mesmo tempo, Linux.

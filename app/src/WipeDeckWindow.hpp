@@ -8,6 +8,7 @@ class QDragEnterEvent;
 class QDropEvent;
 class QLabel;
 class QCheckBox;
+class QComboBox;
 class QListWidget;
 class QPushButton;
 class QTimer;
@@ -16,9 +17,9 @@ struct Input;
 struct LayerLayout;
 struct WipeOptions;
 
-// Wipe Deck (docs/45): the deck's videos and the project's Lists as tiles. A click picks one (numbered in the order
-// picked), 2 to 8 of them and Create make a new input showing them side by side; the videos in a loop, the Lists as
-// they play (no second player: less memory). Below, the background picture, captions and border of the next one. Then others can be picked for the next
+// Wipe Deck (docs/45): the deck's videos as tiles, or the videos of one of the project's Lists (chosen on top). A click
+// picks one (numbered in the order picked; from any of them), 2 to 8 and Create make a new input showing them side by
+// side, in a loop. Below, the background picture, captions and border of the next one. Then others can be picked for the next
 // one: the wipes already made stay as they are. The "Wipe Deck" button of the bottom bar.
 class WipeDeckWindow : public QDialog {
 	Q_OBJECT
@@ -28,9 +29,11 @@ public:
 	static WipeDeckWindow *showWindow(Engine *engine, QWidget *parent);
 
 	void addPaths(const QStringList &paths); // videos, and folders with their videos (read on a worker thread)
-	void toggle(const QString &key);         // picks it (a video's path or listKey()), or lets it go
+	void toggle(const QString &path);        // picks it (from the deck or a List), or lets it go
 	Input *create();
-	static QString listKey(const Input *list);
+	void showList(const Input *list);        // its videos as the tiles (nullptr: the deck)
+	int tileCount() const;
+	void reset(); // empties the deck and the picks (the wipes already made stay)
 	void setOptions(const WipeOptions &options); // what the next one gets (the saved choice stays)
 
 signals:
@@ -46,7 +49,10 @@ private:
 	const LayerLayout *chosenLayout() const;
 	void nextPicture(); // the tiles' pictures, one video at a time
 	void showBackground();
-	QString listsShown() const; // the project's Lists as the tiles show them (refilled when it changes)
+	void fillSources();          // the deck and the project's Lists, in the box on top
+	QString listsNow() const;    // the Lists and their videos (the tiles follow a change)
+	QStringList shownVideos() const;
+	bool known(const QString &path) const; // in the deck or a List
 
 	Engine *engine;
 	QListWidget *tiles = nullptr;
@@ -54,7 +60,7 @@ private:
 	QLabel *info = nullptr;
 	QPushButton *createButton = nullptr;
 	QPushButton *removeButton = nullptr;
-	QCheckBox *listsBox = nullptr;
+	QComboBox *sourceBox = nullptr;
 	QPushButton *backgroundButton = nullptr;
 	QPushButton *noBackground = nullptr;
 	QCheckBox *captionsBox = nullptr;
