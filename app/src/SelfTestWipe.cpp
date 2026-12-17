@@ -230,7 +230,7 @@ void SelfTest::addWipeChecks()
 			engine->addToWipeDeck(st->paths);
 			auto *edit = new WipeDeckWindow(engine);
 			edit->startEdit(st->mixed);
-			const bool prefilled = edit->picks() == QStringList{files[1], st->paths[0]};
+			const bool prefilled = edit->picks() == QStringList{files[1], st->paths[0]} && edit->shownListId() == st->list->id;
 			edit->toggle(st->paths[0]);
 			edit->toggle(st->paths[5]);
 			edit->toggle(st->paths[6]);
@@ -253,7 +253,7 @@ void SelfTest::addWipeChecks()
 				      three == QStringList{files[1], st->paths[5], st->paths[6]} && closed && kept &&
 				      after == QStringList{files[1], st->paths[5], st->paths[7]} &&
 				      engine->layerAsset(st->mixed, Input::layerSlot(0)) == st->background && renamed.endsWith(QLatin1String("obsmix-wipe-8")),
-			      QStringLiteral("picked from the wipe %1, applied %2, videos %3 then %4; the one taken out closed %5; a window moved "
+			      QStringLiteral("picked from the wipe, its List shown %1, applied %2, videos %3 then %4; the one taken out closed %5; a window moved "
 					     "by hand kept %6; background kept %7; name '%8'")
 				      .arg(prefilled)
 				      .arg(applied)

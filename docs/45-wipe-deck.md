@@ -24,7 +24,8 @@ Botão **Wipe Deck** embaixo, ao lado de Assets.
 ## Edit Wipe (2026-12-17)
 
 No menu do input (botão direito), só nos wipes: **Edit Wipe** abre a mesma janela com os vídeos dele já escolhidos,
-na ordem, e o fundo, legendas e borda dele. Trocar, tirar ou incluir vídeos e **Apply** muda o mesmo input
+na ordem, e o fundo, legendas e borda dele; em cima já vem a List de onde eles saíram (a que tem mais deles), senão
+o deck. Trocar, tirar ou incluir vídeos e **Apply** muda o mesmo input
 (`Engine::updateWipe`). Com o mesmo número de vídeos e nenhum modelo clicado, cada janela fica onde está (ajustes
 feitos à mão em Layers ficam); com outro número, ou um modelo clicado, as janelas vão para o modelo. O nome acompanha os
 vídeos, se não foi trocado à mão. Os vídeos que saem e nenhum wipe mostra mais fecham.

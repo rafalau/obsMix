@@ -39,6 +39,7 @@ public:
 	Input *create(); // or, editing, applies (the wipe); closes the window
 	void showList(const Input *list);        // its videos as the tiles (nullptr: the deck); its active one picked first
 	int tileCount() const;
+	int shownListId() const; // the List whose videos are shown (0: the deck)
 	void setFilter(const QString &text);     // only the videos whose name has it
 	int visibleTiles() const;
 	const QStringList &picks() const { return picked; }

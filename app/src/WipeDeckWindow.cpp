@@ -356,6 +356,10 @@ WipeDeckWindow *WipeDeckWindow::editWipe(Engine *engine, Input *wipe, QWidget *p
 	return window;
 }
 
+namespace {
+QStringList listVideos(const Input *list); // below
+} // namespace
+
 void WipeDeckWindow::startEdit(Input *wipe)
 {
 	if (!engine->isWipe(wipe))
@@ -364,6 +368,21 @@ void WipeDeckWindow::startEdit(Input *wipe)
 	editVideos = engine->wipeVideos(wipe);
 	layoutChosen = false;
 	picked = editVideos;
+	// Shown: the List its videos came from (the one with most of them), else the deck.
+	const Input *from = nullptr;
+	qsizetype most = 0;
+	for (const auto &in : engine->inputs()) {
+		if (in->type != InputType::List)
+			continue;
+		const QStringList videos = listVideos(in.get());
+		const qsizetype here = std::count_if(editVideos.begin(), editVideos.end(), [&videos](const QString &p) { return videos.contains(p); });
+		if (here > most) {
+			most = here;
+			from = in.get();
+		}
+	}
+	sourceBox->setCurrentIndex(std::max(0, sourceBox->findData(from ? from->id : 0)));
+	sourceChosen(); // the picks are there: the List's active video is not added
 	setOptions(engine->wipeOptions(wipe));
 	setWindowTitle(tr("Edit Wipe: %1").arg(wipe->name));
 	createButton->setText(tr("Apply"));
@@ -516,6 +535,11 @@ void WipeDeckWindow::applyFilter()
 	}
 	toRead = first + toRead; // the pictures of the ones shown come first
 	showPicked();
+}
+
+int WipeDeckWindow::shownListId() const
+{
+	return sourceBox->currentData().toInt();
 }
 
 int WipeDeckWindow::tileCount() const
