@@ -61,6 +61,8 @@ void SelfTest::addWipeChecks()
 		Input *list = nullptr, *mixed = nullptr;
 		int listTiles = 0;
 		int resetLeft = -1;
+		bool activeFirst = false;
+		int filtered = -1;
 		Asset *background = nullptr;
 		QPointer<WipeDeckWindow> second;
 	};
@@ -183,9 +185,12 @@ void SelfTest::addWipeChecks()
 		options.border = true;
 		st->second = new WipeDeckWindow(engine);
 		st->second->setOptions(options);
-		st->second->showList(st->list);
+		st->second->showList(st->list); // its active video (the first) comes picked
 		st->listTiles = st->second->tileCount();
-		st->second->toggle(files[1]);
+		st->activeFirst = st->second->picks() == QStringList{files[1]};
+		st->second->setFilter(QStringLiteral("WIPE 4"));
+		st->filtered = st->second->visibleTiles();
+		st->second->setFilter({});
 		st->second->showList(nullptr);
 		st->second->toggle(st->paths[0]);
 		st->mixed = st->second->create();
@@ -220,8 +225,8 @@ void SelfTest::addWipeChecks()
 			engine->removeInput(st->mixed);
 			const bool listStays = engine->findInput(st->list->id) == st->list &&
 					       engine->findAsset(st->background->id) == st->background; // and the background
-			check(name, st->listTiles == 2 && st->resetLeft == 0 && inOrder && listShown && opened == 2 && onBackground && captions && border && listStays,
-			      QStringLiteral("the List shows %1 videos; picked in order %2, its picture %3; files opened %4 (background %5); "
+			check(name, st->listTiles == 2 && st->activeFirst && st->filtered == 1 && st->resetLeft == 0 && inOrder && listShown && opened == 2 && onBackground && captions && border && listStays,
+			      QStringLiteral("the List shows %1 videos (its active one picked %10, filtered %11); picked in order %2, its picture %3; files opened %4 (background %5); "
 					     "captions %6; border %7; the List and the background after removing the wipe %8; after Reset %9 left in the deck")
 				      .arg(st->listTiles)
 				      .arg(inOrder)
@@ -231,7 +236,9 @@ void SelfTest::addWipeChecks()
 				      .arg(captions)
 				      .arg(border)
 				      .arg(listStays)
-				      .arg(st->resetLeft));
+				      .arg(st->resetLeft)
+				      .arg(st->activeFirst)
+				      .arg(st->filtered));
 		}
 		if (st->list)
 			engine->removeInput(st->list);

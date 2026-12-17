@@ -9,6 +9,7 @@ class QDropEvent;
 class QLabel;
 class QCheckBox;
 class QComboBox;
+class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QTimer;
@@ -31,8 +32,11 @@ public:
 	void addPaths(const QStringList &paths); // videos, and folders with their videos (read on a worker thread)
 	void toggle(const QString &path);        // picks it (from the deck or a List), or lets it go
 	Input *create();
-	void showList(const Input *list);        // its videos as the tiles (nullptr: the deck)
+	void showList(const Input *list);        // its videos as the tiles (nullptr: the deck); its active one picked first
 	int tileCount() const;
+	void setFilter(const QString &text);     // only the videos whose name has it
+	int visibleTiles() const;
+	const QStringList &picks() const { return picked; }
 	void reset(); // empties the deck and the picks (the wipes already made stay)
 	void setOptions(const WipeOptions &options); // what the next one gets (the saved choice stays)
 
@@ -53,6 +57,8 @@ private:
 	QString listsNow() const;    // the Lists and their videos (the tiles follow a change)
 	QStringList shownVideos() const;
 	bool known(const QString &path) const; // in the deck or a List
+	void sourceChosen();                    // the box on top changed
+	void applyFilter();
 
 	Engine *engine;
 	QListWidget *tiles = nullptr;
@@ -61,6 +67,7 @@ private:
 	QPushButton *createButton = nullptr;
 	QPushButton *removeButton = nullptr;
 	QComboBox *sourceBox = nullptr;
+	QLineEdit *filterEdit = nullptr;
 	QComboBox *backgroundBox = nullptr;
 	QCheckBox *captionsBox = nullptr;
 	QCheckBox *borderBox = nullptr;
