@@ -276,7 +276,7 @@ QWidget *InputSettingsDialog::generalPage(const QStringList &categoryNames)
 	auto *resolution = new QLabel(page);
 	auto showResolution = [this, resolution] {
 		const uint32_t w = obs_source_get_width(input->source), h = obs_source_get_height(input->source);
-		resolution->setText(w && h ? QStringLiteral("%1x%2").arg(w).arg(h) : tr("(ainda sem imagem)"));
+		resolution->setText(w && h ? QStringLiteral("%1x%2").arg(w).arg(h) : tr("(no picture yet)"));
 	};
 	showResolution();
 	page->addRow(tr("Resolution"), resolution);

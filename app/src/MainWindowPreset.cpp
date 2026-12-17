@@ -39,19 +39,19 @@ void MainWindow::setProjectStore(ProjectStore *store)
 		b->setEnabled(true);
 
 	connect(presetButtons[New], &QPushButton::clicked, this, [this] {
-		if (confirmReplaceInputs(tr("Novo preset")))
+		if (confirmReplaceInputs(tr("New preset")))
 			projectStore->newProject();
 	});
 
 	connect(presetButtons[Open], &QPushButton::clicked, this, [this] {
-		const QString path = QFileDialog::getOpenFileName(this, tr("Abrir preset"),
+		const QString path = QFileDialog::getOpenFileName(this, tr("Open preset"),
 								  presetFolder(projectStore->presetFile()), Filter);
 		if (!path.isEmpty())
 			openPreset(path); // the Open Preset window asks Open / Append / Cancel
 	});
 
 	auto saveAs = [this] {
-		QString path = QFileDialog::getSaveFileName(this, tr("Salvar preset como"),
+		QString path = QFileDialog::getSaveFileName(this, tr("Save preset as"),
 							    presetFolder(projectStore->presetFile()), Filter);
 		if (path.isEmpty())
 			return;
@@ -78,7 +78,7 @@ void MainWindow::setProjectStore(ProjectStore *store)
 	connect(presetButtons[Last], &QPushButton::clicked, this, [this] {
 		const QString path = projectStore->lastPreset();
 		if (path.isEmpty()) {
-			showNotice(tr("Nenhum preset aberto ou salvo ainda"));
+			showNotice(tr("No preset opened or saved yet"));
 			return;
 		}
 		openPreset(path);
@@ -94,7 +94,7 @@ void MainWindow::setProjectStore(ProjectStore *store)
 	connect(projectStore, &ProjectStore::presetChanged, this, &MainWindow::updateTitle);
 	connect(projectStore, &ProjectStore::saveFailed, this, [this](const QString &message) {
 		Toast::show(this, tr("Not saved"), Toast::Kind::Error);
-		showMessage(this, tr("Salvar preset"), message);
+		showMessage(this, tr("Save preset"), message);
 	});
 }
 
@@ -104,11 +104,11 @@ bool MainWindow::confirmReplaceInputs(const QString &action)
 		return true;
 	QString warning;
 	if (engine->program() || engine->recording() || engine->streaming())
-		warning = tr("Atenção: o Output vai mudar%1.")
-				  .arg(engine->recording() || engine->streaming() ? tr(" durante a gravação/transmissão")
+		warning = tr("Warning: the Output will change%1.")
+				  .arg(engine->recording() || engine->streaming() ? tr(" during recording/streaming")
 										  : QString());
-	return confirmDestructive(this, action, tr("Isto fecha as %1 entradas atuais.").arg(engine->inputs().size()),
-				  tr("Continuar"), warning);
+	return confirmDestructive(this, action, tr("This closes the %1 current inputs.").arg(engine->inputs().size()),
+				  tr("Continue"), warning);
 }
 
 void MainWindow::openPreset(const QString &path)

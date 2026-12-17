@@ -3,6 +3,7 @@
   <qresource prefix="/obsmix">
     <file alias="logo.svg">obsmix-logo.svg</file>
     <file>check.svg</file>
+    <file>i18n/pt-BR.json</file>
     <file>chevron.svg</file>
     <file>chevron-up.svg</file>
   </qresource>

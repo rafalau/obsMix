@@ -367,6 +367,8 @@ target_sources(
     src/VideoCall.hpp
     src/AudioMixer.hpp
     src/BigPreview.hpp
+    src/Language.cpp
+    src/Language.hpp
     src/SplashScreen.cpp
     src/SplashScreen.hpp
     src/Theme.hpp

@@ -136,7 +136,7 @@ Input *Engine::addColourInput(const QColor &colour, const QString &title)
 	obs_data_set_int(settings, "color", abgr);
 	obs_data_set_int(settings, "width", width);
 	obs_data_set_int(settings, "height", height);
-	const QString name = !title.isEmpty() ? title : colour.alpha() == 0 ? tr("Transparente") : tr("Cor %1").arg(colour.name().toUpper());
+	const QString name = !title.isEmpty() ? title : colour.alpha() == 0 ? tr("Transparent") : tr("Colour %1").arg(colour.name().toUpper());
 	return addInput(InputType::Colour, name, settings);
 }
 

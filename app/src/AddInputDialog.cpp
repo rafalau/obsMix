@@ -105,9 +105,8 @@ AddInputDialog::AddInputDialog(Engine *engine_, int page, QWidget *parent) : Pag
 	resize(1090, 672);
 
 	addPage(tr("Video"),
-		filePage(Video, tr("Selecione o arquivo de vídeo ou áudio a abrir."), QStringLiteral("video"),
-			 tr("Vídeos e áudios (*.mp4 *.mov *.mkv *.avi *.wmv *.webm *.ts *.mts *.m2ts *.mxf *.m4v "
-			    "*.mpg *.mpeg *.flv *.mp3 *.wav *.aac *.m4a *.flac *.ogg *.wma);;Todos (*)")),
+		filePage(Video, tr("Select the video or audio file to open."), QStringLiteral("video"),
+			 tr("Videos and audio (*.mp4 *.mov *.mkv *.avi *.wmv *.webm *.ts *.mts *.m2ts *.mxf *.m4v *.mpg *.mpeg *.flv *.mp3 *.wav *.aac *.m4a *.flac *.ogg *.wma);;All (*)")),
 		Icons::icon(Icons::Glyph::Video));
 	addPage(tr("List"), listPage(), Icons::icon(Icons::Glyph::List));
 	addPage(tr("Camera"), cameraPage(), Icons::icon(Icons::Glyph::Camera));
@@ -116,8 +115,8 @@ AddInputDialog::AddInputDialog(Engine *engine_, int page, QWidget *parent) : Pag
 	addPage(tr("IP Camera (RTSP)"), rtspPage(), Icons::icon(Icons::Glyph::Camera)); // AddInputRtsp.cpp
 	addPage(tr("Desktop Capture"), desktopPage(), Icons::icon(Icons::Glyph::Monitor)); // AddInputDesktop.cpp
 	addPage(tr("Image"),
-		filePage(Image, tr("Esta entrada é para uma única imagem, como JPEG, PNG e BMP."), QStringLiteral("image"),
-			 tr("Imagens (*.png *.jpg *.jpeg *.bmp *.gif *.tga *.webp *.tif *.tiff);;Todos (*)")),
+		filePage(Image, tr("This input is for a single picture, such as JPEG, PNG and BMP."), QStringLiteral("image"),
+			 tr("Images (*.png *.jpg *.jpeg *.bmp *.gif *.tga *.webp *.tif *.tiff);;All (*)")),
 		Icons::icon(Icons::Glyph::Image));
 	addPage(tr("Photos"), photosPage(), Icons::icon(Icons::Glyph::Photos));
 	addPage(tr("PowerPoint"),
@@ -310,7 +309,7 @@ QWidget *AddInputDialog::filePage(int page, const QString &info, const QString &
 
 	connect(browse, &QPushButton::clicked, w, [this, path, filter] {
 		const QString start = path->text().isEmpty() ? QString() : QFileInfo(path->text()).absolutePath();
-		const QString file = QFileDialog::getOpenFileName(this, tr("Abrir"), start, filter);
+		const QString file = QFileDialog::getOpenFileName(this, tr("Open"), start, filter);
 		if (!file.isEmpty())
 			path->setText(QDir::toNativeSeparators(file));
 	});
@@ -327,16 +326,16 @@ QWidget *AddInputDialog::filePage(int page, const QString &info, const QString &
 	makers[page] = [this, path, historyKey, inMixer](QString *problem) -> Input * {
 		const QString file = QDir::fromNativeSeparators(path->text().trimmed());
 		if (file.isEmpty()) {
-			*problem = tr("Escolha um arquivo (Browse).");
+			*problem = tr("Choose a file (Browse).");
 			return nullptr;
 		}
 		if (!QFileInfo(file).isFile()) {
-			*problem = tr("Arquivo não encontrado: %1").arg(QDir::toNativeSeparators(file));
+			*problem = tr("File not found: %1").arg(QDir::toNativeSeparators(file));
 			return nullptr;
 		}
 		Input *in = engine->addFileInput(file, !inMixer || inMixer->isChecked());
 		if (!in)
-			*problem = tr("Formato não suportado: %1").arg(QFileInfo(file).fileName());
+			*problem = tr("Format not supported: %1").arg(QFileInfo(file).fileName());
 		else
 			remember(historyKey, file);
 		return in;
@@ -415,7 +414,7 @@ QWidget *AddInputDialog::listPage()
 	auto *l = new QVBoxLayout(w);
 	l->setContentsMargins(6, 6, 6, 10);
 	l->setSpacing(8);
-	l->addWidget(infoBar(tr("A List aceita vídeos, áudios, imagens e playlists (M3U)."), w));
+	l->addWidget(infoBar(tr("A List takes videos, audio, images and playlists (M3U)."), w));
 	auto *files = new QListWidget(w);
 	files->setSelectionMode(QAbstractItemView::ExtendedSelection);
 	files->setDragDropMode(QAbstractItemView::InternalMove);
@@ -489,11 +488,8 @@ QWidget *AddInputDialog::listPage()
 
 	connect(add, &QPushButton::clicked, w, [this, files, source, showSync] {
 		const QStringList chosen = QFileDialog::getOpenFileNames(
-			this, tr("Adicionar à List"), QString(),
-			tr("Vídeos, áudios, imagens e listas (*.mp4 *.m4v *.mov *.mkv *.avi *.wmv *.flv *.webm *.ts *.mts "
-			   "*.m2ts *.mxf *.mpg *.mpeg *.vob *.3gp *.ogv *.dv *.mp3 *.wav *.aac *.m4a *.flac *.ogg *.opus "
-			   "*.wma *.aif *.aiff *.m3u *.m3u8 *.png *.jpg *.jpeg *.bmp *.gif *.tga *.webp *.tif "
-			   "*.tiff);;Todos (*)"));
+			this, tr("Add to the List"), QString(),
+			tr("Videos, audio, images and lists (*.mp4 *.m4v *.mov *.mkv *.avi *.wmv *.flv *.webm *.ts *.mts *.m2ts *.mxf *.mpg *.mpeg *.vob *.3gp *.ogv *.dv *.mp3 *.wav *.aac *.m4a *.flac *.ogg *.opus *.wma *.aif *.aiff *.m3u *.m3u8 *.png *.jpg *.jpeg *.bmp *.gif *.tga *.webp *.tif *.tiff);;All (*)"));
 		for (const QString &file : chosen)
 			files->addItem(QDir::toNativeSeparators(file));
 		if (!chosen.isEmpty()) {
@@ -524,7 +520,7 @@ QWidget *AddInputDialog::listPage()
 		// No files is fine: an empty List (black) whose items are added later in the List panel.
 		Input *in = engine->addListInput(sync ? QFileInfo(source->folder).fileName() : tr("List"), all, inMixer->isChecked());
 		if (!in)
-			*problem = tr("Não foi possível criar a List.");
+			*problem = tr("Could not create the List.");
 		else if (sync)
 			engine->setListFolder(in, source->folder, true);
 		return in;
@@ -754,9 +750,9 @@ QWidget *AddInputDialog::ndiPage()
 	auto *low = new QCheckBox(tr("Low Bandwidth Mode"), w);
 	options->addWidget(low);
 	options->addSpacing(30);
-	options->addWidget(new QLabel(tr("IPs extras:"), w));
+	options->addWidget(new QLabel(tr("Extra IPs:"), w));
 	auto *ips = new QLineEdit(Ndi::extraIps(), w);
-	ips->setPlaceholderText(tr("câmeras em outra rede: 192.168.1.50, 10.0.0.7"));
+	ips->setPlaceholderText(tr("cameras on another network: 192.168.1.50, 10.0.0.7"));
 	options->addWidget(ips, 1);
 	l->addLayout(options);
 	connect(ips, &QLineEdit::editingFinished, w, [ips] {
@@ -944,7 +940,7 @@ QWidget *AddInputDialog::colourPage()
 	makers[Colour] = [this, colour, transparent](QString *problem) -> Input * {
 		Input *in = engine->addColourInput(transparent->isChecked() ? QColor(0, 0, 0, 0) : *colour);
 		if (!in)
-			*problem = tr("Não foi possível criar a cor.");
+			*problem = tr("Could not create the colour.");
 		return in;
 	};
 	return w;
@@ -1009,14 +1005,14 @@ QWidget *AddInputDialog::browserPage()
 	makers[Browser] = [this, url, width, height, transparent](QString *problem) -> Input * {
 		QString address = url->text().trimmed();
 		if (address.isEmpty() || address == QLatin1String("https://")) {
-			*problem = tr("Digite o endereço (URL).");
+			*problem = tr("Type the address (URL).");
 			return nullptr;
 		}
 		if (!address.contains(QLatin1String("://")))
 			address.prepend(QStringLiteral("https://"));
 		Input *in = engine->addBrowserInput(address, width->value(), height->value(), transparent->isChecked());
 		if (!in)
-			*problem = tr("Não foi possível criar o navegador.");
+			*problem = tr("Could not create the browser.");
 		else
 			remember(QStringLiteral("browser"), address);
 		return in;

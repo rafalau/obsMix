@@ -245,7 +245,7 @@ bool confirmDestructive(QWidget *parent, const QString &title, const QString &te
 	if (!informative.isEmpty())
 		box.setInformativeText(informative);
 	QPushButton *ok = box.addButton(action, QMessageBox::AcceptRole);
-	QPushButton *cancel = box.addButton(QObject::tr("Cancelar"), QMessageBox::RejectRole);
+	QPushButton *cancel = box.addButton(QObject::tr("Cancel"), QMessageBox::RejectRole);
 	ok->setStyleSheet(QStringLiteral("QPushButton { background: #c62828; color: white; border: 1px solid #8e0000;"
 					 " border-radius: 3px; padding: 4px 14px; }"
 					 "QPushButton:hover { background: #e53935; }"

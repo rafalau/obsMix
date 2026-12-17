@@ -1,6 +1,7 @@
 // obsMix Controller: a page of widgets (buttons, title texts, score, timer, lists, volume, T-Bar) that
 // drives obsMix through its API (docs/44). A program of its own: it runs on this computer or another.
 #include "ControllerWindow.hpp"
+#include "Language.hpp"
 #include "NetFinder.hpp"
 #include "Theme.hpp"
 #if !defined(_WIN32) && !defined(__APPLE__)
@@ -89,6 +90,7 @@ int main(int argc, char **argv)
 		return writeIco(given[iconArg + 1]) ? 0 : 1;
 	QApplication::setApplicationName(QStringLiteral("obsMix Controller"));
 	QApplication::setOrganizationName(QStringLiteral("obsMix"));
+	Language::install(&app); // the language chosen in obsMix's Settings
 	QApplication::setStyle(QStringLiteral("Fusion"));
 	app.setStyleSheet(Theme::styleSheet());
 	app.installEventFilter(new NoToolTips);

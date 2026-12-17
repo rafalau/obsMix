@@ -58,7 +58,7 @@ void ProjectStore::restore(QString *notice)
 		settings.remove(RestoringKey);
 		if (QFile::exists(path)) {
 			const QString kept = setAside(path, QStringLiteral("falhou ao abrir"));
-			*notice = tr("O último projeto travou ao abrir e foi deixado de lado: %1").arg(QDir::toNativeSeparators(kept));
+			*notice = tr("The last project froze while opening and was set aside: %1").arg(QDir::toNativeSeparators(kept));
 		}
 		return;
 	}
@@ -70,7 +70,7 @@ void ProjectStore::restore(QString *notice)
 	file.close();
 	if (!QJsonDocument::fromJson(saved).isObject()) {
 		const QString kept = setAside(path, QStringLiteral("corrompido"));
-		*notice = tr("O último projeto estava corrompido e foi deixado de lado: %1").arg(QDir::toNativeSeparators(kept));
+		*notice = tr("The last project was corrupted and was set aside: %1").arg(QDir::toNativeSeparators(kept));
 		return;
 	}
 
@@ -181,12 +181,12 @@ bool ProjectStore::openPreset(const QString &path, QString *notice)
 {
 	QFile file(path);
 	if (!file.open(QIODevice::ReadOnly)) {
-		*notice = tr("Não foi possível abrir %1").arg(QDir::toNativeSeparators(path));
+		*notice = tr("Could not open %1").arg(QDir::toNativeSeparators(path));
 		return false;
 	}
 	const QByteArray json = file.readAll();
 	if (!QJsonDocument::fromJson(json).isObject()) {
-		*notice = tr("%1 não é um preset do obsMix").arg(QDir::toNativeSeparators(path));
+		*notice = tr("%1 is not an obsMix preset").arg(QDir::toNativeSeparators(path));
 		return false;
 	}
 	engine->removeAllInputs();
@@ -207,7 +207,7 @@ void ProjectStore::savePreset(const QString &path)
 			QMetaObject::invokeMethod(this, [this, path] { emit presetSaved(path); }, Qt::QueuedConnection);
 			return;
 		}
-		const QString message = tr("Não foi possível salvar %1: %2")
+		const QString message = tr("Could not save %1: %2")
 						.arg(QDir::toNativeSeparators(path), file.errorString());
 		QMetaObject::invokeMethod(this, [this, message] { emit saveFailed(message); }, Qt::QueuedConnection);
 	});

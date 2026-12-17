@@ -47,6 +47,7 @@ target_sources(
     src/IconsDesigner.cpp
     src/PageDialog.cpp
     src/PageDialog.hpp
+    src/Language.cpp
     src/Widgets.cpp
     src/Widgets.hpp
     resources/obsmix.qrc

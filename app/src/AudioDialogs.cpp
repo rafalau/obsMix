@@ -224,11 +224,11 @@ InputAudioDialog::InputAudioDialog(Engine *engine, Input *input, QWidget *parent
 			 audio->bus(b).enabled);
 	}
 	buses->addSpacing(10);
-	auto *autoMix = new QCheckBox(tr("Automatically mix audio (o áudio segue o vídeo)"), buses);
+	auto *autoMix = new QCheckBox(tr("Automatically mix audio (the sound follows the video)"), buses);
 	autoMix->setChecked(audio->follow(src));
 	connect(autoMix, &QCheckBox::toggled, this, [audio, src](bool on) { audio->setFollow(src, on); });
 	buses->addField(autoMix);
-	auto *solo = new QCheckBox(tr("Solo (nos fones)"), buses);
+	auto *solo = new QCheckBox(tr("Solo (in the headphones)"), buses);
 	solo->setChecked(audio->solo(src));
 	connect(solo, &QCheckBox::toggled, this, [audio, src](bool on) { audio->setSolo(src, on); });
 	buses->addField(solo);
@@ -261,11 +261,11 @@ void showAudioStats(Engine *engine, QWidget *parent)
 	auto deviceLabel = [&](int output) {
 		const QString id = audio->outputDevice(output);
 		if (id.isEmpty())
-			return QObject::tr("nenhum");
+			return QObject::tr("none");
 		if (id == QLatin1String(AudioEngine::SystemDefaultDevice))
-			return QObject::tr("padrão do sistema");
+			return QObject::tr("system default");
 		const int i = ids.indexOf(id);
-		return i >= 0 ? names[i] : QObject::tr("dispositivo ausente");
+		return i >= 0 ? names[i] : QObject::tr("device missing");
 	};
 
 	QStringList outputs;
@@ -276,14 +276,9 @@ void showAudioStats(Engine *engine, QWidget *parent)
 			outputs << QObject::tr("%1 → %2").arg(audio->busLabel(b), deviceLabel(AudioEngine::FirstBusOutput + b));
 
 	showMessage(parent, QObject::tr("Audio Engine"),
-				 QObject::tr("Status: Rodando\n"
-					     "Sample Rate: %1 Hz\n"
-					     "Canais: %2\n"
-					     "Formato interno: 32-bit float\n"
-					     "Solo ativo: %3\n\n"
-					     "Saídas:\n%4")
+				 QObject::tr("Status: Running\nSample Rate: %1 Hz\nChannels: %2\nInternal format: 32-bit float\nSolo on: %3\n\nOutputs:\n%4")
 					 .arg(oai.samples_per_sec)
 					 .arg(int(oai.speakers))
-					 .arg(audio->anySolo() ? QObject::tr("sim") : QObject::tr("não"))
+					 .arg(audio->anySolo() ? QObject::tr("yes") : QObject::tr("no"))
 					 .arg(outputs.join(QStringLiteral("\n"))));
 }

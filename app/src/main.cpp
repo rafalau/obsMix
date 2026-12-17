@@ -1,4 +1,5 @@
 #include "ApiServer.hpp"
+#include "Language.hpp"
 #include "ObsDisplay.hpp"
 #include "Engine.hpp"
 #include "Widgets.hpp"
@@ -194,6 +195,9 @@ int main(int argc, char *argv[])
 	QApplication::setApplicationName(QStringLiteral("obsMix"));
 	QApplication::setOrganizationName(QStringLiteral("obsMix"));
 	migrateOldSettings();
+	// The self-test finds buttons by their English text.
+	if (!QCoreApplication::arguments().contains(QStringLiteral("--selftest")))
+		Language::install(&app);
 	QApplication::setStyle(QStringLiteral("Fusion"));
 	app.setStyleSheet(Theme::styleSheet());
 	QApplication::setWindowIcon(SplashScreen::appIcon());

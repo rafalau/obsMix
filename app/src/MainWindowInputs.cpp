@@ -713,7 +713,7 @@ void MainWindow::showInputMenu(Input *input, const QPoint &globalPos)
 	}
 	QAction *interact = nullptr;
 	if (input->type == InputType::Browser) {
-		interact = menu.addAction(tr("Interagir com a página..."));
+		interact = menu.addAction(tr("Interact with the page..."));
 		menu.addSeparator();
 	}
 	// Video Call: its call menu (MainWindowCall.cpp).
@@ -836,10 +836,10 @@ void MainWindow::confirmCloseInput(Input *input)
 	if (!input || inputsLocked)
 		return;
 	const int id = input->id;
-	QString text = tr("Fechar a entrada %1 \"%2\"?").arg(engine->numberText(input)).arg(input->name);
+	QString text = tr("Close input %1 \"%2\"?").arg(engine->numberText(input)).arg(input->name);
 	if (engine->program() == input)
-		text += QStringLiteral("\n\n") + tr("Atenção: ela está NO AR (Output).");
-	if (!confirmDestructive(this, tr("Fechar entrada"), text, tr("Fechar")))
+		text += QStringLiteral("\n\n") + tr("Warning: it is ON AIR (Output).");
+	if (!confirmDestructive(this, tr("Close input"), text, tr("Close")))
 		return;
 	// The input may have gone meanwhile (the dialog runs its own event loop).
 	if (Input *still = engine->findInput(id))
@@ -849,7 +849,7 @@ void MainWindow::confirmCloseInput(Input *input)
 void MainWindow::renameCategory(int index)
 {
 	bool ok = false;
-	QString name = QInputDialog::getText(this, tr("Renomear categoria"), tr("Nome:"), QLineEdit::Normal,
+	QString name = QInputDialog::getText(this, tr("Rename category"), tr("Name:"), QLineEdit::Normal,
 					     categoryNames[index], &ok);
 	if (!ok)
 		return;

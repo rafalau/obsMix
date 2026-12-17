@@ -610,8 +610,8 @@ QWidget *MainWindow::buildMonitor(bool program, Monitor &m)
 		QAction *markIn = menu.addAction(tr("Mark In (%1)").arg(timecode(now)));
 		QAction *markOut = menu.addAction(tr("Mark Out (%1)").arg(timecode(now)));
 		menu.addSeparator();
-		QAction *clearIn = menu.addAction(tr("Limpar Mark In"));
-		QAction *clearOut = menu.addAction(tr("Limpar Mark Out"));
+		QAction *clearIn = menu.addAction(tr("Clear Mark In"));
+		QAction *clearOut = menu.addAction(tr("Clear Mark Out"));
 		clearIn->setEnabled(Engine::markIn(in) > 0);
 		clearOut->setEnabled(Engine::markOut(in) > 0);
 		QAction *chosen = menu.exec(pos);
@@ -808,7 +808,7 @@ QWidget *MainWindow::buildCategoryBar()
 			}
 		};
 	};
-	auto *all = new CategoryTab(tr("TODAS"), bar, toCategory(-1));
+	auto *all = new CategoryTab(tr("ALL"), bar, toCategory(-1));
 	all->setObjectName("category");
 	all->setFocusPolicy(Qt::NoFocus);
 	all->setCheckable(true);
@@ -1434,12 +1434,13 @@ void MainWindow::updateStatus()
 	const SystemStats::Values sys = systemStats->latest();
 	const QString gap = QStringLiteral("&nbsp;&nbsp;&nbsp;");
 
+	static const QString renderTime = tr("Render Time"), gpuMemory = tr("GPU Mem");
 	QString text = QStringLiteral("<span style='color:#4ADE80; font-weight:600'>%1</span>"
-				      "%4<b>FPS:</b> %2%4<b>Render Time:</b> %3 ms")
+				      "%4<b>FPS:</b> %2%4<b>%5:</b> %3 ms")
 			       .arg(engine->formatLabel())
 			       .arg(std::lround(fps))
 			       .arg(std::lround(renderMs))
-			       .arg(gap);
+			       .arg(gap, renderTime);
 	// "CPU obsMix / Total", read like Task Manager (SystemStats).
 	if (sys.cpuProcess >= 0)
 		text += gap + QStringLiteral("<b>CPU obsMix:</b> %1 %&nbsp;&nbsp;<b>Total:</b> %2 %")
@@ -1455,8 +1456,8 @@ void MainWindow::updateStatus()
 				      .arg(std::lround(g.total));
 	if (sys.gpuMemory >= 0) {
 		const double mb = double(sys.gpuMemory) / (1024.0 * 1024);
-		text += gap + (mb < 1024 ? QStringLiteral("<b>GPU Mem:</b> %1 MB").arg(std::lround(mb))
-					 : QStringLiteral("<b>GPU Mem:</b> %1 GB").arg(mb / 1024.0, 0, 'f', 1));
+		text += gap + (mb < 1024 ? QStringLiteral("<b>%2:</b> %1 MB").arg(std::lround(mb)).arg(gpuMemory)
+					 : QStringLiteral("<b>%2:</b> %1 GB").arg(mb / 1024.0, 0, 'f', 1).arg(gpuMemory));
 	}
 	if (sys.ram >= 0)
 		text += gap + QStringLiteral("<b>RAM:</b> %1 MB").arg(sys.ram / (1024 * 1024));

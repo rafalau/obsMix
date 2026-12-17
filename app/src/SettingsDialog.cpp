@@ -1,4 +1,5 @@
 #include "SettingsDialog.hpp"
+#include "Language.hpp"
 #include "Omt.hpp"
 #include "Shortcuts.hpp"
 #include "ShortcutsWindow.hpp"
@@ -67,6 +68,24 @@ void SettingsDialog::accept()
 QWidget *SettingsDialog::displayPage()
 {
 	auto *page = new FormPage;
+	auto *language = new QComboBox(page);
+	language->setMinimumWidth(430);
+	for (const Language::Option &o : Language::available()) {
+		language->addItem(o.name, o.code);
+		if (o.code == Language::chosen())
+			language->setCurrentIndex(language->count() - 1);
+	}
+	page->addRow(tr("Language:"), language, true);
+	page->addNote(tr("Cut, Fade, Wipe and the other switcher terms stay in English. A new language shows the next time obsMix opens."));
+	page->addSpacing(18);
+	applyChanges.push_back([this, language] {
+		const QString code = language->currentData().toString();
+		if (code == Language::chosen())
+			return;
+		Language::choose(code);
+		showMessage(this, tr("Language"), tr("%1 shows the next time obsMix opens.").arg(language->currentText()));
+	});
+
 	// Master Frame Rate and Output Size: Program, recording and streaming all use them.
 	struct Rate {
 		const char *label;
@@ -187,7 +206,7 @@ QWidget *SettingsDialog::recordingPage()
 				     page);
 	auto *browse = new QPushButton(tr("Browse"), page);
 	connect(browse, &QPushButton::clicked, this, [this, folder] {
-		const QString dir = QFileDialog::getExistingDirectory(this, tr("Pasta de gravação"), folder->text());
+		const QString dir = QFileDialog::getExistingDirectory(this, tr("Recording folder"), folder->text());
 		if (!dir.isEmpty())
 			folder->setText(QDir::toNativeSeparators(dir));
 	});
@@ -221,7 +240,7 @@ QWidget *SettingsDialog::audioPage()
 	option(tr("Automatically Mix Audio"), audio->autoMixDefault(), [audio](bool v) { audio->setAutoMixDefault(v); });
 	option(tr("Fade To Black includes Audio"), audio->ftbIncludesAudio(),
 	       [audio](bool v) { audio->setFtbIncludesAudio(v); });
-	page->addNote(tr("Automatically Mix Audio: novas entradas começam com Auto ligado (o áudio segue o vídeo)."));
+	page->addNote(tr("Automatically Mix Audio: new inputs start with Auto on (the sound follows the video)."));
 	return page;
 }
 
@@ -302,7 +321,7 @@ QWidget *SettingsDialog::audioOutputsPage()
 		});
 	}
 	grid->setColumnStretch(5, 1);
-	auto *hint = new QLabel(tr("Dica: não coloque Master e Headphones no mesmo dispositivo, senão o som sai em dobro.") +
+	auto *hint = new QLabel(tr("Tip: do not put Master and Headphones on the same device, or the sound comes out twice.") +
 				    QStringLiteral("\n") +
 				    tr("An enabled bus works without an output device: e.g. Video Call guests on the same bus, with that bus "
 				       "as their return, hear each other (a green room) without going on air."),
@@ -350,9 +369,9 @@ QWidget *SettingsDialog::aboutPage()
 	l->addWidget(new QLabel(tr("Free software, GPL-2.0 licence."), page));
 	l->addSpacing(12);
 	const QString ndi = Ndi::runtimeVersion();
-	auto *versions = new QLabel(tr("libobs %1\nQt %2\nNDI: %3\nPlaca de vídeo: %4")
+	auto *versions = new QLabel(tr("libobs %1\nQt %2\nNDI: %3\nGraphics card: %4")
 					    .arg(QString::fromUtf8(obs_get_version_string()), QString::fromLatin1(qVersion()),
-						 ndi.isEmpty() ? tr("runtime não instalado") : ndi, engine->gpuName()),
+						 ndi.isEmpty() ? tr("runtime not installed") : ndi, engine->gpuName()),
 				    page);
 	versions->setObjectName("hint");
 	versions->setTextInteractionFlags(Qt::TextSelectableByMouse);

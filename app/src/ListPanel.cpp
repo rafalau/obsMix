@@ -75,7 +75,7 @@ ListPanel::ListPanel(Engine *engine_, QWidget *parent) : QWidget(parent), engine
 	pages = new QStackedLayout(this);
 
 	// Page 0: nothing to edit yet.
-	auto *empty = new QLabel(tr("Nenhuma entrada List.\n\nCrie uma em Add Input → List."),
+	auto *empty = new QLabel(tr("No List input.\n\nCreate one in Add Input → List."),
 				 this);
 	empty->setAlignment(Qt::AlignCenter);
 	empty->setWordWrap(true);
@@ -324,7 +324,7 @@ void ListPanel::rebuildItems(Input *in)
 		row->setFlags(row->flags() | Qt::ItemIsUserCheckable);
 		row->setCheckState(0, entry.enabled ? Qt::Checked : Qt::Unchecked);
 		const qint64 ms = Engine::isImageFile(entry.path) ? qint64(in->imageSeconds) * 1000 : entry.durationMs;
-		row->setText(1, entry.durationMs < 0 && !Engine::isImageFile(entry.path) ? tr("lendo...") : clock(ms));
+		row->setText(1, entry.durationMs < 0 && !Engine::isImageFile(entry.path) ? tr("reading...") : clock(ms));
 		row->setTextAlignment(1, Qt::AlignRight | Qt::AlignVCenter);
 	}
 	if (selected >= 0 && selected < items->topLevelItemCount())
@@ -381,7 +381,7 @@ void ListPanel::addFiles()
 	Input *in = input();
 	if (!in)
 		return;
-	const QStringList files = QFileDialog::getOpenFileNames(this, tr("Adicionar à lista"), QString(), tr(FileFilter));
+	const QStringList files = QFileDialog::getOpenFileNames(this, tr("Add to the list"), QString(), tr(FileFilter));
 	if (!files.isEmpty())
 		engine->addListFiles(in, files);
 }
@@ -393,7 +393,7 @@ void ListPanel::editSelected()
 	if (!in || row < 0 || row >= int(in->list.size()))
 		return;
 	bool ok = false;
-	const QString name = QInputDialog::getText(this, tr("Edit"), tr("Nome do item:"), QLineEdit::Normal,
+	const QString name = QInputDialog::getText(this, tr("Edit"), tr("Item name:"), QLineEdit::Normal,
 						   in->list[size_t(row)].title, &ok);
 	if (!ok || name.trimmed().isEmpty())
 		return;
@@ -435,12 +435,12 @@ void ListPanel::exportM3u()
 	Input *in = input();
 	if (!in)
 		return;
-	QString path = QFileDialog::getSaveFileName(this, tr("Exportar lista"), in->name + QStringLiteral(".m3u"),
-						    tr("Lista M3U (*.m3u)"));
+	QString path = QFileDialog::getSaveFileName(this, tr("Export list"), in->name + QStringLiteral(".m3u"),
+						    tr("M3U list (*.m3u)"));
 	if (path.isEmpty())
 		return;
 	if (!Engine::writeM3u(path, in->list))
-		showMessage(this, tr("Export"), tr("Não foi possível salvar %1").arg(path));
+		showMessage(this, tr("Export"), tr("Could not save %1").arg(path));
 }
 
 void ListPanel::moveSelected(int delta)
