@@ -4,20 +4,32 @@
 #include "ShortcutEditor.hpp"
 #include "Shortcuts.hpp"
 #include "ShortcutsLook.hpp"
+#include "Toast.hpp"
 #include "Widgets.hpp"
 
+#include <QApplication>
+#include <QFile>
+#include <QFileDialog>
+#include <QDir>
+#include <QFileInfo>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPointer>
 #include <QPushButton>
+#include <QSaveFile>
+#include <QSettings>
 #include <QStackedWidget>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <thread>
 
 using namespace ShortcutsLook;
 
@@ -109,9 +121,15 @@ public:
 		auto *hint = new QLabel(tr("Double-click a shortcut to change it. Shortcuts don't run while you type in a text box."), footer);
 		hint->setObjectName(QStringLiteral("hint"));
 		fl->addWidget(hint, 1);
+		auto *importButton = button(tr("Import..."), "rowButton", footer);
+		exportButton = button(tr("Export..."), "rowButton", footer);
+		fl->addWidget(importButton);
+		fl->addWidget(exportButton);
 		root->addWidget(footer);
 
 		connect(add, &QPushButton::clicked, this, [this] { edit(-1); });
+		connect(importButton, &QPushButton::clicked, this, &ShortcutsPanel::importFile);
+		connect(exportButton, &QPushButton::clicked, this, &ShortcutsPanel::exportFile);
 		connect(tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *item) { edit(rowOf(item)); });
 		connect(search, &QLineEdit::textChanged, this, &ShortcutsPanel::refresh);
 		// Queued: a row's own Edit / Remove button is still in its click when the list changes.
@@ -239,6 +257,80 @@ private:
 			emptyText->setText(tr("No shortcut has \"%1\".").arg(search->text()));
 		}
 		pages->setCurrentIndex(shown ? 0 : 1);
+		exportButton->setEnabled(!list.isEmpty());
+	}
+
+	static constexpr const char *FileFilter = "obsMix shortcuts (*.obsshortcuts)";
+	static QString folder() { return QSettings().value("shortcuts/dir").toString(); }
+
+	void exportFile()
+	{
+		QString path = QFileDialog::getSaveFileName(window(), tr("Export shortcuts"),
+							    QDir(folder()).filePath(QStringLiteral("shortcuts.obsshortcuts")), tr(FileFilter));
+		if (path.isEmpty())
+			return;
+		if (!path.endsWith(QLatin1String(".obsshortcuts"), Qt::CaseInsensitive))
+			path += QStringLiteral(".obsshortcuts");
+		QSettings().setValue("shortcuts/dir", QFileInfo(path).absolutePath());
+		const QByteArray data = exportShortcuts(engine, shortcuts);
+		const int count = int(shortcuts->list().size());
+		QPointer<ShortcutsPanel> self(this);
+		std::thread([self, path, data, count] {
+			QSaveFile file(path);
+			const bool ok = file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit();
+			QMetaObject::invokeMethod(
+				qApp,
+				[self, path, ok, count] {
+					if (!self)
+						return;
+					if (!ok) {
+						showMessage(self->window(), tr("Export shortcuts"), tr("Could not save %1").arg(path));
+						return;
+					}
+					Toast::show(self->window(), count == 1 ? tr("1 shortcut exported")
+									       : tr("%1 shortcuts exported").arg(count));
+				},
+				Qt::QueuedConnection);
+		}).detach();
+	}
+
+	void importFile()
+	{
+		const QString path = QFileDialog::getOpenFileName(window(), tr("Import shortcuts"), folder(), tr(FileFilter));
+		if (path.isEmpty())
+			return;
+		QSettings().setValue("shortcuts/dir", QFileInfo(path).absolutePath());
+		QPointer<ShortcutsPanel> self(this);
+		std::thread([self, path] {
+			QFile file(path);
+			const QByteArray data = file.open(QIODevice::ReadOnly) ? file.read(4 << 20) : QByteArray();
+			QMetaObject::invokeMethod(
+				qApp,
+				[self, path, data] {
+					if (self)
+						self->imported(path, data);
+				},
+				Qt::QueuedConnection);
+		}).detach();
+	}
+
+	void imported(const QString &path, const QByteArray &data)
+	{
+		QJsonArray list = importShortcuts(engine, data);
+		if (list.isEmpty()) {
+			showMessage(window(), tr("Import shortcuts"), tr("%1 has no obsMix shortcuts.").arg(QFileInfo(path).fileName()));
+			return;
+		}
+		const int have = int(shortcuts->list().size());
+		if (have && !confirmDestructive(this, tr("Import shortcuts"),
+						tr("Replace the %1 shortcuts of this preset with the %2 in %3?")
+							.arg(have)
+							.arg(list.size())
+							.arg(QFileInfo(path).fileName()),
+						tr("Replace")))
+			return;
+		shortcuts->fromJson(list);
+		Toast::show(window(), list.size() == 1 ? tr("1 shortcut imported") : tr("%1 shortcuts imported").arg(list.size()));
 	}
 
 	void edit(int row)
@@ -290,12 +382,71 @@ private:
 	Shortcuts *shortcuts;
 	QLabel *count = nullptr;
 	QLineEdit *search = nullptr;
+	QPushButton *exportButton = nullptr;
 	QStackedWidget *pages = nullptr;
 	QTreeWidget *tree = nullptr;
 	QLabel *emptyTitle = nullptr, *emptyText = nullptr;
 };
 
 } // namespace
+
+QByteArray exportShortcuts(Engine *engine, Shortcuts *shortcuts)
+{
+	QJsonObject inputs;
+	for (const auto &in : engine->inputs())
+		inputs[in->key] = QJsonObject{{"name", in->name}, {"number", engine->numberText(in.get())}};
+	const QJsonArray list = shortcuts->toJson();
+	QJsonObject used;
+	auto keep = [&](const QString &key) {
+		if (inputs.contains(key))
+			used[key] = inputs[key];
+	};
+	for (const QJsonValue &v : list) {
+		keep(v["input"].toString());
+		for (const QJsonValue &a : v["then"].toArray())
+			keep(a["input"].toString());
+	}
+	return QJsonDocument(QJsonObject{{"obsmix", "shortcuts"}, {"version", 1}, {"shortcuts", list}, {"inputs", used}}).toJson();
+}
+
+QJsonArray importShortcuts(Engine *engine, const QByteArray &data)
+{
+	const QJsonObject root = QJsonDocument::fromJson(data).object();
+	if (root["obsmix"].toString() != QLatin1String("shortcuts"))
+		return {};
+	QJsonArray list = root["shortcuts"].toArray();
+	// Each input by its key here, else by its name, else by its number; one not found stays "(input removed)".
+	const QJsonObject inputs = root["inputs"].toObject();
+	auto find = [&](const QString &key) -> QString {
+		if (key.isEmpty() || key == QLatin1String("0") || key == QLatin1String("-1"))
+			return key;
+		for (const auto &in : engine->inputs())
+			if (in->key == key)
+				return key;
+		const QString name = inputs[key]["name"].toString(), number = inputs[key]["number"].toString();
+		for (const auto &in : engine->inputs())
+			if (!name.isEmpty() && in->name == name)
+				return in->key;
+		for (const auto &in : engine->inputs())
+			if (!number.isEmpty() && engine->numberText(in.get()) == number)
+				return in->key;
+		return key;
+	};
+	for (int i = 0; i < list.size(); i++) {
+		QJsonObject o = list[i].toObject();
+		o["input"] = find(o["input"].toString());
+		QJsonArray then = o["then"].toArray();
+		for (int j = 0; j < then.size(); j++) {
+			QJsonObject a = then[j].toObject();
+			a["input"] = find(a["input"].toString());
+			then[j] = a;
+		}
+		if (!then.isEmpty())
+			o["then"] = then;
+		list[i] = o;
+	}
+	return list;
+}
 
 QWidget *createShortcutsPanel(Engine *engine, Shortcuts *shortcuts, QWidget *parent)
 {

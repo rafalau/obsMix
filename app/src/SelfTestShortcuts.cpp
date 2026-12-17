@@ -8,6 +8,7 @@
 #include "FunctionPicker.hpp"
 #include "ShortcutEditor.hpp"
 #include "Shortcuts.hpp"
+#include "ShortcutsWindow.hpp"
 
 #include <RtMidi.h>
 
@@ -249,6 +250,31 @@ void SelfTest::addShortcutChecks()
 			      .arg(allRan)
 			      .arg(counted)
 			      .arg(edited.functionText()));
+
+		// Export / Import into another project: there B has another key; it is found by its name, then by its number.
+		Shortcut exported = deckDown;
+		exported.input = b->key;
+		exported.then = {{QStringLiteral("SetBusBVolume"), QString(), QStringLiteral("37")},
+				 {QStringLiteral("CutDirect"), a->key, QString()}};
+		shortcuts->setList({exported});
+		QByteArray file = exportShortcuts(engine, shortcuts);
+		file.replace(b->key.toUtf8(), "selftest other project key");
+		const QJsonArray byName = importShortcuts(engine, file);
+		file.replace("selftest key B", "selftest renamed");
+		const QJsonArray byNumber = importShortcuts(engine, file);
+		shortcuts->fromJson(byNumber);
+		auto is = [](const QJsonArray &list, const QString &key) { return list.size() == 1 && list[0]["input"].toString() == key; };
+		const bool imported = is(byName, b->key) && is(byNumber, b->key) && byNumber[0]["then"][1]["input"].toString() == a->key &&
+				   shortcuts->list().size() == 1 && shortcuts->list()[0].then.size() == 2 &&
+				   shortcuts->list()[0].triggers().size() == exported.triggers().size();
+		const bool refused = importShortcuts(engine, QByteArray("{\"inputs\": {}}")).isEmpty() &&
+				     importShortcuts(engine, QByteArray("not json")).isEmpty();
+		check(QStringLiteral("atalhos: exportar e importar em outro projeto acha o input pelo nome ou numero"), imported && refused,
+		      QStringLiteral("by name %1, by number %2 (B is %3), other files refused %4")
+			      .arg(is(byName, b->key))
+			      .arg(is(byNumber, b->key))
+			      .arg(engine->numberText(b))
+			      .arg(refused));
 		shortcuts->setList(saved);
 		engine->removeInput(a);
 		engine->removeInput(b);

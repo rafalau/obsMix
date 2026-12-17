@@ -190,6 +190,21 @@ Pedido: definir a tecla, escolher a função e ir somando outras ("cut input X, 
   Deck com uma que falha no meio, volta do JSON, e mais uma somada pelo editor. Usado pelo operador com uma tecla
   do Stream Deck (Cut + BusXSendToMasterOn). Não testado: fader MIDI de verdade.
 
+## Exportar e importar os atalhos (2026-12-17, pedido do usuário)
+
+Pedido: "um botão para exportar as configurações" dos atalhos (o usuário monta um projeto novo para cada transmissão).
+
+- Rodapé da página Shortcuts: **Import...** e **Export...** (Export apagado sem atalhos). Arquivo `.obsshortcuts`
+  (JSON): `{"obsmix": "shortcuts", "version": 1, "shortcuts": [...], "inputs": {key: {name, number}}}`; os atalhos
+  como o preset guarda, mais nome e número de cada input que eles usam.
+- O input do atalho é guardado pela chave dele, que só vale no projeto onde foi criado. Ao importar, cada input é achado
+  pela chave, senão pelo nome, senão pelo número; não achado fica "(input removed)" (dá para trocar no Edit).
+- Importar **substitui** os atalhos do preset (pergunta antes, se houver algum). Arquivo gravado e lido numa thread;
+  a pasta fica lembrada (`shortcuts/dir`). Aviso flutuante "N shortcuts exported/imported".
+- Código: `exportShortcuts` / `importShortcuts` em `ShortcutsWindow.cpp`. Selftest (grupo `shortcuts`): exporta,
+  troca a chave do input (outro projeto) e importa, achando pelo nome e, com o nome trocado, pelo número; arquivo que
+  não é de atalhos é recusado. Visto na tela; a janela de escolher arquivo não foi clicada no teste.
+
 ## Stream Deck no Linux: StreamController (2026-11-29)
 
 O programa da Elgato não existe no Linux. Lá o Stream Deck roda no **StreamController** (Flathub,
