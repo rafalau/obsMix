@@ -4,8 +4,6 @@
 #include <QStringList>
 
 class Engine;
-class QDragEnterEvent;
-class QDropEvent;
 class QHideEvent;
 class QLabel;
 class QCheckBox;
@@ -19,10 +17,10 @@ struct Input;
 struct LayerLayout;
 struct WipeOptions;
 
-// Wipe Deck (docs/45): the deck's videos as tiles, or the videos of one of the project's Lists (chosen on top). A click
-// picks one (numbered in the order picked; from any of them), 2 to 8 and Create make a new input showing them side by
-// side, in a loop. Below, the background (an input or asset of the project), captions and border of the next one. Then others can be picked for the next
-// one: the wipes already made stay as they are. The "Wipe Deck" button of the bottom bar.
+// Wipe Deck (docs/45): the videos of one of the project's Lists (chosen on top) as tiles. A click picks one (numbered
+// in the order picked; from any List), 2 to 8 and Create make a new input showing them side by side, in a loop. Below,
+// the background (an input or asset of the project), captions and border of the next one. Then others can be picked
+// for the next one: the wipes already made stay as they are. The "Wipe Deck" button of the bottom bar.
 class WipeDeckWindow : public QDialog {
 	Q_OBJECT
 
@@ -34,26 +32,23 @@ public:
 	void startEdit(Input *wipe);
 	void stopEdit();
 
-	void addPaths(const QStringList &paths); // videos, and folders with their videos (read on a worker thread)
-	void toggle(const QString &path);        // picks it (from the deck or a List), or lets it go
+	void toggle(const QString &path);        // picks it (from any List), or lets it go
 	Input *create(); // or, editing, applies (the wipe); closes the window
-	void showList(const Input *list);        // its videos as the tiles (nullptr: the deck); its active one picked first
+	void showList(const Input *list);        // its videos as the tiles; its active one picked first
 	int tileCount() const;
 	void setView(int view); // 0 large icons, 1 small icons, 2 list (only this window: the saved choice stays)
 	int currentView() const;
-	int shownListId() const; // the List whose videos are shown (0: the deck)
+	int shownListId() const; // the List whose videos are shown (0: none)
 	void setFilter(const QString &text);     // only the videos whose name has it
 	int visibleTiles() const;
 	const QStringList &picks() const { return picked; }
-	void reset(); // empties the deck and the picks (the wipes already made stay)
+	void reset(); // no picks, no filter (the wipes already made stay)
 	void setOptions(const WipeOptions &options); // what the next one gets (the saved choice stays)
 
 signals:
 	void created(Input *input);
 
 protected:
-	void dragEnterEvent(QDragEnterEvent *event) override;
-	void dropEvent(QDropEvent *event) override;
 	void hideEvent(QHideEvent *event) override;
 
 private:
@@ -75,7 +70,6 @@ private:
 	QListWidget *layouts = nullptr;
 	QLabel *info = nullptr;
 	QPushButton *createButton = nullptr;
-	QPushButton *removeButton = nullptr;
 	QComboBox *sourceBox = nullptr;
 	QLineEdit *filterEdit = nullptr;
 	QComboBox *viewBox = nullptr;

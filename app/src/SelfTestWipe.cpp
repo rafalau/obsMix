@@ -1,7 +1,7 @@
-// --selftest: the Wipe Deck (docs/45): videos picked in the window make an input with them side by side, in a loop on
-// air; the next one leaves it as it was; the project keeps the deck and the wipes; a removed wipe closes its videos.
-// Videos of one of the project's Lists, chosen on top, picked with one of the deck, with the background, captions and
-// border asked for; Reset empties the deck (the wipe made stays). OBSMIX_SELFTEST_ONLY=wipe runs only these (and the ready-made layouts).
+// --selftest: the Wipe Deck (docs/45): videos of a List picked in the window make an input with them side by side, in a
+// loop on air; the next one leaves it as it was; the project keeps the wipes; a removed wipe closes its videos. Videos
+// of two Lists picked together, with the background, captions and border asked for; Reset lets the picks go (the wipe
+// made stays). OBSMIX_SELFTEST_ONLY=wipe runs only these (and the ready-made layouts).
 
 #include "SelfTest.hpp"
 
@@ -55,7 +55,7 @@ void SelfTest::addWipeChecks()
 		QPointer<WipeDeckWindow> window;
 		Input *two = nullptr, *eight = nullptr;
 		size_t assetsBefore = 0;
-		qsizetype deckBefore = 0;
+		Input *source = nullptr; // a List with the nine
 		QList<int> twoLayers;
 		QJsonObject project;
 		std::vector<Input *> opened;
@@ -77,10 +77,12 @@ void SelfTest::addWipeChecks()
 			st->paths << to;
 		}
 		st->assetsBefore = engine->assets().size();
-		st->deckBefore = engine->wipeDeck().size();
+		st->source = engine->addListInput(QStringLiteral("obsmix-wipe-source"), st->paths, false);
 		st->window = new WipeDeckWindow(engine);
 		st->window->setOptions({}); // not the operator's last choice
-		st->window->addPaths(st->paths);
+		st->window->showList(st->source);
+		const bool fromList = st->window->tileCount() == 9 && st->window->picks() == QStringList{st->paths[0]}; // its active one
+		st->window->reset();
 		st->window->toggle(st->paths[1]);
 		const bool refused = !st->window->create(); // one video is not a wipe
 		st->window->toggle(st->paths[0]);
@@ -88,11 +90,12 @@ void SelfTest::addWipeChecks()
 		st->twoLayers = assetLayers(st->two);
 		const Asset *first = st->two ? engine->layerAsset(st->two, Input::layerSlot(1)) : nullptr;
 		check(QStringLiteral("wipe deck: 2 videos escolhidos viram um input, na ordem do clique"),
-		      refused && engine->wipeDeck().size() == st->deckBefore + 9 && st->twoLayers.size() == 2 && first && first->path == st->paths[1],
-		      QStringLiteral("one video refused %1, layers %2, '%3'")
+		      fromList && refused && st->twoLayers.size() == 2 && first && first->path == st->paths[1],
+		      QStringLiteral("the List's 9 with its active one picked %4; one video refused %1, layers %2, '%3'")
 			      .arg(refused)
 			      .arg(st->twoLayers.size())
-			      .arg(st->two ? st->two->name : QString()));
+			      .arg(st->two ? st->two->name : QString())
+			      .arg(fromList));
 		if (st->two)
 			engine->cutDirect(st->two);
 	});
@@ -131,9 +134,10 @@ void SelfTest::addWipeChecks()
 			int saved = 0;
 			for (const QJsonValue &v : project["assets"].toArray())
 				saved += v.toObject()["deck"].toBool() ? 1 : 0;
-			const qsizetype deckSaved = project["wipeDeck"].toArray().size();
+			const bool deckSaved = !project.contains(QLatin1String("wipeDeck"));
 			Input *copy = engine->cloneInput(st->two);
-			engine->removeFromWipeDeck(st->paths);
+			engine->removeInput(st->source);
+			st->source = nullptr;
 			const bool kept = assetLayers(st->two).size() == 2 && assetLayers(st->eight).size() == 8;
 			auto open = [this, st] { return int(engine->assets().size() - st->assetsBefore); };
 			engine->removeInput(st->eight);
@@ -143,8 +147,8 @@ void SelfTest::addWipeChecks()
 			if (copy)
 				engine->removeInput(copy);
 			check(QStringLiteral("wipe deck: projeto guarda; apagar o wipe fecha os videos dele"),
-			      deckSaved == st->deckBefore + 9 && saved == 8 && kept && afterEight == 2 && afterTwo == 2 && open() == 0,
-			      QStringLiteral("deck saved %1, videos %2; out of the deck the wipes stay %3; videos open after removing each: %4, %5, %6")
+			      deckSaved && saved == 8 && kept && afterEight == 2 && afterTwo == 2 && open() == 0,
+			      QStringLiteral("no deck of its own %1, videos %2; the List removed, the wipes stay %3; videos open after removing each: %4, %5, %6")
 				      .arg(deckSaved)
 				      .arg(saved)
 				      .arg(kept)
@@ -158,10 +162,10 @@ void SelfTest::addWipeChecks()
 	add(1000, [this, st] {
 		QJsonArray wipes;
 		for (const QJsonValue &v : st->project["inputs"].toArray())
-			if (v.toObject()["name"].toString().startsWith(QLatin1String("obsmix-wipe-")))
+			if (const QString n = v.toObject()["name"].toString(); n.startsWith(QLatin1String("obsmix-wipe-")) && n != QLatin1String("obsmix-wipe-source"))
 				wipes.append(v);
 		const size_t before = engine->inputs().size();
-		engine->loadProject(QJsonObject{{"inputs", wipes}, {"assets", st->project["assets"]}, {"wipeDeck", st->project["wipeDeck"]}});
+		engine->loadProject(QJsonObject{{"inputs", wipes}, {"assets", st->project["assets"]}});
 		for (size_t i = before; i < engine->inputs().size(); i++)
 			st->opened.push_back(engine->inputs()[i].get());
 		if (st->opened.size() == 2)
@@ -171,13 +175,14 @@ void SelfTest::addWipeChecks()
 		const bool both = st->opened.size() == 2;
 		const int layers = both ? int(assetLayers(st->opened[0]).size()) : 0;
 		const int shown = both ? shownWindows(render(st->opened[1]->sceneSource(), engine->baseWidth(), engine->baseHeight()), st->opened[1]) : 0;
-		check(QStringLiteral("wipe deck: o projeto reaberto volta com os wipes e o deck"),
-		      layers == 2 && shown == 8 && engine->wipeDeck().size() == st->deckBefore + 9,
+		check(QStringLiteral("wipe deck: o projeto reaberto volta com os wipes"),
+		      layers == 2 && shown == 8,
 		      QStringLiteral("%1 wipes; the first with %2 videos, the second shows %3 of 8").arg(st->opened.size()).arg(layers).arg(shown));
 		for (Input *in : st->opened)
 			engine->removeInput(in);
-		// A video of a List (not in the deck) and one of the deck, on a background, with captions and a border.
+		// A video of a List and one of another, on a background, with captions and a border.
 		st->list = engine->addListInput(QStringLiteral("obsmix-wipe-list"), {files[1], st->paths[3]}, false);
+		st->source = engine->addListInput(QStringLiteral("obsmix-wipe-source"), st->paths, false);
 		st->background = engine->addAsset(files[0]); // the project's own: the wipe opens nothing for it
 		st->assetsBefore = engine->assets().size();
 		WipeOptions options;
@@ -196,12 +201,13 @@ void SelfTest::addWipeChecks()
 		st->second->setFilter(QStringLiteral("WIPE 4"));
 		st->filtered = st->second->visibleTiles();
 		st->second->setFilter({});
-		st->second->showList(nullptr);
+		st->second->showList(st->source);
 		st->second->toggle(st->paths[0]);
 		st->mixed = st->second->create();
 		st->second->toggle(st->paths[1]);
+		st->second->setFilter(QStringLiteral("wipe-2"));
 		st->second->reset();
-		st->resetLeft = int(engine->wipeDeck().size()) + st->second->tileCount();
+		st->resetLeft = int(st->second->picks().size()) + (st->second->tileCount() - st->second->visibleTiles());
 		delete st->second;
 		if (st->mixed)
 			engine->cutDirect(st->mixed);
@@ -231,7 +237,6 @@ void SelfTest::addWipeChecks()
 			// one swapped again with the same number (a window moved by hand stays where it is).
 			const int id = st->mixed->id;
 			const Asset *gone = fromDeck;
-			engine->addToWipeDeck(st->paths);
 			auto *edit = new WipeDeckWindow(engine);
 			edit->startEdit(st->mixed);
 			const bool prefilled = edit->picks() == QStringList{files[1], st->paths[0]} && edit->shownListId() == st->list->id;
@@ -272,7 +277,7 @@ void SelfTest::addWipeChecks()
 					       engine->findAsset(st->background->id) == st->background; // and the background
 			check(name, st->listTiles == 2 && st->activeFirst && st->filtered == 1 && st->resetLeft == 0 && inOrder && listShown && opened == 2 && onBackground && captions && border && listStays,
 			      QStringLiteral("the List shows %1 videos (its active one picked %10, filtered %11); picked in order %2, its picture %3; files opened %4 (background %5); "
-					     "captions %6; border %7; the List and the background after removing the wipe %8; after Reset %9 left in the deck")
+					     "captions %6; border %7; the List and the background after removing the wipe %8; after Reset %9 picked or hidden")
 				      .arg(st->listTiles)
 				      .arg(inOrder)
 				      .arg(listShown)
@@ -287,9 +292,10 @@ void SelfTest::addWipeChecks()
 		}
 		if (st->list)
 			engine->removeInput(st->list);
+		if (st->source)
+			engine->removeInput(st->source);
 		if (st->background && engine->findAsset(st->background->id) == st->background)
 			engine->removeAsset(st->background);
-		engine->removeFromWipeDeck(st->paths);
 	});
 	add(1500, [st] {
 		for (const QString &p : st->paths)

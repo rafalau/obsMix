@@ -290,7 +290,6 @@ QJsonObject Engine::projectJson() const
 				       {"masterMuted", audioEngine->masterMuted()},
 				       {"buses", buses}};
 	assetsToJson(project);
-	wipeDeckToJson(project);
 	return project;
 }
 
@@ -470,7 +469,6 @@ void Engine::loadProject(const QJsonObject &project, QStringList *missingFiles)
 	}
 	layerAssetBase = int(assetList.size()); // the file's asset numbers come after these
 	loadAssets(project, missingFiles); // before the layers that use them
-	loadWipeDeck(project);
 	std::vector<Input *> created; // by position in the file (nullptr = could not be created)
 	const QJsonArray inputList = project["inputs"].toArray();
 	for (const QJsonValue &value : inputList) {
@@ -597,7 +595,6 @@ void Engine::removeAllInputs()
 		removeInput(inputList.back().get());
 	sources->clear(); // data sources belong to the preset
 	removeAllAssets();
-	removeFromWipeDeck(deckFiles);
 }
 
 void Engine::setTriggers(Input *input, const QVector<InputTrigger> &triggers)

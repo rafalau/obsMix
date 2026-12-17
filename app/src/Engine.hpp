@@ -737,13 +737,10 @@ public:
 	QStringList assetUsers(const Asset *asset) const; // names of the inputs that show it
 	bool isAssetOnAir(const Asset *asset) const;
 
-	// Wipe Deck (EngineWipe.cpp, docs/45): the project's videos to make wipes with. addWipe makes a new
-	// input showing 2 to 8 of them at once, each on a layer in its window of the layout, in a loop.
+	// Wipe Deck (EngineWipe.cpp, docs/45): videos of the project's Lists picked to make wipes with. addWipe makes a
+	// new input showing 2 to 8 of them at once, each on a layer in its window of the layout, in a loop.
 	static constexpr int WipeMin = 2, WipeMax = 8;
 	static bool isVideoFile(const QString &path);
-	const QStringList &wipeDeck() const { return deckFiles; }
-	void addToWipeDeck(const QStringList &paths);      // videos only, each once
-	void removeFromWipeDeck(const QStringList &paths); // the wipes already made stay
 	Input *addWipe(const QStringList &paths, const std::vector<Placement> &windows, const WipeOptions &options = {});
 	bool isWipe(const Input *input) const;       // made by the Wipe Deck (a Colour input showing deck videos)
 	QStringList wipeVideos(const Input *wipe) const; // its windows' videos, in order
@@ -1024,7 +1021,6 @@ signals:
 	void inputAboutToBeRemoved(Input *input);
 	void inputsChanged();
 	void assetsChanged();
-	void wipeDeckChanged();
 	void listChanged(Input *input); // items, options or durations of a List changed
 	void frameStatsReset(); // resetFrameStats(): the counters shown start again
 	// Something a trigger can follow happened to the input (InputTrigger::event names); InputTriggers runs them.
@@ -1063,10 +1059,7 @@ private:
 	void playAsset(Asset *asset);
 	void assetMaybeIdle(Asset *asset); // pause and rewind unless still on air
 	void assetsToJson(QJsonObject &project) const;
-	void wipeDeckToJson(QJsonObject &project) const;
-	void loadWipeDeck(const QJsonObject &project);
-	QStringList deckFiles; // the Wipe Deck
-	Asset *wipeAsset(const QString &path); // a deck video's Asset, opened once for every wipe
+	Asset *wipeAsset(const QString &path); // a wipe video's Asset, opened once for every wipe
 	void loadAssets(const QJsonObject &project, QStringList *missingFiles);
 	void assetsTouched(); // assetsChanged + autosave, or later at the end of a batch
 	int assetBatch = 0;

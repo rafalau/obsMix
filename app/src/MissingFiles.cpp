@@ -90,7 +90,7 @@ template<typename Visit> QJsonObject walk(QJsonObject project, Visit visit)
 	}
 	project["inputs"] = inputs;
 
-	for (const QString &key : {QStringLiteral("assets"), QStringLiteral("wipeDeck")}) {
+	for (const QString &key : {QStringLiteral("assets")}) {
 		QJsonArray list = project[key].toArray();
 		for (int i = 0; i < list.size(); i++) {
 			QJsonObject a = list[i].toObject();

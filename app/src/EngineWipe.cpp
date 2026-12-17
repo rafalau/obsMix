@@ -1,33 +1,12 @@
-// Wipe Deck (docs/45): a list of videos kept in the project, and wipes made with them: a new transparent input with
-// 2 to 8 videos side by side, each on its own layer. The videos are Assets (no sound, in a loop while on air), picked
-// from the deck or from the project's Lists.
+// Wipe Deck (docs/45): wipes made with videos of the project's Lists: a new transparent input with 2 to 8 videos side
+// by side, each on its own layer. The videos are Assets (no sound, in a loop while on air), each opened once for all
+// the wipes, and closed with the last wipe that shows it.
 #include "Engine.hpp"
 
 #include <QFileInfo>
 #include <QJsonArray>
 
 #include <algorithm>
-
-void Engine::addToWipeDeck(const QStringList &paths)
-{
-	const qsizetype before = deckFiles.size();
-	for (const QString &path : paths)
-		if (isVideoFile(path) && !deckFiles.contains(path))
-			deckFiles << path;
-	if (deckFiles.size() == before)
-		return;
-	emit wipeDeckChanged();
-	emit stateChanged(); // the project autosaves
-}
-
-void Engine::removeFromWipeDeck(const QStringList &paths)
-{
-	const QStringList gone = paths; // it may be the deck itself
-	if (!deckFiles.removeIf([&gone](const QString &p) { return gone.contains(p); }))
-		return;
-	emit wipeDeckChanged();
-	emit stateChanged();
-}
 
 Input *Engine::addWipe(const QStringList &paths, const std::vector<Placement> &windows, const WipeOptions &options)
 {
@@ -169,22 +148,4 @@ bool Engine::updateWipe(Input *wipe, const QStringList &paths, const std::vector
 			removeAsset(asset);
 	emit stateChanged();
 	return true;
-}
-
-// "wipeDeck": [{"path"}]
-void Engine::wipeDeckToJson(QJsonObject &project) const
-{
-	QJsonArray files;
-	for (const QString &path : deckFiles)
-		files.append(QJsonObject{{"path", path}});
-	if (!files.isEmpty())
-		project["wipeDeck"] = files;
-}
-
-void Engine::loadWipeDeck(const QJsonObject &project)
-{
-	QStringList files;
-	for (const QJsonValue &v : project["wipeDeck"].toArray())
-		files << v.toObject()["path"].toString();
-	addToWipeDeck(files);
 }
