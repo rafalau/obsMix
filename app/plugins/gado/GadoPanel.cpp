@@ -110,18 +110,18 @@ GadoPanel::GadoPanel(obsmix::Host *host, QWidget *parent) : QWidget(parent), hos
 	int i = 0;
 	for (int step : steps) {
 		auto *b = new QPushButton(step > 0 ? QStringLiteral("+%1").arg(step) : QString::number(step), this);
-		b->setMinimumHeight(34);
+		b->setFixedHeight(27);
 		b->setFocusPolicy(Qt::NoFocus);
-		b->setStyleSheet(step > 0 ? QStringLiteral("QPushButton { background: #7A1F1F; color: white; font-weight: 600; }")
-					  : QStringLiteral("QPushButton { background: #5A2A2A; color: white; font-weight: 600; }"));
+		b->setStyleSheet(step > 0 ? QStringLiteral("QPushButton { background: #7A1F1F; color: white; font-weight: 600; padding: 0 4px; }")
+					  : QStringLiteral("QPushButton { background: #5A2A2A; color: white; font-weight: 600; padding: 0 4px; }"));
 		connect(b, &QPushButton::clicked, this, [this, step] { setBid(std::max(0.0, bid + step)); });
 		quick->addWidget(b, i / 5, i % 5);
 		i++;
 	}
 	auto *zero = new QPushButton(tr("Zero"), this);
-	zero->setMinimumHeight(34);
+	zero->setFixedHeight(27);
 	zero->setFocusPolicy(Qt::NoFocus);
-	zero->setStyleSheet(QStringLiteral("QPushButton { background: #7A2E6E; color: white; font-weight: 600; }"));
+	zero->setStyleSheet(QStringLiteral("QPushButton { background: #7A2E6E; color: white; font-weight: 600; padding: 0 4px; }"));
 	connect(zero, &QPushButton::clicked, this, [this] { setBid(0); });
 	quick->addWidget(zero, 1, 2, 1, 3);
 	root->addLayout(quick);
@@ -130,12 +130,14 @@ GadoPanel::GadoPanel(obsmix::Host *host, QWidget *parent) : QWidget(parent), hos
 	root->addSpacing(8);
 	auto *gcRow = new QHBoxLayout;
 	gcButton = new QPushButton(this);
-	gcButton->setMinimumHeight(48);
+	gcButton->setFixedHeight(36);
 	gcButton->setFocusPolicy(Qt::NoFocus);
 	connect(gcButton, &QPushButton::clicked, this, [this] { onAir ? takeGcOut() : enterGc(); });
 	gcRow->addWidget(gcButton, 3);
-	discardButton = new QPushButton(tr("Discard recording"), this);
-	discardButton->setMinimumHeight(48);
+	discardButton = new QPushButton(tr("Discard"), this);
+	discardButton->setStyleSheet(QStringLiteral("QPushButton { background: #B3261E; color: white; font-weight: 700; padding: 0 4px; }"
+						    "QPushButton:disabled { background: #4A2320; color: #9A7F7D; }"));
+	discardButton->setFixedHeight(36);
 	discardButton->setFocusPolicy(Qt::NoFocus);
 	connect(discardButton, &QPushButton::clicked, this, &GadoPanel::discardRecording);
 	gcRow->addWidget(discardButton, 2);
@@ -281,6 +283,8 @@ void GadoPanel::loaded(const Gado::Data &d)
 	fillAuctions();
 	fillLots();
 	send();
+	recLabel->clear();
+	showGcState();
 }
 
 void GadoPanel::saveNow()
@@ -448,6 +452,7 @@ void GadoPanel::showSettings(QWidget *parent)
 	// The folder comes into the project as a List that follows it.
 	if (!data.recording.folder.isEmpty())
 		host->folderList(data.recording.folder);
+	recLabel->clear();
 	showGcState();
 }
 
@@ -455,8 +460,8 @@ void GadoPanel::showGcState()
 {
 	const bool recording = host->recordingNow();
 	gcButton->setText(onAir ? tr("TAKE GC OUT") : tr("ENTER GC"));
-	gcButton->setStyleSheet(onAir ? QStringLiteral("QPushButton { background: #B3261E; color: white; font-size: 13pt; font-weight: 700; }")
-				      : QStringLiteral("QPushButton { background: #1E7A3A; color: white; font-size: 13pt; font-weight: 700; }"));
+	gcButton->setStyleSheet(onAir ? QStringLiteral("QPushButton { background: #B3261E; color: white; font-size: 13pt; font-weight: 700; padding: 0 4px; }")
+				      : QStringLiteral("QPushButton { background: #1E7A3A; color: white; font-size: 13pt; font-weight: 700; padding: 0 4px; }"));
 	discardButton->setEnabled(recording);
 	if (recording) {
 		const qint64 s = recClock.elapsed() / 1000;
@@ -468,7 +473,7 @@ void GadoPanel::showGcState()
 		recTimer->stop();
 		recLabel->setStyleSheet(QStringLiteral("color: #9AA3B2;"));
 		if (recLabel->text().startsWith(QLatin1String("REC")) || recLabel->text().isEmpty())
-			recLabel->setText(data.recording.folder.isEmpty() || data.recording.gcInput.isEmpty()
+			recLabel->setText(ready && (data.recording.folder.isEmpty() || data.recording.gcInput.isEmpty())
 						  ? tr("Choose the recording folder and the GC input in Settings...")
 						  : QString());
 	}
