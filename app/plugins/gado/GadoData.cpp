@@ -15,16 +15,18 @@ QJsonObject Data::toJson() const
 		QJsonArray lots;
 		for (const Lot &l : a.lots)
 			lots.append(QJsonObject{{"number", l.number}, {"animals", l.animals}, {"weight", l.weight}});
+		QJsonArray phones;
+		for (const Phone &p : a.phones)
+			phones.append(QJsonObject{{"description", p.description}, {"number", p.number}});
 		list.append(QJsonObject{{"id", a.id},
 					{"name", a.name},
 					{"place", a.place},
-					{"phones", QJsonArray::fromStringList(a.phones)},
+					{"phones", phones},
 					{"lots", lots}});
 	}
 	return QJsonObject{{"version", 1},
 			   {"auctions", list},
-			   {"current", currentId},
-			   {"output", QJsonObject{{"title", output.titleKey}, {"fields", output.fields}}}};
+			   {"current", currentId}};
 }
 
 Data Data::fromJson(const QJsonObject &o)
@@ -36,15 +38,13 @@ Data Data::fromJson(const QJsonObject &o)
 		a.name = v["name"].toString();
 		a.place = v["place"].toString();
 		for (const QJsonValue &p : v["phones"].toArray())
-			a.phones << p.toString();
+			a.phones.push_back(p.isString() ? Phone{QString(), p.toString()} : Phone{p["description"].toString(), p["number"].toString()});
 		for (const QJsonValue &l : v["lots"].toArray())
 			a.lots.push_back({l["number"].toString(), l["animals"].toString(), l["weight"].toDouble()});
 		if (!a.id.isEmpty())
 			d.auctions.push_back(a);
 	}
 	d.currentId = o["current"].toString();
-	d.output.titleKey = o["output"]["title"].toString();
-	d.output.fields = o["output"]["fields"].toObject();
 	return d;
 }
 
@@ -54,18 +54,6 @@ Auction *Data::current()
 		if (a.id == currentId)
 			return &a;
 	return auctions.isEmpty() ? nullptr : &auctions.first();
-}
-
-const QVector<Value> &values()
-{
-	static const QVector<Value> all = {
-		{"auction", "Auction name", "LEILAO"}, {"place", "Place", "LOCAL"},        {"phone1", "Phone 1", "TELEFONE"},
-		{"phone2", "Phone 2", "TELEFONE2"},     {"phone3", "Phone 3", "TELEFONE3"},  {"phone4", "Phone 4", "TELEFONE4"},
-		{"lot", "Lot", "LOTE"},                 {"animals", "Animals", "ANIMAIS"},   {"weight", "Weight (kg)", "PESO"},
-		{"arroba", "Weight @", "ARROBA"},       {"bid", "Current bid", "LANCE"},     {"perKg", "R$ per kg", "KG"},
-		{"perArroba", "R$ per @", "R$@"},
-	};
-	return all;
 }
 
 QString money(double v)
@@ -94,6 +82,26 @@ double parse(const QString &text, bool *ok)
 	if (ok)
 		*ok = t.isEmpty() || good;
 	return good ? v : 0;
+}
+
+QString phone(const QString &text)
+{
+	QString d;
+	for (QChar c : text)
+		if (c.isDigit() && c.unicode() < 128)
+			d += c;
+	d = d.left(11);
+	const QString ddd = d.left(2), rest = d.mid(2);
+	if (rest.isEmpty())
+		return ddd;
+	if (d.size() <= 10) {
+		const QString p1 = rest.left(4), p2 = rest.mid(4, 4);
+		return p2.isEmpty() ? ddd + QLatin1Char(' ') + p1 : ddd + QLatin1Char(' ') + p1 + QLatin1Char('-') + p2;
+	}
+	QString r = ddd + QLatin1Char(' ') + rest.left(1) + QLatin1Char('.') + rest.mid(1, 4);
+	if (!rest.mid(5, 4).isEmpty())
+		r += QLatin1Char('-') + rest.mid(5, 4);
+	return r;
 }
 
 QVector<Lot> lotsFromTable(const QList<QStringList> &rows)

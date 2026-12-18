@@ -13,7 +13,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
-#include <QPlainTextEdit>
+#include <QFrame>
 #include <QPointer>
 #include <QPushButton>
 #include <QSettings>
@@ -21,6 +21,7 @@
 #include <QUuid>
 #include <QVBoxLayout>
 
+#include <functional>
 #include <thread>
 
 namespace {
@@ -47,12 +48,32 @@ public:
 		auto *form = new QFormLayout;
 		name = new QLineEdit(this);
 		place = new QLineEdit(this);
-		phones = new QPlainTextEdit(this);
-		phones->setFixedHeight(70);
 		form->addRow(tr("Auction name:"), name);
 		form->addRow(tr("Place:"), place);
-		form->addRow(tr("Phones (one per line):"), phones);
 		right->addLayout(form);
+
+		// Phones for bids (as the GC shows them): description and number, in order.
+		phonesBox = new QFrame(this);
+		phonesBox->setObjectName(QStringLiteral("phonesBox"));
+		phonesBox->setStyleSheet(QStringLiteral("#phonesBox { border: 1px solid #3A4150; border-radius: 6px; }"));
+		auto *pb = new QVBoxLayout(phonesBox);
+		auto *head = new QHBoxLayout;
+		auto *phonesTitle = new QLabel(tr("Phones for bids — the numbers shown on the auction's screen."), phonesBox);
+		phonesTitle->setStyleSheet(QStringLiteral("font-weight: 600;"));
+		head->addWidget(phonesTitle, 1);
+		auto *newPhone = new QPushButton(tr("New phone"), phonesBox);
+		head->addWidget(newPhone);
+		pb->addLayout(head);
+		phoneRows = new QVBoxLayout;
+		phoneRows->setSpacing(4);
+		pb->addLayout(phoneRows);
+		right->addWidget(phonesBox);
+		connect(newPhone, &QPushButton::clicked, this, [this] {
+			phones.push_back({});
+			showPhones();
+			if (!phoneEdits.isEmpty())
+				phoneEdits.last()->setFocus();
+		});
 
 		lots = new QTableWidget(0, 3, this);
 		lots->setHorizontalHeaderLabels({tr("Lot"), tr("Animals / quantity"), tr("Weight (kg)")});
@@ -141,12 +162,13 @@ private:
 	void show(int row)
 	{
 		const bool has = row >= 0 && row < data.auctions.size();
-		for (QWidget *w : std::initializer_list<QWidget *>{name, place, phones, lots, importButton})
+		for (QWidget *w : std::initializer_list<QWidget *>{name, place, phonesBox, lots, importButton})
 			w->setEnabled(has);
 		const Gado::Auction a = has ? data.auctions[row] : Gado::Auction();
 		name->setText(a.name);
 		place->setText(a.place);
-		phones->setPlainText(a.phones.join(QLatin1Char('\n')));
+		phones = a.phones;
+		showPhones();
 		lots->setRowCount(0);
 		for (const Gado::Lot &l : a.lots) {
 			const int r = lots->rowCount();
@@ -166,15 +188,70 @@ private:
 		a.name = name->text().trimmed();
 		a.place = place->text().trimmed();
 		a.phones.clear();
-		for (const QString &p : phones->toPlainText().split(QLatin1Char('\n')))
-			if (!p.trimmed().isEmpty())
-				a.phones << p.trimmed();
+		for (const Gado::Phone &p : phones)
+			if (!p.description.trimmed().isEmpty() || !p.number.trimmed().isEmpty())
+				a.phones.push_back({p.description.trimmed(), p.number.trimmed()});
 		a.lots.clear();
 		for (int r = 0; r < lots->rowCount(); r++) {
 			auto cell = [this, r](int c) { return lots->item(r, c) ? lots->item(r, c)->text().trimmed() : QString(); };
 			Gado::Lot l{cell(0), cell(1), Gado::parse(cell(2))};
 			if (!l.number.isEmpty() || !l.animals.isEmpty())
 				a.lots.push_back(l);
+		}
+	}
+
+	// One row per phone: description (upper case), number (00 0.0000-0000), up, down, remove.
+	void showPhones()
+	{
+		while (QLayoutItem *item = phoneRows->takeAt(0)) {
+			if (QLayout *l = item->layout()) {
+				while (QLayoutItem *inner = l->takeAt(0)) {
+					delete inner->widget();
+					delete inner;
+				}
+			}
+			delete item->widget();
+			delete item;
+		}
+		phoneEdits.clear();
+		if (phones.isEmpty()) {
+			auto *none = new QLabel(tr("No phone yet."), phonesBox);
+			none->setStyleSheet(QStringLiteral("color: #9AA3B2;"));
+			phoneRows->addWidget(none);
+		}
+		for (int i = 0; i < phones.size(); i++) {
+			auto *row = new QHBoxLayout;
+			auto *description = new QLineEdit(phones[i].description, phonesBox);
+			description->setPlaceholderText(tr("Description (e.g. BIDS 1)"));
+			auto *number = new QLineEdit(phones[i].number, phonesBox);
+			number->setPlaceholderText(QStringLiteral("00 0.0000-0000"));
+			connect(description, &QLineEdit::textEdited, this, [this, i, description](const QString &t) {
+				const int at = description->cursorPosition();
+				description->setText(t.toUpper());
+				description->setCursorPosition(at);
+				phones[i].description = t.toUpper();
+			});
+			connect(number, &QLineEdit::textEdited, this, [this, i, number](const QString &t) {
+				const QString masked = Gado::phone(t);
+				number->setText(masked);
+				phones[i].number = masked;
+			});
+			row->addWidget(description, 3);
+			row->addWidget(number, 2);
+			auto button = [this, row](const QString &text, bool enabled, std::function<void()> act) {
+				auto *b = new QPushButton(text, phonesBox);
+				b->setEnabled(enabled);
+				connect(b, &QPushButton::clicked, this, [this, act] {
+					act();
+					QMetaObject::invokeMethod(this, [this] { showPhones(); }, Qt::QueuedConnection); // not while in its own click
+				});
+				row->addWidget(b);
+			};
+			button(tr("Up"), i > 0, [this, i] { phones.swapItemsAt(i, i - 1); });
+			button(tr("Down"), i + 1 < phones.size(), [this, i] { phones.swapItemsAt(i, i + 1); });
+			button(tr("Remove"), true, [this, i] { phones.removeAt(i); });
+			phoneRows->addLayout(row);
+			phoneEdits << description;
 		}
 	}
 
@@ -222,7 +299,10 @@ private:
 	int shown = -1;
 	QListWidget *list;
 	QLineEdit *name, *place;
-	QPlainTextEdit *phones;
+	QFrame *phonesBox;
+	QVBoxLayout *phoneRows;
+	QVector<Gado::Phone> phones; // of the auction shown
+	QList<QLineEdit *> phoneEdits;
 	QTableWidget *lots;
 	QPushButton *importButton;
 	QLabel *message;
@@ -244,80 +324,6 @@ bool editAuctions(obsmix::Host *host, Gado::Data *data, QWidget *parent)
 		found = found || a.id == current;
 	if (!found)
 		data->currentId = data->auctions.isEmpty() ? QString() : data->auctions.first().id;
-	return true;
-}
-
-// The GC: a title of the project and, for each value, the field that shows it.
-bool editOutput(obsmix::Host *host, Gado::Output *output, QWidget *parent)
-{
-	QDialog dialog(parent);
-	dialog.setWindowTitle(QObject::tr("Cattle auction — GC"));
-	dialog.resize(520, 480);
-	auto *root = new QVBoxLayout(&dialog);
-	auto *form = new QFormLayout;
-	auto *title = new QComboBox(&dialog);
-	form->addRow(QObject::tr("Title:"), title);
-	root->addLayout(form);
-	auto *note = new QLabel(QObject::tr("Each value goes to the field chosen for it (None: not sent)."), &dialog);
-	note->setWordWrap(true);
-	root->addWidget(note);
-	auto *fieldsForm = new QFormLayout;
-	root->addLayout(fieldsForm);
-	QVector<QComboBox *> boxes;
-	for (const Gado::Value &v : Gado::values()) {
-		auto *box = new QComboBox(&dialog);
-		fieldsForm->addRow(QObject::tr(v.label) + QLatin1Char(':'), box);
-		boxes << box;
-	}
-	root->addStretch(1);
-	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-	root->addWidget(buttons);
-	QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-	QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-
-	QList<obsmix::PluginInput> titles;
-	for (const obsmix::PluginInput &in : host->inputs())
-		if (in.title)
-			titles << in;
-	title->addItem(QObject::tr("(none)"));
-	for (const obsmix::PluginInput &in : titles)
-		title->addItem(QStringLiteral("%1  %2").arg(in.number, in.name), in.key);
-	const int at = title->findData(output->titleKey);
-	title->setCurrentIndex(at < 0 ? 0 : at);
-
-	// The fields of the title chosen; a value already set keeps its field, a new one takes the field named like it.
-	auto fill = [&, first = true]() mutable {
-		const int index = title->currentIndex() - 1;
-		const QStringList fields = index >= 0 ? titles[index].fields : QStringList();
-		for (int i = 0; i < boxes.size(); i++) {
-			const Gado::Value &v = Gado::values()[i];
-			QComboBox *box = boxes[i];
-			box->clear();
-			box->addItem(QObject::tr("None"));
-			for (const QString &f : fields)
-				box->addItem(f.endsWith(QLatin1String(".Text")) ? f.chopped(5) : f, f);
-			QString want = first ? output->fields.value(QLatin1String(v.id)).toString() : QString();
-			if (want.isEmpty())
-				for (const QString &f : fields)
-					if (f.startsWith(QLatin1String(v.fieldHint), Qt::CaseInsensitive)) {
-						want = f;
-						break;
-					}
-			const int found = box->findData(want);
-			box->setCurrentIndex(found < 0 ? 0 : found);
-			box->setEnabled(index >= 0);
-		}
-		first = false;
-	};
-	fill();
-	QObject::connect(title, &QComboBox::currentIndexChanged, &dialog, [&fill] { fill(); });
-	if (dialog.exec() != QDialog::Accepted)
-		return false;
-	output->titleKey = title->currentData().toString();
-	output->fields = {};
-	for (int i = 0; i < boxes.size(); i++)
-		if (!boxes[i]->currentData().toString().isEmpty())
-			output->fields.insert(QLatin1String(Gado::values()[i].id), boxes[i]->currentData().toString());
 	return true;
 }
 

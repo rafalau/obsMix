@@ -4,7 +4,6 @@
 
 #include "GadoData.hpp"
 
-#include <QHash>
 #include <QWidget>
 
 class QComboBox;
@@ -28,12 +27,10 @@ private:
 	void fillLots();
 	void chooseLot(int index); // the bid goes back to zero
 	void showValues();
-	void send(bool all = false); // to the title chosen in GC..., and the JSON at /api/plugin/gado
-	void publish();
-	QString jsonAddress() const;
+	void send(); // the JSONs at /api/plugin/gado and /api/plugin/gado-telefones
+	QString jsonAddress(const QString &name) const;
 	void changed(); // saved a moment later, on a worker thread
 	void editAuctions();
-	void editOutput();
 	void setBid(double bid);
 	QString valueText(const QString &id) const;
 	Gado::Lot *lot();
@@ -43,11 +40,10 @@ private:
 	bool ready = false;
 	int lotIndex = -1;
 	double bid = 0;
-	QHash<QString, QString> sent; // field -> text last sent to the title
 	QTimer *saveTimer = nullptr;
 
 	QComboBox *auctionBox = nullptr, *lotBox = nullptr;
 	QLineEdit *number = nullptr, *animals = nullptr, *kg = nullptr, *arroba = nullptr, *perKg = nullptr,
 		  *perArroba = nullptr, *bidEdit = nullptr;
-	QLabel *status = nullptr;
+	QLabel *operationUrl = nullptr, *phonesUrl = nullptr;
 };

@@ -4,6 +4,8 @@
 #include "PluginApi.hpp"
 
 #include <QApplication>
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QComboBox>
 #include <QCompleter>
 #include <QFile>
@@ -17,6 +19,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QSaveFile>
+#include <QScrollArea>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -40,7 +43,17 @@ QLabel *caption(const QString &text, QWidget *parent)
 
 GadoPanel::GadoPanel(obsmix::Host *host, QWidget *parent) : QWidget(parent), host(host)
 {
-	auto *root = new QVBoxLayout(this);
+	// Everything in a scroll area: a short panel scrolls instead of squeezing the fields.
+	auto *outer = new QVBoxLayout(this);
+	outer->setContentsMargins(0, 0, 0, 0);
+	auto *scroll = new QScrollArea(this);
+	scroll->setWidgetResizable(true);
+	scroll->setFrameShape(QFrame::NoFrame);
+	scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	auto *content = new QWidget(scroll);
+	scroll->setWidget(content);
+	outer->addWidget(scroll);
+	auto *root = new QVBoxLayout(content);
 	root->setContentsMargins(8, 6, 8, 6);
 	root->setSpacing(6);
 
@@ -48,9 +61,7 @@ GadoPanel::GadoPanel(obsmix::Host *host, QWidget *parent) : QWidget(parent), hos
 	auctionBox = new QComboBox(this);
 	top->addWidget(auctionBox, 1);
 	auto *auctions = new QPushButton(tr("Auctions..."), this);
-	auto *gc = new QPushButton(tr("GC..."), this);
 	top->addWidget(auctions);
-	top->addWidget(gc);
 	root->addLayout(top);
 
 	root->addWidget(caption(tr("CHOOSE THE LOT (type its number)"), this));
@@ -108,10 +119,28 @@ GadoPanel::GadoPanel(obsmix::Host *host, QWidget *parent) : QWidget(parent), hos
 	quick->addWidget(zero, 1, 2, 1, 3);
 	root->addLayout(quick);
 
-	status = new QLabel(this);
-	status->setWordWrap(true);
-	status->setStyleSheet(QStringLiteral("color: #9AA3B2;"));
-	root->addWidget(status);
+	// The addresses the GC reads, each with Copy.
+	root->addSpacing(6);
+	auto link = [this, root](const QString &title) {
+		root->addWidget(caption(title, this));
+		auto *row = new QHBoxLayout;
+		auto *url = new QLabel(this);
+		url->setTextInteractionFlags(Qt::TextSelectableByMouse);
+		url->setStyleSheet(QStringLiteral("color: #C9D1DD;"));
+		row->addWidget(url, 1);
+		auto *copy = new QPushButton(tr("Copy"), this);
+		copy->setFocusPolicy(Qt::NoFocus);
+		connect(copy, &QPushButton::clicked, this, [url, copy] {
+			QGuiApplication::clipboard()->setText(url->text());
+			copy->setText(tr("Copied"));
+			QTimer::singleShot(1200, copy, [copy] { copy->setText(tr("Copy")); });
+		});
+		row->addWidget(copy);
+		root->addLayout(row);
+		return url;
+	};
+	operationUrl = link(tr("JSON FOR THE GC (operation)"));
+	phonesUrl = link(tr("JSON OF THE PHONES (table, one at a time)"));
 	root->addStretch(1);
 
 	saveTimer = new QTimer(this);
@@ -127,14 +156,13 @@ GadoPanel::GadoPanel(obsmix::Host *host, QWidget *parent) : QWidget(parent), hos
 	});
 
 	connect(auctions, &QPushButton::clicked, this, &GadoPanel::editAuctions);
-	connect(gc, &QPushButton::clicked, this, &GadoPanel::editOutput);
 	connect(auctionBox, &QComboBox::activated, this, [this](int index) {
 		if (index < 0 || index >= data.auctions.size())
 			return;
 		data.currentId = data.auctions[index].id;
 		changed();
 		fillLots();
-		send(true);
+		send();
 	});
 	connect(lotBox, &QComboBox::activated, this, &GadoPanel::chooseLot);
 	// Its number and Enter: that lot (else the first that starts with what was typed).
@@ -237,7 +265,7 @@ void GadoPanel::loaded(const Gado::Data &d)
 	setEnabled(true);
 	fillAuctions();
 	fillLots();
-	send(true);
+	send();
 }
 
 void GadoPanel::saveNow()
@@ -315,10 +343,6 @@ QString GadoPanel::valueText(const QString &id) const
 		return a ? a->name : QString();
 	if (id == QLatin1String("place"))
 		return a ? a->place : QString();
-	if (id.startsWith(QLatin1String("phone"))) {
-		const int n = id.mid(5).toInt() - 1;
-		return a && n >= 0 && n < a->phones.size() ? a->phones[n] : QString();
-	}
 	if (id == QLatin1String("lot"))
 		return l ? l->number : QString();
 	if (id == QLatin1String("animals"))
@@ -355,45 +379,22 @@ void GadoPanel::showValues()
 	put(bidEdit, valueText(QStringLiteral("bid")));
 }
 
-void GadoPanel::send(bool all)
+// What the GC reads (as from the Title Operator): the operation, one object in a list, every value as text...
+void GadoPanel::send()
 {
 	if (!ready)
 		return;
-	if (all)
-		sent.clear();
-	publish();
-	if (data.output.titleKey.isEmpty()) {
-		status->setText(tr("JSON for the GC: %1").arg(jsonAddress()));
-		return;
-	}
-	QStringList problems;
-	for (const Gado::Value &v : Gado::values()) {
-		const QString field = data.output.fields.value(QLatin1String(v.id)).toString();
-		if (field.isEmpty())
-			continue;
-		const QString text = valueText(QLatin1String(v.id));
-		if (sent.value(field) == text && sent.contains(field))
-			continue;
-		QString error;
-		if (host->run(QStringLiteral("SetText"),
-			      {{QStringLiteral("Input"), data.output.titleKey}, {QStringLiteral("SelectedName"), field}, {QStringLiteral("Value"), text}},
-			      &error))
-			sent.insert(field, text);
-		else
-			problems << error;
-	}
-	status->setText(problems.isEmpty() ? tr("JSON for the GC: %1").arg(jsonAddress()) : problems.first());
-}
-
-// For a GC that reads data (as from the Title Operator): one object in a list, every value as text.
-void GadoPanel::publish()
-{
 	const Gado::Auction *a = data.current();
 	const Gado::Lot *l = lot();
 	QString next;
 	if (a && lotIndex >= 0 && lotIndex + 1 < a->lots.size())
 		next = a->lots[lotIndex + 1].number;
-	const QJsonObject o{
+	QStringList numbers;
+	if (a)
+		for (const Gado::Phone &p : a->phones)
+			if (!p.number.isEmpty())
+				numbers << p.number;
+	QJsonObject o{
 		{"LEILAO", valueText(QStringLiteral("auction"))},
 		{"LOCAL", valueText(QStringLiteral("place"))},
 		{"LOTE", valueText(QStringLiteral("lot"))},
@@ -404,16 +405,29 @@ void GadoPanel::publish()
 		{"RS_KG", valueText(QStringLiteral("perKg"))},
 		{"RS_ARROBA", valueText(QStringLiteral("perArroba"))},
 		{"PROXIMO", l ? next : QString()},
+		// The phones side by side, one under the other, and each on its own (one at a time: /gado-telefones).
+		{"TELEFONES_LINHA", numbers.join(QStringLiteral("   |   "))},
+		{"TELEFONES_QUEBRA_LINHA", numbers.join(QLatin1Char('\n'))},
 	};
-	QJsonObject all = o;
-	for (int i = 0; i < std::max<qsizetype>(a ? a->phones.size() : 0, 4); i++) // TELEFONE_1, TELEFONE_2...: each its own field
-		all.insert(QStringLiteral("TELEFONE_%1").arg(i + 1), a && i < a->phones.size() ? a->phones[i] : QString());
-	host->publishJson(QStringLiteral("gado"), QJsonDocument(QJsonArray{all}).toJson(QJsonDocument::Compact));
+	QJsonArray phones;
+	if (a)
+		for (qsizetype i = 0; i < a->phones.size(); i++) {
+			const Gado::Phone &p = a->phones[i];
+			o.insert(QStringLiteral("TELEFONE_%1_DESCRICAO").arg(i + 1), p.description);
+			o.insert(QStringLiteral("TELEFONE_%1_NUMERO").arg(i + 1), p.number);
+			if (!p.description.trimmed().isEmpty())
+				phones.append(QJsonObject{{"DESCRICAO", p.description}, {"NUMERO", p.number}});
+		}
+	host->publishJson(QStringLiteral("gado"), QJsonDocument(QJsonArray{o}).toJson(QJsonDocument::Compact));
+	// ...and the phones as a table, a row each.
+	host->publishJson(QStringLiteral("gado-telefones"), QJsonDocument(phones).toJson(QJsonDocument::Compact));
+	operationUrl->setText(jsonAddress(QStringLiteral("gado")));
+	phonesUrl->setText(jsonAddress(QStringLiteral("gado-telefones")));
 }
 
-QString GadoPanel::jsonAddress() const
+QString GadoPanel::jsonAddress(const QString &name) const
 {
-	const QString url = host->jsonUrl(QStringLiteral("gado"));
+	const QString url = host->jsonUrl(name);
 	return url.isEmpty() ? tr("turn the Web Controller / API on in Settings") : url;
 }
 
@@ -424,13 +438,5 @@ void GadoPanel::editAuctions()
 	changed();
 	fillAuctions();
 	fillLots();
-	send(true);
-}
-
-void GadoPanel::editOutput()
-{
-	if (!GadoDialogs::editOutput(host, &data.output, this))
-		return;
-	changed();
-	send(true);
+	send();
 }

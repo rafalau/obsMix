@@ -33,7 +33,7 @@ Recursos que nem todo mundo usa ficam fora do obsMix e se instalam à parte, com
 
 ## Fazer um plugin
 
-Ver `app/plugins/gado/` (docs/48): um `.cmake` incluído no `app/CMakeLists.txt` (`add_library(... MODULE)`, saída em
+Ver `app/plugins/gado/` (docs/48; não usa `run()`, só os JSONs): um `.cmake` incluído no `app/CMakeLists.txt` (`add_library(... MODULE)`, saída em
 `obsmix-plugins/`), uma classe `QObject` + `obsmix::Plugin` com `Q_PLUGIN_METADATA(IID OBSMIX_PLUGIN_IID)`.
 
 ## Testado (2026-12-17, Windows)

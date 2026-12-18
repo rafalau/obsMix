@@ -5,7 +5,8 @@ Código em `app/plugins/gado/`; instalador: `.\scripts\plugin-installer.ps1 -Nam
 
 ## Cadastro (botão Leilões...)
 
-- Leilão: nome, local, telefones (um por linha).
+- Leilão: nome, local e **telefones para lances** (como no Title Operator): cada um com descrição (maiúscula,
+  ex. LANCES 1) e número com máscara (`00 0000-0000` / `00 0.0000-0000`); Novo telefone, Subir, Descer, Remover.
 - Lotes: número do lote, animais / quantidade, peso (kg). Adicionar / remover à mão ou **Importar Excel / CSV**:
   com cabeçalho acha as colunas pelo nome (lote; animais / quantidade / qtd / descrição; peso / kg), sem cabeçalho
   usa as colunas 1, 2, 3. Peso aceita `1.250`, `980,5`, `1250.5`. Leitura numa thread.
@@ -23,20 +24,25 @@ Código em `app/plugins/gado/`; instalador: `.\scripts\plugin-installer.ps1 -Nam
   (como no Title Operator).
 - Números no formato brasileiro (`12.000,00`).
 
-## Saída para o GC
+## Saída para o GC (JSON, o GC puxa)
 
-- **JSON** em `http://IP:8088/api/plugin/gado` (o endereço aparece embaixo do painel), uma lista com um objeto,
-  como o Title Operator: `LEILAO`, `LOCAL`, `TELEFONE_1`..`TELEFONE_4` (um campo cada, sem juntar com `|`),
-  `LOTE`, `ANIMAIS`, `PESO`, `PESO_ARROBA`, `LANCE`, `RS_KG`, `RS_ARROBA`, `PROXIMO` (lote seguinte).
-- **Título do obsMix** (botão GC...): escolhe o título e o campo de cada valor (acha sozinho o campo com nome
-  parecido: LOTE, PESO, LANCE...); manda por SetText só o que mudou.
+Os endereços aparecem embaixo do painel, com Copiar.
+
+- **Operação**: `http://IP:8088/api/plugin/gado`, uma lista com um objeto, como o `operacao.json` do Title
+  Operator: `LEILAO`, `LOCAL`, `LOTE`, `ANIMAIS`, `PESO`, `PESO_ARROBA`, `LANCE`, `RS_KG`, `RS_ARROBA`,
+  `PROXIMO` (lote seguinte) e os telefones nos três modos:
+  - inline: `TELEFONES_LINHA` (números separados por `   |   `);
+  - um em cima do outro: `TELEFONES_QUEBRA_LINHA` (um por linha);
+  - cada um: `TELEFONE_1_DESCRICAO`, `TELEFONE_1_NUMERO`, `TELEFONE_2_...`.
+- **Telefones (um a um)**: `http://IP:8088/api/plugin/gado-telefones`, tabela `[{"DESCRICAO", "NUMERO"}]` (só os
+  que têm descrição), como o `telefones.json` do Title Operator: o GC passa linha a linha.
 
 ## Testado (2026-12-17, Windows, no app)
 
 Lote 22 (450 kg) → 15 @; lance 12.000 → R$ KG 26,67, R$ @ 800; +100 → 12.100; PESO @ 20 → 600 kg; R$ KG 30 →
 lance 18.000; trocar para o lote 23 → lance 0,00; digitar 24 + Enter escolhe o lote; importar CSV com cabeçalho
-(`Lote;Animais;Peso`, `1.250`, `980,5`). Não testado: Excel (.xlsx) real do usuário, envio ao título (GC...) num
-título com esses campos, a janela solta, o instalador.
+(`Lote;Animais;Peso`, `1.250`, `980,5`); telefones: descrição em maiúscula, máscara `11 9.8765-4321`, Subir, os
+dois JSONs. Não testado: Excel (.xlsx) real do usuário, um GC lendo os JSONs, a janela solta, o instalador.
 
 ## Falta
 
