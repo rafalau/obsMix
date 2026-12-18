@@ -6,9 +6,8 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QDialog>
-#include <QDialogButtonBox>
 #include <QFileDialog>
-#include <QFormLayout>
+#include <QIcon>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -32,46 +31,145 @@
 
 namespace {
 
+// Both windows: cards on the graphite page, small captions over the fields, one violet button (OK).
+const char *Look = R"(
+QDialog { background: #23262E; }
+QLabel { background: transparent; }
+QFrame#card { background: #2A2E37; border: 1px solid #3A4150; border-radius: 10px; }
+QFrame#side { background: #1B1D23; border: none; }
+QLabel#title { font-size: 11pt; font-weight: 700; color: #FFFFFF; }
+QLabel#caption { color: #9AA3B2; font-size: 8pt; font-weight: 600; }
+QLabel#hint { color: #9AA3B2; font-size: 9pt; }
+QLabel#count { background: #3A2F6B; color: #D9CFFF; border-radius: 9px; padding: 1px 9px; font-size: 9pt; font-weight: 700; }
+QLineEdit, QComboBox, QSpinBox { min-height: 22px; }
+QLineEdit:read-only { color: #C9D1DD; }
+QPushButton { padding: 5px 14px; min-height: 18px; }
+QPushButton#primary { background: #8B6CFF; border-color: #8B6CFF; color: #FFFFFF; font-weight: 700; min-width: 90px; }
+QPushButton#primary:hover { background: #9C80FF; }
+QPushButton#cancel { min-width: 90px; }
+QPushButton#small { padding: 5px 8px; }
+QPushButton#danger { background: transparent; border-color: #5A3A3E; color: #FF8A80; }
+QPushButton#danger:hover { background: #B3261E; border-color: #B3261E; color: #FFFFFF; }
+QPushButton#danger:disabled { border-color: #3A4050; color: #6A7285; }
+QListWidget { background: transparent; border: none; outline: 0; }
+QListWidget::item { padding: 9px 10px; border-radius: 6px; margin-bottom: 2px; color: #C9D1DD; }
+QListWidget::item:hover { background: #2A2E37; }
+QListWidget::item:selected { background: #3A2F6B; color: #FFFFFF; border-left: 3px solid #8B6CFF; }
+QTableWidget { background: #1F2229; alternate-background-color: #282C36; border: 1px solid #3A4150; border-radius: 8px; outline: 0;
+	gridline-color: transparent; selection-background-color: #4A3C8C; selection-color: #FFFFFF; }
+QTableWidget::item { padding: 0 12px; border: none; }
+QTableWidget::item:hover { background: #343A47; }
+QTableWidget::item:selected { background: #4A3C8C; color: #FFFFFF; }
+QTableWidget QLineEdit { background: #15171C; border: 2px solid #8B6CFF; border-radius: 0; padding: 0 10px; min-height: 0; }
+QHeaderView { background: #1B1D23; border-top-left-radius: 8px; border-top-right-radius: 8px; }
+QHeaderView::section { background: #1B1D23; color: #9AA3B2; font-size: 8pt; font-weight: 700; padding: 8px 12px; border: none;
+	border-bottom: 2px solid #8B6CFF; }
+)";
+
+QLabel *label(const QString &text, const char *kind, QWidget *parent)
+{
+	auto *l = new QLabel(text, parent);
+	l->setObjectName(QLatin1String(kind));
+	return l;
+}
+
+QPushButton *button(const QString &text, const char *kind, QWidget *parent)
+{
+	auto *b = new QPushButton(text, parent);
+	b->setObjectName(QLatin1String(kind));
+	b->setAutoDefault(false);
+	return b;
+}
+
+// A card: its title on the left of the first row, and room for more on the right.
+QVBoxLayout *card(QFrame *frame, const QString &title, QHBoxLayout **head = nullptr)
+{
+	frame->setObjectName(QStringLiteral("card"));
+	auto *box = new QVBoxLayout(frame);
+	box->setContentsMargins(16, 12, 16, 14);
+	box->setSpacing(10);
+	auto *row = new QHBoxLayout;
+	row->setSpacing(8);
+	row->addWidget(label(title, "title", frame));
+	box->addLayout(row);
+	if (head)
+		*head = row;
+	else
+		row->addStretch(1);
+	return box;
+}
+
+// A small caption over its field.
+QVBoxLayout *captioned(const QString &caption, QWidget *field, QWidget *parent)
+{
+	auto *box = new QVBoxLayout;
+	box->setSpacing(4);
+	box->addWidget(label(caption, "caption", parent));
+	box->addWidget(field);
+	return box;
+}
+
+// Cancel and OK, on the right.
+void footer(QHBoxLayout *row, QDialog *dialog, std::function<void()> ok)
+{
+	auto *cancel = button(QObject::tr("Cancel"), "cancel", dialog);
+	auto *accept = button(QObject::tr("OK"), "primary", dialog);
+	row->addWidget(cancel);
+	row->addWidget(accept);
+	QObject::connect(cancel, &QPushButton::clicked, dialog, &QDialog::reject);
+	QObject::connect(accept, &QPushButton::clicked, dialog, [ok] { ok(); });
+}
+
 // The auctions window: auctions on the left, the chosen one's details and lots on the right.
 class AuctionsDialog : public QDialog {
 public:
 	AuctionsDialog(obsmix::Host *host, const Gado::Data &start, QWidget *parent) : QDialog(parent), host(host), data(start)
 	{
 		setWindowTitle(tr("Cattle auction — Auctions"));
-		resize(980, 620);
+		setStyleSheet(QLatin1String(Look));
+		resize(1080, 760);
 		auto *root = new QHBoxLayout(this);
+		root->setContentsMargins(0, 0, 0, 0);
+		root->setSpacing(0);
 
-		auto *left = new QVBoxLayout;
-		list = new QListWidget(this);
+		auto *side = new QFrame(this);
+		side->setObjectName(QStringLiteral("side"));
+		side->setFixedWidth(240);
+		auto *left = new QVBoxLayout(side);
+		left->setContentsMargins(14, 16, 14, 16);
+		left->setSpacing(8);
+		left->addWidget(label(tr("Auctions"), "title", side));
+		list = new QListWidget(side);
 		left->addWidget(list, 1);
-		auto *add = new QPushButton(tr("New auction"), this);
-		auto *remove = new QPushButton(tr("Remove auction"), this);
+		auto *add = button(tr("New auction"), "add", side);
+		auto *remove = button(tr("Remove auction"), "danger", side);
 		left->addWidget(add);
 		left->addWidget(remove);
-		root->addLayout(left, 1);
+		root->addWidget(side);
 
 		auto *right = new QVBoxLayout;
-		auto *form = new QFormLayout;
-		name = new QLineEdit(this);
-		place = new QLineEdit(this);
-		form->addRow(tr("Auction name:"), name);
-		form->addRow(tr("Place:"), place);
-		right->addLayout(form);
+		right->setContentsMargins(16, 16, 16, 16);
+		right->setSpacing(12);
+		auto *details = new QFrame(this);
+		auto *form = card(details, tr("Auction"));
+		name = new QLineEdit(details);
+		place = new QLineEdit(details);
+		auto *fields = new QHBoxLayout;
+		fields->setSpacing(12);
+		fields->addLayout(captioned(tr("NAME"), name, details), 1);
+		fields->addLayout(captioned(tr("PLACE"), place, details), 1);
+		form->addLayout(fields);
+		right->addWidget(details);
 
 		// Phones for bids (as the GC shows them): description and number, in order.
 		phonesBox = new QFrame(this);
-		phonesBox->setObjectName(QStringLiteral("phonesBox"));
-		phonesBox->setStyleSheet(QStringLiteral("#phonesBox { border: 1px solid #3A4150; border-radius: 6px; }"));
-		auto *pb = new QVBoxLayout(phonesBox);
-		auto *head = new QHBoxLayout;
-		auto *phonesTitle = new QLabel(tr("Phones for bids — the numbers shown on the auction's screen."), phonesBox);
-		phonesTitle->setStyleSheet(QStringLiteral("font-weight: 600;"));
-		head->addWidget(phonesTitle, 1);
-		auto *newPhone = new QPushButton(tr("New phone"), phonesBox);
-		head->addWidget(newPhone);
-		pb->addLayout(head);
+		QHBoxLayout *phonesHead = nullptr;
+		auto *pb = card(phonesBox, tr("Phones for bids"), &phonesHead);
+		phonesHead->addWidget(label(tr("the numbers shown on the auction's screen"), "hint", phonesBox), 1);
+		auto *newPhone = button(tr("New phone"), "add", phonesBox);
+		phonesHead->addWidget(newPhone);
 		phoneRows = new QVBoxLayout;
-		phoneRows->setSpacing(4);
+		phoneRows->setSpacing(6);
 		pb->addLayout(phoneRows);
 		right->addWidget(phonesBox);
 		connect(newPhone, &QPushButton::clicked, this, [this] {
@@ -81,26 +179,47 @@ public:
 				phoneEdits.last()->setFocus();
 		});
 
-		lots = new QTableWidget(0, 3, this);
-		lots->setHorizontalHeaderLabels({tr("Lot"), tr("Animals / quantity"), tr("Weight (kg)")});
+		auto *lotsBox = new QFrame(this);
+		QHBoxLayout *lotsHead = nullptr;
+		auto *lb = card(lotsBox, tr("Lots"), &lotsHead);
+		lotCount = label(QStringLiteral("0"), "count", lotsBox);
+		lotsHead->addWidget(lotCount);
+		lotsHead->addStretch(1);
+		removeLot = button(tr("Remove lot"), "danger", lotsBox);
+		addLot = button(tr("Add lot"), "add", lotsBox);
+		importButton = button(tr("Import Excel / CSV..."), "add", lotsBox);
+		lotsHead->addWidget(removeLot);
+		lotsHead->addWidget(addLot);
+		lotsHead->addWidget(importButton);
+		lots = new QTableWidget(0, 3, lotsBox);
+		lots->setHorizontalHeaderLabels({tr("LOT"), tr("ANIMALS / QUANTITY"), tr("WEIGHT (KG)")});
+		lots->horizontalHeaderItem(0)->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+		lots->horizontalHeaderItem(1)->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+		lots->horizontalHeaderItem(2)->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
 		lots->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+		lots->horizontalHeader()->setHighlightSections(false);
+		lots->setColumnWidth(0, 110);
+		lots->setColumnWidth(2, 150);
 		lots->verticalHeader()->setVisible(false);
-		right->addWidget(lots, 1);
-		auto *lotButtons = new QHBoxLayout;
-		auto *addLot = new QPushButton(tr("Add lot"), this);
-		auto *removeLot = new QPushButton(tr("Remove lot"), this);
-		importButton = new QPushButton(tr("Import Excel / CSV..."), this);
-		lotButtons->addWidget(addLot);
-		lotButtons->addWidget(removeLot);
-		lotButtons->addStretch(1);
-		lotButtons->addWidget(importButton);
-		right->addLayout(lotButtons);
-		message = new QLabel(this);
+		lots->verticalHeader()->setDefaultSectionSize(34);
+		lots->setAlternatingRowColors(true); // easier to follow a lot across
+		lots->setShowGrid(false);
+		lots->setSelectionBehavior(QAbstractItemView::SelectRows);
+		lots->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+		lb->addWidget(lots, 1);
+		right->addWidget(lotsBox, 1);
+
+		auto *bottom = new QHBoxLayout;
+		bottom->setSpacing(8);
+		message = label(QString(), "hint", this);
 		message->setWordWrap(true);
-		right->addWidget(message);
-		auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-		right->addWidget(buttons);
-		root->addLayout(right, 3);
+		bottom->addWidget(message, 1);
+		footer(bottom, this, [this] {
+			store();
+			accept();
+		});
+		right->addLayout(bottom);
+		root->addLayout(right, 1);
 
 		for (const Gado::Auction &a : data.auctions)
 			list->addItem(a.name);
@@ -136,22 +255,16 @@ public:
 		});
 		connect(addLot, &QPushButton::clicked, this, [this] {
 			const int row = lots->rowCount();
-			lots->insertRow(row);
-			for (int c = 0; c < 3; c++)
-				lots->setItem(row, c, new QTableWidgetItem);
+			addRow({});
 			lots->setCurrentCell(row, 0);
 			lots->editItem(lots->item(row, 0));
 		});
 		connect(removeLot, &QPushButton::clicked, this, [this] {
 			if (lots->currentRow() >= 0)
 				lots->removeRow(lots->currentRow());
+			countLots();
 		});
 		connect(importButton, &QPushButton::clicked, this, [this] { importLots(); });
-		connect(buttons, &QDialogButtonBox::accepted, this, [this] {
-			store();
-			accept();
-		});
-		connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
 		int current = 0;
 		for (int i = 0; i < data.auctions.size(); i++)
@@ -168,7 +281,7 @@ private:
 	void show(int row)
 	{
 		const bool has = row >= 0 && row < data.auctions.size();
-		for (QWidget *w : std::initializer_list<QWidget *>{name, place, phonesBox, lots, importButton})
+		for (QWidget *w : std::initializer_list<QWidget *>{name, place, phonesBox, lots, importButton, addLot, removeLot})
 			w->setEnabled(has);
 		const Gado::Auction a = has ? data.auctions[row] : Gado::Auction();
 		name->setText(a.name);
@@ -176,15 +289,29 @@ private:
 		phones = a.phones;
 		showPhones();
 		lots->setRowCount(0);
-		for (const Gado::Lot &l : a.lots) {
-			const int r = lots->rowCount();
-			lots->insertRow(r);
-			lots->setItem(r, 0, new QTableWidgetItem(l.number));
-			lots->setItem(r, 1, new QTableWidgetItem(l.animals));
-			lots->setItem(r, 2, new QTableWidgetItem(l.weight > 0 ? Gado::weight(l.weight) : QString()));
-		}
+		countLots();
+		for (const Gado::Lot &l : a.lots)
+			addRow(l);
 		message->clear();
 	}
+
+	void addRow(const Gado::Lot &l)
+	{
+		const int r = lots->rowCount();
+		lots->insertRow(r);
+		auto *number = new QTableWidgetItem(l.number);
+		QFont bold = lots->font();
+		bold.setBold(true);
+		number->setFont(bold);
+		lots->setItem(r, 0, number);
+		lots->setItem(r, 1, new QTableWidgetItem(l.animals));
+		auto *weight = new QTableWidgetItem(l.weight > 0 ? Gado::weight(l.weight) : QString());
+		weight->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+		lots->setItem(r, 2, weight);
+		countLots();
+	}
+
+	void countLots() { lotCount->setText(QString::number(lots->rowCount())); }
 
 	void store()
 	{
@@ -221,12 +348,11 @@ private:
 		}
 		phoneEdits.clear();
 		if (phones.isEmpty()) {
-			auto *none = new QLabel(tr("No phone yet."), phonesBox);
-			none->setStyleSheet(QStringLiteral("color: #9AA3B2;"));
-			phoneRows->addWidget(none);
+			phoneRows->addWidget(label(tr("No phone yet."), "hint", phonesBox));
 		}
 		for (int i = 0; i < phones.size(); i++) {
 			auto *row = new QHBoxLayout;
+			row->setSpacing(6);
 			auto *description = new QLineEdit(phones[i].description, phonesBox);
 			description->setPlaceholderText(tr("Description (e.g. BIDS 1)"));
 			auto *number = new QLineEdit(phones[i].number, phonesBox);
@@ -244,8 +370,10 @@ private:
 			});
 			row->addWidget(description, 3);
 			row->addWidget(number, 2);
-			auto button = [this, row](const QString &text, bool enabled, std::function<void()> act) {
-				auto *b = new QPushButton(text, phonesBox);
+			auto phoneButton = [this, row](const QString &text, const char *kind, const QString &icon, bool enabled, std::function<void()> act) {
+				auto *b = button(text, kind, phonesBox);
+				if (!icon.isEmpty())
+					b->setIcon(QIcon(icon));
 				b->setEnabled(enabled);
 				connect(b, &QPushButton::clicked, this, [this, act] {
 					act();
@@ -253,9 +381,9 @@ private:
 				});
 				row->addWidget(b);
 			};
-			button(tr("Up"), i > 0, [this, i] { phones.swapItemsAt(i, i - 1); });
-			button(tr("Down"), i + 1 < phones.size(), [this, i] { phones.swapItemsAt(i, i + 1); });
-			button(tr("Remove"), true, [this, i] { phones.removeAt(i); });
+			phoneButton(QString(), "small", QStringLiteral(":/obsmix/chevron-up.svg"), i > 0, [this, i] { phones.swapItemsAt(i, i - 1); });
+			phoneButton(QString(), "small", QStringLiteral(":/obsmix/chevron.svg"), i + 1 < phones.size(), [this, i] { phones.swapItemsAt(i, i + 1); });
+			phoneButton(tr("Remove"), "danger", QString(), true, [this, i] { phones.removeAt(i); });
 			phoneRows->addLayout(row);
 			phoneEdits << description;
 		}
@@ -290,13 +418,8 @@ private:
 							 : tr("Could not read the file: %1").arg(error));
 			return;
 		}
-		for (const Gado::Lot &l : read) {
-			const int r = lots->rowCount();
-			lots->insertRow(r);
-			lots->setItem(r, 0, new QTableWidgetItem(l.number));
-			lots->setItem(r, 1, new QTableWidgetItem(l.animals));
-			lots->setItem(r, 2, new QTableWidgetItem(l.weight > 0 ? Gado::weight(l.weight) : QString()));
-		}
+		for (const Gado::Lot &l : read)
+			addRow(l);
 		message->setText(tr("%n lots imported.", nullptr, int(read.size())));
 	}
 
@@ -310,8 +433,8 @@ private:
 	QVector<Gado::Phone> phones; // of the auction shown
 	QList<QLineEdit *> phoneEdits;
 	QTableWidget *lots;
-	QPushButton *importButton;
-	QLabel *message;
+	QPushButton *importButton, *addLot, *removeLot;
+	QLabel *message, *lotCount;
 };
 
 } // namespace
@@ -337,17 +460,32 @@ bool editSettings(obsmix::Host *host, Gado::Recording *recording, QWidget *paren
 {
 	QDialog dialog(parent);
 	dialog.setWindowTitle(QObject::tr("Cattle auction — Settings"));
-	dialog.resize(760, 500);
+	dialog.setStyleSheet(QLatin1String(Look));
+	dialog.resize(780, 600);
 	auto *root = new QVBoxLayout(&dialog);
-	auto *form = new QFormLayout;
-	form->setVerticalSpacing(10);
+	root->setContentsMargins(16, 16, 16, 16);
+	root->setSpacing(12);
+
+	auto *gcCard = new QFrame(&dialog);
+	auto *gcBox = card(gcCard, QObject::tr("GC"));
+	auto *recordCard = new QFrame(&dialog);
+	auto *recordBox = card(recordCard, QObject::tr("Recording of each lot"));
+	auto *linksCard = new QFrame(&dialog);
+	auto *linksBox = card(linksCard, QObject::tr("Addresses for the GC (JSON)"));
+	for (QFrame *c : {gcCard, recordCard, linksCard})
+		root->addWidget(c);
 
 	auto *folderRow = new QHBoxLayout;
+	folderRow->setSpacing(6);
 	auto *folder = new QLineEdit(QDir::toNativeSeparators(recording->folder), &dialog);
-	auto *browse = new QPushButton(QObject::tr("Browse..."), &dialog);
+	auto *browse = button(QObject::tr("Browse..."), "add", &dialog);
 	folderRow->addWidget(folder, 1);
 	folderRow->addWidget(browse);
-	form->addRow(QObject::tr("Recording folder:"), folderRow);
+	auto *folderBox = new QVBoxLayout;
+	folderBox->setSpacing(4);
+	folderBox->addWidget(label(QObject::tr("RECORDING FOLDER"), "caption", &dialog));
+	folderBox->addLayout(folderRow);
+	recordBox->addLayout(folderBox);
 	QObject::connect(browse, &QPushButton::clicked, &dialog, [&] {
 		const QString picked = QFileDialog::getExistingDirectory(&dialog, QObject::tr("Recording folder"), folder->text());
 		if (!picked.isEmpty())
@@ -360,13 +498,12 @@ bool editSettings(obsmix::Host *host, Gado::Recording *recording, QWidget *paren
 		gc->addItem(QStringLiteral("%1  %2").arg(in.number, in.name), in.key);
 	const int at = gc->findData(recording->gcInput);
 	gc->setCurrentIndex(at < 0 ? 0 : at);
-	form->addRow(QObject::tr("GC input:"), gc);
+	gcBox->addLayout(captioned(QObject::tr("GC INPUT"), gc, &dialog));
 
 	auto *output = new QComboBox(&dialog);
 	for (int i = 1; i <= 4; i++)
 		output->addItem(QStringLiteral("Output %1").arg(i), i);
 	output->setCurrentIndex(std::clamp(recording->output, 1, 4) - 1);
-	form->addRow(QObject::tr("Record:"), output);
 
 	auto *size = new QComboBox(&dialog);
 	size->addItem(QObject::tr("The output's size"), QSize());
@@ -375,43 +512,45 @@ bool editSettings(obsmix::Host *host, Gado::Recording *recording, QWidget *paren
 	size->addItem(QStringLiteral("854x480"), QSize(854, 480));
 	const int sizeAt = size->findData(QSize(recording->width, recording->height));
 	size->setCurrentIndex(recording->width > 0 && sizeAt >= 0 ? sizeAt : 0);
-	form->addRow(QObject::tr("Size:"), size);
 
 	auto *video = new QSpinBox(&dialog);
 	video->setRange(1000, 60000);
 	video->setSingleStep(1000);
 	video->setSuffix(QStringLiteral(" kbps"));
 	video->setValue(recording->videoKbps);
-	form->addRow(QObject::tr("Video bitrate:"), video);
 
 	auto *audio = new QComboBox(&dialog);
 	for (int kbps : {128, 160, 192, 256, 320})
 		audio->addItem(QStringLiteral("%1 kbps").arg(kbps), kbps);
 	const int audioAt = audio->findData(recording->audioKbps);
 	audio->setCurrentIndex(audioAt < 0 ? 1 : audioAt);
-	form->addRow(QObject::tr("Audio bitrate:"), audio);
-	root->addLayout(form);
+	auto *quality = new QHBoxLayout;
+	quality->setSpacing(12);
+	quality->addLayout(captioned(QObject::tr("RECORD"), output, &dialog), 1);
+	quality->addLayout(captioned(QObject::tr("SIZE"), size, &dialog), 1);
+	quality->addLayout(captioned(QObject::tr("VIDEO BITRATE"), video, &dialog), 1);
+	quality->addLayout(captioned(QObject::tr("AUDIO BITRATE"), audio, &dialog), 1);
+	recordBox->addLayout(quality);
 
-	auto *note = new QLabel(QObject::tr("ENTER GC puts the GC input on Overlay 1 and records; TAKE GC OUT takes it off and the video is "
-					    "saved in the folder as LOT-ANIMALS-WEIGHT.mp4. A List of this folder comes into the project "
-					    "and gets each video by itself."),
-				&dialog);
-	note->setWordWrap(true);
-	note->setStyleSheet(QStringLiteral("color: #9AA3B2;"));
-	root->addWidget(note);
+	auto hint = [&dialog](const QString &text) {
+		auto *l = label(text, "hint", &dialog);
+		l->setWordWrap(true);
+		return l;
+	};
+	gcBox->addWidget(hint(QObject::tr("ENTER GC puts this input on Overlay 1 and records; TAKE GC OUT takes it off and saves the video.")));
+	recordBox->addWidget(hint(QObject::tr("Each video is saved as LOT-ANIMALS-WEIGHT.mp4. The folder comes into the project as a List that gets "
+					      "each video by itself.")));
 
 	// The addresses the GC reads, each with Copy.
-	auto *links = new QFormLayout;
-	links->setVerticalSpacing(10);
 	auto link = [&](const QString &title, const QString &name) {
 		const QString address = host->jsonUrl(name);
 		auto *row = new QHBoxLayout;
+		row->setSpacing(6);
 		auto *url = new QLineEdit(address.isEmpty() ? QObject::tr("turn the Web Controller / API on in Settings") : address,
 					  &dialog);
 		url->setReadOnly(true);
 		row->addWidget(url, 1);
-		auto *copy = new QPushButton(QObject::tr("Copy"), &dialog);
-		copy->setAutoDefault(false);
+		auto *copy = button(QObject::tr("Copy"), "add", &dialog);
 		copy->setEnabled(!address.isEmpty());
 		QObject::connect(copy, &QPushButton::clicked, copy, [address, copy] {
 			QApplication::clipboard()->setText(address);
@@ -419,17 +558,17 @@ bool editSettings(obsmix::Host *host, Gado::Recording *recording, QWidget *paren
 			QTimer::singleShot(1200, copy, [copy] { copy->setText(QObject::tr("Copy")); });
 		});
 		row->addWidget(copy);
-		links->addRow(title, row);
+		linksBox->addWidget(label(title, "caption", &dialog));
+		linksBox->addLayout(row);
 	};
-	link(QObject::tr("JSON for the GC (operation):"), QStringLiteral("gado"));
-	link(QObject::tr("JSON of the phones (one at a time):"), QStringLiteral("gado-telefones"));
-	root->addSpacing(10);
-	root->addLayout(links);
+	link(QObject::tr("OPERATION"), QStringLiteral("gado"));
+	link(QObject::tr("PHONES (one at a time)"), QStringLiteral("gado-telefones"));
 	root->addStretch(1);
-	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-	root->addWidget(buttons);
-	QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-	QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+	auto *bottom = new QHBoxLayout;
+	bottom->setSpacing(8);
+	bottom->addStretch(1);
+	footer(bottom, &dialog, [&dialog] { dialog.accept(); });
+	root->addLayout(bottom);
 	if (dialog.exec() != QDialog::Accepted)
 		return false;
 	recording->folder = QDir::cleanPath(QDir::fromNativeSeparators(folder->text().trimmed()));
