@@ -15,7 +15,7 @@ configurações; traduzir tudo o que importa, menos os termos de corte que são 
   `tr()` não conta: o mesmo texto em inglês tem a mesma tradução em todo lugar.
 - Texto sem tradução aparece em inglês. Ficam em inglês de propósito: Cut, Fade, Wipe, Slide, Swipe, Stinger, FTB,
   Quick Play, Preview, Program, Output, Overlay, T-Bar, Master, Bus, Loop, Auto Next, List, Preset, Assets, Wipe Deck,
-  Hidden Inputs, Audio Mixer, Stream, External, nomes de protocolos (NDI, SRT, RTSP, OMT, PTZ...). "Input" fica
+  Hidden Inputs, Audio Mixer, Stream, External, On / Off (como estado e nos botões; nas frases corridas fica "ligado"), nomes de protocolos (NDI, SRT, RTSP, OMT, PTZ...). "Input" fica
   "input", como o operador fala.
 - `--selftest` sempre em inglês (o teste acha botões pelo texto).
 - Textos antigos que estavam em português no código (67) passaram para o inglês nesta etapa (a regra de 2026-11-11).
