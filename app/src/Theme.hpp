@@ -74,10 +74,23 @@ QSlider#tbar::sub-page:horizontal { background: #8B6CFF; border-radius: 5px; }
 QSlider#tbar::handle:horizontal { background: #E7EAF0; width: 18px; margin: -12px 0; border-radius: 6px; border: 2px solid #8B6CFF; }
 QSlider#tbar::groove:vertical { width: 10px; background: #1B1D23; border-radius: 5px; }
 QSlider#tbar::handle:vertical { background: #E7EAF0; height: 40px; margin: 0 -16px; border-radius: 6px; }
-QLineEdit, QComboBox, QSpinBox { background: #1B1D23; border: 1px solid #4A5163; border-radius: 6px; padding: 4px 8px; }
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border-color: #8B6CFF; }
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox { background: #1B1D23; border: 1px solid #4A5163; border-radius: 6px; padding: 4px 8px; }
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: #8B6CFF; }
 /* the list opens under the select, as a list (Fusion put it over the select, the chosen item on the field: far outside it) */
 QComboBox { combobox-popup: 0; }
+QComboBox:hover { border-color: #6A7285; }
+QComboBox:focus, QComboBox:on { border-color: #8B6CFF; }
+/* a thin chevron inside the field, instead of the system's button over the rounded border */
+QComboBox::drop-down { border: none; background: transparent; width: 26px; }
+QComboBox::down-arrow { image: url(:/obsmix/chevron.svg); width: 14px; height: 14px; }
+QComboBox QLineEdit { background: transparent; border: none; padding: 0; }
+QComboBox QAbstractItemView { background: #1B1D23; border: 1px solid #4A5163; outline: 0; padding: 4px; selection-background-color: #8B6CFF; selection-color: #FFFFFF; }
+QComboBox QAbstractItemView::item { min-height: 24px; padding: 2px 8px; border-radius: 4px; }
+QComboBox QAbstractItemView::item:hover { background: #3A4050; }
+QComboBox QAbstractItemView::item:selected { background: #8B6CFF; color: #FFFFFF; }
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button { border: none; background: transparent; width: 22px; }
+QAbstractSpinBox::up-arrow { image: url(:/obsmix/chevron-up.svg); width: 10px; height: 10px; }
+QAbstractSpinBox::down-arrow { image: url(:/obsmix/chevron.svg); width: 10px; height: 10px; }
 QCheckBox, QRadioButton { spacing: 8px; }
 QCheckBox::indicator, QRadioButton::indicator { width: 16px; height: 16px; border: 2px solid #A3ABBA; background: #1B1D23; }
 QCheckBox::indicator { border-radius: 4px; }

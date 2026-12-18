@@ -76,7 +76,7 @@ GadoPanel::GadoPanel(obsmix::Host *host, QWidget *parent) : QWidget(parent), hos
 	lotBox->setInsertPolicy(QComboBox::NoInsert);
 	lotBox->completer()->setFilterMode(Qt::MatchContains);
 	lotBox->completer()->setCompletionMode(QCompleter::PopupCompletion);
-	lotBox->setStyleSheet(QStringLiteral("font-size: 14pt;"));
+	lotBox->setStyleSheet(QStringLiteral("QComboBox, QComboBox QLineEdit { font-size: 14pt; }"));
 	root->addWidget(lotBox);
 
 	auto *grid = new QGridLayout;
