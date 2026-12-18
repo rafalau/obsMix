@@ -173,7 +173,13 @@ namespace Plugins {
 
 QString folder()
 {
-	return QCoreApplication::applicationDirPath() + QStringLiteral("/obsmix-plugins");
+	// Out of bin: an obsMix update replaces that folder whole, and the plugins stay.
+#ifdef Q_OS_WIN
+	const QString up = QStringLiteral("/../.."); // bin/64bit
+#else
+	const QString up = QStringLiteral("/..");
+#endif
+	return QDir::cleanPath(QCoreApplication::applicationDirPath() + up + QStringLiteral("/obsmix-plugins"));
 }
 
 void loadAll(Engine *engine, MainWindow *window)

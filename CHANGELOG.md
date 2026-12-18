@@ -2,6 +2,15 @@
 
 Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Updates).
 
+## 1.0 beta 17 (build 17) — 2026-12-18
+
+- **Plugins**: recursos que nem todo mundo usa agora se instalam à parte, cada um com o seu instalador. **Settings >
+  Plugins** mostra os instalados, liga e desliga cada um e abre as configurações dele. Quem não instala nenhum não vê
+  nada novo.
+  - um plugin abre uma aba ao lado de List / Audio Mixer, que também solta em janela;
+  - tem os próprios atalhos (teclado, MIDI ou Stream Deck, com a mesma ação obsMix Shortcut), separados dos do obsMix.
+- **Campos de escolha e de número** com visual novo no app inteiro: seta fina e lista com mais espaço.
+
 ## 1.0 beta 16 (build 16) — 2026-12-17
 
 - **Português (Brasil)**: o obsMix e o obsMix Controller em inglês ou português, escolhido em **Settings > Display >

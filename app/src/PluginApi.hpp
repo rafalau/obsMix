@@ -1,7 +1,7 @@
 #pragma once
 
 // obsMix plugins (docs/47): features not everyone needs, installed apart. A plugin is a Qt plugin library
-// (obsmix-plugins/<name>.dll / .so next to obsmix.exe) built with the same obsMix and Qt; obsMix loads every
+// (obsmix-plugins/<name>.dll / .so, beside bin) built with the same obsMix and Qt; obsMix loads every
 // one it finds at start (Settings > Plugins turns one off) and hands it a Host to reach obsMix through.
 // Everything runs on the interface thread: a plugin keeps disk and network on its own threads, like obsMix.
 
@@ -100,6 +100,7 @@ public:
 
 } // namespace obsmix
 
+// The number is also in plugin-api.txt of the installed obsMix: a plugin's installer asks for the same one.
 // Raised when Host or Plugin change: an older plugin is not loaded (Settings > Plugins says so).
 #define OBSMIX_PLUGIN_IID "com.obsmix.Plugin/2"
 Q_DECLARE_INTERFACE(obsmix::Plugin, OBSMIX_PLUGIN_IID)

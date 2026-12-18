@@ -1,6 +1,6 @@
 #pragma once
 
-// Loads the plugins (docs/47): every library in obsmix-plugins/ next to obsmix.exe, unless turned off in
+// Loads the plugins (docs/47): every library in obsmix-plugins/, beside bin, unless turned off in
 // Settings > Plugins (from the next start). One that fails to load is left out and listed with the reason.
 
 #include <QString>

@@ -4,7 +4,7 @@ Recursos que nem todo mundo usa ficam fora do obsMix e se instalam à parte, com
 
 ## Como funciona
 
-- Um plugin é uma biblioteca Qt (`obsmix-plugins/<nome>.dll`, `.so` no Linux) ao lado do `obsmix.exe`, compilada
+- Um plugin é uma biblioteca Qt (`obsmix-plugins/<nome>.dll`, `.so` no Linux) numa pasta ao lado de `bin`, compilada
   com o mesmo obsMix e o mesmo Qt. O obsMix carrega todos os que acha ao abrir (`Plugins::loadAll`, antes de a
   janela aparecer; não no `--selftest`).
 - A interface é `app/src/PluginApi.hpp` (`obsmix::Plugin` e `obsmix::Host`, IID `com.obsmix.Plugin/2`). O plugin
@@ -46,7 +46,9 @@ Recursos que nem todo mundo usa ficam fora do obsMix e se instalam à parte, com
 - O instalador do obsMix **não** leva a pasta `obsmix-plugins` (`windows-installer.ps1`, `/XD obsmix-plugins`).
 - Cada plugin tem o seu: `.\scripts\plugin-installer.ps1 -Name gado` gera
   `obsMix-plugin-gado-<versão do obsMix>-setup.exe`, que acha o obsMix instalado pelo registro do instalador dele e
-  põe a DLL em `bin\64bit\obsmix-plugins`. Sem obsMix instalado, avisa e não instala.
+  põe a DLL em `obsmix-plugins`, fora de `bin`: o instalador do obsMix apaga `bin` inteira a cada atualização, e o
+  plugin fica. Ele avisa e não instala sem obsMix, com outro número de interface (`bin\64bit\plugin-api.txt`, escrito
+  pelo `windows-installer.ps1`) ou com o obsMix aberto (pede para fechar, nunca fecha sozinho).
 - O plugin é compilado para uma versão do obsMix (mesmo Qt e mesma interface): a cada versão nova do obsMix, gerar
   o instalador do plugin de novo. Se a interface mudar, sobe o número do IID e os antigos não carregam (dizem por quê).
 
@@ -59,4 +61,4 @@ Ver `app/plugins/gado/` (docs/48; não usa `run()`, só os JSONs): um `.cmake` i
 
 - Carrega ao abrir (log `[plugin] obsmix-plugin-gado.dll: Leilão de Gado 1.0`), aba ao lado, Settings > Plugins.
 - JSON por `curl http://127.0.0.1:8088/api/plugin/gado`.
-- Instalador do plugin gerado; **não** rodado (o obsMix instalado é o beta 16, sem plugins). Linux: não testado.
+- Instaladores do beta 17 e do plugin gerados (2026-12-18); **ainda não rodados**. Linux: não testado.

@@ -1,5 +1,5 @@
-# Cattle auction plugin (docs/48): built with obsMix, installed apart. It lands in obsmix-plugins/ next to
-# obsmix.exe, which the obsMix installer leaves out; scripts/plugin-installer.ps1 makes its own installer.
+# Cattle auction plugin (docs/48): built with obsMix, installed apart. It lands in obsmix-plugins/ beside
+# bin, which the obsMix installer leaves out; scripts/plugin-installer.ps1 makes its own installer.
 add_library(obsmix-plugin-gado MODULE)
 target_sources(
   obsmix-plugin-gado
@@ -21,7 +21,7 @@ set_target_properties(
   PROPERTIES FOLDER "obsMix"
              PREFIX ""
              OUTPUT_NAME obsmix-plugin-gado
-             RUNTIME_OUTPUT_DIRECTORY "${OBS_OUTPUT_DIR}/$<CONFIG>/${OBS_EXECUTABLE_DESTINATION}/obsmix-plugins"
-             LIBRARY_OUTPUT_DIRECTORY "${OBS_OUTPUT_DIR}/$<CONFIG>/${OBS_EXECUTABLE_DESTINATION}/obsmix-plugins")
-install(TARGETS obsmix-plugin-gado LIBRARY DESTINATION "${OBS_EXECUTABLE_DESTINATION}/obsmix-plugins" COMPONENT Plugins
-                                   RUNTIME DESTINATION "${OBS_EXECUTABLE_DESTINATION}/obsmix-plugins" COMPONENT Plugins)
+             RUNTIME_OUTPUT_DIRECTORY "${OBS_OUTPUT_DIR}/$<CONFIG>/obsmix-plugins"
+             LIBRARY_OUTPUT_DIRECTORY "${OBS_OUTPUT_DIR}/$<CONFIG>/obsmix-plugins")
+install(TARGETS obsmix-plugin-gado LIBRARY DESTINATION "obsmix-plugins" COMPONENT Plugins
+                                   RUNTIME DESTINATION "obsmix-plugins" COMPONENT Plugins)

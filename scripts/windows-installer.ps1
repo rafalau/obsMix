@@ -37,6 +37,9 @@ if ($LASTEXITCODE -ge 8) { throw "robocopy poppler failed ($LASTEXITCODE)" }
 
 # 2a. -AppExe: an obsmix.exe built while the one in rundir is open (it cannot be replaced there).
 if ($AppExe) { Copy-Item $AppExe "$stage\bin\64bit\obsmix.exe" -Force }
+# 2c. The plugin interface it has: a plugin's installer (plugin-installer.iss) asks for the same number.
+$api = ([regex]'com\.obsmix\.Plugin/(\d+)').Match((Get-Content "$repo\app\src\PluginApi.hpp" -Raw)).Groups[1].Value
+[IO.File]::WriteAllText("$stage\bin\64bit\plugin-api.txt", $api)
 # 2b. Where this copy looks for updates.
 if ($UpdateUrl) { [IO.File]::WriteAllText("$stage\bin\64bit\update-url.txt", $UpdateUrl) }
 
