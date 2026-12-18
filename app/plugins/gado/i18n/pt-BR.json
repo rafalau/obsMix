@@ -23,6 +23,7 @@
  "Could not rename the recording to %1": "Não deu para renomear a gravação para %1",
  "Description (e.g. BIDS 1)": "Descrição (ex.: LANCES 1)",
  "Discard": "Descartar",
+ "DISCARD": "DESCARTAR",
  "Discard recording": "Descartar gravação",
  "Discard this lot's recording? The GC goes out and the video recorded so far is deleted.": "Descartar a gravação deste lote? O GC sai e o vídeo gravado até agora é apagado.",
  "Down": "Descer",

@@ -48,7 +48,7 @@ Os endereços ficam em **Configurações...** do plugin, com Copiar.
 - **TIRAR GC**: `OverlayInput1Out`, para a gravação e renomeia para `LOTE-ANIMAIS-PESO.mp4` (o lote escolhido na
   hora de tirar; nome repetido ganha ` (2)`). A gravação é feita em `<pasta>/.recording/` e só passa para a pasta
   com o nome final, então o Sync da List só vê o vídeo pronto, que entra no fim da List sozinho.
-- **Descartar** (botão vermelho, com confirmação): tira o GC (`OverlayInput1Out`), interrompe a gravação e apaga o arquivo;
+- **DESCARTAR** (botão vermelho, com confirmação): tira o GC (`OverlayInput1Out`), interrompe a gravação e apaga o arquivo;
   nada vai para a pasta. O botão volta a ENTRAR GC.
 - A gravação é um **clipe** do motor (`Engine::startClip` / `stopClip`, `EngineClip.cpp`): encoders e arquivo
   próprios, ao lado do botão Gravar do obsMix (dá para gravar o programa inteiro e os lotes ao mesmo tempo).

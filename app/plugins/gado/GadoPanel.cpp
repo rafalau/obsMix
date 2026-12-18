@@ -134,7 +134,7 @@ GadoPanel::GadoPanel(obsmix::Host *host, QWidget *parent) : QWidget(parent), hos
 	gcButton->setFocusPolicy(Qt::NoFocus);
 	connect(gcButton, &QPushButton::clicked, this, [this] { onAir ? takeGcOut() : enterGc(); });
 	gcRow->addWidget(gcButton, 3);
-	discardButton = new QPushButton(tr("Discard"), this);
+	discardButton = new QPushButton(tr("DISCARD"), this);
 	discardButton->setStyleSheet(QStringLiteral("QPushButton { background: #B3261E; color: white; font-weight: 700; padding: 0 4px; }"
 						    "QPushButton:disabled { background: #4A2320; color: #9A7F7D; }"));
 	discardButton->setFixedHeight(36);
