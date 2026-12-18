@@ -26,7 +26,7 @@ Código em `app/plugins/gado/`; instalador: `.\scripts\plugin-installer.ps1 -Nam
 
 ## Saída para o GC (JSON, o GC puxa)
 
-Os endereços aparecem embaixo do painel, com Copiar.
+Os endereços ficam em **Configurações...** do plugin, com Copiar.
 
 - **Operação**: `http://IP:8088/api/plugin/gado`, uma lista com um objeto, como o `operacao.json` do Title
   Operator: `LEILAO`, `LOCAL`, `LOTE`, `ANIMAIS`, `PESO`, `PESO_ARROBA`, `LANCE`, `RS_KG`, `RS_ARROBA`,

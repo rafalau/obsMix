@@ -3,6 +3,7 @@
 #include "PluginApi.hpp"
 
 #include <QApplication>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -19,6 +20,7 @@
 #include <QSpinBox>
 #include <QPointer>
 #include <QPushButton>
+#include <QTimer>
 #include <QSettings>
 #include <QTableWidget>
 #include <QUuid>
@@ -335,7 +337,7 @@ bool editSettings(obsmix::Host *host, Gado::Recording *recording, QWidget *paren
 {
 	QDialog dialog(parent);
 	dialog.setWindowTitle(QObject::tr("Cattle auction — Settings"));
-	dialog.resize(720, 420);
+	dialog.resize(760, 500);
 	auto *root = new QVBoxLayout(&dialog);
 	auto *form = new QFormLayout;
 	form->setVerticalSpacing(10);
@@ -397,6 +399,32 @@ bool editSettings(obsmix::Host *host, Gado::Recording *recording, QWidget *paren
 	note->setWordWrap(true);
 	note->setStyleSheet(QStringLiteral("color: #9AA3B2;"));
 	root->addWidget(note);
+
+	// The addresses the GC reads, each with Copy.
+	auto *links = new QFormLayout;
+	links->setVerticalSpacing(10);
+	auto link = [&](const QString &title, const QString &name) {
+		const QString address = host->jsonUrl(name);
+		auto *row = new QHBoxLayout;
+		auto *url = new QLineEdit(address.isEmpty() ? QObject::tr("turn the Web Controller / API on in Settings") : address,
+					  &dialog);
+		url->setReadOnly(true);
+		row->addWidget(url, 1);
+		auto *copy = new QPushButton(QObject::tr("Copy"), &dialog);
+		copy->setAutoDefault(false);
+		copy->setEnabled(!address.isEmpty());
+		QObject::connect(copy, &QPushButton::clicked, copy, [address, copy] {
+			QApplication::clipboard()->setText(address);
+			copy->setText(QObject::tr("Copied"));
+			QTimer::singleShot(1200, copy, [copy] { copy->setText(QObject::tr("Copy")); });
+		});
+		row->addWidget(copy);
+		links->addRow(title, row);
+	};
+	link(QObject::tr("JSON for the GC (operation):"), QStringLiteral("gado"));
+	link(QObject::tr("JSON of the phones (one at a time):"), QStringLiteral("gado-telefones"));
+	root->addSpacing(10);
+	root->addLayout(links);
 	root->addStretch(1);
 	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
 	root->addWidget(buttons);

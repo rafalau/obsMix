@@ -4,8 +4,6 @@
 #include "PluginApi.hpp"
 
 #include <QApplication>
-#include <QClipboard>
-#include <QGuiApplication>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDir>
@@ -150,28 +148,6 @@ GadoPanel::GadoPanel(obsmix::Host *host, QWidget *parent) : QWidget(parent), hos
 	connect(recTimer, &QTimer::timeout, this, &GadoPanel::showGcState);
 	showGcState();
 
-	// The addresses the GC reads, each with Copy.
-	root->addSpacing(6);
-	auto link = [this, root](const QString &title) {
-		root->addWidget(caption(title, this));
-		auto *row = new QHBoxLayout;
-		auto *url = new QLabel(this);
-		url->setTextInteractionFlags(Qt::TextSelectableByMouse);
-		url->setStyleSheet(QStringLiteral("color: #C9D1DD;"));
-		row->addWidget(url, 1);
-		auto *copy = new QPushButton(tr("Copy"), this);
-		copy->setFocusPolicy(Qt::NoFocus);
-		connect(copy, &QPushButton::clicked, this, [url, copy] {
-			QGuiApplication::clipboard()->setText(url->text());
-			copy->setText(tr("Copied"));
-			QTimer::singleShot(1200, copy, [copy] { copy->setText(tr("Copy")); });
-		});
-		row->addWidget(copy);
-		root->addLayout(row);
-		return url;
-	};
-	operationUrl = link(tr("JSON FOR THE GC (operation)"));
-	phonesUrl = link(tr("JSON OF THE PHONES (table, one at a time)"));
 	root->addStretch(1);
 
 	saveTimer = new QTimer(this);
@@ -460,14 +436,6 @@ void GadoPanel::send()
 	host->publishJson(QStringLiteral("gado"), QJsonDocument(QJsonArray{o}).toJson(QJsonDocument::Compact));
 	// ...and the phones as a table, a row each.
 	host->publishJson(QStringLiteral("gado-telefones"), QJsonDocument(phones).toJson(QJsonDocument::Compact));
-	operationUrl->setText(jsonAddress(QStringLiteral("gado")));
-	phonesUrl->setText(jsonAddress(QStringLiteral("gado-telefones")));
-}
-
-QString GadoPanel::jsonAddress(const QString &name) const
-{
-	const QString url = host->jsonUrl(name);
-	return url.isEmpty() ? tr("turn the Web Controller / API on in Settings") : url;
 }
 
 void GadoPanel::showSettings(QWidget *parent)

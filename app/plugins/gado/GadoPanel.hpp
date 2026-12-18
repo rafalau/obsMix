@@ -34,7 +34,6 @@ private:
 	void chooseLot(int index); // the bid goes back to zero
 	void showValues();
 	void send(); // the JSONs at /api/plugin/gado and /api/plugin/gado-telefones
-	QString jsonAddress(const QString &name) const;
 	void changed(); // saved a moment later, on a worker thread
 	void editAuctions();
 	// ENTER GC: Overlay 1 In with the GC input and the lot's recording; TAKE GC OUT: Overlay 1 Out, the video
@@ -59,7 +58,6 @@ private:
 	QComboBox *auctionBox = nullptr, *lotBox = nullptr;
 	QLineEdit *number = nullptr, *animals = nullptr, *kg = nullptr, *arroba = nullptr, *perKg = nullptr,
 		  *perArroba = nullptr, *bidEdit = nullptr;
-	QLabel *operationUrl = nullptr, *phonesUrl = nullptr;
 	QPushButton *gcButton = nullptr, *discardButton = nullptr;
 	QLabel *recLabel = nullptr;
 	QTimer *recTimer = nullptr;
