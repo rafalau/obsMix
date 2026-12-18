@@ -476,6 +476,15 @@ struct RecordingSettings {
 	int output = 1;               // which of the 4 outputs is recorded (1 = the Program)
 };
 
+// A clip recording (EngineClip.cpp, docs/47): beside the main recording, its own file and quality.
+struct ClipSettings {
+	int output = 1;    // which of the 4 outputs (1 = the Program)
+	int width = 0;     // 0: the output's size; else scaled (on the GPU with a hardware encoder)
+	int height = 0;
+	int videoKbps = 8000;
+	int audioKbps = 160;
+};
+
 // External (bottom bar, docs/29): where the Output goes out of the computer.
 struct ExternalSettings {
 	bool virtualCam = true;  // the virtual camera (Zoom, Teams, browsers...)
@@ -919,6 +928,11 @@ public:
 	bool startRecording(QString *error);
 	void stopRecording();
 	bool recording() const;
+	// Clips (EngineClip.cpp): one at a time, independent of the recording above. path: .mp4 / .mkv / .mov.
+	bool startClip(const QString &path, const ClipSettings &settings, QString *error);
+	// Stops it; done(path) once the file is closed (on this thread). path empty: nothing was recording.
+	void stopClip(std::function<void(const QString &path)> done);
+	bool clipRecording() const;
 	// External (EngineExternal.cpp): virtual camera and / or Blackmagic DeckLink.
 	static bool virtualCamAvailable();
 	static bool deckLinkAvailable();
@@ -1260,6 +1274,12 @@ private:
 	void dropRecordRuntime();
 	void releaseRecording();  // drops its encoders; the view of its output may stop rendering then
 	void releaseRecordingWhenStopped(int count);
+	OBSOutputAutoRelease clipOutput;
+	OBSEncoderAutoRelease clipVideo, clipAudio;
+	int clipUsedOutput = 0; // like recordUsedOutput
+	int clipCount = 0;
+	QString clipPath;
+	void dropClipRuntime();
 	struct StreamRuntime {
 		OBSOutputAutoRelease output;
 		OBSServiceAutoRelease service;

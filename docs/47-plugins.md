@@ -15,6 +15,10 @@ Recursos que nem todo mundo usa ficam fora do obsMix e se instalam à parte, com
   - `inputs()`: os inputs, com os campos de texto dos títulos;
   - `publishJson(nome, json)`: o obsMix serve esse JSON em `http://IP:8088/api/plugin/<nome>` (porta da API); fica
     na memória, a thread da rede lê sem esperar ninguém; `jsonUrl(nome)` dá o endereço;
+  - `startRecording(arquivo, qualidade)` / `stopRecording(pronto)` / `recordingNow()`: uma gravação própria (clipe do
+    motor, `EngineClip.cpp`), ao lado da gravação do obsMix, com Output 1–4, tamanho e bitrates próprios;
+  - `folderList(pasta)`: a List do projeto feita dessa pasta, com Sync with Folder (criada se não houver);
+  - `hasSettings()` / `showSettings()` no plugin: botão Settings... em Settings > Plugins;
   - `readTable(arquivo)`: linhas de um Excel (.xlsx) ou CSV pelo mesmo leitor das Data Sources (chamar numa thread);
   - `dataFolder()`: pasta própria (`%APPDATA%\obsMix\obsMix\plugins\<arquivo>`); `language()`: `en` ou `pt-BR`.
 - Tudo roda na thread da interface: disco e rede do plugin vão em thread própria, como no resto do obsMix.

@@ -369,7 +369,20 @@ QWidget *SettingsDialog::pluginsPage()
 	for (const Plugins::Info &p : all) {
 		auto *on = new QCheckBox(p.loaded ? QStringLiteral("%1  %2").arg(p.name, p.version) : p.file, page);
 		on->setChecked(p.enabled);
-		page->addField(on);
+		if (p.hasSettings) {
+			auto *row = new QHBoxLayout;
+			row->addWidget(on);
+			auto *settings = new QPushButton(tr("Settings..."), page);
+			connect(settings, &QPushButton::clicked, this, [this, file = p.file] { Plugins::showSettings(file, this); });
+			row->addWidget(settings);
+			row->addStretch(1);
+			auto *holder = new QWidget(page);
+			row->setContentsMargins(0, 0, 0, 0);
+			holder->setLayout(row);
+			page->addField(holder);
+		} else {
+			page->addField(on);
+		}
 		page->addNote(p.loaded ? p.file : !p.enabled ? tr("Off") : tr("Did not load: %1").arg(p.problem));
 		applyChanges.push_back([on, file = p.file, was = p.enabled] {
 			if (on->isChecked() != was)

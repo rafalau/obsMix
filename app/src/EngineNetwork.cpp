@@ -460,11 +460,11 @@ void Engine::applyNetOutputs()
 		OutputRuntime &rt = net->outputs[size_t(i)];
 		OutputSettings want = netConfig.outputs[size_t(i)];
 		const bool streamed = i > 0 && streamUsesOutput(i + 1); // a stream channel sends it
-		const bool recorded = recordUsedOutput == i + 1;        // the recording is of it
+		const bool recorded = recordUsedOutput == i + 1 || clipUsedOutput == i + 1; // a recording is of it
 		// Between the main video (the Program with all overlays) and anything else the output needs another
 		// video, which would end a recording of it: that change waits until the recording stops
 		// (releaseRecording comes back here).
-		if (recorded && rt.running && recording() && rt.applied.mainVideo() != want.mainVideo()) {
+		if (recorded && rt.running && (recording() || clipRecording()) && rt.applied.mainVideo() != want.mainVideo()) {
 			blog(LOG_WARNING, "[obsMix] output %d is being recorded: it changes when the recording stops", i + 1);
 			want.source = rt.applied.source;
 			want.inputNumber = rt.applied.inputNumber;

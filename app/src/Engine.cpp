@@ -395,6 +395,7 @@ void Engine::shutdown()
 		rt.usedOutput = 0;
 	}
 	dropRecordRuntime(); // before the views of the outputs: its encoder may be bound to one
+	dropClipRuntime();
 	stopCallReturns();
 	net.reset();
 	// PTZ cameras hold references to their inputs' sources: gone before them.

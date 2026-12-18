@@ -102,6 +102,7 @@ target_sources(
     src/EngineSpeed.cpp
     src/EngineTransitions.cpp
     src/EngineOutputs.cpp
+    src/EngineClip.cpp
     src/EngineStreamHealth.cpp
     src/EngineExternal.cpp
     src/EngineDevices.cpp

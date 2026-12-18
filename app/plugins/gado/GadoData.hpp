@@ -28,9 +28,20 @@ struct Auction {
 	QVector<Lot> lots;
 };
 
+// Recording each lot while the GC is on (docs/48).
+struct Recording {
+	QString folder;  // the videos go here (and a List of the project follows it)
+	QString gcInput; // the input key of the GC (Overlay 1 In / Out)
+	int output = 1;
+	int width = 0, height = 0; // 0: the output's size
+	int videoKbps = 8000;
+	int audioKbps = 160;
+};
+
 struct Data {
 	QVector<Auction> auctions;
 	QString currentId;
+	Recording recording;
 	QJsonObject toJson() const;
 	static Data fromJson(const QJsonObject &o);
 	Auction *current();
@@ -45,5 +56,8 @@ QString phone(const QString &text);
 
 // Lots from a table (first row may be a header: lote, animais / quantidade, peso; else columns 1, 2, 3).
 QVector<Lot> lotsFromTable(const QList<QStringList> &rows);
+
+// "22-3 VACAS PARIDAS-450": what may not be in a file name taken out.
+QString fileName(const Lot &lot);
 
 } // namespace Gado

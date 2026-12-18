@@ -24,9 +24,17 @@ QJsonObject Data::toJson() const
 					{"phones", phones},
 					{"lots", lots}});
 	}
+	const Recording &r = recording;
 	return QJsonObject{{"version", 1},
 			   {"auctions", list},
-			   {"current", currentId}};
+			   {"current", currentId},
+			   {"recording", QJsonObject{{"folder", r.folder},
+						     {"gcInput", r.gcInput},
+						     {"output", r.output},
+						     {"width", r.width},
+						     {"height", r.height},
+						     {"videoKbps", r.videoKbps},
+						     {"audioKbps", r.audioKbps}}}};
 }
 
 Data Data::fromJson(const QJsonObject &o)
@@ -45,6 +53,14 @@ Data Data::fromJson(const QJsonObject &o)
 			d.auctions.push_back(a);
 	}
 	d.currentId = o["current"].toString();
+	const QJsonObject r = o["recording"].toObject();
+	d.recording.folder = r["folder"].toString();
+	d.recording.gcInput = r["gcInput"].toString();
+	d.recording.output = r["output"].toInt(1);
+	d.recording.width = r["width"].toInt();
+	d.recording.height = r["height"].toInt();
+	d.recording.videoKbps = r["videoKbps"].toInt(8000);
+	d.recording.audioKbps = r["audioKbps"].toInt(160);
 	return d;
 }
 
@@ -102,6 +118,17 @@ QString phone(const QString &text)
 	if (!rest.mid(5, 4).isEmpty())
 		r += QLatin1Char('-') + rest.mid(5, 4);
 	return r;
+}
+
+QString fileName(const Lot &lot)
+{
+	QString name = QStringLiteral("%1-%2-%3").arg(lot.number.trimmed(), lot.animals.trimmed(), weight(lot.weight));
+	static const QRegularExpression bad(QStringLiteral("[<>:\"/\\\\|?*\\x00-\\x1F]"));
+	name.replace(bad, QStringLiteral(" "));
+	name = name.simplified();
+	while (name.endsWith(QLatin1Char('.')) || name.endsWith(QLatin1Char(' ')))
+		name.chop(1);
+	return name.isEmpty() ? QStringLiteral("lote") : name;
 }
 
 QVector<Lot> lotsFromTable(const QList<QStringList> &rows)

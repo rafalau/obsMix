@@ -7,6 +7,7 @@
 #include <QVector>
 
 class Engine;
+class QWidget;
 class MainWindow;
 
 namespace Plugins {
@@ -17,6 +18,7 @@ struct Info {
 	QString version;
 	bool enabled = true;
 	bool loaded = false;
+	bool hasSettings = false;
 	QString problem; // why it did not load
 };
 
@@ -25,5 +27,6 @@ void loadAll(Engine *engine, MainWindow *window); // once, after the window is u
 void stopAll();                                     // obsMix is closing
 QVector<Info> list();
 void setEnabled(const QString &file, bool on); // from the next start
+void showSettings(const QString &file, QWidget *parent);
 
 } // namespace Plugins

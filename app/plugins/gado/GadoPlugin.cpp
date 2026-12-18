@@ -60,6 +60,13 @@ public:
 		host->addPanel(tr("Auction"), panel);
 	}
 
+	bool hasSettings() const override { return true; }
+	void showSettings(QWidget *parent) override
+	{
+		if (panel)
+			panel->showSettings(parent);
+	}
+
 	void stop() override
 	{
 		if (panel)

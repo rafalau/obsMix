@@ -298,6 +298,7 @@ void SelfTest::start()
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("output")) {
 		addOutputInputChecks();
 		addRecordOutputChecks();
+		addClipChecks();
 		addCleanFeedChecks();
 		addSrtAudioChecks();
 		add(0, [this] { finish(); });
@@ -845,6 +846,7 @@ void SelfTest::start()
 	addTransitionChecks();
 	addOutputInputChecks();
 	addRecordOutputChecks();
+	addClipChecks();
 	addWindowChecks();
 	addCleanFeedChecks();
 	addSrtAudioChecks();

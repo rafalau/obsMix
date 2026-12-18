@@ -7,6 +7,10 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QComboBox>
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
+#include <QMessageBox>
 #include <QEvent>
 #include <QCompleter>
 #include <QFile>
@@ -63,6 +67,9 @@ GadoPanel::GadoPanel(obsmix::Host *host, QWidget *parent) : QWidget(parent), hos
 	top->addWidget(auctionBox, 1);
 	auto *auctions = new QPushButton(tr("Auctions..."), this);
 	top->addWidget(auctions);
+	auto *settingsButton = new QPushButton(tr("Settings..."), this);
+	top->addWidget(settingsButton);
+	connect(settingsButton, &QPushButton::clicked, this, [this] { showSettings(this); });
 	root->addLayout(top);
 
 	root->addWidget(caption(tr("CHOOSE THE LOT (type its number)"), this));
@@ -120,6 +127,28 @@ GadoPanel::GadoPanel(obsmix::Host *host, QWidget *parent) : QWidget(parent), hos
 	connect(zero, &QPushButton::clicked, this, [this] { setBid(0); });
 	quick->addWidget(zero, 1, 2, 1, 3);
 	root->addLayout(quick);
+
+	// The GC on air and the lot's recording (docs/48).
+	root->addSpacing(8);
+	auto *gcRow = new QHBoxLayout;
+	gcButton = new QPushButton(this);
+	gcButton->setMinimumHeight(48);
+	gcButton->setFocusPolicy(Qt::NoFocus);
+	connect(gcButton, &QPushButton::clicked, this, [this] { onAir ? takeGcOut() : enterGc(); });
+	gcRow->addWidget(gcButton, 3);
+	discardButton = new QPushButton(tr("Discard recording"), this);
+	discardButton->setMinimumHeight(48);
+	discardButton->setFocusPolicy(Qt::NoFocus);
+	connect(discardButton, &QPushButton::clicked, this, &GadoPanel::discardRecording);
+	gcRow->addWidget(discardButton, 2);
+	root->addLayout(gcRow);
+	recLabel = new QLabel(this);
+	recLabel->setWordWrap(true);
+	root->addWidget(recLabel);
+	recTimer = new QTimer(this);
+	recTimer->setInterval(500);
+	connect(recTimer, &QTimer::timeout, this, &GadoPanel::showGcState);
+	showGcState();
 
 	// The addresses the GC reads, each with Copy.
 	root->addSpacing(6);
@@ -439,6 +468,140 @@ QString GadoPanel::jsonAddress(const QString &name) const
 {
 	const QString url = host->jsonUrl(name);
 	return url.isEmpty() ? tr("turn the Web Controller / API on in Settings") : url;
+}
+
+void GadoPanel::showSettings(QWidget *parent)
+{
+	if (!ready)
+		return;
+	if (!GadoDialogs::editSettings(host, &data.recording, parent))
+		return;
+	changed();
+	// The folder comes into the project as a List that follows it.
+	if (!data.recording.folder.isEmpty())
+		host->folderList(data.recording.folder);
+	showGcState();
+}
+
+void GadoPanel::showGcState()
+{
+	const bool recording = host->recordingNow();
+	gcButton->setText(onAir ? tr("TAKE GC OUT") : tr("ENTER GC"));
+	gcButton->setStyleSheet(onAir ? QStringLiteral("QPushButton { background: #B3261E; color: white; font-size: 13pt; font-weight: 700; }")
+				      : QStringLiteral("QPushButton { background: #1E7A3A; color: white; font-size: 13pt; font-weight: 700; }"));
+	discardButton->setEnabled(recording);
+	if (recording) {
+		const qint64 s = recClock.elapsed() / 1000;
+		recLabel->setStyleSheet(QStringLiteral("color: #FF5A4F; font-weight: 700;"));
+		recLabel->setText(tr("REC %1:%2").arg(s / 60, 2, 10, QLatin1Char('0')).arg(s % 60, 2, 10, QLatin1Char('0')));
+		if (!recTimer->isActive())
+			recTimer->start();
+	} else {
+		recTimer->stop();
+		recLabel->setStyleSheet(QStringLiteral("color: #9AA3B2;"));
+		if (recLabel->text().startsWith(QLatin1String("REC")) || recLabel->text().isEmpty())
+			recLabel->setText(data.recording.folder.isEmpty() || data.recording.gcInput.isEmpty()
+						  ? tr("Choose the recording folder and the GC input in Settings...")
+						  : QString());
+	}
+}
+
+void GadoPanel::message(const QString &text)
+{
+	recLabel->setStyleSheet(QStringLiteral("color: #FFB020;"));
+	recLabel->setText(text);
+}
+
+bool GadoPanel::startLotRecording()
+{
+	const QString path = QDir(data.recording.folder).filePath(
+		QStringLiteral(".recording/%1.mp4").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"))));
+	const Gado::Recording &r = data.recording;
+	QString error;
+	if (!host->startRecording(path, {r.output, r.width, r.height, r.videoKbps, r.audioKbps}, &error)) {
+		message(tr("Not recording: %1").arg(error));
+		return false;
+	}
+	recClock.start();
+	showGcState();
+	return true;
+}
+
+void GadoPanel::enterGc()
+{
+	if (data.recording.folder.isEmpty() || data.recording.gcInput.isEmpty()) {
+		showSettings(this);
+		if (data.recording.folder.isEmpty() || data.recording.gcInput.isEmpty())
+			return;
+	}
+	host->folderList(data.recording.folder); // a new project gets its List too
+	QString error;
+	if (!host->run(QStringLiteral("OverlayInput1In"), {{QStringLiteral("Input"), data.recording.gcInput}}, &error)) {
+		message(tr("The GC did not come in: %1").arg(error));
+		return;
+	}
+	onAir = true;
+	if (!host->recordingNow())
+		startLotRecording();
+	showGcState();
+}
+
+void GadoPanel::takeGcOut()
+{
+	QString error;
+	if (!host->run(QStringLiteral("OverlayInput1Out"), {{QStringLiteral("Input"), data.recording.gcInput}}, &error))
+		message(tr("The GC did not go out: %1").arg(error));
+	onAir = false;
+	const Gado::Lot *l = lot();
+	const QString name = l ? Gado::fileName(*l) : tr("no lot");
+	const QString folder = data.recording.folder;
+	QPointer<GadoPanel> self(this);
+	host->stopRecording([self, name, folder](const QString &path) {
+		if (path.isEmpty())
+			return;
+		// Renamed (same disk: at once) on a worker thread; a name in use gets " (2)", " (3)"...
+		std::thread([self, path, name, folder] {
+			QString target = QDir(folder).filePath(name + QStringLiteral(".mp4"));
+			for (int n = 2; QFileInfo::exists(target); n++)
+				target = QDir(folder).filePath(QStringLiteral("%1 (%2).mp4").arg(name).arg(n));
+			const bool moved = QFile::rename(path, target);
+			QMetaObject::invokeMethod(qApp, [self, moved, target] {
+				if (!self)
+					return;
+				if (moved)
+					self->recLabel->setText(tr("Saved: %1").arg(QFileInfo(target).fileName()));
+				else
+					self->message(tr("Could not rename the recording to %1").arg(QFileInfo(target).fileName()));
+				self->showGcState();
+			}, Qt::QueuedConnection);
+		}).detach();
+	});
+	showGcState();
+}
+
+// The GC went in on the wrong animal: what was recorded is thrown away; with the GC still in, recording starts again.
+void GadoPanel::discardRecording()
+{
+	if (!host->recordingNow())
+		return;
+	QMessageBox ask(QMessageBox::NoIcon, tr("Discard recording"),
+			tr("Discard this lot's recording? The video recorded so far is deleted."), QMessageBox::NoButton, this);
+	QPushButton *discard = ask.addButton(tr("Discard"), QMessageBox::DestructiveRole);
+	ask.addButton(tr("Cancel"), QMessageBox::RejectRole);
+	ask.exec();
+	if (ask.clickedButton() != discard)
+		return;
+	QPointer<GadoPanel> self(this);
+	host->stopRecording([self](const QString &path) {
+		if (!path.isEmpty())
+			std::thread([path] { QFile::remove(path); }).detach();
+		if (!self)
+			return;
+		self->message(tr("Recording discarded."));
+		if (self->onAir)
+			self->startLotRecording(); // the corrected lot from now on
+		self->showGcState();
+	});
 }
 
 void GadoPanel::editAuctions()

@@ -133,6 +133,7 @@ private:
 	void addTransitionChecks();       // SelfTestTransitions.cpp
 	void addScriptChecks();           // SelfTestScripts.cpp (docs/40)
 	void addRecordOutputChecks();     // SelfTestOutput.cpp: recording Output 4 (docs/21)
+	void addClipChecks();             // SelfTestOutput.cpp: a clip beside the recording, scaled (docs/47)
 	void addLayoutChecks();
 	void addBackgroundChecks();       // SelfTestCaption.cpp: the colour under an input's picture (docs/16)
 	void addWindowChecks();           // SelfTestWindows.cpp: the extra windows (docs/13)

@@ -6,6 +6,7 @@
 // Everything runs on the interface thread: a plugin keeps disk and network on its own threads, like obsMix.
 
 #include <QList>
+#include <functional>
 #include <QMap>
 #include <QString>
 #include <QStringList>
@@ -24,6 +25,15 @@ struct PluginInput {
 	QStringList fields;
 };
 
+// A plugin's own recording (Host::startRecording): beside obsMix's Record button, independent of it.
+struct RecordSettings {
+	int output = 1;    // Output 1-4
+	int width = 0;     // 0: the output's size
+	int height = 0;
+	int videoKbps = 8000;
+	int audioKbps = 160;
+};
+
 class Host {
 public:
 	virtual ~Host() = default;
@@ -39,6 +49,14 @@ public:
 	// until published again. Cheap: call it on every change.
 	virtual void publishJson(const QString &name, const QByteArray &json) = 0;
 	virtual QString jsonUrl(const QString &name) const = 0; // on this computer; empty while the API is off
+	// One recording at a time, to path (.mp4); false with the reason. stop: done(path) once the file is closed
+	// (empty path: nothing was recording).
+	virtual bool startRecording(const QString &path, const RecordSettings &settings, QString *error = nullptr) = 0;
+	virtual void stopRecording(std::function<void(const QString &path)> done) = 0;
+	virtual bool recordingNow() const = 0;
+	// The List of the project made from this folder, kept in sync with it (new files come in by themselves):
+	// made now if there is none. Returns its input key.
+	virtual QString folderList(const QString &folder) = 0;
 	// The rows of an Excel (.xlsx) or CSV file, the first one included, as obsMix's Data Sources read them.
 	// Reads the disk: call it on a worker thread.
 	virtual QList<QStringList> readTable(const QString &path, QString *error = nullptr) const = 0;
@@ -55,6 +73,9 @@ public:
 	virtual QString version() const = 0;
 	virtual void start(Host *host) = 0; // once, after the main window is up
 	virtual void stop() {}              // obsMix is closing (the panel is still there)
+	// Its settings window: a Settings... button in Settings > Plugins.
+	virtual bool hasSettings() const { return false; }
+	virtual void showSettings(QWidget *parent) { Q_UNUSED(parent); }
 };
 
 } // namespace obsmix

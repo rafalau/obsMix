@@ -13,7 +13,10 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QDir>
 #include <QFrame>
+#include <QSize>
+#include <QSpinBox>
 #include <QPointer>
 #include <QPushButton>
 #include <QSettings>
@@ -21,6 +24,7 @@
 #include <QUuid>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <functional>
 #include <thread>
 
@@ -324,6 +328,92 @@ bool editAuctions(obsmix::Host *host, Gado::Data *data, QWidget *parent)
 		found = found || a.id == current;
 	if (!found)
 		data->currentId = data->auctions.isEmpty() ? QString() : data->auctions.first().id;
+	return true;
+}
+
+bool editSettings(obsmix::Host *host, Gado::Recording *recording, QWidget *parent)
+{
+	QDialog dialog(parent);
+	dialog.setWindowTitle(QObject::tr("Cattle auction — Settings"));
+	dialog.resize(720, 420);
+	auto *root = new QVBoxLayout(&dialog);
+	auto *form = new QFormLayout;
+	form->setVerticalSpacing(10);
+
+	auto *folderRow = new QHBoxLayout;
+	auto *folder = new QLineEdit(QDir::toNativeSeparators(recording->folder), &dialog);
+	auto *browse = new QPushButton(QObject::tr("Browse..."), &dialog);
+	folderRow->addWidget(folder, 1);
+	folderRow->addWidget(browse);
+	form->addRow(QObject::tr("Recording folder:"), folderRow);
+	QObject::connect(browse, &QPushButton::clicked, &dialog, [&] {
+		const QString picked = QFileDialog::getExistingDirectory(&dialog, QObject::tr("Recording folder"), folder->text());
+		if (!picked.isEmpty())
+			folder->setText(QDir::toNativeSeparators(picked));
+	});
+
+	auto *gc = new QComboBox(&dialog);
+	gc->addItem(QObject::tr("(choose)"), QString());
+	for (const obsmix::PluginInput &in : host->inputs())
+		gc->addItem(QStringLiteral("%1  %2").arg(in.number, in.name), in.key);
+	const int at = gc->findData(recording->gcInput);
+	gc->setCurrentIndex(at < 0 ? 0 : at);
+	form->addRow(QObject::tr("GC input:"), gc);
+
+	auto *output = new QComboBox(&dialog);
+	for (int i = 1; i <= 4; i++)
+		output->addItem(QStringLiteral("Output %1").arg(i), i);
+	output->setCurrentIndex(std::clamp(recording->output, 1, 4) - 1);
+	form->addRow(QObject::tr("Record:"), output);
+
+	auto *size = new QComboBox(&dialog);
+	size->addItem(QObject::tr("The output's size"), QSize());
+	size->addItem(QStringLiteral("1920x1080"), QSize(1920, 1080));
+	size->addItem(QStringLiteral("1280x720"), QSize(1280, 720));
+	size->addItem(QStringLiteral("854x480"), QSize(854, 480));
+	const int sizeAt = size->findData(QSize(recording->width, recording->height));
+	size->setCurrentIndex(recording->width > 0 && sizeAt >= 0 ? sizeAt : 0);
+	form->addRow(QObject::tr("Size:"), size);
+
+	auto *video = new QSpinBox(&dialog);
+	video->setRange(1000, 60000);
+	video->setSingleStep(1000);
+	video->setSuffix(QStringLiteral(" kbps"));
+	video->setValue(recording->videoKbps);
+	form->addRow(QObject::tr("Video bitrate:"), video);
+
+	auto *audio = new QComboBox(&dialog);
+	for (int kbps : {128, 160, 192, 256, 320})
+		audio->addItem(QStringLiteral("%1 kbps").arg(kbps), kbps);
+	const int audioAt = audio->findData(recording->audioKbps);
+	audio->setCurrentIndex(audioAt < 0 ? 1 : audioAt);
+	form->addRow(QObject::tr("Audio bitrate:"), audio);
+	root->addLayout(form);
+
+	auto *note = new QLabel(QObject::tr("ENTER GC puts the GC input on Overlay 1 and records; TAKE GC OUT takes it off and the video is "
+					    "saved in the folder as LOT-ANIMALS-WEIGHT.mp4. A List of this folder comes into the project "
+					    "and gets each video by itself."),
+				&dialog);
+	note->setWordWrap(true);
+	note->setStyleSheet(QStringLiteral("color: #9AA3B2;"));
+	root->addWidget(note);
+	root->addStretch(1);
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+	root->addWidget(buttons);
+	QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+	QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+	if (dialog.exec() != QDialog::Accepted)
+		return false;
+	recording->folder = QDir::cleanPath(QDir::fromNativeSeparators(folder->text().trimmed()));
+	if (folder->text().trimmed().isEmpty())
+		recording->folder.clear();
+	recording->gcInput = gc->currentData().toString();
+	recording->output = output->currentData().toInt();
+	const QSize s = size->currentData().toSize();
+	recording->width = s.isValid() ? s.width() : 0;
+	recording->height = s.isValid() ? s.height() : 0;
+	recording->videoKbps = video->value();
+	recording->audioKbps = audio->currentData().toInt();
 	return true;
 }
 

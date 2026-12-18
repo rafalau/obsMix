@@ -199,6 +199,66 @@ void SelfTest::addRecordOutputChecks()
 	});
 }
 
+// A clip (plugins, docs/47): recorded at 1280x720 while the main recording goes on, both files whole.
+void SelfTest::addClipChecks()
+{
+	struct State {
+		RecordingSettings record;
+		Input *air = nullptr, *played = nullptr;
+		QString clip, main, closed, error;
+		bool started = false, mainOn = false, stopped = false;
+	};
+	auto st = std::make_shared<State>();
+	add(0, [this, st] {
+		st->record = engine->recordingSettings();
+		st->air = engine->addColourInput(Qt::blue, QStringLiteral("clip test on air"));
+		engine->cutDirect(st->air);
+		RecordingSettings r = st->record;
+		r.folder = QDir::temp().filePath(QStringLiteral("obsmix-selftest-clip"));
+		r.format = QStringLiteral("mkv");
+		r.output = 1;
+		engine->setRecordingSettings(r);
+		QString error;
+		engine->startRecording(&error);
+		st->main = engine->recordingPath();
+		st->clip = QDir::temp().filePath(QStringLiteral("obsmix-selftest-clip/.recording/clip.mp4"));
+		st->started = engine->startClip(st->clip, {1, 1280, 720, 4000, 128}, &st->error);
+	});
+	add(3000, [this, st] { engine->stopClip([st](const QString &path) { st->closed = path; }); });
+	add(1500, [this, st] {
+		st->stopped = !engine->clipRecording();
+		st->mainOn = engine->recording();
+		engine->stopRecording();
+		st->played = engine->addFileInput(st->clip);
+		if (st->played && !engine->isPlaying(st->played))
+			engine->togglePlay(st->played);
+	});
+	add(2000, [this, st] {
+		const QImage frame = st->played ? render(st->played->source, 1280, 720) : QImage();
+		const uint32_t w = st->played ? obs_source_get_width(st->played->source) : 0;
+		const uint32_t h = st->played ? obs_source_get_height(st->played->source) : 0;
+		check(QStringLiteral("clipe: grava ao lado da gravacao, em 1280x720, e avisa quando o arquivo fecha"),
+		      st->started && st->stopped && st->mainOn && st->closed == st->clip && w == 1280 && h == 720 && colourIs(frame, Qt::blue),
+		      QStringLiteral("started %1 %2, closed %3, main recording on %4, file %5x%6 %7")
+			      .arg(st->started)
+			      .arg(st->error)
+			      .arg(st->closed == st->clip)
+			      .arg(st->mainOn)
+			      .arg(w)
+			      .arg(h)
+			      .arg(pixelText(frame, 0.5, 0.5)));
+		for (Input *in : {st->played, st->air})
+			if (in)
+				engine->removeInput(in);
+		engine->setRecordingSettings(st->record);
+	});
+	add(1500, [st] {
+		QFile::remove(st->clip);
+		QFile::remove(st->main);
+		QDir(QDir::temp().filePath(QStringLiteral("obsmix-selftest-clip"))).removeRecursively();
+	});
+}
+
 // The Program without overlays (CleanFeed): Output 3 is recorded while overlay 1 covers the whole picture on
 // air. The file holds the picture under it, follows a fade, and shows the overlay once it is ticked.
 void SelfTest::addCleanFeedChecks()

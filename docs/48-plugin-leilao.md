@@ -37,6 +37,28 @@ Os endereços aparecem embaixo do painel, com Copiar.
 - **Telefones (um a um)**: `http://IP:8088/api/plugin/gado-telefones`, tabela `[{"DESCRICAO", "NUMERO"}]` (só os
   que têm descrição), como o `telefones.json` do Title Operator: o GC passa linha a linha.
 
+## Gravação de cada lote (2026-12-17)
+
+- **Configurações...** (no painel, ou Settings > Plugins > Settings...): pasta de gravação, input do GC, e a
+  qualidade da gravação: **Output 1–4**, tamanho (o do output, 1920x1080, 1280x720, 854x480; escala na GPU com
+  encoder de hardware), bitrate do vídeo e do áudio. Salvo no `gado.json`.
+- Escolhida a pasta, entra no projeto uma **List dessa pasta com Sync with Folder** (`Host::folderList`; um projeto
+  novo ganha a List no próximo ENTRAR GC).
+- **ENTRAR GC**: `OverlayInput1In` com o input do GC e começa a gravar (botão vermelho **TIRAR GC**, `REC mm:ss`).
+- **TIRAR GC**: `OverlayInput1Out`, para a gravação e renomeia para `LOTE-ANIMAIS-PESO.mp4` (o lote escolhido na
+  hora de tirar; nome repetido ganha ` (2)`). A gravação é feita em `<pasta>/.recording/` e só passa para a pasta
+  com o nome final, então o Sync da List só vê o vídeo pronto, que entra no fim da List sozinho.
+- **Descartar gravação** (com confirmação): apaga o que foi gravado até ali; com o GC ainda no ar, a gravação
+  recomeça na hora (para o animal corrigido).
+- A gravação é um **clipe** do motor (`Engine::startClip` / `stopClip`, `EngineClip.cpp`): encoders e arquivo
+  próprios, ao lado do botão Gravar do obsMix (dá para gravar o programa inteiro e os lotes ao mesmo tempo).
+  Selftest: `clipe: grava ao lado da gravacao, em 1280x720...` (`OBSMIX_SELFTEST_ONLY=output`).
+- Fechar o obsMix no meio de uma gravação de lote deixa o arquivo em `.recording/` (não é renomeado).
+
+Testado no app: ENTRAR GC pôs o LOWERTHIRD no Overlay 1 do PGM e criou a List `gravacoes`; Descartar apagou o
+primeiro arquivo e recomeçou; TIRAR GC salvou `22-1 BEZERRA-114.mp4` (1280x720, H.264 + AAC, 6,3 s), que entrou na
+List. Não testado: Output 2–4 numa gravação de lote no app (o selftest grava o Output 1), disco de rede.
+
 ## Testado (2026-12-17, Windows, no app)
 
 Lote 22 (450 kg) → 15 @; lance 12.000 → R$ KG 26,67, R$ @ 800; +100 → 12.100; PESO @ 20 → 600 kg; R$ KG 30 →
@@ -46,4 +68,4 @@ dois JSONs. Não testado: Excel (.xlsx) real do usuário, um GC lendo os JSONs, 
 
 ## Falta
 
-- A parte de "rec" (o usuário vai explicar).
+- Ajustes de detalhe que o usuário vai passar.

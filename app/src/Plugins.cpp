@@ -49,6 +49,33 @@ public:
 		return port ? QStringLiteral("http://127.0.0.1:%1/api/plugin/%2").arg(port).arg(name) : QString();
 	}
 
+	bool startRecording(const QString &path, const obsmix::RecordSettings &s, QString *error) override
+	{
+		QString problem;
+		const bool ok = engine->startClip(path, {s.output, s.width, s.height, s.videoKbps, s.audioKbps}, &problem);
+		if (!ok && error)
+			*error = problem;
+		return ok;
+	}
+	void stopRecording(std::function<void(const QString &path)> done) override { engine->stopClip(std::move(done)); }
+	bool recordingNow() const override { return engine->clipRecording(); }
+
+	QString folderList(const QString &folder) override
+	{
+		const QString clean = QDir::cleanPath(folder);
+		for (const auto &in : engine->inputs())
+			if (in->type == InputType::List && QDir::cleanPath(in->listFolder).compare(clean, Qt::CaseInsensitive) == 0) {
+				if (!in->listSync)
+					engine->setListSync(in.get(), true);
+				return in->key;
+			}
+		Input *in = engine->addListInput(QFileInfo(clean).fileName(), {});
+		if (!in)
+			return {};
+		engine->setListFolder(in, clean, true);
+		return in->key;
+	}
+
 	QList<obsmix::PluginInput> inputs() const override
 	{
 		QList<obsmix::PluginInput> list;
@@ -161,6 +188,7 @@ void loadAll(Engine *engine, MainWindow *window)
 				l.plugin->start(l.host.get());
 				l.info.name = l.plugin->name(); // after start: in the language it installed
 				l.info.version = l.plugin->version();
+				l.info.hasSettings = l.plugin->hasSettings();
 				blog(LOG_INFO, "[plugin] %s: %s %s", qPrintable(f.fileName()), qPrintable(l.info.name), qPrintable(l.info.version));
 			}
 		}
@@ -182,6 +210,13 @@ QVector<Info> list()
 	for (const Loaded &l : loaded())
 		all << l.info;
 	return all;
+}
+
+void showSettings(const QString &file, QWidget *parent)
+{
+	for (Loaded &l : loaded())
+		if (l.plugin && l.info.file == file)
+			l.plugin->showSettings(parent);
 }
 
 void setEnabled(const QString &file, bool on)

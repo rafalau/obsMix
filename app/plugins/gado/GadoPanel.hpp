@@ -4,11 +4,13 @@
 
 #include "GadoData.hpp"
 
+#include <QElapsedTimer>
 #include <QWidget>
 
 class QComboBox;
 class QLabel;
 class QLineEdit;
+class QPushButton;
 class QTimer;
 namespace obsmix {
 class Host;
@@ -20,6 +22,7 @@ class GadoPanel : public QWidget {
 public:
 	GadoPanel(obsmix::Host *host, QWidget *parent = nullptr);
 	void saveNow(); // obsMix is closing: written before it goes (blocking, once)
+	void showSettings(QWidget *parent); // recording folder, GC input, recording quality
 
 protected:
 	bool eventFilter(QObject *watched, QEvent *event) override;
@@ -34,6 +37,14 @@ private:
 	QString jsonAddress(const QString &name) const;
 	void changed(); // saved a moment later, on a worker thread
 	void editAuctions();
+	// ENTER GC: Overlay 1 In with the GC input and the lot's recording; TAKE GC OUT: Overlay 1 Out, the video
+	// saved as LOT-ANIMALS-WEIGHT.mp4 in the folder (its List gets it).
+	void enterGc();
+	void takeGcOut();
+	void discardRecording();
+	bool startLotRecording();
+	void showGcState();
+	void message(const QString &text);
 	void setBid(double bid);
 	QString valueText(const QString &id) const;
 	Gado::Lot *lot();
@@ -49,4 +60,9 @@ private:
 	QLineEdit *number = nullptr, *animals = nullptr, *kg = nullptr, *arroba = nullptr, *perKg = nullptr,
 		  *perArroba = nullptr, *bidEdit = nullptr;
 	QLabel *operationUrl = nullptr, *phonesUrl = nullptr;
+	QPushButton *gcButton = nullptr, *discardButton = nullptr;
+	QLabel *recLabel = nullptr;
+	QTimer *recTimer = nullptr;
+	QElapsedTimer recClock;
+	bool onAir = false;
 };
