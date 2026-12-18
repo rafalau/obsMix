@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/obsmix-gado">
+    <file>i18n/pt-BR.json</file>
+  </qresource>
+</RCC>

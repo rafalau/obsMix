@@ -919,6 +919,7 @@ QWidget *MainWindow::buildCategoryBar()
 	ptzToggle->setCheckable(true);
 	connect(ptzToggle, &QPushButton::clicked, this, [this] { toggleSidePage(SidePtz); });
 	l->addWidget(ptzToggle);
+	sideTabs = l;
 	return bar;
 }
 

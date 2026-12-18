@@ -19,6 +19,9 @@ target_sources(
   obsmix
   PRIVATE
     src/main.cpp
+    src/PluginApi.hpp
+    src/Plugins.cpp
+    src/Plugins.hpp
     src/AudioDialogs.cpp
     src/AudioDialogs.hpp
     src/AudioEngine.cpp
@@ -454,3 +457,4 @@ install(DIRECTORY titles DESTINATION "${OBS_EXECUTABLE_DESTINATION}")
 
 set_target_properties_obs(obsmix PROPERTIES FOLDER "obsMix" OUTPUT_NAME obsmix)
 include(controller/controller.cmake)
+include(plugins/gado/gado.cmake)

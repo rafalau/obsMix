@@ -311,6 +311,37 @@ void MainWindow::updateSideTabs()
 	listToggle->setChecked(sideVisible && sidePage == SideList);
 	mixerToggle->setChecked(sideVisible && sidePage == SideMixer);
 	ptzToggle->setChecked(sideVisible && sidePage == SidePtz);
+	for (size_t i = 0; i < pluginPanels.size(); i++) {
+		const auto page = SidePage(SidePluginFirst + int(i));
+		pluginPanels[i].tab->setVisible(!floating(page));
+		pluginPanels[i].tab->setChecked(sideVisible && sidePage == page);
+	}
+}
+
+void MainWindow::addPluginPanel(const QString &title, QWidget *panel)
+{
+	const auto page = SidePage(SidePluginFirst + int(pluginPanels.size()));
+	auto *tab = new QPushButton(title, listToggle->parentWidget());
+	tab->setFocusPolicy(Qt::NoFocus);
+	tab->setCheckable(true);
+	connect(tab, &QPushButton::clicked, this, [this, page] { toggleSidePage(page); });
+	sideTabs->addWidget(tab);
+	pluginPanels.push_back({title, panel, tab});
+	floatWindows.resize(size_t(page) + 1);
+	panel->setParent(sideStack);
+	sideStack->addWidget(panel);
+	// Where it was last time: floating in its window, or a tab here.
+	if (QSettings().value(QStringLiteral("%1/floating").arg(panelKey(page)), false).toBool())
+		QTimer::singleShot(0, this, [this, page] { detachPanel(page); });
+	syncSidePanel();
+}
+
+std::vector<MainWindow::SidePage> MainWindow::sidePages() const
+{
+	std::vector<SidePage> pages{SideMixer, SideList, SidePtz};
+	for (size_t i = 0; i < pluginPanels.size(); i++)
+		pages.push_back(SidePage(SidePluginFirst + int(i)));
+	return pages;
 }
 
 // A new input lands in the coloured tab that is open (TODAS: no category), not only under TODAS.

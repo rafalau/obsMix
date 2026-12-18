@@ -1,5 +1,6 @@
 #include "SettingsDialog.hpp"
 #include "Language.hpp"
+#include "Plugins.hpp"
 #include "Omt.hpp"
 #include "Shortcuts.hpp"
 #include "ShortcutsWindow.hpp"
@@ -47,6 +48,7 @@ SettingsDialog::SettingsDialog(Engine *engine_, Page page, QWidget *parent) : Pa
 	addPage(tr("Shortcuts"), shortcuts ? createShortcutsPanel(engine, shortcuts, this) : new QWidget(this)); // ShortcutsWindow.cpp
 	Scripts *scripts = Scripts::instance();
 	addPage(tr("Scripting"), scripts ? new ScriptsPanel(scripts, this) : new QWidget(this)); // ScriptsPanel.cpp
+	addPage(tr("Plugins"), pluginsPage());
 	addPage(tr("About"), aboutPage());
 
 	footerLayout()->addStretch(1);
@@ -353,6 +355,31 @@ QWidget *SettingsDialog::audioOutputsPage()
 		if (audio->showAllBusButtons() != allButtons->isChecked())
 			audio->setShowAllBusButtons(allButtons->isChecked());
 	});
+	return page;
+}
+
+// Plugins (docs/47): what is in the plugins folder, each on or off from the next start.
+QWidget *SettingsDialog::pluginsPage()
+{
+	auto *page = new FormPage;
+	const QVector<Plugins::Info> all = Plugins::list();
+	if (all.isEmpty())
+		page->addNote(tr("No plugin installed. A plugin adds a feature not everyone needs; it is installed apart, into %1.")
+				      .arg(QDir::toNativeSeparators(Plugins::folder())));
+	for (const Plugins::Info &p : all) {
+		auto *on = new QCheckBox(p.loaded ? QStringLiteral("%1  %2").arg(p.name, p.version) : p.file, page);
+		on->setChecked(p.enabled);
+		page->addField(on);
+		page->addNote(p.loaded ? p.file : !p.enabled ? tr("Off") : tr("Did not load: %1").arg(p.problem));
+		applyChanges.push_back([on, file = p.file, was = p.enabled] {
+			if (on->isChecked() != was)
+				Plugins::setEnabled(file, on->isChecked());
+		});
+	}
+	if (!all.isEmpty()) {
+		page->addSpacing(18);
+		page->addNote(tr("Turning a plugin on or off takes effect the next time obsMix opens."));
+	}
 	return page;
 }
 

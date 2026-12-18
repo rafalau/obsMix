@@ -1,5 +1,6 @@
 #include "ApiServer.hpp"
 #include "Language.hpp"
+#include "Plugins.hpp"
 #include "ObsDisplay.hpp"
 #include "Engine.hpp"
 #include "Widgets.hpp"
@@ -331,6 +332,9 @@ int main(int argc, char *argv[])
 			// The window comes up with everything in it. Making its video windows takes a few seconds the
 			// first time: the splash stays on top until the window has painted (the first turns of the
 			// event loop), so it is never seen blank.
+			// Plugins (docs/47): their panels join the window before it shows. Not in the self-test.
+			if (!selfTest)
+				Plugins::loadAll(&engine, &window);
 			splash.setProgress(99, QObject::tr("Opening the window..."));
 			window.showMaximized();
 			QTimer::singleShot(200, &splash, &QWidget::close);
@@ -354,6 +358,7 @@ int main(int argc, char *argv[])
 			if (awake)
 				os_inhibit_sleep_set_active(awake, true);
 			result = app.exec();
+			Plugins::stopAll();
 			if (awake) {
 				os_inhibit_sleep_set_active(awake, false);
 				os_inhibit_sleep_destroy(awake);

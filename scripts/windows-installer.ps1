@@ -20,8 +20,9 @@ $version = ([regex]'OBSMIX_VERSION "([^"]+)"').Match((Get-Content "$repo\app\src
 $fileVersion = $version -replace '\s+', '-'
 
 # 1. The app as it runs from rundir, without debug symbols, OBS Studio's own UI or old copies.
+#    Plugins (obsmix-plugins, docs/47) stay out: each has its own installer (scripts\plugin-installer.ps1).
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
-robocopy $rundir $stage /E /NFL /NDL /NJH /NJS /NP /XF *.pdb obs64.exe obsmix-*.exe | Out-Null
+robocopy $rundir $stage /E /NFL /NDL /NJH /NJS /NP /XF *.pdb obs64.exe obsmix-*.exe /XD obsmix-plugins | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
 # The obsMix Controller (docs/44) goes too: "obsmix-*.exe" above is for old copies, not for it.
 if (-not (Test-Path "$rundir\bin\64bit\obsmix-controller.exe")) { throw 'No obsmix-controller.exe (build obsmix-controller first)' }

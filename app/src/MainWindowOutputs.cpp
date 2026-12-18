@@ -502,14 +502,18 @@ QWidget *MainWindow::sideWidget(SidePage page) const
 		return listPanel;
 	case SidePtz:
 		return ptzPanel;
-	default:
+	case SideMixer:
 		return mixer;
+	default:
+		return pluginPanels.at(size_t(page - SidePluginFirst)).widget;
 	}
 }
 
-static const char *panelKey(int page)
+QString MainWindow::panelKey(SidePage page) const
 {
-	return page == 1 ? "list" : page == 2 ? "ptz" : "mixer"; // SideList / SidePtz / SideMixer
+	if (page >= SidePluginFirst)
+		return QStringLiteral("plugin-") + pluginPanels.at(size_t(page - SidePluginFirst)).title;
+	return QLatin1String(page == SideList ? "list" : page == SidePtz ? "ptz" : "mixer");
 }
 
 void MainWindow::syncSidePanel()
@@ -517,12 +521,14 @@ void MainWindow::syncSidePanel()
 	// The docked panel shows the chosen page if it is docked (and open), else another docked one.
 	auto docked = [this](SidePage p) { return !floating(p) && (p != SidePtz || ptzOpen); };
 	if (!docked(sidePage))
-		for (SidePage p : {SideMixer, SideList, SidePtz})
+		for (SidePage p : sidePages())
 			if (docked(p)) {
 				sidePage = p;
 				break;
 			}
-	const bool anyDocked = docked(SideList) || docked(SideMixer) || docked(SidePtz);
+	bool anyDocked = false;
+	for (SidePage p : sidePages())
+		anyDocked = anyDocked || docked(p);
 	if (anyDocked && !floating(sidePage))
 		sideStack->setCurrentWidget(sideWidget(sidePage));
 	mixerPanel->setVisible(anyDocked && sideVisible);
@@ -541,9 +547,10 @@ void MainWindow::detachPanel(SidePage page)
 	QWidget *content = sideWidget(page);
 	sideStack->removeWidget(content);
 	auto *window = new FloatingPanelWindow;
-	window->setWindowTitle(page == SideList ? tr("obsMix — List")
-					    : page == SidePtz ? tr("obsMix — PTZ Positions")
-							      : tr("obsMix — Audio Mixer"));
+	window->setWindowTitle(page >= SidePluginFirst ? QStringLiteral("obsMix — ") + pluginPanels.at(size_t(page - SidePluginFirst)).title
+			       : page == SideList ? tr("obsMix — List")
+			       : page == SidePtz  ? tr("obsMix — PTZ Positions")
+						  : tr("obsMix — Audio Mixer"));
 	window->setWindowIcon(windowIcon());
 	window->setStyleSheet(Theme::styleSheet());
 	auto *layout = new QHBoxLayout(window);
@@ -564,7 +571,7 @@ void MainWindow::detachPanel(SidePage page)
 	layout->addWidget(content, 1);
 	content->show();
 
-	const QByteArray geometry = settings.value(QStringLiteral("%1/windowGeometry").arg(QLatin1String(panelKey(page)))).toByteArray();
+	const QByteArray geometry = settings.value(QStringLiteral("%1/windowGeometry").arg(panelKey(page))).toByteArray();
 	if (geometry.isEmpty() || !window->restoreGeometry(geometry)) {
 		// First time: where the panel was, a little larger.
 		window->resize(std::max(size.width(), 480), std::max(size.height(), 420));
@@ -577,7 +584,7 @@ void MainWindow::detachPanel(SidePage page)
 		window->onClose = [this, page] { attachPanel(page, false); };
 	floatWindows[size_t(page)] = window;
 	window->show();
-	settings.setValue(QStringLiteral("%1/floating").arg(QLatin1String(panelKey(page))), true);
+	settings.setValue(QStringLiteral("%1/floating").arg(panelKey(page)), true);
 	syncSidePanel();
 }
 
@@ -587,9 +594,9 @@ void MainWindow::attachPanel(SidePage page, bool keepFloatingSetting)
 	if (!window)
 		return;
 	QSettings settings;
-	settings.setValue(QStringLiteral("%1/windowGeometry").arg(QLatin1String(panelKey(page))), window->saveGeometry());
+	settings.setValue(QStringLiteral("%1/windowGeometry").arg(panelKey(page)), window->saveGeometry());
 	if (!keepFloatingSetting)
-		settings.setValue(QStringLiteral("%1/floating").arg(QLatin1String(panelKey(page))), false);
+		settings.setValue(QStringLiteral("%1/floating").arg(panelKey(page)), false);
 	window->onClose = nullptr;
 	QWidget *content = sideWidget(page);
 	sideStack->addWidget(content);
@@ -614,7 +621,7 @@ void MainWindow::restoreMixerLayout()
 		inputSplitter->setSizes({1400, 420});
 	for (SidePage page : {SideMixer, SideList, SidePtz})
 		if ((page != SidePtz || ptzOpen) &&
-		    settings.value(QStringLiteral("%1/floating").arg(QLatin1String(panelKey(page))), false).toBool())
+		    settings.value(QStringLiteral("%1/floating").arg(panelKey(page)), false).toBool())
 			QTimer::singleShot(0, this, [this, page] { detachPanel(page); });
 	syncSidePanel();
 }
@@ -753,9 +760,12 @@ void MainWindow::closeEvent(QCloseEvent *event)
 	// window (before libobs shuts down) while still reopening floating next time.
 	// Bring floating panels home so they are destroyed with this window (before libobs shuts
 	// down) while still reopening floating next time.
-	if (!floating(SideList) && !floating(SideMixer) && !floating(SidePtz))
+	bool anyFloating = false;
+	for (SidePage page : sidePages())
+		anyFloating = anyFloating || floating(page);
+	if (!anyFloating)
 		QSettings().setValue("mixer/splitter", inputSplitter->saveState());
-	for (SidePage page : {SideMixer, SideList, SidePtz})
+	for (SidePage page : sidePages())
 		attachPanel(page, true);
 	event->accept();
 }

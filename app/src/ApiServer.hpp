@@ -29,6 +29,9 @@ public:
 	quint16 httpPort() const { return listeningHttp; } // 0 while off
 	// Settings changed (api/enabled, ports): listen again with them.
 	void reconfigure();
+	// A plugin's JSON (docs/47), served as-is at /api/plugin/<name> (any thread; read from memory, never waits).
+	static void publish(const QString &name, const QByteArray &json);
+	static QByteArray published(const QString &name); // empty = none
 
 private:
 	void start();

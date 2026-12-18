@@ -15,6 +15,7 @@
 #include <QUrlQuery>
 
 #include <functional>
+#include <mutex>
 #include <thread>
 
 // Lives on the API thread: owns the servers and the sockets.
@@ -122,6 +123,15 @@ private:
 		// obsMix Link (docs/42): who this obsMix is (Add Input > obsMix > Find).
 		if (path.compare(QLatin1String("/api/link/info"), Qt::CaseInsensitive) == 0) {
 			ask([] { return QByteArray("LINKINFO"); }, [respond](const QByteArray &json) { respond(200, "application/json", json); });
+			return;
+		}
+		// A plugin's JSON (docs/47): http://IP:8088/api/plugin/<name>.
+		if (path.startsWith(QLatin1String("/api/plugin/"), Qt::CaseInsensitive)) {
+			const QByteArray json = ApiServer::published(path.mid(12).toLower());
+			if (json.isEmpty())
+				respond(404, "text/plain", "No such plugin data");
+			else
+				respond(200, "application/json; charset=utf-8", json);
 			return;
 		}
 		// The functions by group with what each needs (the obsMix Controller's menus, controller/).
@@ -447,4 +457,25 @@ void ApiServer::pushChanges()
 	lastActs = acts;
 	if (!lines.isEmpty())
 		QMetaObject::invokeMethod(w, [w, lines] { w->push(QStringLiteral("ACTS"), lines); }, Qt::QueuedConnection);
+}
+
+namespace {
+std::mutex publishedLock;
+QHash<QString, QByteArray> &publishedData()
+{
+	static QHash<QString, QByteArray> data;
+	return data;
+}
+} // namespace
+
+void ApiServer::publish(const QString &name, const QByteArray &json)
+{
+	std::lock_guard<std::mutex> lock(publishedLock);
+	publishedData().insert(name.toLower(), json);
+}
+
+QByteArray ApiServer::published(const QString &name)
+{
+	std::lock_guard<std::mutex> lock(publishedLock);
+	return publishedData().value(name.toLower());
 }

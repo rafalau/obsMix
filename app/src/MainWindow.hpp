@@ -53,6 +53,8 @@ public:
 	void setProjectStore(ProjectStore *store);
 	void showInputSettings(Input *input); // Input Settings (the cog)
 	void showSettings(int page);         // Settings (SettingsDialog::Page)
+	// A plugin's panel (docs/47): a tab beside List and Audio Mixer, floats and docks like them.
+	void addPluginPanel(const QString &title, QWidget *panel);
 
 protected:
 	void closeEvent(QCloseEvent *event) override;
@@ -98,8 +100,10 @@ private:
 	void addPtzMenu(class QMenu *menu, Input *input); // MainWindowInputs.cpp (docs/26)
 	void showTitleEditor(Input *input);   // Title Editor (right-click a Title)
 
-	// The panel right of the inputs has two pages, picked by the List / Audio Mixer buttons.
-	enum SidePage { SideMixer = 0, SideList = 1, SidePtz = 2 };
+	// The panel right of the inputs has two pages, picked by the List / Audio Mixer buttons; PTZ Positions
+	// while open, and one per plugin panel (SidePluginFirst + its index).
+	enum SidePage { SideMixer = 0, SideList = 1, SidePtz = 2, SidePluginFirst = 3 };
+	std::vector<SidePage> sidePages() const; // every page, plugin ones included
 	// The PTZ Positions panel (PtzPositions.cpp): opened by Manage, closed by its X (the tab goes).
 	void showPtzPositions(Input *camera);
 	void closePtzPanel();
@@ -149,7 +153,8 @@ private:
 	void detachPanel(SidePage page);
 	void attachPanel(SidePage page, bool keepFloatingSetting);
 	QWidget *sideWidget(SidePage page) const;
-	bool floating(SidePage page) const { return !floatWindows[size_t(page)].isNull(); }
+	bool floating(SidePage page) const { return size_t(page) < floatWindows.size() && !floatWindows[size_t(page)].isNull(); }
+	QString panelKey(SidePage page) const;
 	void syncSidePanel(); // docked panel / tabs follow what floats
 	void updateMixerPin();
 	void restoreMixerLayout();
@@ -193,7 +198,14 @@ private:
 	ListPanel *listPanel = nullptr;
 	SidePage sidePage = SideMixer;
 	bool sideVisible = true;
-	std::array<QPointer<QWidget>, 3> floatWindows; // by SidePage, set while that panel floats
+	std::vector<QPointer<QWidget>> floatWindows = std::vector<QPointer<QWidget>>(3); // by SidePage, set while it floats
+	struct PluginPanel {
+		QString title;
+		QWidget *widget = nullptr;
+		QPushButton *tab = nullptr;
+	};
+	std::vector<PluginPanel> pluginPanels;
+	class QHBoxLayout *sideTabs = nullptr; // the List / Audio Mixer / PTZ tabs, plugin tabs after them
 	PtzPositionsPanel *ptzPanel = nullptr;
 	QPushButton *ptzToggle = nullptr;
 	bool ptzOpen = false; // the PTZ Positions panel is open (its tab shows, or it floats)
