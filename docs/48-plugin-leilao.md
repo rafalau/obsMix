@@ -48,15 +48,15 @@ Os endereços aparecem embaixo do painel, com Copiar.
 - **TIRAR GC**: `OverlayInput1Out`, para a gravação e renomeia para `LOTE-ANIMAIS-PESO.mp4` (o lote escolhido na
   hora de tirar; nome repetido ganha ` (2)`). A gravação é feita em `<pasta>/.recording/` e só passa para a pasta
   com o nome final, então o Sync da List só vê o vídeo pronto, que entra no fim da List sozinho.
-- **Descartar gravação** (com confirmação): interrompe a gravação e apaga o arquivo. O GC fica no ar; TIRAR GC
-  depois só tira o GC (nada vai para a pasta), e o próximo ENTRAR GC grava de novo.
+- **Descartar gravação** (com confirmação): tira o GC (`OverlayInput1Out`), interrompe a gravação e apaga o arquivo;
+  nada vai para a pasta. O botão volta a ENTRAR GC.
 - A gravação é um **clipe** do motor (`Engine::startClip` / `stopClip`, `EngineClip.cpp`): encoders e arquivo
   próprios, ao lado do botão Gravar do obsMix (dá para gravar o programa inteiro e os lotes ao mesmo tempo).
   Selftest: `clipe: grava ao lado da gravacao, em 1280x720...` (`OBSMIX_SELFTEST_ONLY=output`).
 - Fechar o obsMix no meio de uma gravação de lote deixa o arquivo em `.recording/` (não é renomeado).
 
-Testado no app: ENTRAR GC pôs o LOWERTHIRD no Overlay 1 do PGM e criou a List `gravacoes`; Descartar interrompeu e
-apagou, e o TIRAR GC depois não salvou nada; TIRAR GC salvou `22-1 BEZERRA-114.mp4` (1280x720, H.264 + AAC, 6,3 s), que entrou na
+Testado no app: ENTRAR GC pôs o LOWERTHIRD no Overlay 1 do PGM e criou a List `gravacoes`; Descartar tirou o GC,
+interrompeu e apagou (pasta vazia); TIRAR GC salvou `22-1 BEZERRA-114.mp4` (1280x720, H.264 + AAC, 6,3 s), que entrou na
 List. Não testado: Output 2–4 numa gravação de lote no app (o selftest grava o Output 1), disco de rede.
 
 ## Testado (2026-12-17, Windows, no app)

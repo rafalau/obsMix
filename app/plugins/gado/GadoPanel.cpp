@@ -579,19 +579,23 @@ void GadoPanel::takeGcOut()
 	showGcState();
 }
 
-// The GC went in on the wrong animal: the recording stops and is thrown away. The GC stays in; TAKE GC OUT then
-// only takes it out (nothing is saved), and the next ENTER GC records again.
+// The GC went in on the wrong animal: the GC goes out (Overlay 1 Out) and the recording stops and is thrown away.
 void GadoPanel::discardRecording()
 {
 	if (!host->recordingNow())
 		return;
 	QMessageBox ask(QMessageBox::NoIcon, tr("Discard recording"),
-			tr("Discard this lot's recording? The video recorded so far is deleted."), QMessageBox::NoButton, this);
+			tr("Discard this lot's recording? The GC goes out and the video recorded so far is deleted."), QMessageBox::NoButton, this);
 	QPushButton *discard = ask.addButton(tr("Discard"), QMessageBox::DestructiveRole);
 	ask.addButton(tr("Cancel"), QMessageBox::RejectRole);
 	ask.exec();
 	if (ask.clickedButton() != discard)
 		return;
+	QString error;
+	if (onAir && !host->run(QStringLiteral("OverlayInput1Out"), {{QStringLiteral("Input"), data.recording.gcInput}}, &error))
+		message(tr("The GC did not go out: %1").arg(error));
+	onAir = false;
+	showGcState(); // ENTER GC again at once
 	QPointer<GadoPanel> self(this);
 	host->stopRecording([self](const QString &path) {
 		if (!path.isEmpty())

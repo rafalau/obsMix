@@ -24,7 +24,7 @@
  "Description (e.g. BIDS 1)": "Descrição (ex.: LANCES 1)",
  "Discard": "Descartar",
  "Discard recording": "Descartar gravação",
- "Discard this lot's recording? The video recorded so far is deleted.": "Descartar a gravação deste lote? O vídeo gravado até agora é apagado.",
+ "Discard this lot's recording? The GC goes out and the video recorded so far is deleted.": "Descartar a gravação deste lote? O GC sai e o vídeo gravado até agora é apagado.",
  "Down": "Descer",
  "ENTER GC": "ENTRAR GC",
  "ENTER GC puts the GC input on Overlay 1 and records; TAKE GC OUT takes it off and the video is saved in the folder as LOT-ANIMALS-WEIGHT.mp4. A List of this folder comes into the project and gets each video by itself.": "ENTRAR GC põe o input do GC no Overlay 1 e grava; TIRAR GC tira e o vídeo é salvo na pasta como LOTE-ANIMAIS-PESO.mp4. Uma Lista desta pasta entra no projeto e recebe cada vídeo sozinha.",
