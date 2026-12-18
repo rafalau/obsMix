@@ -21,6 +21,9 @@ public:
 	GadoPanel(obsmix::Host *host, QWidget *parent = nullptr);
 	void saveNow(); // obsMix is closing: written before it goes (blocking, once)
 
+protected:
+	bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
 	void loaded(const Gado::Data &data);
 	void fillAuctions();

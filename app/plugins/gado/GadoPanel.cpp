@@ -7,6 +7,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QComboBox>
+#include <QEvent>
 #include <QCompleter>
 #include <QFile>
 #include <QGridLayout>
@@ -95,6 +96,7 @@ GadoPanel::GadoPanel(obsmix::Host *host, QWidget *parent) : QWidget(parent), hos
 	root->addWidget(caption(tr("CURRENT BID  (type it and press Enter)"), this));
 	bidEdit = new QLineEdit(this);
 	bidEdit->setStyleSheet(QStringLiteral("font-size: 20pt; font-weight: 600;"));
+	bidEdit->installEventFilter(this); // a click selects it all: what is typed replaces the bid
 	root->addWidget(bidEdit);
 
 	auto *quick = new QGridLayout;
@@ -256,6 +258,14 @@ GadoPanel::GadoPanel(obsmix::Host *host, QWidget *parent) : QWidget(parent), hos
 		}, Qt::QueuedConnection);
 	}).detach();
 	setEnabled(false);
+}
+
+bool GadoPanel::eventFilter(QObject *watched, QEvent *event)
+{
+	// After the click's own handling (which would place the cursor and drop the selection).
+	if (watched == bidEdit && (event->type() == QEvent::FocusIn || event->type() == QEvent::MouseButtonRelease))
+		QTimer::singleShot(0, bidEdit, [this] { bidEdit->selectAll(); });
+	return QWidget::eventFilter(watched, event);
 }
 
 void GadoPanel::loaded(const Gado::Data &d)
