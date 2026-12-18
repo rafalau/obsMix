@@ -69,3 +69,14 @@ dois JSONs. Não testado: Excel (.xlsx) real do usuário, um GC lendo os JSONs, 
 ## Falta
 
 - Ajustes de detalhe que o usuário vai passar.
+
+## Atalhos (2026-12-18)
+
+**Configurações... > Atalhos** (separados dos do obsMix, docs/47): ENTRAR GC / TIRAR GC (a mesma tecla), DESCARTAR
+(a primeira vez pergunta, apertar de novo confirma), **Lance com o valor que se quiser** (cada tecla com o seu: 10, 35,
+-20...), Zerar o lance, Próximo lote e Lote anterior. No Stream Deck a tecla do GC mostra ENTRAR GC ou TIRAR GC em
+vermelho, e a de descartar mostra CONFIRMA? enquanto pergunta.
+
+Testado no app, com as teclas do Stream Deck simuladas por `/api/streamdeck`: todas as funções, F9 com o cursor no campo
+do lance, gravar e descartar, tecla repetida recusada, lista lida ao reabrir. Não testado: um Stream Deck e um
+controlador MIDI de verdade.

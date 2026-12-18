@@ -30,6 +30,13 @@
 
 namespace {
 
+const int BidSteps[] = {5, 10, 20, 50, 100, -10, -20};
+
+QString stepText(int step)
+{
+	return step > 0 ? QStringLiteral("+%1").arg(step) : QString::number(step);
+}
+
 QString file(obsmix::Host *host)
 {
 	return host->dataFolder() + QStringLiteral("/gado.json");
@@ -106,10 +113,9 @@ GadoPanel::GadoPanel(obsmix::Host *host, QWidget *parent) : QWidget(parent), hos
 
 	auto *quick = new QGridLayout;
 	quick->setSpacing(6);
-	const int steps[] = {5, 10, 20, 50, 100, -10, -20};
 	int i = 0;
-	for (int step : steps) {
-		auto *b = new QPushButton(step > 0 ? QStringLiteral("+%1").arg(step) : QString::number(step), this);
+	for (int step : BidSteps) {
+		auto *b = new QPushButton(stepText(step), this);
 		b->setFixedHeight(27);
 		b->setFocusPolicy(Qt::NoFocus);
 		b->setStyleSheet(step > 0 ? QStringLiteral("QPushButton { background: #7A1F1F; color: white; font-weight: 600; padding: 0 4px; }")
@@ -456,6 +462,53 @@ void GadoPanel::showSettings(QWidget *parent)
 	showGcState();
 }
 
+QList<obsmix::PluginAction> GadoPanel::actions()
+{
+	const QString gc = tr("GC and recording"), bids = tr("Bids"), lots = tr("Lots");
+	return {
+		{QStringLiteral("gc"), gc, tr("ENTER GC / TAKE GC OUT")},
+		{QStringLiteral("discard"), gc, tr("DISCARD (press again to confirm)")},
+		{QStringLiteral("bid"), bids, tr("Bid"), true},
+		{QStringLiteral("zero"), bids, tr("Zero the bid")},
+		{QStringLiteral("nextLot"), lots, tr("Next lot")},
+		{QStringLiteral("previousLot"), lots, tr("Previous lot")},
+	};
+}
+
+void GadoPanel::runAction(const QString &id, int number)
+{
+	if (!ready || (confirmDiscard && id != QLatin1String("discard")))
+		return; // while it asks about the recording, only its own key
+	if (id == QLatin1String("gc"))
+		onAir ? takeGcOut() : enterGc();
+	else if (id == QLatin1String("discard"))
+		discardRecording();
+	else if (id == QLatin1String("zero"))
+		setBid(0);
+	else if (id == QLatin1String("bid"))
+		setBid(std::max(0.0, bid + number));
+	else if (id == QLatin1String("nextLot") || id == QLatin1String("previousLot")) {
+		const int to = id == QLatin1String("nextLot") ? lotIndex + 1 : lotIndex - 1;
+		if (to >= 0 && to < lotBox->count() && data.current()) {
+			lotBox->setCurrentIndex(to);
+			chooseLot(to);
+		}
+	}
+}
+
+obsmix::KeyFace GadoPanel::keyFace(const QString &id, int number) const
+{
+	if (id == QLatin1String("gc"))
+		return {onAir ? tr("TAKE\nGC OUT") : tr("ENTER\nGC"), onAir};
+	if (id == QLatin1String("discard"))
+		return {confirmDiscard ? tr("CONFIRM?") : tr("DISCARD"), confirmDiscard != nullptr};
+	if (id == QLatin1String("zero"))
+		return {tr("Zero")};
+	if (id == QLatin1String("bid"))
+		return {stepText(number)};
+	return {id == QLatin1String("nextLot") ? tr("Next\nlot") : tr("Previous\nlot")};
+}
+
 void GadoPanel::showGcState()
 {
 	const bool recording = host->recordingNow();
@@ -555,13 +608,20 @@ void GadoPanel::takeGcOut()
 // The GC went in on the wrong animal: the GC goes out (Overlay 1 Out) and the recording stops and is thrown away.
 void GadoPanel::discardRecording()
 {
+	if (confirmDiscard) { // a shortcut, while it asks
+		confirmDiscard->click();
+		return;
+	}
 	if (!host->recordingNow())
 		return;
 	QMessageBox ask(QMessageBox::NoIcon, tr("Discard recording"),
 			tr("Discard this lot's recording? The GC goes out and the video recorded so far is deleted."), QMessageBox::NoButton, this);
 	QPushButton *discard = ask.addButton(tr("Discard"), QMessageBox::DestructiveRole);
 	ask.addButton(tr("Cancel"), QMessageBox::RejectRole);
+	ask.setProperty("pluginShortcuts", true); // the discard key works here too
+	confirmDiscard = discard;
 	ask.exec();
+	confirmDiscard = nullptr;
 	if (ask.clickedButton() != discard)
 		return;
 	QString error;

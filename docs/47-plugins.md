@@ -7,7 +7,7 @@ Recursos que nem todo mundo usa ficam fora do obsMix e se instalam à parte, com
 - Um plugin é uma biblioteca Qt (`obsmix-plugins/<nome>.dll`, `.so` no Linux) ao lado do `obsmix.exe`, compilada
   com o mesmo obsMix e o mesmo Qt. O obsMix carrega todos os que acha ao abrir (`Plugins::loadAll`, antes de a
   janela aparecer; não no `--selftest`).
-- A interface é `app/src/PluginApi.hpp` (`obsmix::Plugin` e `obsmix::Host`, IID `com.obsmix.Plugin/1`). O plugin
+- A interface é `app/src/PluginApi.hpp` (`obsmix::Plugin` e `obsmix::Host`, IID `com.obsmix.Plugin/2`). O plugin
   recebe um `Host` e com ele:
   - `addPanel(título, widget)`: uma aba ao lado de List / Audio Mixer, que solta em janela e volta como elas (o pino);
     onde estava fica salvo (`plugin-<título>/floating`, `.../windowGeometry`);
@@ -19,12 +19,27 @@ Recursos que nem todo mundo usa ficam fora do obsMix e se instalam à parte, com
     motor, `EngineClip.cpp`), ao lado da gravação do obsMix, com Output 1–4, tamanho e bitrates próprios;
   - `folderList(pasta)`: a List do projeto feita dessa pasta, com Sync with Folder (criada se não houver);
   - `hasSettings()` / `showSettings()` no plugin: botão Settings... em Settings > Plugins;
+  - `setActions(ações, executar, tecla)` / `shortcutsPage(widget)`: atalhos só do plugin (abaixo);
   - `readTable(arquivo)`: linhas de um Excel (.xlsx) ou CSV pelo mesmo leitor das Data Sources (chamar numa thread);
   - `dataFolder()`: pasta própria (`%APPDATA%\obsMix\obsMix\plugins\<arquivo>`); `language()`: `en` ou `pt-BR`.
 - Tudo roda na thread da interface: disco e rede do plugin vão em thread própria, como no resto do obsMix.
 - Um plugin que não carrega (feito para outro obsMix, DLL faltando) fica de fora e aparece com o motivo.
 - Settings > Plugins: a lista, cada um com sua caixa (ligado / desligado, vale ao reabrir; `plugins/disabled`).
 - O plugin traduz os próprios textos (seu `i18n/pt-BR.json` num recurso), seguindo `language()`.
+
+## Atalhos de um plugin (2026-12-18)
+
+- O plugin diz o que sabe fazer (`PluginAction`: id, grupo, nome; `number`: cada tecla leva um número que o operador
+  escolhe) e põe a página `shortcutsPage()` na janela de configurações dele (`PluginShortcuts.*`).
+- É uma lista **à parte** da do obsMix: fica em `shortcuts.json` na pasta do plugin, vale em qualquer preset, não
+  aparece em Shortcuts... e só tem as funções do plugin.
+- As teclas vêm do mesmo lugar (`Shortcuts` as oferece a cada `ShortcutGuest`): teclado, MIDI e Stream Deck com a
+  **mesma ação obsMix Shortcut** do plugin do Stream Deck (nada muda nele). A tecla do deck mostra o que o plugin diz
+  (`KeyFace`: título; vermelho quando ligado).
+- Uma tecla faz uma coisa só: os dois editores recusam a que já está em uso, dizendo onde. Se um preset aberto depois
+  trouxer a mesma tecla, vale a do obsMix e a página do plugin a mostra em laranja ("used by obsMix").
+- F1–F24 do plugin funcionam também com o cursor num campo (o painel é quase todo campos); as outras teclas, não.
+- Selftest: "atalhos: os de um plugin ficam a parte" (`OBSMIX_SELFTEST_ONLY=shortcuts`).
 
 ## Instalar
 

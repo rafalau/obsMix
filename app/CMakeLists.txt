@@ -21,6 +21,9 @@ target_sources(
     src/main.cpp
     src/PluginApi.hpp
     src/Plugins.cpp
+    src/PluginShortcuts.cpp
+    src/PluginShortcuts.hpp
+    src/ShortcutTriggerCard.hpp
     src/Plugins.hpp
     src/AudioDialogs.cpp
     src/AudioDialogs.hpp

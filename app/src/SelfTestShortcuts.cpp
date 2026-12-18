@@ -6,6 +6,7 @@
 #include "AudioEngine.hpp"
 #include "Engine.hpp"
 #include "FunctionPicker.hpp"
+#include "PluginShortcuts.hpp"
 #include "ShortcutEditor.hpp"
 #include "Shortcuts.hpp"
 #include "ShortcutsWindow.hpp"
@@ -20,6 +21,7 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QWidget>
 
@@ -195,6 +197,51 @@ void SelfTest::addShortcutChecks()
 		const bool old = shortcuts->list().size() == 1 && shortcuts->list()[0].triggers().size() == 2 && shortcuts->list()[0].deckPicture;
 		check(QStringLiteral("atalhos: varias teclas no mesmo atalho"), did == QLatin1String("111") && bothShown && old,
 		      QStringLiteral("deck, F9, other deck key: %1; both keys show it %2; older project %3").arg(did).arg(bothShown).arg(old));
+
+		// A plugin's shortcuts (PluginShortcuts): a list apart. Its keys run only its actions, a key obsMix has stays
+		// obsMix's, F9 runs in a text box too, and nothing of it goes into the preset. (Actions run a moment later.)
+		{
+			QTemporaryDir dir;
+			QStringList ran;
+			PluginShortcuts plugin(QStringLiteral("selftest plugin"), dir.filePath(QStringLiteral("shortcuts.json")),
+					       {{QStringLiteral("bid"), QStringLiteral("Bids"), QStringLiteral("Bid"), true},
+						{QStringLiteral("zero"), QStringLiteral("Bids"), QStringLiteral("Zero")}},
+					       [&ran](const QString &id, int number) { ran << id + QString::number(number); },
+					       [](const QString &id, int number) { return obsmix::KeyFace{id + QString::number(number), false}; });
+			ShortcutTrigger pluginKey, pluginF9;
+			pluginKey.deckKey = QStringLiteral("selftest:4,0");
+			pluginKey.deckLabel = QStringLiteral("Key 5 (selftest)");
+			pluginF9.key = QKeySequence(Qt::Key_F9);
+			const QVector<PluginShortcuts::Binding> given{{pluginKey, QStringLiteral("bid"), 5}, {pluginF9, QStringLiteral("zero")}};
+			plugin.setBindings(given);
+			shortcuts->setList({deckDown});
+			auto settle = [&plugin] { QCoreApplication::sendPostedEvents(&plugin, QEvent::MetaCall); };
+			engine->setPreview(a);
+			shortcuts->deckPressed(pluginKey.deckKey, pluginKey.deckLabel);
+			shortcuts->deckPressed(pluginKey.deckKey, pluginKey.deckLabel, true);
+			settle();
+			const bool itsKey = ran == QStringList{QStringLiteral("bid5")} && engine->preview() == a;
+			QLineEdit box(window);
+			box.show();
+			window->activateWindow();
+			box.setFocus();
+			pressF9(QApplication::focusWidget() ? QApplication::focusWidget() : &box);
+			settle();
+			const bool inText = ran.size() == 2 && ran.last() == QLatin1String("zero0");
+			const QJsonObject faces = QJsonDocument::fromJson(shortcuts->deckState())["keys"].toObject();
+			const bool shows = faces[pluginKey.deckKey]["title"].toString() == QLatin1String("bid5") && faces.contains(deckDown.deckKey);
+			const bool apart = !QJsonDocument(shortcuts->toJson()).toJson().contains("bid") &&
+					   shortcuts->guestUse(pluginKey).contains(QLatin1String("Bid +5")) && shortcuts->ownUse(pluginKey).isEmpty();
+			plugin.setBindings({{deckDown, QStringLiteral("bid"), 5}}); // obsMix has this one
+			shortcuts->deckPressed(deckDown.deckKey, deckDown.deckLabel);
+			settle();
+			const bool ownWins = ran.size() == 2 && engine->preview() == b;
+			const QVector<PluginShortcuts::Binding> back = PluginShortcuts::fromJson(PluginShortcuts::toJson(given));
+			const bool kept = back.size() == 2 && back[0].key.sameAs(pluginKey) && back[0].action == given[0].action && back[0].number == 5 && back[1].key.sameAs(pluginF9);
+			check(QStringLiteral("atalhos: os de um plugin ficam a parte"), itsKey && inText && shows && apart && ownWins && kept,
+			      QStringLiteral("its key %1; F9 in a text box %2; deck shows it %3; not in the preset %4; obsMix's key stays %5; file %6")
+				      .arg(itsKey).arg(inText).arg(shows).arg(apart).arg(ownWins).arg(kept));
+		}
 
 		// Several actions on one key: a preview, the Bus B to the Master and its volume; one that fails in the middle
 		// does not stop the others. Back with the project, and the editor gives them back as they were, in order,

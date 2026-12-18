@@ -22,6 +22,8 @@
 #include <QTimer>
 #include <QSettings>
 #include <QTableWidget>
+#include <QTabBar>
+#include <QTabWidget>
 #include <QUuid>
 #include <QVBoxLayout>
 
@@ -51,6 +53,12 @@ QPushButton#small { padding: 5px 8px; }
 QPushButton#danger { background: transparent; border-color: #5A3A3E; color: #FF8A80; }
 QPushButton#danger:hover { background: #B3261E; border-color: #B3261E; color: #FFFFFF; }
 QPushButton#danger:disabled { border-color: #3A4050; color: #6A7285; }
+QWidget#tabPage { background: #23262E; }
+QTabWidget::pane { border: none; border-top: 1px solid #3A4150; }
+QTabBar { background: transparent; qproperty-drawBase: 0; }
+QTabBar::tab { background: transparent; color: #9AA3B2; font-weight: 600; padding: 8px 18px; border: none; border-bottom: 3px solid transparent; }
+QTabBar::tab:hover { color: #FFFFFF; }
+QTabBar::tab:selected { color: #FFFFFF; border-bottom-color: #8B6CFF; }
 QListWidget { background: transparent; border: none; outline: 0; }
 QListWidget::item { padding: 9px 10px; border-radius: 6px; margin-bottom: 2px; color: #C9D1DD; }
 QListWidget::item:hover { background: #2A2E37; }
@@ -461,9 +469,26 @@ bool editSettings(obsmix::Host *host, Gado::Recording *recording, QWidget *paren
 	QDialog dialog(parent);
 	dialog.setWindowTitle(QObject::tr("Cattle auction — Settings"));
 	dialog.setStyleSheet(QLatin1String(Look));
-	dialog.resize(780, 600);
-	auto *root = new QVBoxLayout(&dialog);
-	root->setContentsMargins(16, 16, 16, 16);
+	dialog.resize(800, 700);
+	auto *outer = new QVBoxLayout(&dialog);
+	outer->setContentsMargins(16, 14, 16, 16);
+	outer->setSpacing(12);
+	auto *tabs = new QTabWidget(&dialog);
+	tabs->setDocumentMode(true);
+	outer->addWidget(tabs, 1);
+	auto *general = new QWidget(tabs);
+	general->setObjectName(QStringLiteral("tabPage"));
+	tabs->addTab(general, QObject::tr("GC and recording"));
+	// The plugin's shortcuts, kept by obsMix apart from its own (saved as they are given, not with OK).
+	auto *shortcutsTab = new QWidget(tabs);
+	shortcutsTab->setObjectName(QStringLiteral("tabPage"));
+	auto *shortcutsBox = new QVBoxLayout(shortcutsTab);
+	shortcutsBox->setContentsMargins(0, 12, 0, 0);
+	if (QWidget *page = host->shortcutsPage(shortcutsTab))
+		shortcutsBox->addWidget(page);
+	tabs->addTab(shortcutsTab, QObject::tr("Shortcuts"));
+	auto *root = new QVBoxLayout(general);
+	root->setContentsMargins(0, 12, 0, 0);
 	root->setSpacing(12);
 
 	auto *gcCard = new QFrame(&dialog);
@@ -524,6 +549,8 @@ bool editSettings(obsmix::Host *host, Gado::Recording *recording, QWidget *paren
 		audio->addItem(QStringLiteral("%1 kbps").arg(kbps), kbps);
 	const int audioAt = audio->findData(recording->audioKbps);
 	audio->setCurrentIndex(audioAt < 0 ? 1 : audioAt);
+	for (QWidget *w : std::initializer_list<QWidget *>{output, size, video, audio})
+		w->setFixedHeight(32);
 	auto *quality = new QHBoxLayout;
 	quality->setSpacing(12);
 	quality->addLayout(captioned(QObject::tr("RECORD"), output, &dialog), 1);
@@ -568,7 +595,7 @@ bool editSettings(obsmix::Host *host, Gado::Recording *recording, QWidget *paren
 	bottom->setSpacing(8);
 	bottom->addStretch(1);
 	footer(bottom, &dialog, [&dialog] { dialog.accept(); });
-	root->addLayout(bottom);
+	outer->addLayout(bottom);
 	if (dialog.exec() != QDialog::Accepted)
 		return false;
 	recording->folder = QDir::cleanPath(QDir::fromNativeSeparators(folder->text().trimmed()));

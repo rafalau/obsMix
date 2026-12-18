@@ -7,6 +7,7 @@
 #include "Language.hpp"
 #include "MainWindow.hpp"
 #include "PluginApi.hpp"
+#include "PluginShortcuts.hpp"
 #include "TitleSource.hpp"
 
 #include <QCoreApplication>
@@ -27,7 +28,11 @@ namespace {
 
 class HostImpl : public obsmix::Host {
 public:
-	HostImpl(Engine *engine, MainWindow *window, QString folder) : engine(engine), window(window), folder(std::move(folder)) {}
+	HostImpl(Engine *engine, MainWindow *window, QString folder, obsmix::Plugin *plugin)
+		: engine(engine), window(window), folder(std::move(folder)), plugin(plugin)
+	{
+	}
+	void close() { shortcuts.reset(); } // obsMix is closing
 
 	void addPanel(const QString &title, QWidget *panel) override { window->addPluginPanel(title, panel); }
 
@@ -119,6 +124,15 @@ public:
 		return rows;
 	}
 
+	void setActions(const QList<obsmix::PluginAction> &actions, std::function<void(const QString &id, int number)> run,
+			std::function<obsmix::KeyFace(const QString &id, int number)> face) override
+	{
+		shortcuts.reset();
+		shortcuts = std::make_unique<PluginShortcuts>(plugin->name(), dataFolder() + QStringLiteral("/shortcuts.json"), actions,
+							      std::move(run), std::move(face));
+	}
+	QWidget *shortcutsPage(QWidget *parent) override { return shortcuts ? shortcuts->page(parent) : nullptr; }
+
 	QString dataFolder() const override
 	{
 		QDir().mkpath(folder);
@@ -132,6 +146,8 @@ private:
 	Engine *engine;
 	MainWindow *window;
 	QString folder;
+	obsmix::Plugin *plugin;
+	std::unique_ptr<PluginShortcuts> shortcuts;
 };
 
 struct Loaded {
@@ -184,7 +200,7 @@ void loadAll(Engine *engine, MainWindow *window)
 				blog(LOG_WARNING, "[plugin] %s not loaded: %s", qPrintable(f.fileName()), qPrintable(l.info.problem));
 			} else {
 				l.info.loaded = true;
-				l.host = std::make_unique<HostImpl>(engine, window, data + f.completeBaseName());
+				l.host = std::make_unique<HostImpl>(engine, window, data + f.completeBaseName(), l.plugin);
 				l.plugin->start(l.host.get());
 				l.info.name = l.plugin->name(); // after start: in the language it installed
 				l.info.version = l.plugin->version();
@@ -200,8 +216,10 @@ void stopAll()
 {
 	// The libraries stay loaded: their panels belong to the main window until the end.
 	for (Loaded &l : loaded())
-		if (l.plugin)
+		if (l.plugin) {
 			l.plugin->stop();
+			l.host->close();
+		}
 }
 
 QVector<Info> list()

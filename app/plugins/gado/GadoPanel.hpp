@@ -3,6 +3,7 @@
 // Cattle auction plugin (docs/48): the operation panel beside List / Audio Mixer.
 
 #include "GadoData.hpp"
+#include "PluginApi.hpp"
 
 #include <QElapsedTimer>
 #include <QWidget>
@@ -10,11 +11,9 @@
 class QComboBox;
 class QLabel;
 class QLineEdit;
+class QMessageBox;
 class QPushButton;
 class QTimer;
-namespace obsmix {
-class Host;
-}
 
 class GadoPanel : public QWidget {
 	Q_OBJECT
@@ -22,7 +21,11 @@ class GadoPanel : public QWidget {
 public:
 	GadoPanel(obsmix::Host *host, QWidget *parent = nullptr);
 	void saveNow(); // obsMix is closing: written before it goes (blocking, once)
-	void showSettings(QWidget *parent); // recording folder, GC input, recording quality
+	void showSettings(QWidget *parent); // recording folder, GC input, recording quality, shortcuts
+	// The plugin's own shortcuts (Settings > Shortcuts): what they can do, doing it, and what a Stream Deck key shows.
+	static QList<obsmix::PluginAction> actions();
+	void runAction(const QString &id, int number);
+	obsmix::KeyFace keyFace(const QString &id, int number) const;
 
 protected:
 	bool eventFilter(QObject *watched, QEvent *event) override;
@@ -63,4 +66,5 @@ private:
 	QTimer *recTimer = nullptr;
 	QElapsedTimer recClock;
 	bool onAir = false;
+	QPushButton *confirmDiscard = nullptr; // while it asks: the discard key pressed again is the yes
 };

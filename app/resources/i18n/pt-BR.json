@@ -1457,5 +1457,14 @@
  "video ends (List: the last item)": "o vídeo termina (Lista: o último item)",
  "waiting for the stream": "esperando o stream",
  "yes": "sim",
- "●  ON AIR": "●  NO AR"
+ "●  ON AIR": "●  NO AR",
+ "Shortcut: %1": "Atalho: %1",
+ "Click the box, then press a key, a MIDI button or a Stream Deck key.": "Clique na caixa e aperte uma tecla, um botão MIDI ou uma tecla do Stream Deck.",
+ "%1 is already used by %2.": "%1 já é usada por %2.",
+ "used by obsMix": "em uso no obsMix",
+ "Key": "Tecla",
+ "Keyboard, MIDI or a Stream Deck key with the obsMix Shortcut action. These shortcuts are only this plugin's: they are not in obsMix's Shortcuts and stay the same in every preset. F1-F24 also work while you type in a field.": "Teclado, MIDI ou uma tecla do Stream Deck com a ação obsMix Shortcut. Estes atalhos são só deste plugin: não entram nos Atalhos do obsMix e valem em qualquer preset. F1 a F24 funcionam mesmo digitando num campo.",
+ "Value (10 adds, -10 takes away)": "Valor (10 soma, -10 tira)",
+ "Type the value first.": "Digite o valor primeiro.",
+ "%1: any value": "%1: qualquer valor"
 }

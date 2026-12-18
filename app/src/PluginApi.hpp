@@ -34,6 +34,19 @@ struct RecordSettings {
 	int audioKbps = 160;
 };
 
+// Something a shortcut of the plugin can do (Host::setActions).
+struct PluginAction {
+	QString id;    // "bid": kept in the shortcuts' file
+	QString group; // "Bids": actions of a group come together in the list
+	QString name;  // "Bid"
+	bool number = false; // each key brings a number the operator chooses (+10, -20...), given to run and face
+};
+// What a Stream Deck key with the action shows now; on: red, as a tally.
+struct KeyFace {
+	QString title;
+	bool on = false;
+};
+
 class Host {
 public:
 	virtual ~Host() = default;
@@ -60,6 +73,13 @@ public:
 	// The rows of an Excel (.xlsx) or CSV file, the first one included, as obsMix's Data Sources read them.
 	// Reads the disk: call it on a worker thread.
 	virtual QList<QStringList> readTable(const QString &path, QString *error = nullptr) const = 0;
+	// Shortcuts of the plugin's own (keyboard, MIDI, Stream Deck), apart from obsMix's: kept in its folder, the same
+	// in every preset. Call it once, in start(). run: the key was pressed; face: asked a few times a second.
+	virtual void setActions(const QList<PluginAction> &actions, std::function<void(const QString &id, int number)> run,
+				std::function<KeyFace(const QString &id, int number)> face) = 0;
+	// The page where the operator gives them keys, to put in the plugin's settings window (null before setActions).
+	// A modal window of the plugin that should still get these keys: setProperty("pluginShortcuts", true).
+	virtual QWidget *shortcutsPage(QWidget *parent) = 0;
 	virtual QString dataFolder() const = 0; // this plugin's own folder for its files (created)
 	virtual QWidget *mainWindow() const = 0; // parent for dialogs
 	virtual void log(const QString &text) const = 0;
@@ -81,5 +101,5 @@ public:
 } // namespace obsmix
 
 // Raised when Host or Plugin change: an older plugin is not loaded (Settings > Plugins says so).
-#define OBSMIX_PLUGIN_IID "com.obsmix.Plugin/1"
+#define OBSMIX_PLUGIN_IID "com.obsmix.Plugin/2"
 Q_DECLARE_INTERFACE(obsmix::Plugin, OBSMIX_PLUGIN_IID)

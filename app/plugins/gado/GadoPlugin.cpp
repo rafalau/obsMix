@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QObject>
+#include <QPointer>
 #include <QTranslator>
 
 namespace {
@@ -58,6 +59,14 @@ public:
 		}
 		panel = new GadoPanel(host);
 		host->addPanel(tr("Auction"), panel);
+		QPointer<GadoPanel> p(panel);
+		host->setActions(
+			GadoPanel::actions(),
+			[p](const QString &id, int number) {
+				if (p)
+					p->runAction(id, number);
+			},
+			[p](const QString &id, int number) { return p ? p->keyFace(id, number) : obsmix::KeyFace{}; });
 	}
 
 	bool hasSettings() const override { return true; }

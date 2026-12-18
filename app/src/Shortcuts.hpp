@@ -3,9 +3,11 @@
 #include <QDialog>
 #include <QHash>
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QKeySequence>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <QVector>
 
 class Engine;
@@ -61,6 +63,17 @@ struct Shortcut : ShortcutTrigger, ShortcutAction {
 	bool deckPicture = false;
 };
 
+// Another list of shortcuts that gets its keys from here: a plugin's own (PluginShortcuts). A key of obsMix's
+// shortcuts stays obsMix's: a guest only sees the others.
+class ShortcutGuest {
+public:
+	virtual ~ShortcutGuest() = default;
+	virtual QString usedFor(const ShortcutTrigger &key) const = 0; // "Cattle auction (Bid +10)"; empty = not its key
+	virtual bool press(const ShortcutTrigger &key) = 0;            // false: not its key
+	virtual void deckKeys(QJsonObject &keys) const = 0;           // what its Stream Deck keys show (deckState)
+	virtual QSet<QString> midiPorts() const = 0;
+};
+
 class Shortcuts : public QObject {
 	Q_OBJECT
 
@@ -89,6 +102,15 @@ public:
 	void deckPressed(const QString &key, const QString &label, bool released = false);
 	void setDeckFinding(bool on) { deckFinding = on; }
 	QByteArray deckState() const;
+	// Lists apart from this one.
+	void addGuest(ShortcutGuest *guest);
+	void removeGuest(ShortcutGuest *guest);
+	void guestsChanged() { openMidi(); } // a guest has other keys now
+	QString ownUse(const ShortcutTrigger &key) const;   // "obsMix (Cut)": the shortcut of this list with the key
+	QString guestUse(const ShortcutTrigger &key) const; // the guest's
+	QString usedFor(const ShortcutTrigger &key) const;  // either
+	static QJsonObject triggerToJson(const ShortcutTrigger &key);
+	static QVector<ShortcutTrigger> triggersFromJson(const QJsonObject &o);
 
 signals:
 	void changed();
@@ -100,11 +122,14 @@ protected:
 
 private:
 	void onMidi(const MidiInput::Message &m);
+	void openMidi(); // only the controllers used
+	bool pressGuests(const ShortcutTrigger &key);
 	bool runAction(const QString &trigger, const ShortcutAction &action, QString *error = nullptr, bool log = true);
 
 	Engine *engine;
 	std::unique_ptr<DeckPictures> pictures = std::make_unique<DeckPictures>();
 	QVector<Shortcut> items;
+	QVector<ShortcutGuest *> guests;
 	MidiInput midiInput;
 	bool learning = false;
 	// Keyboard keys held whose press was a shortcut's: key -> the combination pressed (modifiers may be

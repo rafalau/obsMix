@@ -75,5 +75,19 @@
  "ENTER GC puts this input on Overlay 1 and records; TAKE GC OUT takes it off and saves the video.": "ENTRAR GC põe este input no Overlay 1 e grava; TIRAR GC tira e salva o vídeo.",
  "Each video is saved as LOT-ANIMALS-WEIGHT.mp4. The folder comes into the project as a List that gets each video by itself.": "Cada vídeo é salvo como LOTE-ANIMAIS-PESO.mp4. A pasta entra no projeto como uma Lista que recebe cada vídeo sozinha.",
  "OPERATION": "OPERAÇÃO",
- "PHONES (one at a time)": "TELEFONES (um a um)"
+ "PHONES (one at a time)": "TELEFONES (um a um)",
+ "GC and recording": "GC e gravação",
+ "Bids": "Lances",
+ "Shortcuts": "Atalhos",
+ "DISCARD (press again to confirm)": "DESCARTAR (apertar de novo confirma)",
+ "Zero the bid": "Zerar o lance",
+ "Next lot": "Próximo lote",
+ "Previous lot": "Lote anterior",
+ "TAKE\nGC OUT": "TIRAR\nGC",
+ "ENTER\nGC": "ENTRAR\nGC",
+ "CONFIRM?": "CONFIRMA?",
+ "Next\nlot": "Próximo\nlote",
+ "Previous\nlot": "Lote\nanterior",
+ "ENTER GC / TAKE GC OUT": "ENTRAR GC / TIRAR GC",
+ "Bid": "Lance"
 }

@@ -187,6 +187,11 @@ void Shortcuts::onMidi(const MidiInput::Message &m)
 	moved.midiKind = m.kind;
 	moved.midiChannel = m.channel;
 	moved.midiNumber = m.number;
+	if (ownUse(moved).isEmpty()) {
+		if (m.kind == MidiInput::Message::Note ? m.value > 0 : before < 64 && m.value >= 64)
+			pressGuests(moved);
+		return;
+	}
 	for (const Shortcut &s : items) {
 		if (!has(s, moved))
 			continue;
@@ -222,14 +227,70 @@ Shortcuts::~Shortcuts()
 void Shortcuts::setList(const QVector<Shortcut> &list)
 {
 	items = list;
+	openMidi();
+	emit changed();
+}
+
+void Shortcuts::openMidi()
+{
 	// Only the controllers used are opened (Windows lets one program have each).
 	QSet<QString> ports;
+	for (const ShortcutGuest *g : std::as_const(guests))
+		ports += g->midiPorts();
 	for (const Shortcut &s : items)
 		for (const ShortcutTrigger &t : s.triggers())
 			if (t.midiKind)
 				ports.insert(t.midiPort);
 	midiInput.setWanted(ports);
-	emit changed();
+}
+
+void Shortcuts::addGuest(ShortcutGuest *guest)
+{
+	guests.push_back(guest);
+	openMidi();
+}
+
+void Shortcuts::removeGuest(ShortcutGuest *guest)
+{
+	guests.removeAll(guest);
+	openMidi();
+}
+
+bool Shortcuts::pressGuests(const ShortcutTrigger &key)
+{
+	return std::any_of(guests.begin(), guests.end(), [&key](ShortcutGuest *g) { return g->press(key); });
+}
+
+QString Shortcuts::ownUse(const ShortcutTrigger &key) const
+{
+	for (const Shortcut &s : items)
+		if (has(s, key))
+			return QStringLiteral("obsMix (%1)").arg(s.functionText());
+	return {};
+}
+
+QString Shortcuts::guestUse(const ShortcutTrigger &key) const
+{
+	for (const ShortcutGuest *g : guests)
+		if (const QString use = g->usedFor(key); !use.isEmpty())
+			return use;
+	return {};
+}
+
+QString Shortcuts::usedFor(const ShortcutTrigger &key) const
+{
+	const QString own = ownUse(key);
+	return own.isEmpty() ? guestUse(key) : own;
+}
+
+QJsonObject Shortcuts::triggerToJson(const ShortcutTrigger &key)
+{
+	return triggerJson(key);
+}
+
+QVector<ShortcutTrigger> Shortcuts::triggersFromJson(const QJsonObject &o)
+{
+	return triggersFrom(o);
 }
 
 QJsonArray Shortcuts::toJson() const
@@ -319,7 +380,7 @@ bool Shortcuts::runAction(const QString &trigger, const ShortcutAction &action, 
 bool Shortcuts::eventFilter(QObject *watched, QEvent *event)
 {
 	const bool press = event->type() == QEvent::KeyPress, release = event->type() == QEvent::KeyRelease;
-	if ((!press && !release) || items.isEmpty())
+	if ((!press && !release) || (items.isEmpty() && guests.isEmpty()))
 		return QObject::eventFilter(watched, event);
 	auto *key = static_cast<QKeyEvent *>(event);
 	// Each key event reaches the filter once per widget on its way up: act on the first only.
@@ -338,8 +399,7 @@ bool Shortcuts::eventFilter(QObject *watched, QEvent *event)
 				run(s);
 		return true;
 	}
-	if (typing(QApplication::focusWidget()) || QApplication::activeModalWidget() ||
-	    qobject_cast<TitleDesigner *>(QApplication::activeWindow()))
+	if (qobject_cast<TitleDesigner *>(QApplication::activeWindow()))
 		return QObject::eventFilter(watched, event);
 	if (AppWindow::isDialog(QApplication::activeWindow()) && usedByDialogs(key))
 		return QObject::eventFilter(watched, event);
@@ -347,6 +407,19 @@ bool Shortcuts::eventFilter(QObject *watched, QEvent *event)
 		return QObject::eventFilter(watched, event);
 	ShortcutTrigger pressed;
 	pressed.key = QKeySequence(key->keyCombination());
+	const QWidget *modal = QApplication::activeModalWidget();
+	const bool inText = typing(QApplication::focusWidget());
+	if (ownUse(pressed).isEmpty()) {
+		// A plugin's: F1-F35 run in a text box too (nothing is typed with them: its panel is mostly fields),
+		// and in a question of the plugin that takes them ("pluginShortcuts").
+		const bool functionKey = k >= Qt::Key_F1 && k <= Qt::Key_F35;
+		if ((inText && !functionKey) || (modal && !modal->property("pluginShortcuts").toBool()) || !pressGuests(pressed))
+			return QObject::eventFilter(watched, event);
+		keysDown.insert(k, key->keyCombination().toCombined());
+		return true;
+	}
+	if (inText || modal)
+		return QObject::eventFilter(watched, event);
 	bool mine = false;
 	for (const Shortcut &s : items)
 		if (has(s, pressed)) {
@@ -368,6 +441,8 @@ void Shortcuts::deckPressed(const QString &key, const QString &label, bool relea
 	}
 	ShortcutTrigger pressed;
 	pressed.deckKey = key;
+	if (!released && ownUse(pressed).isEmpty())
+		pressGuests(pressed);
 	for (const Shortcut &s : items)
 		if (s.onRelease == released && has(s, pressed))
 			run(s);
@@ -427,6 +502,8 @@ QByteArray Shortcuts::deckState() const
 			keys.insert(deckKey, key);
 	}
 	pictures->setWanted(wanted);
+	for (const ShortcutGuest *g : guests)
+		g->deckKeys(keys);
 	return QJsonDocument(QJsonObject{{"keys", keys}, {"finding", deckFinding}}).toJson(QJsonDocument::Compact);
 }
 
