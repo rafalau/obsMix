@@ -2,6 +2,15 @@
 
 Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Updates).
 
+## 1.0 beta 16 (build 16) — 2026-12-17
+
+- **Português (Brasil)**: o obsMix e o obsMix Controller em inglês ou português, escolhido em **Settings > Display >
+  Language** (vale na próxima vez que o obsMix abrir). Os termos de corte ficam em inglês (Cut, Fade, Wipe, Stinger,
+  Preview, Program, Output, Overlay, On / Off...); "List" vira "Lista".
+- **Atalhos: Export... e Import...** no rodapé da página Shortcuts: leva os atalhos para outro projeto num arquivo
+  `.obsshortcuts`. Cada atalho acha o input pelo nome (ou pelo número) no projeto novo.
+- **Add Input**: o último item agora se chama **obsMix Connect**.
+
 ## 1.0 beta 15 (build 15) — 2026-12-17
 
 - **Wipe Deck** (botão embaixo, ao lado de Assets): escolha de 2 a 8 vídeos das Lists do projeto, na ordem do clique,
