@@ -136,7 +136,7 @@ AddInputDialog::AddInputDialog(Engine *engine_, int page, QWidget *parent) : Pag
 	addPage(tr("Web Browser"), browserPage(), Icons::icon(Icons::Glyph::Browser));
 	addPage(tr("Video Call"), callPage(), Icons::icon(Icons::Glyph::Camera)); // AddInputCall.cpp
 	addPage(tr("Raffle"), rafflePage(), Icons::icon(Icons::Glyph::Raffle)); // AddInputRaffle.cpp
-	addPage(tr("obsMix"), linkPage(), Icons::icon(Icons::Glyph::Stream)); // AddInputLink.cpp
+	addPage(tr("obsMix Connect"), linkPage(), Icons::icon(Icons::Glyph::Stream)); // AddInputLink.cpp
 
 	// Number / OK / Cancel.
 	QHBoxLayout *l = footerLayout();

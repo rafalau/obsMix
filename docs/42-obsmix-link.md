@@ -7,7 +7,7 @@ Manager.
 
 ## Como ficou
 
-- **Add Input > obsMix** (`AddInputLink.cpp`):
+- **Add Input > obsMix Connect** (`AddInputLink.cpp`; até 2026-12-17 "obsMix"):
   - lista os obsMix achados na rede, com nome e endereço;
   - Output 1–4 (com o que cada um mostra do outro lado), Sound (Master ou os buses que estão ligados lá) e
     Quality (2,5 / 4 / 6 / 8 Mbps);
