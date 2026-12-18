@@ -579,7 +579,8 @@ void GadoPanel::takeGcOut()
 	showGcState();
 }
 
-// The GC went in on the wrong animal: what was recorded is thrown away; with the GC still in, recording starts again.
+// The GC went in on the wrong animal: the recording stops and is thrown away. The GC stays in; TAKE GC OUT then
+// only takes it out (nothing is saved), and the next ENTER GC records again.
 void GadoPanel::discardRecording()
 {
 	if (!host->recordingNow())
@@ -598,8 +599,6 @@ void GadoPanel::discardRecording()
 		if (!self)
 			return;
 		self->message(tr("Recording discarded."));
-		if (self->onAir)
-			self->startLotRecording(); // the corrected lot from now on
 		self->showGcState();
 	});
 }
