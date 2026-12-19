@@ -61,4 +61,6 @@ Ver `app/plugins/gado/` (docs/48; não usa `run()`, só os JSONs): um `.cmake` i
 
 - Carrega ao abrir (log `[plugin] obsmix-plugin-gado.dll: Leilão de Gado 1.0`), aba ao lado, Settings > Plugins.
 - JSON por `curl http://127.0.0.1:8088/api/plugin/gado`.
-- Instaladores do beta 17 e do plugin gerados (2026-12-18); **ainda não rodados**. Linux: não testado.
+- Instaladores rodados em silêncio (2026-12-18): o do plugin recusa o beta 14 (sem `plugin-api.txt`), instala no beta 17, e
+  reinstalar o beta 17 por cima mantém o plugin; sem o plugin, nenhuma aba. Não testado: o instalador do plugin pelas
+  telas, com o obsMix aberto, a desinstalação dele e o Linux.
