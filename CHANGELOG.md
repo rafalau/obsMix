@@ -2,7 +2,7 @@
 
 Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Updates).
 
-## 1.0 beta 17 (build 17) — 2026-12-18
+## 1.0 beta 17 (build 17) — 2026-12-19
 
 - **Plugins**: recursos que nem todo mundo usa agora se instalam à parte, cada um com o seu instalador. **Settings >
   Plugins** mostra os instalados, liga e desliga cada um e abre as configurações dele. Quem não instala nenhum não vê
