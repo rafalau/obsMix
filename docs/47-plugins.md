@@ -45,12 +45,13 @@ Recursos que nem todo mundo usa ficam fora do obsMix e se instalam à parte, com
 
 - O instalador do obsMix **não** leva a pasta `obsmix-plugins` (`windows-installer.ps1`, `/XD obsmix-plugins`).
 - Cada plugin tem o seu: `.\scripts\plugin-installer.ps1 -Name gado` gera
-  `obsMix-plugin-gado-<versão do obsMix>-setup.exe`, que acha o obsMix instalado pelo registro do instalador dele e
+  `obsMix-plugin-leilao-de-gado-<versão do plugin>-setup.exe` (nome em `app/plugins/gado/installer.json`), que acha o obsMix instalado pelo registro do instalador dele e
   põe a DLL em `obsmix-plugins`, fora de `bin`: o instalador do obsMix apaga `bin` inteira a cada atualização, e o
   plugin fica. Ele avisa e não instala sem obsMix, com outro número de interface (`bin\64bit\plugin-api.txt`, escrito
   pelo `windows-installer.ps1`) ou com o obsMix aberto (pede para fechar, nunca fecha sozinho).
-- O plugin é compilado para uma versão do obsMix (mesmo Qt e mesma interface): a cada versão nova do obsMix, gerar
-  o instalador do plugin de novo. Se a interface mudar, sobe o número do IID e os antigos não carregam (dizem por quê).
+- O mesmo instalador serve para qualquer obsMix a partir do beta 17, enquanto a interface (número do IID) e o Qt forem os
+  mesmos. Se a interface mudar, sobe o número do IID, e o plugin precisa ser gerado de novo (os antigos não carregam e
+  dizem por quê); trocar o Qt também pede gerar de novo. Não mudar o `Host` sem subir o número.
 
 ## Fazer um plugin
 

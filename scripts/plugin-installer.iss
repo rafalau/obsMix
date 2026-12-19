@@ -10,9 +10,9 @@
 
 [Setup]
 AppId=obsMix-plugin-{#Plugin}
-AppName=obsMix plugin {#Plugin}
+AppName={#Title} (obsMix)
 AppVersion={#Version}
-AppVerName=obsMix plugin {#Plugin} (obsMix {#Version})
+AppVerName={#Title} {#Version} (obsMix)
 AppPublisher=obsMix
 DefaultDirName={code:ObsMixDir}
 DisableDirPage=yes
@@ -25,7 +25,7 @@ UninstallDisplayIcon={app}\bin\64bit\obsmix.exe
 AppMutex=obsMixRunning
 LicenseFile={#Repo}\LICENSE
 OutputDir={#Out}
-OutputBaseFilename=obsMix-plugin-{#Plugin}-{#FileVersion}-setup
+OutputBaseFilename=obsMix-plugin-{#FileTitle}-{#Version}-setup
 SetupIconFile={#Repo}\app\resources\obsmix.ico
 Compression=lzma2/max
 SolidCompression=yes
@@ -43,8 +43,10 @@ Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 [CustomMessages]
 en.NoObsMix=obsMix is not installed on this computer. Install obsMix first, then this plugin.
 ptbr.NoObsMix=O obsMix não está instalado neste computador. Instale o obsMix antes, depois este plugin.
-en.OtherObsMix=This plugin was made for obsMix {#Version}. Update obsMix first (the UPDATE button), or get the plugin made for yours.
-ptbr.OtherObsMix=Este plugin foi feito para o obsMix {#Version}. Atualize o obsMix antes (botão UPDATE) ou pegue o plugin feito para a sua versão.
+en.OldObsMix=This plugin needs obsMix {#Since} or newer. Update obsMix first (the UPDATE button).
+en.OldPlugin=This obsMix needs a newer version of this plugin.
+ptbr.OldObsMix=Este plugin precisa do obsMix {#Since} ou mais novo. Atualize o obsMix antes (botão UPDATE).
+ptbr.OldPlugin=Este obsMix precisa de uma versão mais nova deste plugin.
 
 [Files]
 Source: "{#Dll}"; DestDir: "{app}\obsmix-plugins"; Flags: ignoreversion
@@ -69,6 +71,10 @@ begin
   end;
   // The plugin interface of the obsMix installed (windows-installer.ps1 writes it).
   Result := LoadStringFromFile(ObsMixDir('') + '\bin\64bit\plugin-api.txt', Api) and (Trim(String(Api)) = '{#Api}');
-  if not Result then
-    SuppressibleMsgBox(CustomMessage('OtherObsMix'), mbError, MB_OK, IDOK);
+  if Result then
+    Exit;
+  if StrToIntDef(Trim(String(Api)), 0) > {#Api} then
+    SuppressibleMsgBox(CustomMessage('OldPlugin'), mbError, MB_OK, IDOK)
+  else
+    SuppressibleMsgBox(CustomMessage('OldObsMix'), mbError, MB_OK, IDOK);
 end;
