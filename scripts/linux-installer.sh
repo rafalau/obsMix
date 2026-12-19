@@ -7,6 +7,10 @@
 # The install is swapped in one step (the new copy is unpacked next to the old one, then renamed), so a failed
 # or interrupted install leaves the old obsMix working. Settings and projects live elsewhere (~/.config,
 # ~/.local/share/obsMix) and are not touched.
+# Written for bash: "sh file.run" (dash on Debian) runs it again with bash.
+if [ -z "${BASH_VERSION:-}" ]; then
+	exec bash "$0" "$@"
+fi
 set -euo pipefail
 PREFIX="$HOME/obsmix"
 RELAUNCH=0
