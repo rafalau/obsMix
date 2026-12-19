@@ -93,13 +93,26 @@ Pedido do usuário: versionar também no Linux, sempre igual ao Windows, com o i
   publicado da sua máquina. Os campos de cima continuam sendo os do Windows: os obsMix de Windows até o build 17 só
   leem esses. O app usa o `build` da entrada do seu sistema (ou o de cima, se a entrada não tiver). O `release.ps1`
   agora mantém a entrada `linux` que já estiver no manifesto.
-- **Instalador** (`scripts/linux-installer.sh` + o app compactado, um arquivo `.run`, ~9 MB):
+- **Instalador** (`scripts/linux-installer.sh` + o app compactado, um arquivo `.run`, ~130 MB), feito para mandar a
+  outras pessoas (pedido de 2026-12-19: "que o usuário instale e funcione"):
   - leva o app como o `linux-build.sh` instala, sem as informações de depuração (o `obsmix` cai de 190 MB para
     10 MB), a libdatachannel (compilada pelo `linux-setup.sh`), o `obsmix-run.sh` e o que põe o app no menu;
+  - leva também **as bibliotecas do sistema** que o obsMix usa (~240 em `lib/bundle`: Qt 6 com os plugins em
+    `lib/qt6/plugins` via `bin/qt.conf`, FFmpeg, x264, SRT, VA-API...), achadas pelo `ldd` ao montar; ficam do
+    sistema só as que são da máquina, como fazem os pacotes portáteis: glibc/libstdc++, driver de vídeo (OpenGL,
+    Vulkan, NVIDIA), som (PipeWire, PulseAudio, ALSA), o X11 básico, fontes e systemd;
+  - abre em distribuições com glibc 2.38 ou mais nova: Debian 13, Ubuntu 24.04, Fedora 39 em diante (a glibc não
+    vai junto: é o limite);
+  - roda com `sh` ou `bash` (com `sh`, que no Debian é o dash, ele se reabre com bash);
   - instala em `~/obsmix` para o usuário, sem sudo (`--prefix` muda); troca a pasta de uma vez (desempacota ao
     lado e renomeia), então uma instalação interrompida deixa o obsMix antigo funcionando;
   - põe obsMix e obsMix Controller no menu (`--no-menu` não mexe);
-  - lista as bibliotecas do sistema que faltarem (Qt 6, FFmpeg... não vão dentro);
+  - se faltar alguma das bibliotecas da máquina (só acontece num sistema mínimo), lista quais e mostra o comando
+    `sudo apt install ...` (ou `dnf`) com os pacotes;
+  - **NDI** não vai dentro (a licença tem que ser aceita por quem instala): sem NDI, o instalador termina com um
+    aviso e as instruções. `~/obsmix/scripts/install-ndi.sh` baixa o NDI SDK for Linux do site do NDI, mostra a
+    licença (y para aceitar) e guarda só a `libndi.so.6` em `~/.local/share/obsMix/ndi`, fora da pasta do app (a
+    atualização não apaga); o `obsmix-run.sh` procura lá. No app, a mensagem de NDI ausente diz o mesmo comando;
   - para o atualizador: `--silent --relaunch` espera o obsMix fechar (até 2 min), instala, reabre e escreve em
     `~/.local/share/obsMix/obsMix/logs/installer.log`.
 - **No app** (`Updater::install` no Linux): roda o `.run` com `--silent --relaunch --prefix <pasta onde roda>` e
@@ -114,5 +127,12 @@ Pedido do usuário: versionar também no Linux, sempre igual ao Windows, com o i
   - UPDATE apareceu, a janela mostrou o que mudou e o download conferiu o SHA-256;
   - em Install now o obsMix fechou em 2 s, o instalador trocou a pasta, pôs no menu e abriu o obsMix de novo.
 - Achado no teste e corrigido: o instalador herdava a pasta de trabalho do obsMix (`bin/`), apagada na troca.
-- **Não testado**: o `release.ps1` com a entrada `linux` (precisa do Windows); links do Dropbox de verdade para o
-  Linux; instalar numa máquina Linux sem as bibliotecas.
+- Pacote completo (130 MB):
+  - nesta máquina, o obsMix instalado abriu carregando Qt, FFmpeg e o plugin de janela do próprio pacote;
+  - num Ubuntu 24.04 (container): instalou sem erro de versão de biblioteca; num sistema mínimo pediu só os pacotes
+    de vídeo e som, com o comando `apt` certo; com eles instalados, o obsMix abriu numa tela virtual (OpenGL do Mesa)
+    com a janela completa; o aviso do NDI apareceu;
+  - achado e corrigido: a `libmount` tem que ir junto (a `libgio` do Debian 13 pede uma versão que o Ubuntu 24.04
+    não tem).
+- **Não testado**: o `release.ps1` com a entrada `linux` (precisa do Windows); o `install-ndi.sh` até o fim (pede
+  para aceitar a licença do NDI; o endereço de download responde); Fedora; uma máquina de verdade de outra pessoa.

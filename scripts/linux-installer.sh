@@ -71,14 +71,63 @@ echo "installed: $(head -1 "$PREFIX/VERSION")"
 [[ $MENU == 1 ]] && { "$PREFIX/scripts/linux-install-desktop.sh" || echo "could not put obsMix in the menu (run $PREFIX/scripts/linux-install-desktop.sh)"; }
 
 # System libraries this machine is missing (the package carries only what is built from source).
-MISSING=$(for f in "$PREFIX"/bin/obsmix "$PREFIX"/bin/obsmix-controller "$PREFIX"/lib/x86_64-linux-gnu/obs-plugins/*.so; do
+MISSING=$(for f in "$PREFIX"/bin/obsmix "$PREFIX"/bin/obsmix-controller "$PREFIX"/lib/x86_64-linux-gnu/obs-plugins/*.so \
+	"$PREFIX"/lib/qt6/plugins/platforms/libqxcb.so; do
 	if [[ -f "$f" ]]; then
-		LD_LIBRARY_PATH="$PREFIX/lib/x86_64-linux-gnu" ldd "$f" 2> /dev/null | awk '/not found/ { print $1 }' || true
+		LD_LIBRARY_PATH="$PREFIX/lib/x86_64-linux-gnu:$PREFIX/lib/bundle" ldd "$f" 2> /dev/null | awk '/not found/ { print $1 }' || true
 	fi
 done | sort -u)
 if [[ -n "$MISSING" ]]; then
-	echo "Missing system libraries (install them with the system's package manager):"
+	echo
+	echo "obsMix needs these system libraries, which this computer does not have:"
 	echo "$MISSING" | sed 's/^/  /'
+	# The package that has each one (Debian / Ubuntu, Fedora); a desktop normally has them all.
+	package() {
+		case "$1" in
+		libasound*) echo "libasound2t64 alsa-lib" ;; libdrm*) echo "libdrm2 libdrm" ;;
+		libEGL*) echo "libegl1 libglvnd-egl" ;; libgbm*) echo "libgbm1 mesa-libgbm" ;;
+		libGLX*) echo "libglx0 libglvnd-glx" ;; libGL.*) echo "libgl1 libglvnd-glx" ;;
+		libOpenGL*) echo "libopengl0 libglvnd-opengl" ;; libvulkan*) echo "libvulkan1 vulkan-loader" ;;
+		libharfbuzz*) echo "libharfbuzz0b harfbuzz" ;; libpipewire*) echo "libpipewire-0.3-0t64 pipewire-libs" ;;
+		libpulse*) echo "libpulse0 pulseaudio-libs" ;; libwayland-client*) echo "libwayland-client0 libwayland-client" ;;
+		libwayland-cursor*) echo "libwayland-cursor0 libwayland-cursor" ;; libwayland-egl*) echo "libwayland-egl1 libwayland-egl" ;;
+		libX11-xcb*) echo "libx11-xcb1 libX11-xcb" ;; libX11*) echo "libx11-6 libX11" ;; libxcb.*) echo "libxcb1 libxcb" ;;
+		libfontconfig*) echo "libfontconfig1 fontconfig" ;; libfreetype*) echo "libfreetype6 freetype" ;;
+		libdbus*) echo "libdbus-1-3 dbus-libs" ;; *) echo "" ;;
+		esac
+	}
+	DEB=""; RPM=""
+	for lib in $MISSING; do
+		read -r d r <<< "$(package "$lib")"
+		[[ -n "${d:-}" ]] && DEB="$DEB $d"
+		[[ -n "${r:-}" ]] && RPM="$RPM $r"
+	done
+	if command -v apt-get > /dev/null && [[ -n "$DEB" ]]; then
+		echo "Install them with:  sudo apt install$(echo "$DEB" | tr ' ' '\n' | sort -u | tr '\n' ' ' | sed 's/ $//; s/^/ /')"
+	elif command -v dnf > /dev/null && [[ -n "$RPM" ]]; then
+		echo "Install them with:  sudo dnf install$(echo "$RPM" | tr ' ' '\n' | sort -u | tr '\n' ' ' | sed 's/ $//; s/^/ /')"
+	else
+		echo "Install them with the system's package manager."
+	fi
+fi
+
+# NDI (inputs, outputs, NDI PTZ) cannot come inside: its licence is accepted by whoever installs it.
+NDI_FOUND=0
+for d in "${XDG_DATA_HOME:-$HOME/.local/share}/obsMix/ndi" "$HOME/deps/ndi/NDI SDK for Linux/lib/x86_64-linux-gnu" \
+	"${NDI_RUNTIME_DIR_V6:-/nonexistent}"; do
+	if [[ -f "$d/libndi.so.6" ]]; then NDI_FOUND=1; fi
+done
+if ldconfig -p 2> /dev/null | grep -q 'libndi\.so\.6'; then NDI_FOUND=1; fi
+if [[ $NDI_FOUND == 0 ]]; then
+	cat << NDI
+
+NDI is not installed: obsMix works without it, but NDI inputs, NDI outputs and NDI PTZ cameras need it.
+To install it (once; obsMix updates keep it):
+  1. Open a terminal and run:   $PREFIX/scripts/install-ndi.sh
+  2. It downloads the NDI SDK for Linux from NDI and shows NDI's licence:
+     read it (space for the next page), type y and press Enter to accept.
+  3. Close obsMix if it is open and open it again.
+NDI
 fi
 
 if [[ $RELAUNCH == 1 ]]; then

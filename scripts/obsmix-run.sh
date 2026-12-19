@@ -13,12 +13,16 @@ else
 fi
 PREFIX="${OBSMIX_PREFIX:-$DEFAULT_PREFIX}"
 DEPS="${OBSMIX_DEPS:-$HOME/deps/install}"
-export LD_LIBRARY_PATH="$PREFIX/lib/x86_64-linux-gnu:$DEPS/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-# NDI runtime (NDI SDK for Linux, unpacked in ~/deps/ndi; docs/31): Ndi.cpp opens libndi.so.6 from here.
-NDI_LIB="${OBSMIX_NDI_LIB:-$HOME/deps/ndi/NDI SDK for Linux/lib/x86_64-linux-gnu}"
-if [[ -z "${NDI_RUNTIME_DIR_V6:-}" && -f "$NDI_LIB/libndi.so.6" ]]; then
-	export NDI_RUNTIME_DIR_V6="$NDI_LIB"
-fi
+# lib/bundle: the system libraries the Linux installer carries (scripts/linux-package.sh).
+export LD_LIBRARY_PATH="$PREFIX/lib/x86_64-linux-gnu:$PREFIX/lib/bundle:$DEPS/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# NDI runtime: Ndi.cpp opens libndi.so.6 from NDI_RUNTIME_DIR_V6. Installed by scripts/install-ndi.sh in
+# ~/.local/share/obsMix/ndi, or the NDI SDK unpacked by linux-setup.sh in ~/deps/ndi (docs/31).
+for NDI_LIB in "${OBSMIX_NDI_LIB:-}" "${XDG_DATA_HOME:-$HOME/.local/share}/obsMix/ndi" \
+	"$HOME/deps/ndi/NDI SDK for Linux/lib/x86_64-linux-gnu"; do
+	if [[ -z "${NDI_RUNTIME_DIR_V6:-}" && -n "$NDI_LIB" && -f "$NDI_LIB/libndi.so.6" ]]; then
+		export NDI_RUNTIME_DIR_V6="$NDI_LIB"
+	fi
+done
 # Laptops with two GPUs (integrated + NVIDIA, PRIME): render on the NVIDIA card, where NVENC encodes
 # straight from the texture. OBSMIX_GPU=integrated keeps the integrated one.
 # Only with two GPUs: on a desktop with the NVIDIA card alone this switched on the laptop's thumbnail pacing

@@ -1466,5 +1466,8 @@
  "Keyboard, MIDI or a Stream Deck key with the obsMix Shortcut action. These shortcuts are only this plugin's: they are not in obsMix's Shortcuts and stay the same in every preset. F1-F24 also work while you type in a field.": "Teclado, MIDI ou uma tecla do Stream Deck com a ação obsMix Shortcut. Estes atalhos são só deste plugin: não entram nos Atalhos do obsMix e valem em qualquer preset. F1 a F24 funcionam mesmo digitando num campo.",
  "Value (10 adds, -10 takes away)": "Valor (10 soma, -10 tira)",
  "Type the value first.": "Digite o valor primeiro.",
- "%1: any value": "%1: qualquer valor"
+ "%1: any value": "%1: qualquer valor",
+ "NDI is not installed. Install NDI Tools or the NDI Runtime (%1) and open obsMix again.": "O NDI não está instalado. Instale o NDI Tools ou o NDI Runtime (%1) e abra o obsMix de novo.",
+ "NDI is not installed. Run ~/obsmix/scripts/install-ndi.sh (it downloads NDI and asks you to accept its licence) and open obsMix again.": "O NDI não está instalado. Rode ~/obsmix/scripts/install-ndi.sh (ele baixa o NDI e pede para você aceitar a licença) e abra o obsMix de novo.",
+ "NDI did not start (a processor it does not support, or an old version). %1": "O NDI não iniciou (processador sem suporte ou versão antiga). %1"
 }

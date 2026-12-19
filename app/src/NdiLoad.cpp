@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QObject>
 #include <QStandardPaths>
 
 #ifdef _WIN32
@@ -91,13 +92,18 @@ const NDIlib_v6 *load(QString *error)
 		load = reinterpret_cast<LoadFn>(dlsym(lib, "NDIlib_v5_load"));
 #endif
 	if (!lib) {
-		*error = QStringLiteral("NDI runtime não encontrado. Instale o NDI Tools ou o NDI Runtime: %1")
+#ifdef _WIN32
+		*error = QObject::tr("NDI is not installed. Install NDI Tools or the NDI Runtime (%1) and open obsMix again.")
 				 .arg(QStringLiteral(NDILIB_REDIST_URL));
+#else
+		*error = QObject::tr("NDI is not installed. Run ~/obsmix/scripts/install-ndi.sh (it downloads NDI and asks you to "
+				     "accept its licence) and open obsMix again.");
+#endif
 		return nullptr;
 	}
 	const NDIlib_v6 *api = load ? load() : nullptr;
 	if (!api || !api->initialize || !api->initialize()) {
-		*error = QStringLiteral("O NDI runtime não iniciou (CPU sem suporte ou versão antiga). %1").arg(QStringLiteral(NDILIB_REDIST_URL));
+		*error = QObject::tr("NDI did not start (a processor it does not support, or an old version). %1").arg(QStringLiteral(NDILIB_REDIST_URL));
 		return nullptr;
 	}
 	blog(LOG_INFO, "[obsMix NDI] runtime %s", api->version ? api->version() : "?");
