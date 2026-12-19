@@ -3,7 +3,15 @@
 # (e.g. --demo, --selftest <video1> <video2> [photo]). OBSMIX_EXE=obsmix-controller runs the obsMix Controller
 # instead (same libraries and NDI runtime).
 set -euo pipefail
-PREFIX="${OBSMIX_PREFIX:-$HOME/obsmix}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Installed by the Linux installer (scripts/linux-package.sh), this script sits in <prefix>/scripts next to
+# the program; in the source tree the program is in ~/obsmix (scripts/linux-build.sh).
+if [[ -x "$ROOT/bin/obsmix" ]]; then
+	DEFAULT_PREFIX="$ROOT"
+else
+	DEFAULT_PREFIX="$HOME/obsmix"
+fi
+PREFIX="${OBSMIX_PREFIX:-$DEFAULT_PREFIX}"
 DEPS="${OBSMIX_DEPS:-$HOME/deps/install}"
 export LD_LIBRARY_PATH="$PREFIX/lib/x86_64-linux-gnu:$DEPS/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 # NDI runtime (NDI SDK for Linux, unpacked in ~/deps/ndi; docs/31): Ndi.cpp opens libndi.so.6 from here.
@@ -23,7 +31,6 @@ if [[ "${OBSMIX_GPU:-nvidia}" == nvidia && "$GPUS" -gt 1 && -f /usr/share/glvnd/
 	export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/10_nvidia.json
 fi
 # The Video Call server (server/, docs/25) lives in the source tree, not next to the installed program.
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export OBSMIX_CALL_SERVER_DIR="${OBSMIX_CALL_SERVER_DIR:-$ROOT/server}"
 cd "$PREFIX/bin" # like rundir on Windows
 # High priority (nice -10): another heavy program on the machine (a build, a compression) must not take

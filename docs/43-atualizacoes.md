@@ -55,7 +55,7 @@ O manifesto (`obsmix-version.json`) segue o formato dos outros apps do usuário,
   - no fim abre o obsMix de novo, como o usuário e não como administrador.
 - **LibreOffice**: não vai mais dentro do instalador (eram +360 MB). Se a opção estiver marcada, é baixado durante
   a instalação, do arquivo permanente da Document Foundation (a versão é a do winget na hora do build).
-- **Linux**: ainda não. O manifesto só tem `windows`, e lá o app diz "No update for this system yet."
+- **Linux**: ver "Publicar uma versão (Linux)" abaixo.
 
 ## Testado (2026-12-09)
 
@@ -75,3 +75,44 @@ O manifesto (`obsmix-version.json`) segue o formato dos outros apps do usuário,
 `.\scripts\release.ps1 -AppExe obs-studio\build_x64\obsmix\RelWithDebInfo\obsmix.exe` publica com o
 `obsmix.exe` compilado pelo MSBuild sem trocar o do rundir, que está em uso. O resto vem do rundir. Serve só quando
 a mudança é só no `obsmix.exe`.
+
+## Publicar uma versão (Linux) (2026-12-19)
+
+Pedido do usuário: versionar também no Linux, sempre igual ao Windows, com o instalador no Dropbox.
+
+- **A versão é uma só** para os dois computadores (`Version.hpp`, `CHANGELOG.md`): antes de subir, `git pull` e
+  os patches novos do OBS aplicados no `obs-studio/` (`git am`), para nunca ficar atrás do Windows.
+- **Publicar**: subir a versão e o CHANGELOG, `scripts/linux-build.sh`, depois `scripts/linux-release.sh`. Ele:
+  - monta o instalador (`scripts/linux-package.sh --update-url <manifesto>`);
+  - grava na mesma pasta sincronizada do Windows `obsMix_latest_linux.run` e `obsMix-CHANGELOG.md`, sempre no
+    mesmo arquivo (o link compartilhado não muda);
+  - no `obsmix-version.json` grava só a entrada `linux` e o `history`; o resto continua como o Windows deixou.
+- `scripts/release.local.json` desta máquina (fora do git): `folder`, `manifestUrl` (o mesmo link do Windows) e
+  `linuxUrl` (link do `obsMix_latest_linux.run`, criado uma vez no Dropbox).
+- **Manifesto**: cada sistema tem o seu `build` e `version` na própria entrada (`windows`, `linux`), porque cada um é
+  publicado da sua máquina. Os campos de cima continuam sendo os do Windows: os obsMix de Windows até o build 17 só
+  leem esses. O app usa o `build` da entrada do seu sistema (ou o de cima, se a entrada não tiver). O `release.ps1`
+  agora mantém a entrada `linux` que já estiver no manifesto.
+- **Instalador** (`scripts/linux-installer.sh` + o app compactado, um arquivo `.run`, ~9 MB):
+  - leva o app como o `linux-build.sh` instala, sem as informações de depuração (o `obsmix` cai de 190 MB para
+    10 MB), a libdatachannel (compilada pelo `linux-setup.sh`), o `obsmix-run.sh` e o que põe o app no menu;
+  - instala em `~/obsmix` para o usuário, sem sudo (`--prefix` muda); troca a pasta de uma vez (desempacota ao
+    lado e renomeia), então uma instalação interrompida deixa o obsMix antigo funcionando;
+  - põe obsMix e obsMix Controller no menu (`--no-menu` não mexe);
+  - lista as bibliotecas do sistema que faltarem (Qt 6, FFmpeg... não vão dentro);
+  - para o atualizador: `--silent --relaunch` espera o obsMix fechar (até 2 min), instala, reabre e escreve em
+    `~/.local/share/obsMix/obsMix/logs/installer.log`.
+- **No app** (`Updater::install` no Linux): roda o `.run` com `--silent --relaunch --prefix <pasta onde roda>` e
+  fecha o obsMix.
+- `obsmix-run.sh` instalado fica em `<prefix>/scripts` e usa a própria pasta; no código-fonte continua usando
+  `~/obsmix`.
+
+### Testado (2026-12-19)
+
+- O pacote do beta 17 (9,1 MB) instalou numa pasta de teste; com `--no-menu` não mexeu no menu.
+- Atualização de ponta a ponta numa cópia isolada, com um servidor local servindo um manifesto com `linux` no build 18:
+  - UPDATE apareceu, a janela mostrou o que mudou e o download conferiu o SHA-256;
+  - em Install now o obsMix fechou em 2 s, o instalador trocou a pasta, pôs no menu e abriu o obsMix de novo.
+- Achado no teste e corrigido: o instalador herdava a pasta de trabalho do obsMix (`bin/`), apagada na troca.
+- **Não testado**: o `release.ps1` com a entrada `linux` (precisa do Windows); links do Dropbox de verdade para o
+  Linux; instalar numa máquina Linux sem as bibliotecas.

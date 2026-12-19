@@ -11,6 +11,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QPointer>
+#include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QThread>
@@ -27,8 +28,10 @@ namespace {
 
 #ifdef _WIN32
 const char *Platform = "windows";
+const char *SetupSuffix = "setup.exe";
 #else
 const char *Platform = "linux";
+const char *SetupSuffix = "linux.run";
 #endif
 
 // Where the manifest is: Settings (update/url) or update-url.txt next to obsmix.exe, put there by the installer.
@@ -165,15 +168,18 @@ void Updater::check(bool manual)
 			return;
 		}
 		const QJsonObject o = QJsonDocument::fromJson(reply->readAll()).object();
+		// Each system has its own installer and may be published on its own: its entry carries its build and
+		// version. The top ones are the Windows installer's (what obsMix up to build 17 reads).
 		const QJsonObject platform = o[QLatin1String(Platform)].toObject();
-		if (o["build"].toInt() <= 0 || platform["url"].toString().isEmpty()) {
+		const int build = platform.contains(QLatin1String("build")) ? platform["build"].toInt() : o["build"].toInt();
+		if (build <= 0 || platform["url"].toString().isEmpty()) {
 			checkError = tr("No update for this system yet.");
 			emit checked(manual);
 			return;
 		}
 		Release r;
-		r.version = o["version"].toString();
-		r.build = o["build"].toInt();
+		r.version = platform["version"].toString(o["version"].toString());
+		r.build = build;
 		r.url = platform["url"].toString();
 		r.sha256 = platform["sha256"].toString();
 		r.history = o["history"].toArray();
@@ -191,7 +197,7 @@ QString Updater::changes() const
 	QString md;
 	for (const QJsonValue &v : latest.history) {
 		const QJsonObject e = v.toObject();
-		if (e["build"].toInt() <= OBSMIX_BUILD)
+		if (e["build"].toInt() <= OBSMIX_BUILD || e["build"].toInt() > latest.build)
 			continue;
 		md += QStringLiteral("### %1 — %2\n\n%3\n\n").arg(e["version"].toString(), e["date"].toString(), e["notes"].toString());
 	}
@@ -210,7 +216,7 @@ void Updater::download()
 	d->url = latest.url;
 	d->sha256 = latest.sha256;
 	d->path = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
-			  .filePath(QStringLiteral("obsMix-update/obsMix-build%1-setup.exe").arg(latest.build));
+			  .filePath(QStringLiteral("obsMix-update/obsMix-build%1-%2").arg(latest.build).arg(QLatin1String(SetupSuffix)));
 	d->moveToThread(worker);
 	connect(worker, &QThread::started, d, &Download::start);
 	connect(worker, &QThread::finished, d, &QObject::deleteLater);
@@ -252,8 +258,17 @@ bool Updater::install()
 	blog(LOG_INFO, "[obsMix update] installing build %d: obsMix closes", latest.build);
 	return true;
 #else
-	failure = tr("Install the downloaded package: %1").arg(setupPath);
-	return false;
+	// The Linux installer (scripts/linux-installer.sh): waits for this obsMix to close, swaps ~/obsmix in one
+	// step and opens obsMix again; it writes what it did to the logs folder (installer.log). Run where this obsMix
+	// is installed (<prefix>/bin is where it runs from).
+	const QString prefix = QDir(QCoreApplication::applicationDirPath() + QStringLiteral("/..")).absolutePath();
+	if (!QProcess::startDetached(QStringLiteral("bash"),
+				     {setupPath, QStringLiteral("--silent"), QStringLiteral("--relaunch"), QStringLiteral("--prefix"), prefix})) {
+		failure = tr("Could not start the installer.");
+		return false;
+	}
+	blog(LOG_INFO, "[obsMix update] installing build %d into %s: obsMix closes", latest.build, prefix.toUtf8().constData());
+	return true;
 #endif
 }
 

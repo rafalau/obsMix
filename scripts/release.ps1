@@ -74,16 +74,24 @@ $sha = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
 New-Item -ItemType Directory -Force "$folder\build_updates" | Out-Null
 Copy-InPlace $setup "$folder\obsMix_latest_setup.exe"
 Copy-InPlace "$repo\CHANGELOG.md" "$folder\obsMix-CHANGELOG.md"
+# Each system's entry carries its own build (the Linux one is published from Linux, scripts/linux-release.sh):
+# the Linux entry already in the manifest is kept as it is.
+$manifestPath = "$folder\build_updates\obsmix-version.json"
+$linux = $null
+if (Test-Path $manifestPath) {
+	try { $linux = (Get-Content $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json).linux } catch { $linux = $null }
+}
 $manifest = [ordered]@{
 	version = $version
 	build = $build
 	date = $top.date
 	changelog = $top.notes
-	windows = [ordered]@{ url = $setupUrl; sha256 = $sha; version = $version }
+	windows = [ordered]@{ url = $setupUrl; sha256 = $sha; version = $version; build = $build }
 	history = @($history | Select-Object -First 15)
 }
+if ($linux) { $manifest.linux = $linux }
 $json = $manifest | ConvertTo-Json -Depth 5
-Write-InPlace "$folder\build_updates\obsmix-version.json" ([Text.UTF8Encoding]::new($false).GetBytes($json))
+Write-InPlace $manifestPath ([Text.UTF8Encoding]::new($false).GetBytes($json))
 
 "obsMix $version (build $build) published"
 "  $folder\obsMix_latest_setup.exe  {0:N0} MB  sha256 $sha" -f ((Get-Item $setup).Length / 1MB)
