@@ -2,6 +2,14 @@
 
 Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Updates).
 
+## 1.0 beta 18 (build 18) — 2026-12-22
+
+- **Apoie o obsMix**: no menu **?** e em **Settings > About**, uma janela para quem quiser ajudar o projeto: QR code do
+  PIX, botão para copiar o código (copia e cola) e doação pelo PayPal (de qualquer país).
+- **Muitos vídeos no ar pesam menos**: um vídeo de 60 quadros por segundo num projeto de 30 não copia mais da placa de
+  vídeo os quadros que nunca aparecem (metade deles). Ajuda em computador mais fraco, com Wipe Deck ou várias Lists no
+  ar.
+
 ## 1.0 beta 17 (build 17) — 2026-12-19
 
 - **Plugins**: recursos que nem todo mundo usa agora se instalam à parte, cada um com o seu instalador. **Settings >
