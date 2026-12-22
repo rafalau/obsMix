@@ -1,5 +1,6 @@
 #include "FrameWindow.hpp"
 #include "MainWindow.hpp"
+#include "SupportWindow.hpp"
 #include "InputTriggers.hpp"
 #include "Omt.hpp"
 #include "PtzPositions.hpp"
@@ -365,6 +366,8 @@ QWidget *MainWindow::buildTopBar()
 	connect(help, &QPushButton::clicked, this, [this, help] {
 		QMenu menu(this);
 		menu.addAction(tr("Check for Updates..."), this, [this] { showUpdates(true); });
+		if (SupportWindow::available())
+			menu.addAction(tr("Support obsMix..."), this, [this] { SupportWindow::show(this); });
 		menu.addAction(tr("About obsMix"), this, [this] {
 			QMessageBox::about(this, QStringLiteral("obsMix"),
 					   tr("obsMix %1 — live production switcher built on libobs (OBS Studio).\n"

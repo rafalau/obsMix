@@ -1,4 +1,5 @@
 #include "SettingsDialog.hpp"
+#include "SupportWindow.hpp"
 #include "Language.hpp"
 #include "Plugins.hpp"
 #include "Omt.hpp"
@@ -416,6 +417,15 @@ QWidget *SettingsDialog::aboutPage()
 	versions->setObjectName("hint");
 	versions->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	l->addWidget(versions);
+	if (SupportWindow::available()) {
+		l->addSpacing(16);
+		auto *support = new QPushButton(tr("Support obsMix..."), page);
+		connect(support, &QPushButton::clicked, this, [this] { SupportWindow::show(this); });
+		auto *row = new QHBoxLayout;
+		row->addWidget(support);
+		row->addStretch(1);
+		l->addLayout(row);
+	}
 	l->addStretch(1);
 	return page;
 }

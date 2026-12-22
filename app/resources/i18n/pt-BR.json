@@ -1469,5 +1469,12 @@
  "%1: any value": "%1: qualquer valor",
  "NDI is not installed. Install NDI Tools or the NDI Runtime (%1) and open obsMix again.": "O NDI não está instalado. Instale o NDI Tools ou o NDI Runtime (%1) e abra o obsMix de novo.",
  "NDI is not installed. Run ~/obsmix/scripts/install-ndi.sh (it downloads NDI and asks you to accept its licence) and open obsMix again.": "O NDI não está instalado. Rode ~/obsmix/scripts/install-ndi.sh (ele baixa o NDI e pede para você aceitar a licença) e abra o obsMix de novo.",
- "NDI did not start (a processor it does not support, or an old version). %1": "O NDI não iniciou (processador sem suporte ou versão antiga). %1"
+ "NDI did not start (a processor it does not support, or an old version). %1": "O NDI não iniciou (processador sem suporte ou versão antiga). %1",
+ "Support obsMix": "Apoie o obsMix",
+ "Support obsMix...": "Apoie o obsMix...",
+ "obsMix is free and always will be. If it helps your work, any amount helps keep it going. Thank you!": "O obsMix é gratuito e sempre vai ser. Se ele ajuda no seu trabalho, qualquer valor ajuda a mantê-lo. Obrigado!",
+ "PIX (Brazil): scan it with your bank's app": "PIX: leia com o app do seu banco",
+ "Copy PIX code (copy and paste)": "Copiar código PIX (copia e cola)",
+ "Copied: paste it in your bank's app (PIX > Copy and paste).": "Copiado: cole no app do seu banco (PIX > Copia e cola).",
+ "Donate with PayPal (any country)": "Doar pelo PayPal (qualquer país)"
 }

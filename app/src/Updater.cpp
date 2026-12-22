@@ -168,6 +168,14 @@ void Updater::check(bool manual)
 			return;
 		}
 		const QJsonObject o = QJsonDocument::fromJson(reply->readAll()).object();
+		// Support obsMix (SupportWindow): PIX and PayPal, kept for when there is no network. Only a manifest that
+		// has them changes them.
+		if (o.contains(QLatin1String("support"))) {
+			const QJsonObject support = o["support"].toObject();
+			QSettings settings;
+			settings.setValue(QStringLiteral("support/pix"), support["pix"].toString());
+			settings.setValue(QStringLiteral("support/paypal"), support["paypal"].toString());
+		}
 		// Each system has its own installer and may be published on its own: its entry carries its build and
 		// version. The top ones are the Windows installer's (what obsMix up to build 17 reads).
 		const QJsonObject platform = o[QLatin1String(Platform)].toObject();

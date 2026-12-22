@@ -136,3 +136,18 @@ Pedido do usuário: versionar também no Linux, sempre igual ao Windows, com o i
     não tem).
 - **Não testado**: o `release.ps1` com a entrada `linux` (precisa do Windows); o `install-ndi.sh` até o fim (pede
   para aceitar a licença do NDI; o endereço de download responde); Fedora; uma máquina de verdade de outra pessoa.
+
+## Apoie o obsMix (doação, 2026-12-22)
+
+- Menu **?** > **Support obsMix...** e botão em **Settings > About** (`SupportWindow.*`): QR do PIX (qrcodegen), botão
+  "Copy PIX code" (copia e cola) e "Donate with PayPal" (abre o navegador). Só aparecem quando há PIX ou PayPal.
+- O código PIX e o link do PayPal **não ficam no repositório** (o PIX traz o nome de quem recebe): ficam em
+  `scripts/release.local.json`, `"support": { "pix": "...", "paypal": "..." }`. O `release.ps1` põe no manifesto
+  (`"support"`), o `linux-release.sh` mantém o que já está nele, e o obsMix guarda o que leu (`support/pix`,
+  `support/paypal` nas configurações): mostra mesmo sem rede depois da primeira leitura. Manifesto sem `"support"`
+  não apaga o que já estava.
+- Trocar o PIX ou pôr o PayPal: editar o `release.local.json` e publicar (ou só reescrever o manifesto); vale para
+  todos na próxima leitura (20 s depois de abrir, ou a cada 6 h), sem versão nova.
+- Testado (2026-12-22): a janela pelos dois caminhos, em português; o QR lido de volta da tela dá exatamente o código;
+  Copy PIX copia o código inteiro. **Não testado**: pagar de verdade com o app de um banco; o link do PayPal (ainda
+  não existe).

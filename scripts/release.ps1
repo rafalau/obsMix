@@ -90,6 +90,8 @@ $manifest = [ordered]@{
 	history = @($history | Select-Object -First 15)
 }
 if ($linux) { $manifest.linux = $linux }
+# Support obsMix (SupportWindow): the PIX code and the PayPal link, from release.local.json ("support": { "pix", "paypal" }).
+if ($local.support) { $manifest.support = [ordered]@{ pix = [string]$local.support.pix; paypal = [string]$local.support.paypal } }
 $json = $manifest | ConvertTo-Json -Depth 5
 Write-InPlace $manifestPath ([Text.UTF8Encoding]::new($false).GetBytes($json))
 

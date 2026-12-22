@@ -51,6 +51,8 @@ target_sources(
     src/Link.cpp
     src/SrtStatsWindow.cpp
     src/Updater.cpp
+    src/SupportWindow.cpp
+    src/SupportWindow.hpp
     src/UpdateWindow.cpp
     src/AddInputLink.cpp
     src/InputSettingsLink.cpp
