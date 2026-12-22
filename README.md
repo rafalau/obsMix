@@ -127,7 +127,7 @@ obsmix --selftest v1.mp4 v2.mp4 [photo.jpg]   # automatic checks (PASS / FAIL)
 | `app/` | the obsMix app (C++17 / Qt 6), the obsMix Controller (`app/controller`) and plugins (`app/plugins`) |
 | `patches/obs/` | obsMix's changes to OBS, one patch per subject, and the base OBS version (`BASE`) |
 | `scripts/` | set up a new machine (Windows / Linux), update the OBS version, export the patches, installers, releases |
-| `server/` | Video Call server (signalling + guest page, Node.js) |
+| `server/` | Video Call server (signalling + guest page, Node.js) and how to host your own: [server/README.md](server/README.md) |
 | `streamdeck/` | Stream Deck plugin (Windows / macOS) and StreamController plugin (Linux) |
 | `docs/` | one document per development stage (in Portuguese) |
 | `obs-studio/` | *(not in this repository)* OBS Studio at `BASE` with the patches applied (branch `obsmix`) |

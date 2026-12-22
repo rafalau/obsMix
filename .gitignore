@@ -27,3 +27,6 @@ obsmix-plugin.log
 
 # Release target (synced folder, shared links): scripts/release.ps1, docs/43
 /scripts/release.local.json
+
+# Video Call server settings with secrets (server/deploy/setup.sh)
+/server/deploy/.env

@@ -244,8 +244,8 @@ Chamadas de vídeo com convidados remotos, feitas do zero. O plano completo est�
 
 ## Servidor próprio e chave de acesso (2026-11-19)
 
-O obsMix é open source: cada operador roda o seu servidor de chamadas (o `server/` é o modelo; o
-repositório com instruções vem depois). Para ninguém usar o servidor de outro:
+O obsMix é open source: cada operador roda o seu servidor de chamadas (o `server/` é o modelo; instalação
+passo a passo em `server/README.md` e `server/deploy/`, com `setup.sh`). Para ninguém usar o servidor de outro:
 - `ACCESS_KEY` no servidor: só um obsMix que mande a mesma chave (cabeçalho `X-Access-Key`) abre salas
   (`/host/events`, `/host/send` → 401 sem ela). Sem `ACCESS_KEY` o servidor avisa ao iniciar que está
   aberto.

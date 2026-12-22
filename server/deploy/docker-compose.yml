@@ -1,0 +1,52 @@
+# obsMix Video Call: signaling + guest page (call) and the TURN relay (turn).
+# Settings in .env (never in git): see .env.example, or run ./setup.sh.
+services:
+  call:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: obsmix-call
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "8090"
+      HOST: "0.0.0.0"
+    ports:
+      - "127.0.0.1:${CALL_PORT:-3010}:8090" # nginx (HTTPS) in front
+    mem_limit: 256m
+
+  # TURN (coturn): relays a call only when a direct connection is not possible. Short-lived
+  # credentials made by `call` from TURN_SECRET (nobody can use it without an open room's link).
+  # Never relays to private / loopback addresses (the server's own services stay unreachable).
+  turn:
+    image: coturn/coturn:4.6.3
+    container_name: obsmix-turn
+    restart: unless-stopped
+    network_mode: host
+    mem_limit: 256m
+    command:
+      - --listening-port=3478
+      - --min-port=${TURN_MIN_PORT:-49160}
+      - --max-port=${TURN_MAX_PORT:-49200}
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET}
+      - --realm=${TURN_REALM:-obsmix-call}
+      - --external-ip=${TURN_EXTERNAL_IP}
+      - --fingerprint
+      - --no-cli
+      - --no-tls
+      - --no-dtls
+      - --no-multicast-peers  # (loopback peers are refused by default since coturn 4.6)
+      - --denied-peer-ip=0.0.0.0-0.255.255.255
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=100.64.0.0-100.127.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+      - --denied-peer-ip=169.254.0.0-169.254.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --user-quota=8
+      - --total-quota=64
+      - --max-bps=12000000
+      - --stale-nonce=600
+      - --log-file=stdout
+      - --simple-log

@@ -1,0 +1,21 @@
+# Local test only: obsMix and the guest are on private addresses here, so the relay must be
+# allowed to reach them. NEVER use this on a server reachable from the internet.
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+services:
+  turn:
+    command:
+      - --listening-port=3478
+      - --min-port=${TURN_MIN_PORT:-49160}
+      - --max-port=${TURN_MAX_PORT:-49200}
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET}
+      - --realm=${TURN_REALM:-obsmix-call}
+      - --external-ip=${TURN_EXTERNAL_IP}
+      - --fingerprint
+      - --no-cli
+      - --no-tls
+      - --no-dtls
+      - --allow-loopback-peers
+      - --log-file=stdout
+      - --simple-log
+      - --verbose
