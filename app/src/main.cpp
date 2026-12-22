@@ -193,9 +193,13 @@ int main(int argc, char *argv[])
 #endif
 	QApplication app(argc, argv);
 	app.installEventFilter(new NoToolTips(&app));
-	QApplication::setApplicationName(QStringLiteral("obsMix"));
+	// OBSMIX_PROFILE=<name>: settings, project, logs and plugin data of their own (obsMix-<name>), for demos and
+	// screenshots without the operator's outputs, keys or project.
+	const QString profile = qEnvironmentVariable("OBSMIX_PROFILE");
+	QApplication::setApplicationName(profile.isEmpty() ? QStringLiteral("obsMix") : QStringLiteral("obsMix-") + profile);
 	QApplication::setOrganizationName(QStringLiteral("obsMix"));
-	migrateOldSettings();
+	if (profile.isEmpty())
+		migrateOldSettings();
 	// The self-test finds buttons by their English text.
 	if (!QCoreApplication::arguments().contains(QStringLiteral("--selftest")))
 		Language::install(&app);

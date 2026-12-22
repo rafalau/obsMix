@@ -152,6 +152,9 @@ Estado e o que falta: `docs/31-linux.md`.
 - **Tela**: capturar só a janela do obsMix (achar pela janela cujo título começa com "obsMix 1." — o título mostra versão, formato e preset; a janela do mixer solto também é do processo) e clicar por coordenadas físicas (DPI 1,29 nesta máquina).
 - **Áudio sem ouvir**: gravar a saída Master num arquivo bruto (blocos `timestamp + amostras`) a partir de `AudioEngine::render` com um gancho temporário por variável de ambiente, e analisar com Python/numpy: continuidade dos timestamps, saltos amostra-a-amostra (estalos), silêncios. Foi assim que se achou e zerou os estalos (docs/07).
 - **Sequências de mídia**: gancho temporário em `main.cpp` (variável de ambiente) que executa ações com `QTimer` e loga tempo/estado do player. **Remover os ganchos antes de commitar.**
+- **Perfil à parte**: `OBSMIX_PROFILE=<nome>` usa configurações, projeto, logs e dados de plugin próprios
+  (`obsMix-<nome>` em AppData e no registro), sem as saídas, chaves e projeto do operador: demonstrações e prints
+  do site (`OBSMIX_PROFILE=site`).
 - Vídeos reais do usuário para teste: caminho na memória local (tem "Ã": converter com `qEnvironmentVariable(...).toUtf8()`, não `qgetenv`).
 
 ## Riscos ao vivo (estado em 2026-11-11, ver docs/09)
