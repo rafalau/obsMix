@@ -36,7 +36,7 @@ mkdir -p "$APP"
 for d in bin lib share obsmix-plugins; do
 	[[ -e "$PREFIX/$d" ]] && cp -a "$PREFIX/$d" "$APP/"
 done
-rm -f "$APP/bin/update-url.txt"
+rm -f "$APP/bin/update-url.txt" "$APP/bin/support.json"
 # Libraries built from source by linux-setup.sh.
 for lib in "$DEPS"/lib/libdatachannel.so*; do
 	[[ -e "$lib" ]] && cp -a "$lib" "$APP/lib/x86_64-linux-gnu/"
@@ -102,6 +102,15 @@ cp "$ROOT/app/resources/obsmix-logo.svg" "$APP/app/resources/"
 cp "$ROOT/app/controller/resources/controller-logo.svg" "$APP/app/controller/resources/"
 cp "$ROOT/CHANGELOG.md" "$APP/"
 [[ -n "$UPDATE_URL" ]] && printf '%s' "$UPDATE_URL" > "$APP/bin/update-url.txt"
+# Support obsMix (SupportWindow): PIX and PayPal from release.local.json (not in git), shown from the first start.
+if [[ -f "$ROOT/scripts/release.local.json" ]]; then
+	python3 - "$ROOT/scripts/release.local.json" "$APP/bin/support.json" << 'PY'
+import json, sys
+s = json.load(open(sys.argv[1], encoding="utf-8-sig")).get("support")
+if s:
+    json.dump({"pix": s.get("pix", ""), "paypal": s.get("paypal", "")}, open(sys.argv[2], "w", encoding="utf-8"))
+PY
+fi
 printf '%s\n%s\n' "$VERSION" "$BUILD" > "$APP/VERSION"
 
 mkdir -p "$OUT_DIR"

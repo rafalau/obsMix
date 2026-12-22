@@ -40,6 +40,16 @@ if ($AppExe) { Copy-Item $AppExe "$stage\bin\64bit\obsmix.exe" -Force }
 # 2c. The plugin interface it has: a plugin's installer (plugin-installer.iss) asks for the same number.
 $api = ([regex]'com\.obsmix\.Plugin/(\d+)').Match((Get-Content "$repo\app\src\PluginApi.hpp" -Raw)).Groups[1].Value
 [IO.File]::WriteAllText("$stage\bin\64bit\plugin-api.txt", $api)
+# 2d. Support obsMix (SupportWindow): the PIX code and the PayPal link from release.local.json (not in git), so the
+#     downloaded obsMix shows them from the first start, before it reads the manifest.
+$localFile = Join-Path $PSScriptRoot 'release.local.json'
+if (Test-Path $localFile) {
+	$support = (Get-Content $localFile -Raw -Encoding UTF8 | ConvertFrom-Json).support
+	if ($support) {
+		$json = [ordered]@{ pix = [string]$support.pix; paypal = [string]$support.paypal } | ConvertTo-Json
+		[IO.File]::WriteAllText("$stage\bin\64bit\support.json", $json, [Text.UTF8Encoding]::new($false))
+	}
+}
 # 2b. Where this copy looks for updates.
 if ($UpdateUrl) { [IO.File]::WriteAllText("$stage\bin\64bit\update-url.txt", $UpdateUrl) }
 

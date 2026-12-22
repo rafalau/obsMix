@@ -146,6 +146,9 @@ Pedido do usuário: versionar também no Linux, sempre igual ao Windows, com o i
   (`"support"`), o `linux-release.sh` mantém o que já está nele, e o obsMix guarda o que leu (`support/pix`,
   `support/paypal` nas configurações): mostra mesmo sem rede depois da primeira leitura. Manifesto sem `"support"`
   não apaga o que já estava.
+- O instalador também leva (`support.json` ao lado do `obsmix.exe`, escrito do `release.local.json` pelo
+  `windows-installer.ps1` e pelo `linux-package.sh`): o obsMix baixado mostra desde a primeira vez, sem rede. O que
+  o manifesto trouxer depois vale mais. Testado: sem configurações e sem `update-url.txt`, o item aparece no menu ?.
 - Trocar o PIX ou pôr o PayPal: editar o `release.local.json` e publicar (ou só reescrever o manifesto); vale para
   todos na próxima leitura (20 s depois de abrir, ou a cada 6 h), sem versão nova.
 - Testado (2026-12-22): a janela pelos dois caminhos, em português; o QR lido de volta da tela dá exatamente o código;

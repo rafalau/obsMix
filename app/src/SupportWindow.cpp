@@ -6,6 +6,11 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QHBoxLayout>
@@ -19,14 +24,28 @@
 
 namespace {
 
+// What the last manifest brought; before any (first start, no network) what the installer brought: support.json next
+// to obsmix.exe, written from release.local.json.
+QString supportValue(const QString &key)
+{
+	QSettings settings;
+	const QString saved = QStringLiteral("support/") + key;
+	if (settings.contains(saved))
+		return settings.value(saved).toString().trimmed();
+	QFile f(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("support.json")));
+	if (!f.open(QIODevice::ReadOnly)) // a few hundred bytes, read when the menu opens
+		return {};
+	return QJsonDocument::fromJson(f.readAll()).object().value(key).toString().trimmed();
+}
+
 QString pixCode()
 {
-	return QSettings().value(QStringLiteral("support/pix")).toString().trimmed();
+	return supportValue(QStringLiteral("pix"));
 }
 
 QString paypalLink()
 {
-	return QSettings().value(QStringLiteral("support/paypal")).toString().trimmed();
+	return supportValue(QStringLiteral("paypal"));
 }
 
 // The QR code, black on white with its quiet zone, `side` pixels square.
