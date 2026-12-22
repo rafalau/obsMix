@@ -1,0 +1,43 @@
+name: Bug report / Relatar um problema
+description: Something does not work as it should. / Algo não funciona como deveria.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: obsMix version / Versão do obsMix
+      description: "Settings › About, or the window title, e.g. 1.0 beta 18"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: System / Sistema
+      options: [Windows 11, Windows 10, Debian 13, Ubuntu, Fedora, Other Linux / Outro Linux]
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: Graphics card / Placa de vídeo
+      placeholder: NVIDIA RTX 3060, Intel UHD 630...
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened / O que aconteceu
+      description: What you did, what you expected and what happened instead. / O que você fez, o que esperava e o que aconteceu.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Como repetir
+      placeholder: "1. Add Input › Video\n2. ...\n3. ..."
+  - type: textarea
+    id: log
+    attributes:
+      label: Log / Registro
+      description: >-
+        Attach the latest file from %APPDATA%\obsMix\obsMix\logs (Windows) or ~/.local/share/obsMix/obsMix/logs (Linux).
+        Remove anything private (stream keys, addresses) first. /
+        Anexe o arquivo mais recente da pasta de logs. Tire antes o que for privado (chaves, endereços).

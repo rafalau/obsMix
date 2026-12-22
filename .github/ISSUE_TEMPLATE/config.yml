@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Manual / Manual
+    url: https://obsmix.com.br/manual.html
+    about: How every feature works, with screenshots. / Como cada recurso funciona, com prints.
+  - name: API reference / Referência da API
+    url: https://obsmix.com.br/api.html
+    about: Every control function, HTTP and TCP. / Todas as funções de controle, HTTP e TCP.

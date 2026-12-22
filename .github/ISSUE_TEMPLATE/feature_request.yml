@@ -1,0 +1,15 @@
+name: Feature request / Pedir um recurso
+description: An idea for obsMix. / Uma ideia para o obsMix.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you need to do on air? / O que você precisa fazer no ar?
+      description: Describe the situation in the show, not only the button you imagine. / Conte a situação no show, não só o botão que você imagina.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How would you like it to work? / Como você gostaria que funcionasse?
