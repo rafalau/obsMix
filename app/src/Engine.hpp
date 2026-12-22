@@ -5,6 +5,7 @@
 #include <QColor>
 #include <QElapsedTimer>
 #include <QHash>
+#include <QSize>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
@@ -1166,6 +1167,16 @@ private:
 	QTimer *markTimer = nullptr;
 	// Clock and countdown fields of titles: their text is worked out 4 times a second.
 	QTimer *titleTimeTimer = nullptr;
+	// Each video decoded at the size it is shown (EngineDecodeSize.cpp): checked on every switch and twice a second.
+	void updateDecodeSizes();
+
+public:
+	QSize decodeSize(obs_source_t *source) const { return decodeSizes.value(source); } // 0x0: its own size (selftest)
+
+private:
+	QTimer *decodeSizeTimer = nullptr;
+	QHash<obs_source_t *, QSize> decodeSizes; // what each player was told (0x0 = its own size)
+	QHash<obs_source_t *, qint64> decodeShrinkSince; // a smaller size waiting to have held for 2 s
 	void tickTitleTimes();
 	QString timeValue(const Input *input, const QString &field, const TitleBinding &binding) const;
 	struct CountdownState {

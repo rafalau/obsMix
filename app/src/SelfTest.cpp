@@ -317,6 +317,12 @@ void SelfTest::start()
 		next();
 		return;
 	}
+	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("decodesize")) {
+		addDecodeSizeChecks();
+		add(0, [this] { finish(); });
+		next();
+		return;
+	}
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("wipe")) {
 		addWipeChecks();
 		addLayoutChecks();
@@ -837,6 +843,7 @@ void SelfTest::start()
 	addListEmptyChecks();
 	addVideoEndRestartChecks();
 	addWipeChecks();
+	addDecodeSizeChecks();
 	addListSyncChecks();
 	addAssetReloadChecks();
 	addCaptionChecks();

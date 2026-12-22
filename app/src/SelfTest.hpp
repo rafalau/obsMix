@@ -127,6 +127,7 @@ private:
 	void addListEmptyChecks();       // SelfTestAssets.cpp
 	void addVideoEndRestartChecks(); // SelfTestAssets.cpp
 	void addWipeChecks();            // SelfTestWipe.cpp (docs/45)
+	void addDecodeSizeChecks();      // SelfTestDecodeSize.cpp
 	void addListSyncChecks();        // SelfTestListSync.cpp (docs/07)
 	void addAssetReloadChecks();     // SelfTestAssets.cpp (docs/17)
 	void addCaptionChecks();          // SelfTestCaption.cpp

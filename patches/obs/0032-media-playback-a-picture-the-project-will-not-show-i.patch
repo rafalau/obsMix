@@ -1,0 +1,142 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Sun, 20 Dec 2026 16:19:20 -0300
+Subject: [PATCH] media-playback: a picture the project will not show is not
+ copied from the GPU
+
+With more pictures than the project shows (a 60p file in a 30p project), one that
+comes less than an output frame after the last one shown was copied from the GPU,
+uploaded and never seen. It is now dropped right after decoding, before the copy.
+Never the first after a seek / flush, never in the frames a seek drops on its way
+to the target, never with full_decode; OBSMIX_DECODE_ALL turns it off.
+
+Measured on the TriCaster (GTX 1060, 12 files 1080p59.94 playing, project 29.97):
+late frames 495 -> 11 a minute, decoder busy 49 -> 70 %.
+---
+ shared/media-playback/media-playback/decode.c | 70 +++++++++++++++----
+ shared/media-playback/media-playback/decode.h |  6 ++
+ 2 files changed, 64 insertions(+), 12 deletions(-)
+
+diff --git a/shared/media-playback/media-playback/decode.c b/shared/media-playback/media-playback/decode.c
+index 18d0c18bb..6f532c224 100644
+--- a/shared/media-playback/media-playback/decode.c
++++ b/shared/media-playback/media-playback/decode.c
+@@ -357,24 +357,54 @@ static int decode_packet(struct mp_decode *d, int *got_frame)
+ 			return ret;
+ 		}
+ 
+-		av_frame_unref(d->sw_frame);
+-
+-		const uint64_t copy_start = os_gettime_ns();
+-		int err = av_hwframe_transfer_data(d->sw_frame, d->hw_frame, 0);
+-		d->m->spent_copy += os_gettime_ns() - copy_start;
+-		if (err == 0) {
+-			err = av_frame_copy_props(d->sw_frame, d->hw_frame);
+-		}
+-		if (err) {
+-			ret = 0;
+-			*got_frame = false;
+-		}
++		/* obsMix: copied in mp_decode_next once it is known to be shown (copy_pending_frame) */
++		d->pending_copy = true;
+ 	}
+ 
+ 	d->frame = d->sw_frame;
+ 	return ret;
+ }
+ 
++/* obsMix: the GPU picture to memory, for the picture that will be shown */
++static bool copy_pending_frame(struct mp_decode *d)
++{
++	if (!d->pending_copy)
++		return true;
++	d->pending_copy = false;
++	av_frame_unref(d->sw_frame);
++	const uint64_t copy_start = os_gettime_ns();
++	int err = av_hwframe_transfer_data(d->sw_frame, d->hw_frame, 0);
++	d->m->spent_copy += os_gettime_ns() - copy_start;
++	if (err == 0)
++		err = av_frame_copy_props(d->sw_frame, d->hw_frame);
++	return err == 0;
++}
++
++/* obsMix: more pictures than the project shows (a 60p file in a 30p project): one that comes less than an output
++ * frame after the last one shown would never be seen, so it is dropped here, before its copy and upload. Never
++ * the first after a seek / flush, never while the whole file is decoded (full_decode), and not with
++ * OBSMIX_DECODE_ALL set. Times are the file's, scaled by the speed (a 30p file at 200 % is 60 pictures a second). */
++static bool skip_unseen_frame(struct mp_decode *d)
++{
++	static int decode_all = -1;
++	if (decode_all < 0)
++		decode_all = getenv("OBSMIX_DECODE_ALL") ? 1 : 0;
++	if (d->audio || d->m->full_decode || decode_all)
++		return false;
++	/* a seek decodes from a key picture and drops the pictures before its target (media.c, skip_until_ns): those
++	 * are let through untouched, so the picture at the target is never mistaken for an unseen one */
++	if (d->m->skip_until_ns && d->frame_pts + d->last_duration <= d->m->skip_until_ns)
++		return false;
++	video_t *video = obs_get_video();
++	const int64_t interval = video ? (int64_t)video_output_get_frame_time(video) : 0;
++	if (interval > 0 && d->shown_valid && d->frame_pts >= d->shown_pts &&
++	    d->frame_pts - d->shown_pts < interval * 9 / 10)
++		return true;
++	d->shown_valid = true;
++	d->shown_pts = d->frame_pts;
++	return false;
++}
++
+ bool mp_decode_next(struct mp_decode *d)
+ {
+ 	bool eof = d->m->eof;
+@@ -386,6 +416,7 @@ bool mp_decode_next(struct mp_decode *d)
+ 	if (!eof && !d->packets.size)
+ 		return true;
+ 
++again:
+ 	while (!d->frame_ready) {
+ 		if (!d->packet_pending) {
+ 			if (!d->packets.size) {
+@@ -460,6 +491,19 @@ bool mp_decode_next(struct mp_decode *d)
+ 
+ 		d->last_duration = duration;
+ 		d->next_pts = d->frame_pts + duration;
++
++		/* obsMix: a picture the project will not show is dropped before its copy; the next one is decoded */
++		if (skip_unseen_frame(d)) {
++			d->pending_copy = false;
++			d->frame_ready = false;
++			if (!d->eof && (d->packets.size || d->packet_pending || eof))
++				goto again;
++			return true;
++		}
++		if (!copy_pending_frame(d)) {
++			d->frame_ready = false;
++			return true;
++		}
+ 	}
+ 
+ 	return true;
+@@ -473,4 +517,6 @@ void mp_decode_flush(struct mp_decode *d)
+ 	d->frame_pts = 0;
+ 	d->frame_ready = false;
+ 	d->next_pts = 0;
++	d->pending_copy = false;
++	d->shown_valid = false; /* the first picture after a seek is always shown */
+ }
+diff --git a/shared/media-playback/media-playback/decode.h b/shared/media-playback/media-playback/decode.h
+index afc69afde..f15d96c25 100644
+--- a/shared/media-playback/media-playback/decode.h
++++ b/shared/media-playback/media-playback/decode.h
+@@ -60,6 +60,12 @@ struct mp_decode {
+ 	bool frame_ready;
+ 	bool eof;
+ 	bool hw;
++	/* obsMix: a picture decoded on the GPU is copied to memory only once it is known to be shown (pending_copy);
++	 * one that falls in the same output frame as the last one shown is dropped before any copy (more pictures than
++	 * the project shows: a 60p file in a 30p project) */
++	bool pending_copy;
++	bool shown_valid;
++	int64_t shown_pts;
+ 	uint16_t max_luminance;
+ 
+ 	AVPacket *orig_pkt;

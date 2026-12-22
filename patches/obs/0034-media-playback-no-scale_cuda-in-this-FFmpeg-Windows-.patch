@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Tue, 22 Dec 2026 11:10:06 -0300
+Subject: [PATCH] media-playback: no scale_cuda in this FFmpeg (Windows) is
+ said once, not for every file
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ shared/media-playback/media-playback/decode.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/shared/media-playback/media-playback/decode.c b/shared/media-playback/media-playback/decode.c
+index 4f0bdc028..e9071752f 100644
+--- a/shared/media-playback/media-playback/decode.c
++++ b/shared/media-playback/media-playback/decode.c
+@@ -453,6 +453,14 @@ static bool copy_scaled_frame(struct mp_decode *d)
+ 	int w, h;
+ 	if (d->scale_failed || d->hw_frame->format != AV_PIX_FMT_CUDA || !scaled_size(d, &w, &h))
+ 		return false;
++	/* FFmpeg built without it (Windows): said once, every picture copied at its own size */
++	static volatile bool told_missing = false;
++	if (!avfilter_get_by_name("scale_cuda")) {
++		d->scale_failed = true;
++		if (!os_atomic_set_bool(&told_missing, true))
++			blog(LOG_INFO, "MP: this FFmpeg has no scale_cuda: videos shown small are copied at their own size");
++		return false;
++	}
+ 	if (!make_scaler(d, w, h)) {
+ 		blog(LOG_WARNING, "MP: no GPU scaler (scale_cuda) for '%s': pictures copied at their own size", d->m->path);
+ 		d->scale_failed = true;

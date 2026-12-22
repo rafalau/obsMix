@@ -157,6 +157,12 @@ Engine::Engine(QObject *parent) : QObject(parent)
 	titleTimeTimer = new QTimer(this);
 	connect(titleTimeTimer, &QTimer::timeout, this, &Engine::tickTitleTimes);
 	titleTimeTimer->start(250);
+	// Videos decoded at the size they are shown (EngineDecodeSize.cpp): on every switch, and twice a second for the
+	// rest (layers, positions, outputs changed).
+	decodeSizeTimer = new QTimer(this);
+	connect(decodeSizeTimer, &QTimer::timeout, this, &Engine::updateDecodeSizes);
+	decodeSizeTimer->start(500);
+	connect(this, &Engine::stateChanged, this, &Engine::updateDecodeSizes);
 	// NDI cameras show tally: red when on air, green when in Preview.
 	connect(this, &Engine::stateChanged, this, &Engine::updateTally);
 	// Outputs showing Preview / an input, and the MultiView, follow the switcher.

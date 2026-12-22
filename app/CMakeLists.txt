@@ -105,6 +105,7 @@ target_sources(
     src/EngineSpeed.cpp
     src/EngineTransitions.cpp
     src/EngineOutputs.cpp
+    src/EngineDecodeSize.cpp
     src/EngineClip.cpp
     src/EngineStreamHealth.cpp
     src/EngineExternal.cpp
@@ -132,6 +133,7 @@ target_sources(
     src/WipeDeckWindow.cpp
     src/WipeDeckWindow.hpp
     src/SelfTestWipe.cpp
+    src/SelfTestDecodeSize.cpp
     src/SelfTestListSync.cpp
     src/AssetsWindow.cpp
     src/AssetsWindow.hpp

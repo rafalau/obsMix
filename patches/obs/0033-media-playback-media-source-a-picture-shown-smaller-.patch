@@ -1,0 +1,326 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rafalau <rafa.lau@me.com>
+Date: Sun, 20 Dec 2026 17:25:21 -0300
+Subject: [PATCH] media-playback, media source: a picture shown smaller than it
+ is is made that small on the GPU before its copy
+
+obsMix tells each media source the largest size its picture is shown at (proc
+obsmix_set_max_size, applied to the open and the next file in the video tick).
+A picture decoded on the GPU (CUDA) is scaled there with scale_cuda to that size
+before it is copied to memory, so a video shown in a quarter of the screen no
+longer crosses the bus twice at 1920x1080. Not for cached files; a failing
+scaler falls back to the full copy. OBSMIX_TEST_MAX_SIZE=WxH caps every file
+(measurements).
+
+Measured on the TriCaster (GTX 1060): 8 videos 1080p59.94 in a Wipe Deck on air,
+render time 31 -> 20 ms.
+---
+ plugins/obs-ffmpeg/obs-ffmpeg-source.c        |  19 +++
+ shared/media-playback/CMakeLists.txt          |   5 +-
+ shared/media-playback/media-playback/decode.c | 113 ++++++++++++++++++
+ shared/media-playback/media-playback/decode.h |   6 +
+ .../media-playback/media-playback.c           |   9 ++
+ .../media-playback/media-playback.h           |   3 +
+ shared/media-playback/media-playback/media.h  |   3 +
+ 7 files changed, 156 insertions(+), 2 deletions(-)
+
+diff --git a/plugins/obs-ffmpeg/obs-ffmpeg-source.c b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+index 16ddeda2f..af92db8d1 100644
+--- a/plugins/obs-ffmpeg/obs-ffmpeg-source.c
++++ b/plugins/obs-ffmpeg/obs-ffmpeg-source.c
+@@ -142,6 +142,9 @@ static struct media_slot *new_slot(struct ffmpeg_source *s)
+ 
+ struct ffmpeg_source {
+ 	media_playback_t *media;
++	/* obsMix: the largest size its picture is shown at (0 = its own), set by obsMix (proc obsmix_set_max_size) */
++	int max_width, max_height;
++	volatile bool max_size_changed;
+ 	struct media_slot *media_slot; /* obsMix: the slot of `media` when it was a next file */
+ 	bool destroy_media;
+ 
+@@ -552,6 +555,7 @@ static void open_next_media(struct ffmpeg_source *s, const char *path, int64_t s
+ 		.full_decode = s->full_decode,
+ 	};
+ 	s->next_media = media_playback_create(&info);
++	media_playback_set_max_size(s->next_media, s->max_width, s->max_height);
+ 	if (!s->next_media) {
+ 		free_slot(s->next_slot);
+ 		s->next_slot = NULL;
+@@ -592,6 +596,7 @@ static void ffmpeg_source_open(struct ffmpeg_source *s)
+ 		};
+ 
+ 		s->media = media_playback_create(&info);
++		media_playback_set_max_size(s->media, s->max_width, s->max_height);
+ 		if (s->media)
+ 			s->media_slot = slot;
+ 		else
+@@ -660,6 +665,10 @@ static void ffmpeg_source_tick(void *data, float seconds)
+ 	UNUSED_PARAMETER(seconds);
+ 
+ 	struct ffmpeg_source *s = data;
++	if (os_atomic_set_bool(&s->max_size_changed, false)) { /* obsMix: obsmix_set_max_size */
++		media_playback_set_max_size(s->media, s->max_width, s->max_height);
++		media_playback_set_max_size(s->next_media, s->max_width, s->max_height);
++	}
+ 	if (s->destroy_media) {
+ 		retire_main_media(s); /* obsMix: closed on the reaper, not in the video tick */
+ 
+@@ -885,6 +894,15 @@ static void preload_first_frame_proc(void *data, calldata_t *cd)
+ 	UNUSED_PARAMETER(cd);
+ }
+ 
++/* obsMix: the size its picture is shown at, for the file open now and the next one */
++static void set_max_size_proc(void *data, calldata_t *cd)
++{
++	struct ffmpeg_source *s = data;
++	s->max_width = (int)calldata_int(cd, "width");
++	s->max_height = (int)calldata_int(cd, "height");
++	os_atomic_set_bool(&s->max_size_changed, true); /* given to the players in the video tick, where they change */
++}
++
+ static void get_duration(void *data, calldata_t *cd)
+ {
+ 	struct ffmpeg_source *s = data;
+@@ -987,6 +1005,7 @@ static void *ffmpeg_source_create(obs_data_t *settings, obs_source_t *source)
+ 	proc_handler_add(ph, "void restart()", restart_proc, s);
+ 	proc_handler_add(ph, "void preload_first_frame()", preload_first_frame_proc, s);
+ 	proc_handler_add(ph, "void get_duration(out int duration)", get_duration, s);
++	proc_handler_add(ph, "void obsmix_set_max_size(in int width, in int height)", set_max_size_proc, s);
+ 	proc_handler_add(ph, "void get_nb_frames(out int num_frames)", get_nb_frames, s);
+ 
+ 	ffmpeg_source_update(s, settings);
+diff --git a/shared/media-playback/CMakeLists.txt b/shared/media-playback/CMakeLists.txt
+index 1d460765d..e3c17514a 100644
+--- a/shared/media-playback/CMakeLists.txt
++++ b/shared/media-playback/CMakeLists.txt
+@@ -1,6 +1,6 @@
+ cmake_minimum_required(VERSION 3.28...3.30)
+ 
+-find_package(FFmpeg REQUIRED avcodec avdevice avutil avformat)
++find_package(FFmpeg REQUIRED avcodec avdevice avutil avformat avfilter)
+ 
+ add_library(media-playback INTERFACE)
+ add_library(OBS::media-playback ALIAS media-playback)
+@@ -23,4 +23,5 @@ target_sources(
+ 
+ target_include_directories(media-playback INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
+ 
+-target_link_libraries(media-playback INTERFACE FFmpeg::avcodec FFmpeg::avdevice FFmpeg::avutil FFmpeg::avformat)
++target_link_libraries(media-playback INTERFACE FFmpeg::avcodec FFmpeg::avdevice FFmpeg::avutil FFmpeg::avformat
++                                                      FFmpeg::avfilter)
+diff --git a/shared/media-playback/media-playback/decode.c b/shared/media-playback/media-playback/decode.c
+index 6f532c224..4f0bdc028 100644
+--- a/shared/media-playback/media-playback/decode.c
++++ b/shared/media-playback/media-playback/decode.c
+@@ -19,6 +19,10 @@
+ #include "media-playback.h"
+ #include "media.h"
+ #include <libavutil/mastering_display_metadata.h>
++#include <libavfilter/avfilter.h>
++#include <libavfilter/buffersrc.h>
++#include <libavfilter/buffersink.h>
++#include <util/platform.h>
+ #include <libavutil/cpu.h>
+ #include <libavutil/display.h>
+ #include <math.h>
+@@ -280,6 +284,8 @@ void mp_decode_free(struct mp_decode *d)
+ 		av_frame_unref(d->hw_frame);
+ 		av_free(d->hw_frame);
+ 	}
++	avfilter_graph_free(&d->scale_graph); /* obsMix: the GPU scaler */
++	av_frame_free(&d->scaled_frame);
+ 
+ 	if (d->decoder)
+ 		avcodec_free_context(&d->decoder);
+@@ -365,12 +371,119 @@ static int decode_packet(struct mp_decode *d, int *got_frame)
+ 	return ret;
+ }
+ 
++static void free_scaler(struct mp_decode *d)
++{
++	avfilter_graph_free(&d->scale_graph);
++	d->scale_src = d->scale_sink = NULL;
++	d->scale_in_w = d->scale_in_h = d->scale_out_w = d->scale_out_h = 0;
++}
++
++/* obsMix: the size a picture is made on the GPU before its copy: the largest it is shown at, kept to its shape, even
++ * numbers; 0 when it is shown at its own size (or nearly) */
++static bool scaled_size(struct mp_decode *d, int *w, int *h)
++{
++	long mw = os_atomic_load_long(&d->m->max_width), mh = os_atomic_load_long(&d->m->max_height);
++	static int test = -1; /* OBSMIX_TEST_MAX_SIZE=WxH: every file at most that size (measurements) */
++	static long tw, th;
++	if (test < 0) {
++		const char *v = getenv("OBSMIX_TEST_MAX_SIZE");
++		test = v && sscanf(v, "%ldx%ld", &tw, &th) == 2 ? 1 : 0;
++	}
++	if (test) {
++		mw = tw;
++		mh = th;
++	}
++	const int fw = d->hw_frame->width, fh = d->hw_frame->height;
++	if (mw <= 0 || mh <= 0 || fw <= 0 || fh <= 0)
++		return false;
++	double s = (double)mw / fw;
++	if ((double)mh / fh > s)
++		s = (double)mh / fh;
++	if (s >= 0.9) /* nearly its own size: not worth it */
++		return false;
++	*w = ((int)(fw * s + 1.5)) & ~1;
++	*h = ((int)(fh * s + 1.5)) & ~1;
++	return *w >= 16 && *h >= 16;
++}
++
++static bool make_scaler(struct mp_decode *d, int w, int h)
++{
++	const AVFrame *f = d->hw_frame;
++	if (d->scale_graph && d->scale_in_w == f->width && d->scale_in_h == f->height && d->scale_out_w == w &&
++	    d->scale_out_h == h)
++		return true;
++	free_scaler(d);
++	d->scale_graph = avfilter_graph_alloc();
++	if (!d->scale_graph)
++		return false;
++	char args[256];
++	snprintf(args, sizeof(args), "video_size=%dx%d:pix_fmt=%d:time_base=1/1000000:pixel_aspect=1/1", f->width,
++		 f->height, f->format);
++	char scale_args[64];
++	snprintf(scale_args, sizeof(scale_args), "w=%d:h=%d", w, h);
++	AVFilterContext *scale = NULL;
++	AVBufferSrcParameters *par = av_buffersrc_parameters_alloc();
++	bool ok = par &&
++		  avfilter_graph_create_filter(&d->scale_src, avfilter_get_by_name("buffer"), "in", args, NULL,
++					       d->scale_graph) >= 0 &&
++		  avfilter_graph_create_filter(&scale, avfilter_get_by_name("scale_cuda"), "scale", scale_args, NULL,
++					       d->scale_graph) >= 0 &&
++		  avfilter_graph_create_filter(&d->scale_sink, avfilter_get_by_name("buffersink"), "out", NULL, NULL,
++					       d->scale_graph) >= 0;
++	if (ok) {
++		par->hw_frames_ctx = f->hw_frames_ctx;
++		ok = av_buffersrc_parameters_set(d->scale_src, par) >= 0 && avfilter_link(d->scale_src, 0, scale, 0) >= 0 &&
++		     avfilter_link(scale, 0, d->scale_sink, 0) >= 0 && avfilter_graph_config(d->scale_graph, NULL) >= 0;
++	}
++	av_free(par);
++	if (!ok) {
++		free_scaler(d);
++		return false;
++	}
++	d->scale_in_w = f->width;
++	d->scale_in_h = f->height;
++	d->scale_out_w = w;
++	d->scale_out_h = h;
++	return true;
++}
++
++/* obsMix: the picture made smaller on the GPU (scale_cuda), then copied; false: copy it at its own size */
++static bool copy_scaled_frame(struct mp_decode *d)
++{
++	int w, h;
++	if (d->scale_failed || d->hw_frame->format != AV_PIX_FMT_CUDA || !scaled_size(d, &w, &h))
++		return false;
++	if (!make_scaler(d, w, h)) {
++		blog(LOG_WARNING, "MP: no GPU scaler (scale_cuda) for '%s': pictures copied at their own size", d->m->path);
++		d->scale_failed = true;
++		return false;
++	}
++	if (!d->scaled_frame && !(d->scaled_frame = av_frame_alloc()))
++		return false;
++	if (av_buffersrc_add_frame_flags(d->scale_src, d->hw_frame, AV_BUFFERSRC_FLAG_KEEP_REF) < 0 ||
++	    av_buffersink_get_frame(d->scale_sink, d->scaled_frame) < 0) {
++		free_scaler(d);
++		return false;
++	}
++	av_frame_unref(d->sw_frame);
++	int err = av_hwframe_transfer_data(d->sw_frame, d->scaled_frame, 0);
++	if (err == 0)
++		err = av_frame_copy_props(d->sw_frame, d->hw_frame);
++	av_frame_unref(d->scaled_frame);
++	return err == 0;
++}
++
+ /* obsMix: the GPU picture to memory, for the picture that will be shown */
+ static bool copy_pending_frame(struct mp_decode *d)
+ {
+ 	if (!d->pending_copy)
+ 		return true;
+ 	d->pending_copy = false;
++	const uint64_t scaled_start = os_gettime_ns();
++	if (copy_scaled_frame(d)) {
++		d->m->spent_copy += os_gettime_ns() - scaled_start;
++		return true;
++	}
+ 	av_frame_unref(d->sw_frame);
+ 	const uint64_t copy_start = os_gettime_ns();
+ 	int err = av_hwframe_transfer_data(d->sw_frame, d->hw_frame, 0);
+diff --git a/shared/media-playback/media-playback/decode.h b/shared/media-playback/media-playback/decode.h
+index f15d96c25..212c18101 100644
+--- a/shared/media-playback/media-playback/decode.h
++++ b/shared/media-playback/media-playback/decode.h
+@@ -66,6 +66,12 @@ struct mp_decode {
+ 	bool pending_copy;
+ 	bool shown_valid;
+ 	int64_t shown_pts;
++	/* obsMix: the GPU scaler (scale_cuda) for a picture shown smaller than it is (mp_media max_width / height) */
++	struct AVFilterGraph *scale_graph;
++	struct AVFilterContext *scale_src, *scale_sink;
++	int scale_in_w, scale_in_h, scale_out_w, scale_out_h;
++	struct AVFrame *scaled_frame;
++	bool scale_failed;
+ 	uint16_t max_luminance;
+ 
+ 	AVPacket *orig_pkt;
+diff --git a/shared/media-playback/media-playback/media-playback.c b/shared/media-playback/media-playback/media-playback.c
+index 58d927e20..a3316b04b 100644
+--- a/shared/media-playback/media-playback/media-playback.c
++++ b/shared/media-playback/media-playback/media-playback.c
+@@ -17,6 +17,7 @@
+ #include "media-playback.h"
+ #include "media.h"
+ #include "cache.h"
++#include <util/threading.h>
+ 
+ struct media_playback {
+ 	bool is_cached;
+@@ -114,6 +115,14 @@ void media_playback_set_is_linear_alpha(media_playback_t *mp, bool is_linear_alp
+ 		mp->media.is_linear_alpha = is_linear_alpha;
+ }
+ 
++void media_playback_set_max_size(media_playback_t *mp, int width, int height)
++{
++	if (!mp || mp->is_cached)
++		return;
++	os_atomic_set_long(&mp->media.max_width, width);
++	os_atomic_set_long(&mp->media.max_height, height);
++}
++
+ void media_playback_preload_frame(media_playback_t *mp)
+ {
+ 	if (!mp)
+diff --git a/shared/media-playback/media-playback/media-playback.h b/shared/media-playback/media-playback/media-playback.h
+index 8971b5664..5a18429b1 100644
+--- a/shared/media-playback/media-playback/media-playback.h
++++ b/shared/media-playback/media-playback/media-playback.h
+@@ -58,6 +58,9 @@ extern void media_playback_play_paused(media_playback_t *mp, bool looping);
+ extern void media_playback_stop(media_playback_t *mp);
+ extern void media_playback_set_looping(media_playback_t *mp, bool looping);
+ extern void media_playback_set_is_linear_alpha(media_playback_t *mp, bool is_linear_alpha);
++/* obsMix: the largest size the picture is shown at (0, 0 = its own size): a picture decoded on the GPU is made that
++ * small there before its copy. Not for a cached (fully decoded) file. Any thread. */
++extern void media_playback_set_max_size(media_playback_t *mp, int width, int height);
+ extern void media_playback_preload_frame(media_playback_t *mp);
+ extern int64_t media_playback_get_current_time(media_playback_t *mp);
+ extern void media_playback_seek(media_playback_t *mp, int64_t pos);
+diff --git a/shared/media-playback/media-playback/media.h b/shared/media-playback/media-playback/media.h
+index cdda42d0e..9bc449b51 100644
+--- a/shared/media-playback/media-playback/media.h
++++ b/shared/media-playback/media-playback/media.h
+@@ -115,6 +115,9 @@ struct mp_media {
+ 	/* obsMix: after a seek, frames that end before this time (ns) are decoded and dropped, so a
+ 	 * seek lands on the requested frame instead of the keyframe before it; 0 = off */
+ 	int64_t skip_until_ns;
++	/* obsMix: the largest size the picture is shown at (0 = its own): a picture decoded on the GPU is made that
++	 * small there before it is copied (decode.c), so less goes through the bus and up to the GPU again */
++	volatile long max_width, max_height;
+ 	/* obsMix: the next unpause starts the timestamps at direct_start_ns, system clock (mp_media_play_at) */
+ 	bool direct_ts;
+ 	int64_t direct_start_ns;

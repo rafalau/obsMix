@@ -565,3 +565,26 @@ Pedido: uma List feita de uma pasta recebe sozinha os vídeos que chegam nela; e
 - Teste: `OBSMIX_SELFTEST_ONLY=listsync` (também no completo): com a List no ar, cópia entra no fim e o vídeo segue;
   arquivo sendo escrito só entra inteiro; tirado à mão não volta; apagado sai; Sync desligado não recebe; o Wipe Deck
   mostra o novo.
+
+## Muitos vídeos no ar: quadro que não aparece e vídeo visto pequeno (2026-12-22)
+
+Vindo do obsMix do TriCaster (GTX 1060), onde um Wipe Deck de 8 vídeos 1080p59,94 num projeto 29,97 levava o render
+a 31–33 ms e os players a atrasar: cada quadro decodificado na placa era copiado para a memória e subia de novo.
+
+- **Patch 0032** (media-playback): o quadro que chega menos de um quadro do projeto depois do último mostrado é
+  descartado logo depois de decodificado, antes da cópia. Num projeto de 30, um vídeo 60p copia 1 de cada 2; num de 60,
+  todos. Nunca o áudio, o primeiro depois de um seek nem os quadros do seek. `OBSMIX_DECODE_ALL=1` desliga.
+- **Patch 0033 + `EngineDecodeSize.cpp`**: o obsMix calcula o maior tamanho em que cada vídeo (Video, List, layers,
+  Assets) aparece no que pode estar no ar (Program, Preview, overlays, Outputs de input), com zoom e crop, e diz ao
+  player (`obsmix_set_max_size`, a cada troca e a cada 0,5 s; para diminuir espera 2 s). Abaixo de 90 % do canvas o
+  quadro é reduzido **na GPU** (`scale_cuda`) antes da cópia. Fora do ar, tamanho original. No TriCaster: render
+  31 → 20 ms, atrasos ~495 → ~2 por minuto.
+- **Windows**: o FFmpeg daqui não tem `scale_cuda` (e o `scale_d3d11` dele falha ao criar a textura de saída nesta
+  placa), então a redução não acontece: o log diz uma vez "this FFmpeg has no scale_cuda" (patch 0034) e o vídeo é
+  copiado inteiro, como antes. O patch 0032 vale. No Linux com NVIDIA as duas valem.
+- Medido aqui (RTX 5070 notebook), 8 vídeos 1080p59,94 no Wipe no ar, 20 s: render 3,4–4,2 ms, 0 de 600 quadros
+  perdidos, CPU 4–7 %, igual com e sem o 0032: esta máquina não precisa; o ganho é em máquina fraca.
+- Selftest "videos vistos pequenos: cada um decodificado no tamanho da janela" (`OBSMIX_SELFTEST_ONLY=decodesize`):
+  os 8 recebem o tamanho da janela (464x272) e tocam; imprime render, quadros perdidos e CPU.
+- Para ter a redução no Windows: um redutor próprio em CUDA (kernel PTX carregado pelo driver, sem o CUDA Toolkit
+  na máquina do usuário) ou um Video Processor do D3D11. Não feito.
