@@ -5,7 +5,10 @@
 #include "Engine.hpp"
 
 #include "DataSource.hpp"
+#include "Stinger.hpp"
 #include "TitleSource.hpp"
+
+#include <QTimer>
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -100,7 +103,7 @@ QString Engine::bindingValue(const Input *input, const QString &field, const Tit
 		for (int c = 0; c < table.columns.size() && column < 0; c++)
 			if (table.columns[c].compare(base, Qt::CaseInsensitive) == 0)
 				column = c;
-		if (column < 0) {
+		if (column < 0 && input) {
 			const QVector<Title::Field> fields = TitleSource::fields(input->source);
 			for (int i = 0; i < fields.size(); i++)
 				if (fields[i].name == field)
@@ -108,6 +111,9 @@ QString Engine::bindingValue(const Input *input, const QString &field, const Tit
 		}
 	} else {
 		column = int(table.columns.indexOf(binding.column));
+	}
+	if (column < 0 && !input && !table.columns.isEmpty()) {
+		column = 0; // a stinger's picture (no title input to ask): the first column
 	}
 	const int row = binding.row >= 0 ? binding.row : source->selectedRow();
 	const QString value = table.value(row, column);
@@ -130,5 +136,61 @@ void Engine::applyDataSource(DataSource *source)
 				values.insert(it.key(), bindingValue(input, it.key(), it.value()));
 		if (!values.isEmpty())
 			setTitleValues(input, values); // sends only what changed
+	}
+	refreshStingerData();
+}
+
+// A stinger's title pictures tied to a data source: what they show now.
+StingerSettings Engine::resolvedStingerSettings(const StingerSettings &settings) const
+{
+	StingerSettings result = settings;
+	for (auto it = settings.bindings.cbegin(); it != settings.bindings.cend(); ++it) {
+		const QJsonObject &json = it.value();
+		TitleBinding binding;
+		binding.source = json["source"].toString();
+		binding.table = json["table"].toString();
+		binding.column = json["column"].toString(QStringLiteral("Auto"));
+		binding.format = json["format"].toString(QStringLiteral("{0}"));
+		binding.row = json["row"].toInt(-1);
+		if (binding.linked()) {
+			result.values[it.key()] = bindingValue(nullptr, it.key(), binding);
+		}
+	}
+	return result;
+}
+
+// The stingers made from titles follow their data sources, also while they run (not from the start again).
+void Engine::refreshStingerData()
+{
+	bool retry = false;
+	auto apply = [&](obs_source_t *media, const StingerSettings &settings) {
+		if (media && !settings.bindings.isEmpty() &&
+		    !Stinger::setTitleValues(media, resolvedStingerSettings(settings).values)) {
+			retry = true;
+		}
+	};
+	for (const TransitionSlot &slot : transitionSlots) {
+		const int n = TransitionEffects::stingerIndex(slot.typeId);
+		if (n >= 0) {
+			apply(slot.transition, stingerBanks[size_t(n)]);
+		}
+	}
+	for (const auto &[name, transition] : effectTransitions) {
+		const int n = TransitionEffects::stingerIndex(name);
+		if (n >= 0) {
+			apply(transition, stingerBanks[size_t(n)]);
+		}
+	}
+	for (const auto &input : inputList) {
+		if (input->type == InputType::List) {
+			apply(input->listStingerMedia, input->listStinger);
+		}
+	}
+	if (retry && !stingerDataRetryPending) {
+		stingerDataRetryPending = true;
+		QTimer::singleShot(100, this, [this] {
+			stingerDataRetryPending = false;
+			refreshStingerData();
+		});
 	}
 }

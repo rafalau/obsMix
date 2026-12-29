@@ -274,8 +274,9 @@ bool Engine::changeInputFile(Input *input, const QString &path)
 	}
 	obs_source_update(input->source, settings);
 	// An input still named after its file follows the new file.
-	if (input->name == QFileInfo(oldFile).fileName())
+	if (!input->customName && input->name == QFileInfo(oldFile).fileName()) {
 		input->name = QFileInfo(path).fileName();
+	}
 	updateCaption(input);
 	emit stateChanged();
 	return true;
@@ -296,8 +297,10 @@ void Engine::setInputColour(Input *input, const QColor &colour)
 void Engine::renameInput(Input *input, const QString &name)
 {
 	const QString clean = name.trimmed();
-	if (!input || clean.isEmpty() || clean == input->name)
+	if (!input || clean.isEmpty()) {
 		return;
+	}
+	input->customName = true;
 	input->name = clean;
 	updateCaption(input);
 	emit stateChanged();

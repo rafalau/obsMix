@@ -259,6 +259,7 @@ struct Input {
 	bool released = false;      // a capture let go while Input Settings > Change picks its new mode: OFFLINE
 	QString key; // stable id (a UUID, saved in the project): the control API's "key"
 	QString name;
+	bool customName = false;
 	InputType type = InputType::Colour;
 	OBSSourceAutoRelease source;
 	OBSSceneAutoRelease scene;
@@ -903,6 +904,10 @@ public:
 	const TransitionSlot &slot(int i) const { return transitionSlots[i]; }
 	void setSlotType(int i, const QString &effectName); // TransitionEffects name (old projects: libobs id)
 	void setSlotDuration(int i, int durationMs);
+	void setStingerBank(int number, const StingerSettings &settings);
+	StingerSettings resolvedStingerSettings(const StingerSettings &settings) const;
+	void refreshStingerData();
+	const StingerSettings &stingerBank(int number) const { return stingerBanks[size_t(number)]; }
 	void setSlotStinger(int i, const StingerSettings &stinger); // and makes the slot a Stinger
 	void removeSlotStinger(int i); // forgets its video; a Stinger button goes back to Fade
 	// How long the slot's transition runs: its duration, or a stinger's whole video.
@@ -934,6 +939,9 @@ public:
 	// Stops it; done(path) once the file is closed (on this thread). path empty: nothing was recording.
 	void stopClip(std::function<void(const QString &path)> done);
 	bool clipRecording() const;
+	bool startCleanClip(const QString &path, const ClipSettings &settings, QString *error);
+	void stopCleanClip(std::function<void(const QString &path)> done);
+	bool cleanClipRecording() const;
 	// External (EngineExternal.cpp): virtual camera and / or Blackmagic DeckLink.
 	static bool virtualCamAvailable();
 	static bool deckLinkAvailable();
@@ -1228,6 +1236,9 @@ private:
 	Input *programInput = nullptr;
 
 	std::array<TransitionSlot, TransitionSlotCount> transitionSlots;
+	bool stingerDataRetryPending = false;
+	std::array<StingerSettings, 4> stingerBanks;
+	std::array<qint64, 4> stingerBankLengths{{-1, -1, -1, -1}};
 	OBSSourceAutoRelease cutTransition;
 	OBSSourceAutoRelease quickPlayTransition;
 	std::map<QString, OBSSourceAutoRelease> effectTransitions; // API effects no button has (by name)
@@ -1291,6 +1302,13 @@ private:
 	int clipCount = 0;
 	QString clipPath;
 	void dropClipRuntime();
+	OBSOutputAutoRelease cleanClipOutput;
+	OBSEncoderAutoRelease cleanClipVideo, cleanClipAudio;
+	obs_view_t *cleanClipView = nullptr;
+	OBSSourceAutoRelease cleanClipFeed;
+	int cleanClipCount = 0;
+	QString cleanClipPath;
+	void dropCleanClipRuntime();
 	struct StreamRuntime {
 		OBSOutputAutoRelease output;
 		OBSServiceAutoRelease service;

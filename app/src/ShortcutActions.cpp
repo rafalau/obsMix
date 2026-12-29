@@ -3,9 +3,12 @@
 #include "ApiFunctions.hpp"
 #include "Engine.hpp"
 #include "FunctionPicker.hpp"
+#include "PtzManager.hpp"
 #include "ShortcutsLook.hpp"
 
 #include <QComboBox>
+#include <QCompleter>
+#include <QSignalBlocker>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
@@ -50,6 +53,7 @@ ShortcutActions::ShortcutActions(Engine *engine, const QVector<ShortcutAction> &
 	if (items.isEmpty())
 		add({});
 	refresh();
+	connect(engine->ptz(), &PtzManager::positionsChanged, this, [this] { fillVirtualPositions(); });
 }
 
 void ShortcutActions::add(const ShortcutAction &action)
@@ -81,6 +85,17 @@ void ShortcutActions::add(const ShortcutAction &action)
 	it.value = new ValueEdit(action.value, it.widget);
 	setWidthOfLine(it.value);
 	l->addWidget(it.value, 3);
+	// PTZMoveToVirtualInputPosition: one box with every saved position (camera · name), typed to find it.
+	it.virtualPosition = new SelectBox(it.widget);
+	it.virtualPosition->setEditable(true);
+	it.virtualPosition->setInsertPolicy(QComboBox::NoInsert);
+	it.virtualPosition->setPlaceholderText(tr("Find a camera or position..."));
+	it.virtualPosition->completer()->setFilterMode(Qt::MatchContains);
+	it.virtualPosition->completer()->setCompletionMode(QCompleter::PopupCompletion);
+	it.virtualPosition->setProperty("cameraKey", action.input);
+	it.virtualPosition->setProperty("positionValue", action.value);
+	setWidthOfLine(it.virtualPosition);
+	l->addWidget(it.virtualPosition, 7);
 	it.up = button(tr("Up"), "rowButton", it.widget);
 	it.down = button(tr("Down"), "rowButton", it.widget);
 	it.remove = button(tr("Remove"), "rowButton", it.widget);
@@ -93,10 +108,16 @@ void ShortcutActions::add(const ShortcutAction &action)
 	column->addWidget(it.does);
 	lines->addWidget(it.widget);
 	items.push_back(it);
+	fillVirtualPositions();
 
 	QWidget *widget = it.widget;
 	connect(it.function, &FunctionSelect::changed, this, [this] { refresh(); });
 	connect(it.input, &QComboBox::currentIndexChanged, this, [this] { refresh(); });
+	connect(it.virtualPosition, &QComboBox::currentIndexChanged, this, [this] {
+		if (onChange) {
+			onChange();
+		}
+	});
 	connect(it.up, &QPushButton::clicked, this, [this, widget] { moveLine(widget, -1); });
 	connect(it.down, &QPushButton::clicked, this, [this, widget] { moveLine(widget, 1); });
 	connect(it.remove, &QPushButton::clicked, this, [this, widget] {
@@ -108,6 +129,41 @@ void ShortcutActions::add(const ShortcutAction &action)
 		widget->deleteLater(); // still in its button's click
 		refresh();
 	});
+}
+
+void ShortcutActions::fillVirtualPositions()
+{
+	for (const Line &line : items) {
+		auto *box = line.virtualPosition;
+		const QString camera = box->currentIndex() >= 0 ? box->currentData().toString()
+								: box->property("cameraKey").toString();
+		const QString value = box->currentIndex() >= 0 ? box->currentData(Qt::UserRole + 1).toString()
+							       : box->property("positionValue").toString();
+		const QSignalBlocker blocker(box);
+		box->clear();
+		int selected = -1;
+		for (const auto &input : engine->inputs()) {
+			const QString id = engine->ptz()->findPosition(input.get(), value);
+			for (const auto &position : engine->ptz()->positions(input.get())) {
+				box->addItem(QStringLiteral("%1 · %2 — %3")
+						     .arg(engine->numberText(input.get()), input->name, position.name),
+					     input->key);
+				box->setItemData(box->count() - 1, position.id, Qt::UserRole + 1);
+				if (input->key == camera && position.id == id) {
+					selected = box->count() - 1;
+				}
+			}
+		}
+		if (selected < 0 && !camera.isEmpty() && !value.isEmpty()) {
+			box->addItem(tr("%1 — %2 (position not found)").arg(inputLabel(engine, camera), value), camera);
+			selected = box->count() - 1;
+			box->setItemData(selected, value, Qt::UserRole + 1);
+		}
+		box->setCurrentIndex(selected);
+		if (selected < 0) {
+			box->setEditText(QString());
+		}
+	}
 }
 
 int ShortcutActions::indexOf(QWidget *widget) const
@@ -141,9 +197,12 @@ void ShortcutActions::refresh()
 		it.number->setVisible(several);
 		const bool usesInput = !name.isEmpty() && u.input != ApiFunctions::Usage::InputUse::None;
 		const bool usesValue = !name.isEmpty() && !u.value.isEmpty();
+		const bool virtualPosition =
+			name.compare(QStringLiteral("PTZMoveToVirtualInputPosition"), Qt::CaseInsensitive) == 0;
 		setWidthOfLine(it.input, !usesInput && !usesValue); // the function keeps its width with nothing beside it
-		it.input->setVisible(usesInput);
-		it.value->setVisible(usesValue);
+		it.input->setVisible(usesInput && !virtualPosition);
+		it.value->setVisible(usesValue && !virtualPosition);
+		it.virtualPosition->setVisible(virtualPosition);
 		it.value->setUsage(u);
 		it.does->setText(u.text);
 		it.does->setVisible(!name.isEmpty() && !u.text.isEmpty());
@@ -166,6 +225,10 @@ ShortcutAction ShortcutActions::actionOf(const Line &line)
 	const ApiFunctions::Usage u = ApiFunctions::usage(a.function);
 	a.input = u.input == ApiFunctions::Usage::InputUse::None ? QString() : line.input->currentData().toString();
 	a.value = u.value.isEmpty() ? QString() : line.value->value();
+	if (a.function.compare(QStringLiteral("PTZMoveToVirtualInputPosition"), Qt::CaseInsensitive) == 0) {
+		a.input = line.virtualPosition->currentData().toString();
+		a.value = line.virtualPosition->currentData(Qt::UserRole + 1).toString();
+	}
 	return a;
 }
 
@@ -183,6 +246,23 @@ QString ShortcutActions::problem() const
 	const QVector<ShortcutAction> all = actions();
 	if (all.isEmpty())
 		return tr("Choose what obsMix does (step 2).");
+	for (const Line &line : items) {
+		if (line.function->function().compare(QStringLiteral("PTZMoveToVirtualInputPosition"),
+						      Qt::CaseInsensitive) != 0) {
+			continue;
+		}
+		auto *box = line.virtualPosition;
+		Input *camera = nullptr;
+		for (const auto &in : engine->inputs()) {
+			if (in->key == box->currentData().toString()) {
+				camera = in.get();
+			}
+		}
+		if (box->currentIndex() < 0 || box->currentText() != box->itemText(box->currentIndex()) ||
+		    engine->ptz()->findPosition(camera, box->currentData(Qt::UserRole + 1).toString()).isEmpty()) {
+			return tr("Choose a saved position from the list (step 2).");
+		}
+	}
 	for (const ShortcutAction &a : all)
 		if (ApiFunctions::usage(a.function).script && a.value.isEmpty())
 			return tr("Choose the script of %1 (step 2).").arg(a.function);

@@ -66,7 +66,7 @@ public:
 	bool goToPosition(Input *cameraInput, const QString &id, QString *why = nullptr);
 	// The position the camera was sent to last (empty once it was moved by hand).
 	QString currentPosition(const Input *cameraInput) const;
-	// A position by its name or its number in the list (1 = first), for the API. Empty = none.
+	// A position by stable id, name or number in the list (1 = first), for the API. Empty = none.
 	QString findPosition(const Input *cameraInput, const QString &nameOrNumber) const;
 	bool moveOnAir(const Input *cameraInput) const;
 	void setMoveOnAir(Input *cameraInput, bool on);

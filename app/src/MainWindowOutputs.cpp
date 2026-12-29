@@ -104,19 +104,25 @@ void MainWindow::showSlotMenu(int slot, QPushButton *anchor)
 			in->setTitle(in->title() + QStringLiteral("  \u2713"));
 	}
 	menu.addSeparator();
-	QAction *stinger = menu.addAction(current.typeId == QLatin1String("Stinger")
-						  ? tr("Stinger: %1...").arg(QFileInfo(current.stinger.path).fileName())
-						  : tr("Stinger..."));
-	stinger->setCheckable(true);
-	stinger->setChecked(current.typeId == QLatin1String("Stinger"));
-	QAction *cutPoint = nullptr, *removeStinger = nullptr;
-	if (!current.stinger.path.isEmpty()) {
-		cutPoint = menu.addAction(tr("Stinger cut point: %1 ms...").arg(current.stinger.pointMs));
-		removeStinger = menu.addAction(tr("Remove Stinger"));
+	// Stinger 1-4: four stingers of the project, any button can run any of them (and the API's Stinger1..4).
+	std::map<QAction *, int> chooseStinger, configureStinger;
+	for (int n = 0; n < 4; n++) {
+		const StingerSettings &bank = engine->stingerBank(n);
+		QMenu *sub = menu.addMenu(
+			tr("Stinger %1").arg(n + 1) +
+			(bank.path.isEmpty() ? QString() : QStringLiteral(": ") + QFileInfo(bank.path).fileName()));
+		QAction *use = sub->addAction(tr("Use Stinger %1").arg(n + 1));
+		use->setCheckable(true);
+		use->setChecked(TransitionEffects::stingerIndex(current.typeId) == n);
+		chooseStinger[use] = n;
+		QAction *edit =
+			sub->addAction(bank.path.isEmpty() ? tr("Choose a video or title...") : tr("Settings..."));
+		configureStinger[edit] = n;
 	}
 	menu.addSeparator();
 	QAction *duration = menu.addAction(tr("Duration: %1 ms...").arg(current.durationMs));
-	duration->setEnabled(current.typeId != QLatin1String("Stinger")); // a stinger runs as long as its video
+	duration->setEnabled(TransitionEffects::stingerIndex(current.typeId) <
+			     0); // a stinger runs as long as its video
 
 	QAction *chosen = menu.exec(anchor->mapToGlobal(QPoint(anchor->width(), 0)));
 	if (!chosen)
@@ -127,32 +133,57 @@ void MainWindow::showSlotMenu(int slot, QPushButton *anchor)
 						    10000, 100, &ok);
 		if (ok)
 			engine->setSlotDuration(slot, ms);
-	} else if (chosen == removeStinger) {
-		engine->removeSlotStinger(slot);
-	} else if (chosen == stinger || chosen == cutPoint) {
-		editStinger(slot, current.stinger);
+	} else if (chooseStinger.count(chosen)) {
+		const int n = chooseStinger[chosen];
+		if (engine->stingerBank(n).path.isEmpty()) {
+			editStinger(slot, engine->stingerBank(n), n); // nothing in it yet: choose its video first
+		} else {
+			engine->setSlotType(slot, QStringLiteral("Stinger%1").arg(n + 1));
+		}
+	} else if (configureStinger.count(chosen)) {
+		const int n = configureStinger[chosen];
+		editStinger(slot, engine->stingerBank(n), n);
 	} else {
 		engine->setSlotType(slot, chosen->data().toString());
 	}
 }
 
-// The Stinger window: the video of a transition button and its cut point (StingerDialog).
-void MainWindow::editStinger(int slot, const StingerSettings &settings)
+// The Stinger window of Stinger 1-4 (`bank`; -1: the one the button runs): its video or title and its cut point
+// (StingerDialog). OK or Apply: the button runs it.
+void MainWindow::editStinger(int slot, const StingerSettings &settings, int bank)
 {
-	const QString name = QStringLiteral("stinger%1").arg(slot);
+	if (bank < 0) {
+		bank = TransitionEffects::stingerIndex(engine->slot(slot).typeId);
+		if (bank < 0) {
+			bank = slot;
+		}
+	}
+	const QString name = QStringLiteral("stingerBank%1").arg(bank);
 	if (QDialog *open = AppWindow::find(this, name)) {
 		AppWindow::show(open);
 		return;
 	}
-	auto *dialog = new StingerDialog(tr("Stinger %1").arg(slot + 1), settings, this);
+	auto apply = [this, bank, slot](const StingerSettings &changed) {
+		const StingerSettings &now = engine->stingerBank(bank);
+		if (now.path != changed.path || now.pointMs != changed.pointMs || now.values != changed.values ||
+		    now.bindings != changed.bindings) {
+			engine->setStingerBank(bank, changed);
+		}
+		if (TransitionEffects::stingerIndex(engine->slot(slot).typeId) != bank) {
+			engine->setSlotType(slot, QStringLiteral("Stinger%1").arg(bank + 1));
+		}
+	};
+	auto *dialog = new StingerDialog(tr("Stinger %1").arg(bank + 1), settings, this, engine, apply);
 	dialog->setObjectName(name);
-	AppWindow::showDialog(dialog, [this, slot, dialog](bool accepted) {
+	AppWindow::showDialog(dialog, [this, slot, bank, dialog, apply](bool accepted) {
 		if (!accepted)
 			return;
-		if (dialog->removed())
-			engine->removeSlotStinger(slot);
-		else
-			engine->setSlotStinger(slot, dialog->settings());
+		if (dialog->removed()) {
+			engine->setStingerBank(bank, {});
+			engine->setSlotType(slot, QStringLiteral("Fade"));
+		} else {
+			apply(dialog->settings());
+		}
 	});
 }
 
@@ -167,7 +198,7 @@ void MainWindow::editListTransition(Input *list)
 	StingerSettings suggested;
 	for (int i = 0; suggested.path.isEmpty() && i < Engine::TransitionSlotCount; i++)
 		suggested = engine->slot(i).stinger;
-	auto *dialog = new ListTransitionDialog(list, suggested, this);
+	auto *dialog = new ListTransitionDialog(list, suggested, this, engine);
 	dialog->setObjectName(name);
 	AppWindow::showDialog(dialog, [this, dialog, id = list->id](bool accepted) {
 		if (Input *edited = engine->findInput(id); edited && accepted)
@@ -583,6 +614,11 @@ void MainWindow::detachPanel(SidePage page)
 	else
 		window->onClose = [this, page] { attachPanel(page, false); };
 	floatWindows[size_t(page)] = window;
+	if (page == SideList) {
+		const bool top = settings.value(QStringLiteral("list/alwaysOnTop"), false).toBool();
+		window->setWindowFlag(Qt::WindowStaysOnTopHint, top);
+		listPanel->setAlwaysOnTop(top);
+	}
 	window->show();
 	settings.setValue(QStringLiteral("%1/floating").arg(panelKey(page)), true);
 	syncSidePanel();
@@ -597,6 +633,10 @@ void MainWindow::attachPanel(SidePage page, bool keepFloatingSetting)
 	settings.setValue(QStringLiteral("%1/windowGeometry").arg(panelKey(page)), window->saveGeometry());
 	if (!keepFloatingSetting)
 		settings.setValue(QStringLiteral("%1/floating").arg(panelKey(page)), false);
+	if (page == SideList && !keepFloatingSetting) {
+		settings.setValue(QStringLiteral("list/alwaysOnTop"), false);
+		listPanel->setAlwaysOnTop(false);
+	}
 	window->onClose = nullptr;
 	QWidget *content = sideWidget(page);
 	sideStack->addWidget(content);
@@ -768,4 +808,23 @@ void MainWindow::closeEvent(QCloseEvent *event)
 	for (SidePage page : sidePages())
 		attachPanel(page, true);
 	event->accept();
+}
+
+void MainWindow::setPluginPanelAlwaysOnTop(QWidget *panel, bool on)
+{
+	for (size_t i = 0; i < pluginPanels.size(); ++i) {
+		if (pluginPanels[i].widget != panel) {
+			continue;
+		}
+		const auto page = SidePage(int(SidePluginFirst) + int(i));
+		if (on && !floating(page)) {
+			detachPanel(page);
+		}
+		if (floating(page)) {
+			QWidget *floatingWindow = floatWindows[size_t(page)];
+			floatingWindow->setWindowFlag(Qt::WindowStaysOnTopHint, on);
+			floatingWindow->show();
+		}
+		return;
+	}
 }

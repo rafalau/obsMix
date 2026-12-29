@@ -67,6 +67,13 @@ public:
 	virtual bool startRecording(const QString &path, const RecordSettings &settings, QString *error = nullptr) = 0;
 	virtual void stopRecording(std::function<void(const QString &path)> done) = 0;
 	virtual bool recordingNow() const = 0;
+	// The same, of the Output without any overlay (a recording of its own, at the same time as the one above).
+	virtual bool startCleanRecording(const QString &path, const RecordSettings &settings,
+					 QString *error = nullptr) = 0;
+	virtual void stopCleanRecording(std::function<void(const QString &path)> done) = 0;
+	virtual bool cleanRecordingNow() const = 0;
+	// The plugin's panel floating in its own window kept above the others (on) or back in its tab.
+	virtual void setPanelAlwaysOnTop(QWidget *panel, bool on) = 0;
 	// The List of the project made from this folder, kept in sync with it (new files come in by themselves):
 	// made now if there is none. Returns its input key.
 	virtual QString folderList(const QString &folder) = 0;
@@ -102,5 +109,5 @@ public:
 
 // The number is also in plugin-api.txt of the installed obsMix: a plugin's installer asks for the same one.
 // Raised when Host or Plugin change: an older plugin is not loaded (Settings > Plugins says so).
-#define OBSMIX_PLUGIN_IID "com.obsmix.Plugin/2"
+#define OBSMIX_PLUGIN_IID "com.obsmix.Plugin/3"
 Q_DECLARE_INTERFACE(obsmix::Plugin, OBSMIX_PLUGIN_IID)

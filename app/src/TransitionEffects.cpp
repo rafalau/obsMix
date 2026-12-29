@@ -1,6 +1,7 @@
 #include "TransitionEffects.hpp"
 
 #include "Stinger.hpp"
+#include <QJsonDocument>
 
 namespace {
 
@@ -13,6 +14,49 @@ QString key(const QString &name)
 
 } // namespace
 
+QJsonObject StingerSettings::toJson() const
+{
+	QJsonObject overrides;
+	for (auto it = values.cbegin(); it != values.cend(); ++it) {
+		overrides[it.key()] = it.value();
+	}
+	QJsonObject links;
+	for (auto it = bindings.cbegin(); it != bindings.cend(); ++it) {
+		links[it.key()] = it.value();
+	}
+	return QJsonObject{{"path", path}, {"pointMs", pointMs}, {"values", overrides}, {"bindings", links}};
+}
+
+StingerSettings StingerSettings::fromJson(const QJsonObject &json)
+{
+	StingerSettings result;
+	result.path = json["path"].toString();
+	result.pointMs = json["pointMs"].toInt(500);
+	const QJsonObject overrides = json["values"].toObject();
+	for (auto it = overrides.constBegin(); it != overrides.constEnd(); ++it) {
+		result.values[it.key()] = it.value().toString();
+	}
+	const QJsonObject links = json["bindings"].toObject();
+	for (auto it = links.constBegin(); it != links.constEnd(); ++it) {
+		result.bindings[it.key()] = it.value().toObject();
+	}
+	return result;
+}
+
+int TransitionEffects::stingerIndex(const QString &name)
+{
+	const QString k = key(name);
+	if (k == QLatin1String("stinger")) {
+		return 0; // older projects and the API: Stinger 1
+	}
+	if (!k.startsWith(QLatin1String("stinger"))) {
+		return -1;
+	}
+	bool ok = false;
+	const int n = k.mid(7).toInt(&ok);
+	return ok && n >= 1 && n <= 4 ? n - 1 : -1;
+}
+
 const std::vector<TransitionEffect> &TransitionEffects::list()
 {
 	static const std::vector<TransitionEffect> effects = {
@@ -20,7 +64,11 @@ const std::vector<TransitionEffect> &TransitionEffects::list()
 		{"Merge", "Merge", "", "obsmix_merge_transition"},
 		{"Cut", "Cut", "", "cut_transition"},
 		{"FadeToBlack", "Fade to Black", "", "fade_to_color_transition"},
-		{"Stinger", "Stinger", "", Stinger::TransitionId},
+		{"Stinger", "Stinger 1", "", Stinger::TransitionId}, // older projects' and the API's name of Stinger 1
+		{"Stinger1", "Stinger 1", "", Stinger::TransitionId},
+		{"Stinger2", "Stinger 2", "", Stinger::TransitionId},
+		{"Stinger3", "Stinger 3", "", Stinger::TransitionId},
+		{"Stinger4", "Stinger 4", "", Stinger::TransitionId},
 
 		{"Zoom", "Zoom", "3D", "obsmix_zoom_transition"},
 		{"CrossZoom", "Cross Zoom", "3D", "obsmix_cross_zoom_transition"},
@@ -103,6 +151,9 @@ OBSSourceAutoRelease TransitionEffects::create(const TransitionEffect &effect, c
 	if (isStinger(effect)) {
 		obs_data_set_string(settings, "path", stinger.path.toUtf8().constData());
 		obs_data_set_int(settings, "transition_point", stinger.pointMs);
+		obs_data_set_string(
+			settings, "title_values", // a title's pictures (Stinger.cpp)
+			QJsonDocument(stinger.toJson()["values"].toObject()).toJson(QJsonDocument::Compact).constData());
 	}
 	return obs_source_create_private(effect.id, sourceName.toUtf8().constData(), settings);
 }

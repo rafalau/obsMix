@@ -153,6 +153,10 @@ QJsonObject elementJson(const Element &e)
 	if (e.radius.width() > 0 || e.radius.height() > 0)
 		o["radius"] = e.radius.width() == e.radius.height() ? QJsonValue(e.radius.width())
 								     : QJsonValue(QJsonArray{e.radius.width(), e.radius.height()});
+	if (e.crop != QRectF(0, 0, 1, 1) || !e.feather.isNull()) {
+		o["crop"] = QJsonArray{e.crop.left(), e.crop.top(), e.crop.right(), e.crop.bottom()};
+		o["feather"] = QJsonArray{e.feather.left(), e.feather.top(), e.feather.right(), e.feather.bottom()};
+	}
 	if (e.shadow.enabled)
 		o["shadow"] = QJsonObject{{"blur", e.shadow.blur},
 					  {"offset", QJsonArray{e.shadow.offset.x(), e.shadow.offset.y()}},
@@ -221,6 +225,9 @@ QJsonArray motionsJson(const QVector<Motion> &list)
 	QJsonArray a;
 	for (const Motion &m : list) {
 		QJsonObject mo{{"effect", m.effect}, {"delay", m.delay}, {"duration", m.duration}};
+		if (!m.field.isEmpty()) {
+			mo["field"] = m.field;
+		}
 		if (!m.direction.isEmpty())
 			mo["direction"] = m.direction;
 		if (!m.easing.isEmpty())
@@ -240,6 +247,7 @@ QVector<Motion> motionsFrom(const QJsonValue &v)
 	for (const QJsonValue &mv : v.toArray()) {
 		const QJsonObject mo = mv.toObject();
 		Motion m;
+		m.field = mo["field"].toString();
 		m.effect = mo["effect"].toString();
 		m.direction = mo["direction"].toString();
 		m.delay = mo["delay"].toDouble(0.0);
@@ -276,6 +284,16 @@ Element elementFrom(const QJsonObject &o)
 		e.radius = QSizeF(o["radius"].toArray().at(0).toDouble(), o["radius"].toArray().at(1).toDouble());
 	else
 		e.radius = QSizeF(o["radius"].toDouble(0.0), o["radius"].toDouble(0.0));
+	if (o.contains("crop")) {
+		const auto c = o["crop"].toArray(), f = o["feather"].toArray();
+		if (c.size() == 4) {
+			e.crop = QRectF(QPointF(c[0].toDouble(), c[1].toDouble()),
+					QPointF(c[2].toDouble(), c[3].toDouble()));
+		}
+		if (f.size() == 4) {
+			e.feather = QMarginsF(f[0].toDouble(), f[1].toDouble(), f[2].toDouble(), f[3].toDouble());
+		}
+	}
 	if (o.contains("shadow")) {
 		const QJsonObject s = o["shadow"].toObject();
 		e.shadow.enabled = true;

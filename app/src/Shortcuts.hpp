@@ -46,6 +46,7 @@ struct ShortcutAction {
 };
 
 struct Shortcut : ShortcutTrigger, ShortcutAction {
+	bool enabled = true;
 	// More keys that do the same (a Stream Deck key and one of the keyboard...). Press / release is the shortcut's.
 	QVector<ShortcutTrigger> also;
 	QVector<ShortcutTrigger> triggers() const; // the first one and `also`, none empty

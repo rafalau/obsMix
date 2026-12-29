@@ -29,6 +29,12 @@ struct Auction {
 };
 
 // Recording each lot while the GC is on (docs/48).
+// An API function run by ENTER GC / TAKE GC OUT (a camera to Program, a wipe...).
+struct GcAction {
+	QString function, input, value;
+	int durationMs = 0;
+};
+
 struct Recording {
 	QString folder;  // the videos go here (and a List of the project follows it)
 	QString gcInput; // the input key of the GC (Overlay 1 In / Out)
@@ -36,12 +42,22 @@ struct Recording {
 	int width = 0, height = 0; // 0: the output's size
 	int videoKbps = 8000;
 	int audioKbps = 160;
+	QVector<GcAction> inActions, outActions; // ENTER GC / TAKE GC OUT also run these (API functions)
+};
+
+struct Presenter { // the names GC (gado-nomes)
+	QString profession, name;
 };
 
 struct Data {
 	QVector<Auction> auctions;
 	QString currentId;
 	Recording recording;
+	QVector<Presenter> presenters;
+	bool showCurrency = false;
+	int selectedPresenter = -1;
+	QStringList mesaPhones, mesaDescriptions;
+	int selectedMesaPhone = -1, selectedMesaDescription = -1;
 	QJsonObject toJson() const;
 	static Data fromJson(const QJsonObject &o);
 	Auction *current();

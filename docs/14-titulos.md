@@ -805,3 +805,20 @@ Testado (2026-12-14):
 Não testado: efeitos de camada num arquivo real feito no Photoshop (os PSDs do usuário não têm efeito ligado; os
 efeitos foram testados no PSD que o selftest escreve),
 máscaras, recorte, 16 bits e PSB com camadas.
+
+## Recorte, borda suave, estilo por campo e animação de grupo (2026-12-29, de um colaborador)
+
+- **Crop** e **Feather** em cada elemento (`Element::crop`, normalizado; `feather` em pixels do título), lidos do
+  GT e salvos no `.obstitle`.
+- **Estilo do texto por input** (Title Editor, linha de cima do campo): fonte, tamanho em **px**, Bold, Italic,
+  Colour..., alinhamento e **As designed** (volta ao do arquivo). Fica nos valores do input (`<CAMPO>.Style`), não
+  muda o arquivo; salvo no projeto e nos presets do editor.
+- **Animação de grupo**: o que o grupo faz (posição, escala, giro, opacidade, recorte) vale para os filhos
+  (`Pose::inherited`, `Plan::compose`), também na prévia do Designer. DataChange de um GT que aponta um campo
+  (`Motion::field`) anima quando aquele campo muda.
+- **Desenho**: peças guardadas por elemento (só a que mudou é redesenhada); preenchimento em movimento numa thread
+  própria (`fillWork`), pedido um quadro adiante pelo relógio da libobs; a fonte usa o tempo do quadro da libobs. As
+  texturas continuam **pré-multiplicadas** e o quadro feito para valores antigos ainda é mostrado (digitar rápido não
+  apaga o título). Durante a TransitionOut os valores novos esperam e entram quando o título sai do ar (`offAir`).
+- **Testado**: `OBSMIX_SELFTEST_ONLY=title`, 13 PASS (o ticker falhou uma vez numa primeira rodada porque o título
+  carregou antes e a medição pegou o texto saindo da caixa; passou nas duas seguintes).

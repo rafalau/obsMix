@@ -55,6 +55,7 @@ public:
 	void showSettings(int page);         // Settings (SettingsDialog::Page)
 	// A plugin's panel (docs/47): a tab beside List and Audio Mixer, floats and docks like them.
 	void addPluginPanel(const QString &title, QWidget *panel);
+	void setPluginPanelAlwaysOnTop(QWidget *panel, bool on);
 
 protected:
 	void closeEvent(QCloseEvent *event) override;
@@ -135,7 +136,7 @@ private:
 	void confirmCloseInput(Input *input);
 	void showSlotMenu(int slot, QPushButton *anchor);
 	void editListTransition(Input *list); // MainWindowOutputs.cpp
-	void editStinger(int slot, const struct StingerSettings &settings); // MainWindowOutputs.cpp
+	void editStinger(int slot, const struct StingerSettings &settings, int bank = -1); // MainWindowOutputs.cpp
 	void renameCategory(int index);
 	void toggleRecord();
 	void toggleStream();

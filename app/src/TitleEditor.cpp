@@ -9,6 +9,10 @@
 #include "PageDialog.hpp"
 
 #include <QCheckBox>
+#include <QColorDialog>
+#include <QFontComboBox>
+#include <QDoubleSpinBox>
+#include <QJsonDocument>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDateTime>
@@ -30,6 +34,7 @@
 #include <QStackedWidget>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <algorithm>
 
 namespace {
 
@@ -220,6 +225,65 @@ TitleEditor::TitleEditor(Engine *engine_, Input *input_, QWidget *parent)
 	boundNote->setObjectName("hint");
 	boundNote->setWordWrap(true);
 	pl->addWidget(boundNote);
+	styleRow = new QWidget(page);
+	styleRow->hide();
+	auto *styleLayout = new QVBoxLayout(styleRow);
+	auto *fontRow = new QHBoxLayout;
+	auto *formatRow = new QHBoxLayout;
+	fontRow->setSpacing(6);
+	formatRow->setSpacing(6);
+	styleLayout->addLayout(fontRow);
+	styleLayout->addLayout(formatRow);
+	styleLayout->setContentsMargins(0, 0, 0, 0);
+	styleLayout->setSpacing(6);
+	// The text's own look on this input (font, size, bold, italic, colour, alignment): the title file stays as it is.
+	fontFamily = new QFontComboBox(styleRow);
+	fontFamily->setMinimumWidth(140);
+	fontSize = new QDoubleSpinBox(styleRow);
+	fontSize->setRange(1, 2000);
+	fontSize->setDecimals(1);
+	fontSize->setSuffix(QStringLiteral(" px"));
+	fontSize->setKeyboardTracking(false);
+	fontBold = new QPushButton(tr("Bold"), styleRow);
+	fontItalic = new QPushButton(tr("Italic"), styleRow);
+	for (auto *button : {fontBold, fontItalic}) {
+		button->setCheckable(true);
+	}
+	fontColor = new QPushButton(tr("Colour..."), styleRow);
+	fontAlign = new QComboBox(styleRow);
+	fontAlign->addItem(tr("Left"), int(Qt::AlignLeft));
+	fontAlign->addItem(tr("Centre"), int(Qt::AlignHCenter));
+	fontAlign->addItem(tr("Right"), int(Qt::AlignRight));
+	fontAlign->addItem(tr("Justify"), int(Qt::AlignJustify));
+	auto *defaultStyle = new QPushButton(tr("As designed"), styleRow);
+	fontRow->addWidget(fontFamily, 1);
+	fontRow->addWidget(fontSize);
+	for (auto *button : {fontBold, fontItalic, fontColor}) {
+		formatRow->addWidget(button);
+	}
+	formatRow->addWidget(fontAlign);
+	formatRow->addStretch(1);
+	formatRow->addWidget(defaultStyle);
+	pl->addWidget(styleRow);
+	connect(fontFamily, &QFontComboBox::currentFontChanged, this,
+		[this](const QFont &font) { changeTextStyle(QStringLiteral("family"), font.family()); });
+	connect(fontSize, &QDoubleSpinBox::valueChanged, this,
+		[this](double size) { changeTextStyle(QStringLiteral("size"), size); });
+	connect(fontBold, &QPushButton::toggled, this,
+		[this](bool bold) { changeTextStyle(QStringLiteral("weight"), bold ? 700 : 400); });
+	connect(fontItalic, &QPushButton::toggled, this,
+		[this](bool italic) { changeTextStyle(QStringLiteral("italic"), italic); });
+	connect(fontAlign, &QComboBox::currentIndexChanged, this,
+		[this] { changeTextStyle(QStringLiteral("align"), fontAlign->currentData().toInt()); });
+	connect(fontColor, &QPushButton::clicked, this, [this] {
+		const QColor color = QColorDialog::getColor(
+			fontColor->property("textColor").value<QColor>(), this, tr("Text colour"),
+			QColorDialog::ShowAlphaChannel | QColorDialog::DontUseNativeDialog);
+		if (color.isValid()) {
+			changeTextStyle(QStringLiteral("color"), color.name(QColor::HexArgb));
+		}
+	});
+	connect(defaultStyle, &QPushButton::clicked, this, [this] { changeTextStyle(QString(), QJsonValue()); });
 	// A countdown field: run it from here.
 	countdownRow = new QWidget(page);
 	auto *cr = new QHBoxLayout(countdownRow);
@@ -374,6 +438,12 @@ TitleEditor::TitleEditor(Engine *engine_, Input *input_, QWidget *parent)
 		QHash<QString, QString> values;
 		for (const Title::Field &f : fields)
 			values.insert(f.name, currentValue(f));
+		for (const Title::Field &f : fields) {
+			if (!f.style.isEmpty()) {
+				const QString key = displayName(f.name) + QStringLiteral(".Style");
+				values.insert(key, engine->titleValues(input).value(key));
+			}
+		}
 		auto presets = engine->titlePresets(input);
 		presets.push_back(values);
 		engine->setTitlePresets(input, presets);
@@ -413,6 +483,8 @@ TitleEditor::TitleEditor(Engine *engine_, Input *input_, QWidget *parent)
 		if (row < 0 || row >= presets.size())
 			return;
 		pending = false;
+		stylePending = false;
+		queuedStyle = {};
 		engine->setTitleValues(input, presets[row]);
 		selectField(current); // show the new value
 		openPreset = row;
@@ -459,10 +531,79 @@ QString TitleEditor::currentValue(const Title::Field &field) const
 void TitleEditor::applyPending()
 {
 	typingTimer->stop();
-	if (!pending || current < 0 || !input)
+	if ((!pending && !stylePending) || current < 0 || !input) {
 		return;
+	}
+	QHash<QString, QString> changes;
+	if (pending) {
+		changes.insert(fields[current].name, textEdit->toPlainText());
+	}
+	if (stylePending) {
+		changes.insert(styleKey(),
+			       QString::fromUtf8(QJsonDocument(queuedStyle).toJson(QJsonDocument::Compact)));
+	}
 	pending = false;
-	engine->setTitleValue(input, fields[current].name, textEdit->toPlainText());
+	stylePending = false;
+	queuedStyle = {};
+	engine->setTitleValues(input, changes);
+}
+
+QString TitleEditor::styleKey() const
+{
+	return current >= 0 && current < fields.size() ? displayName(fields[current].name) + QStringLiteral(".Style")
+						       : QString();
+}
+
+void TitleEditor::showTextStyle()
+{
+	const bool text = current >= 0 && current < fields.size() && !fields[current].style.isEmpty();
+	styleRow->setVisible(text);
+	if (!text || !input) {
+		return;
+	}
+	QJsonObject style = fields[current].style;
+	const QJsonObject overrides =
+		stylePending ? queuedStyle
+			     : QJsonDocument::fromJson(engine->titleValues(input).value(styleKey()).toUtf8()).object();
+	for (auto it = overrides.begin(); it != overrides.end(); ++it) {
+		style.insert(it.key(), it.value());
+	}
+	const bool wasLoading = loading;
+	loading = true;
+	fontFamily->setCurrentFont(QFont(style["family"].toString()));
+	fontSize->setValue(style["size"].toDouble());
+	fontBold->setChecked(style["weight"].toInt() >= 600);
+	fontItalic->setChecked(style["italic"].toBool());
+	fontAlign->setCurrentIndex(std::max(0, fontAlign->findData(style["align"].toInt())));
+	const QColor color(style["color"].toString());
+	fontColor->setProperty("textColor", color);
+	fontColor->setStyleSheet(
+		QStringLiteral("QPushButton { border-bottom: 4px solid %1; }").arg(color.name(QColor::HexArgb)));
+	loading = wasLoading;
+}
+
+void TitleEditor::changeTextStyle(const QString &property, const QJsonValue &value)
+{
+	if (loading || !input || current < 0 || current >= fields.size() || fields[current].style.isEmpty()) {
+		return;
+	}
+	QJsonObject style =
+		stylePending ? queuedStyle
+			     : QJsonDocument::fromJson(engine->titleValues(input).value(styleKey()).toUtf8()).object();
+	if (property.isEmpty()) {
+		style = {};
+	} else {
+		style.insert(property, value);
+	}
+	if (live->isChecked()) {
+		engine->setTitleValue(input, styleKey(),
+				      QString::fromUtf8(QJsonDocument(style).toJson(QJsonDocument::Compact)));
+	} else {
+		queuedStyle = style;
+		stylePending = true;
+	}
+	showTextStyle();
+	updateSavePreset();
 }
 
 void TitleEditor::selectField(int row)
@@ -526,6 +667,7 @@ void TitleEditor::selectField(int row)
 	}
 	shownRow = row;
 	loading = false;
+	showTextStyle();
 }
 
 void TitleEditor::editBinding()
@@ -611,6 +753,16 @@ QHash<QString, QString> TitleEditor::editedPreset() const
 	const QHash<QString, TitleBinding> bindings = engine->titleBindings(input);
 	for (int i = 0; i < fields.size(); i++) {
 		const Title::Field &f = fields[i];
+		if (!f.style.isEmpty()) {
+			const QString key = displayName(f.name) + QStringLiteral(".Style");
+			const auto all = engine->titleValues(input);
+			if (all.contains(key) || values.contains(key) || (stylePending && i == current)) {
+				values.insert(key, stylePending && i == current
+							   ? QString::fromUtf8(QJsonDocument(queuedStyle)
+										       .toJson(QJsonDocument::Compact))
+							   : all.value(key));
+			}
+		}
 		if (bindings.value(f.name).linked())
 			continue; // a clock or a data column: not typed here, the preset keeps its own
 		values.insert(f.name, pending && i == current ? textEdit->toPlainText() : currentValue(f));

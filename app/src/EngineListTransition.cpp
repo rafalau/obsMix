@@ -29,14 +29,16 @@ void Engine::setListTransition(Input *input, ListTransition transition, int fade
 		return;
 	input->listTransition = transition;
 	input->listFadeMs = std::clamp(fadeMs, 50, 5000);
-	const bool sameFile = input->listStinger.path == stinger.path;
+	const bool sameFile = input->listStinger.path == stinger.path && input->listStinger.values == stinger.values &&
+			      input->listStinger.bindings == stinger.bindings;
 	input->listStinger = stinger;
 	// The video stays open only while the List uses it.
 	const bool wanted = transition == ListTransition::Stinger && !stinger.path.isEmpty();
 	if (!wanted || !sameFile)
 		releaseListStinger(input);
 	if (wanted && !input->listStingerMedia) {
-		input->listStingerMedia = Stinger::createMedia(stinger.path, "List stinger");
+		input->listStingerMedia =
+			Stinger::createMedia(stinger.path, "List stinger", resolvedStingerSettings(stinger).values);
 		if (input->listStingerMedia)
 			obs_source_inc_showing(input->listStingerMedia);
 	}
@@ -105,6 +107,7 @@ bool Engine::startListTransition(Input *input, int index)
 	input->listWaitIndex = index;
 	input->listWaitStinger = true;
 	input->listWaitSince = os_gettime_ns();
+	Stinger::setTitleValues(input->listStingerMedia, resolvedStingerSettings(input->listStinger).values);
 	input->listStingerPlaying = true;
 	obs_source_media_restart(input->listStingerMedia);
 	Stinger::play(input->listStingerMedia);

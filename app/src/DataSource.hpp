@@ -84,6 +84,7 @@ public:
 	void setPaused(bool paused);
 	void setRefreshMs(int ms);
 	void refresh(); // read now
+	bool acceptPublished(const QString &url, const QByteArray &json); // a plugin's JSON (Plugins.cpp)
 
 	QJsonObject toJson() const;
 	static bool fromJson(const QJsonObject &o, QString *id, Settings *settings, int *row);

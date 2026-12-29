@@ -521,6 +521,11 @@ QString PtzManager::currentPosition(const Input *cam) const
 QString PtzManager::findPosition(const Input *cam, const QString &nameOrNumber) const
 {
 	const QList<SavedPosition> list = positions(cam);
+	for (const SavedPosition &p : list) {
+		if (p.id == nameOrNumber.trimmed()) {
+			return p.id;
+		}
+	}
 	bool number = false;
 	const int n = nameOrNumber.trimmed().toInt(&number);
 	if (number && n >= 1 && n <= list.size())

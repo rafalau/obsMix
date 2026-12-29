@@ -29,7 +29,9 @@ namespace {
 class ShortcutEditor : public QDialog {
 public:
 	ShortcutEditor(Engine *engine, Shortcuts *shortcuts, const Shortcut &start, bool adding, QWidget *parent)
-		: QDialog(parent), shortcuts(shortcuts)
+		: QDialog(parent),
+		  shortcuts(shortcuts),
+		  shortcutEnabled(start.enabled)
 	{
 		setWindowTitle(adding ? tr("New shortcut") : tr("Edit shortcut"));
 		setStyleSheet(windowStyle());
@@ -210,6 +212,7 @@ public:
 		Shortcut s;
 		s.setTriggers(triggers());
 		s.onRelease = onRelease;
+		s.enabled = shortcutEnabled;
 		s.setActions(actions->actions());
 		s.description = description->text().trimmed();
 		s.deckPicture = hasDeck() && showPicture->isChecked();
@@ -295,6 +298,7 @@ private:
 	QVBoxLayout *cardsLayout = nullptr;
 	QPushButton *another = nullptr;
 	bool onRelease = false;
+	bool shortcutEnabled = true; // switched in the list (ShortcutsWindow), kept as it was
 	QWidget *whenRow = nullptr;
 	QPushButton *press = nullptr, *release = nullptr;
 	QLabel *whenHint = nullptr;

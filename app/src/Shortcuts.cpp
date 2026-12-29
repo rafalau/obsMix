@@ -49,7 +49,8 @@ bool usedByDialogs(const QKeyEvent *key)
 // One of its keys is this one.
 bool has(const Shortcut &s, const ShortcutTrigger &t)
 {
-	return t.sameAs(s) || std::any_of(s.also.begin(), s.also.end(), [&t](const ShortcutTrigger &a) { return t.sameAs(a); });
+	return s.enabled && (t.sameAs(s) || std::any_of(s.also.begin(), s.also.end(),
+							[&t](const ShortcutTrigger &a) { return t.sameAs(a); }));
 }
 
 QJsonObject triggerJson(const ShortcutTrigger &t)
@@ -314,6 +315,9 @@ QJsonArray Shortcuts::toJson() const
 			o["also"] = also;
 		if (s.onRelease)
 			o["release"] = true;
+		if (!s.enabled) {
+			o["enabled"] = false;
+		}
 		if (s.deckPicture)
 			o["deckPicture"] = true;
 		array.append(o);
@@ -340,6 +344,7 @@ void Shortcuts::fromJson(const QJsonArray &array)
 		s.description = o["description"].toString();
 		s.deckPicture = o["deckPicture"].toBool() || o["streamDeck"]["picture"].toBool(); // the second: older projects
 		s.onRelease = o["release"].toBool();
+		s.enabled = o["enabled"].toBool(true);
 		if (!s.empty() && !s.function.isEmpty())
 			list.push_back(s);
 	}

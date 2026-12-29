@@ -1,6 +1,9 @@
 #include "DataSource.hpp"
 
+#include "ApiServer.hpp"
+
 #include <QApplication>
+#include <QSettings>
 #include <QBuffer>
 #include <QDateTime>
 #include <QFile>
@@ -416,15 +419,35 @@ bool DataParse::xml(const QByteArray &data, const QString &xpath, DataTable *out
 bool DataParse::csv(const QByteArray &data, bool firstRowHeaders, DataTable *out, QString *error)
 {
 	const QString s = decodeText(data);
-	// Separator: whichever of , ; tab appears most on the first line (Excel in pt-BR saves ";").
-	const QString firstLine = s.section(QLatin1Char('\n'), 0, 0);
+	// Separator: whichever of , ; tab | appears most on the first line, outside quotes (Excel in pt-BR saves ";").
+	QString firstLine;
+	for (const QString &line : s.split(QLatin1Char('\n'))) {
+		if (!line.trimmed().isEmpty()) {
+			firstLine = line;
+			break;
+		}
+	}
+	auto separators = [&firstLine](QChar separator) {
+		bool quoted = false;
+		int count = 0;
+		for (QChar c : firstLine) {
+			if (c == QLatin1Char('"')) {
+				quoted = !quoted;
+			} else if (!quoted && c == separator) {
+				count++;
+			}
+		}
+		return count;
+	};
 	QChar sep = QLatin1Char(',');
 	int best = -1;
-	for (QChar c : {QChar(QLatin1Char(',')), QChar(QLatin1Char(';')), QChar(QLatin1Char('\t'))})
-		if (firstLine.count(c) > best) {
-			best = int(firstLine.count(c));
+	for (QChar c :
+	     {QChar(QLatin1Char(',')), QChar(QLatin1Char(';')), QChar(QLatin1Char('\t')), QChar(QLatin1Char('|'))}) {
+		if (separators(c) > best) {
+			best = separators(c);
 			sep = c;
 		}
+	}
 	QVector<QStringList> grid;
 	QStringList row;
 	QString field;
@@ -671,10 +694,68 @@ void DataSource::refresh()
 	startRead();
 }
 
+namespace {
+// A plugin's JSON on this obsMix (http://127.0.0.1:<API port>/api/plugin/<name>): its name, else empty. Those
+// are read straight from what the plugin published, not through the network.
+QString localPlugin(const QString &location)
+{
+	const QUrl url(location);
+	if (url.scheme() != QLatin1String("http") || !url.path().startsWith(QLatin1String("/api/plugin/")) ||
+	    !url.query().isEmpty()) {
+		return {};
+	}
+	const QString host = url.host();
+	if (host != QLatin1String("127.0.0.1") && host != QLatin1String("localhost") && host != QLatin1String("::1")) {
+		return {};
+	}
+	int port = 0;
+	if (const ApiServer *api = ApiServer::instance()) {
+		port = int(api->httpPort());
+	} else { // the API not started yet: the port it is set to
+		QSettings settings;
+		if (settings.value("api/enabled", true).toBool()) {
+			port = settings.value("api/httpPort", 8088).toInt();
+		}
+	}
+	if (!port || url.port(80) != port) {
+		return {};
+	}
+	return url.path().mid(12).toLower();
+}
+} // namespace
+
+// A plugin published its JSON: the data source reading it has it now (no wait for its next read).
+bool DataSource::acceptPublished(const QString &url, const QByteArray &json)
+{
+	if (config.paused || config.type != Type::Json) {
+		return false;
+	}
+	const QString name = localPlugin(config.location);
+	if (name.isEmpty() || name != localPlugin(url)) {
+		return false;
+	}
+	DataTable table;
+	QString error;
+	DataParse::json(json, &table, &error);
+	finishRead(std::move(table), {}, error, false);
+	return true;
+}
+
 void DataSource::startRead()
 {
 	if (reading || config.location.isEmpty())
 		return;
+	const QString plugin = config.type == Type::Json ? localPlugin(config.location) : QString();
+	if (!plugin.isEmpty()) { // a plugin's JSON here: small, already in memory
+		const QByteArray json = ApiServer::published(plugin);
+		if (!json.isEmpty()) {
+			DataTable table;
+			QString error;
+			DataParse::json(json, &table, &error);
+			finishRead(std::move(table), {}, error, false);
+		}
+		return;
+	}
 	reading = true;
 	const Settings s = config;
 	QPointer<DataSource> self(this);

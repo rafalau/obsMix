@@ -15,8 +15,9 @@ namespace {
 constexpr int MaxStrip = 16000; // under every GPU's texture limit
 }
 
-Sprite tickerSprite(const Document &doc, const QHash<QString, QString> &values, const Element &e)
+Sprite tickerSprite(const Document &doc, const QHash<QString, QString> &values, const Element &original)
 {
+	const Element e = styledText(original, values);
 	// The text as one line (a ticker never wraps).
 	QString text = values.value(e.name + QStringLiteral(".Text"), e.text);
 	text.replace(QStringLiteral("\r\n"), QStringLiteral(" ")).replace(QLatin1Char('\n'), QLatin1Char(' '));

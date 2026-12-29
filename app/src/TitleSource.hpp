@@ -27,6 +27,10 @@ void reload(obs_source_t *source);
 // The title goes on air (Output or an overlay): its TransitionIn plays. (Not the source's
 // activate: the engine keeps every input active.)
 void playIn(obs_source_t *source);
+// A title used as a stinger (Stinger.cpp): its TransitionIn / Out at an exact moment, and how long they are
+// (false until the title is loaded, which its own thread does). Any thread.
+void seekAnimation(obs_source_t *source, bool out, double seconds);
+bool animationLengths(obs_source_t *source, double *in, double *out);
 // Off air again: back to the design, as Preview shows it.
 void offAir(obs_source_t *source);
 // Plays the title's TransitionOut (the overlay waits for it before taking the title away).

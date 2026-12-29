@@ -106,6 +106,17 @@ void Plan::collect(const QVector<Title::Element> &elements, const QStringList &p
 		QStringList chain{e.name};
 		chain += parents;
 		holders.insert(e.name, chain);
+		if (e.kind == Title::Element::Group) {
+			groupBoxes.insert(e.name, e.rect);
+		}
+		// Split descendants into their own sprites. A parent's animation in one phase
+		// must not swallow a child's animation in another phase.
+		for (const QString &parent : parents) {
+			if (objects.contains(parent) && !e.name.isEmpty()) {
+				objects.insert(e.name);
+				break;
+			}
+		}
 		if (e.cube)
 			cubes.insert(e.name);
 		if (e.ticker.on && e.kind == Title::Element::Text && !e.name.isEmpty())
@@ -119,10 +130,12 @@ void Plan::collect(const QVector<Title::Element> &elements, const QStringList &p
 				out.insert(e.name, a.out);
 			if (!a.loop.isEmpty())
 				continuous.insert(e.name, a.loop);
-			if (!a.changeOut.isEmpty())
-				changeOut[e.name].insert(e.name, a.changeOut);
-			if (!a.changeIn.isEmpty())
-				changeIn[e.name].insert(e.name, a.changeIn);
+			for (const Title::Motion &m : a.changeOut) {
+				changeOut[m.field.isEmpty() ? e.name : m.field][e.name].push_back(m);
+			}
+			for (const Title::Motion &m : a.changeIn) {
+				changeIn[m.field.isEmpty() ? e.name : m.field][e.name].push_back(m);
+			}
 		}
 		collect(e.children, chain);
 	}
@@ -143,7 +156,7 @@ Plan::Board Plan::changeBoard(const QHash<QString, Board> &boards, const QString
 {
 	const int dot = field.lastIndexOf(QLatin1Char('.'));
 	const QString element = dot > 0 ? field.left(dot) : field;
-	Board board;
+	Board board = boards.value(field); // explicit GT DataName can target another object
 	for (const QString &name : holders.value(element, {element})) {
 		const auto it = boards.find(name);
 		if (it != boards.end())
@@ -173,14 +186,27 @@ QSet<QString> Plan::changeObjects(const QString &field) const
 	for (const Board &board : {changeBoard(changeOut, field), changeBoard(changeIn, field)})
 		for (auto it = board.begin(); it != board.end(); ++it)
 			set.insert(it.key());
+	const QSet<QString> animatedGroups = set;
+	for (auto it = holders.cbegin(); it != holders.cend(); ++it) {
+		for (const QString &parent : it.value()) {
+			if (animatedGroups.contains(parent)) {
+				set.insert(it.key());
+				break;
+			}
+		}
+	}
 	return set;
 }
 
 bool Plan::fillMoves(const QString &object) const
 {
-	for (const Title::Motion &m : continuous.value(object))
-		if (m.effect == QLatin1String("scroll"))
-			return true;
+	for (const QString &name : holders.value(object, {object})) {
+		for (const Title::Motion &m : continuous.value(name)) {
+			if (m.effect == QLatin1String("scroll")) {
+				return true;
+			}
+		}
+	}
 	return false;
 }
 
@@ -277,13 +303,75 @@ Pose Plan::play(const QString &object, const QRectF &box, const Board &board, bo
 	return pose;
 }
 
+namespace {
+
+QTransform poseMatrix(const Pose &p, const QRectF &box)
+{
+	const QPointF anchor(box.left() + p.ax * box.width(), box.top() + p.ay * box.height());
+	QTransform matrix;
+	matrix.translate(anchor.x() + p.dx, anchor.y() + p.dy);
+	matrix.rotate(p.rotate);
+	matrix.scale(p.sx, p.sy);
+	matrix.translate(-anchor.x(), -anchor.y());
+	return matrix;
+}
+
+QRectF wipeRect(const Pose &p, const QRectF &box)
+{
+	return QRectF(QPointF(box.left() + p.left * box.width(), box.top() + p.top * box.height()),
+		      QPointF(box.left() + p.right * box.width(), box.top() + p.bottom * box.height()));
+}
+
+bool cropped(const Pose &p)
+{
+	return p.left > 0.0 || p.top > 0.0 || p.right < 1.0 || p.bottom < 1.0;
+}
+
+} // namespace
+
+Pose Plan::compose(const QString &object, const QRectF &box, const Board &board, bool entering, double t,
+		   double clock) const
+{
+	const QRectF reference = groupBoxes.value(object, box);
+	Pose result = play(object, reference, board, entering, t, clock);
+	result.referenceBox = reference;
+	if (groupBoxes.contains(object) && cropped(result)) {
+		result.clipping = true;
+		result.clip = QPolygonF(wipeRect(result, reference));
+		result.left = result.top = 0.0;
+		result.right = result.bottom = 1.0;
+	}
+	const QTransform local = poseMatrix(result, reference);
+	const QStringList chain = holders.value(object, {object});
+	for (int i = 1; i < chain.size(); i++) {
+		const QString &name = chain[i];
+		const QRectF groupBox = groupBoxes.value(name);
+		const Pose parent = play(name, groupBox, board, entering, t, clock);
+		if (cropped(parent)) {
+			bool invertible = false;
+			const QTransform inverse = (local * result.inherited).inverted(&invertible);
+			const QPolygonF clip = invertible ? inverse.map(QPolygonF(wipeRect(parent, groupBox)))
+							  : QPolygonF();
+			result.clip = result.clipping ? result.clip.intersected(clip) : clip;
+			result.clipping = true;
+		}
+		result.inherited *= poseMatrix(parent, groupBox);
+		result.opacity *= parent.opacity;
+		if (parent.fillMoves) {
+			result.fillMoves = true;
+			result.fillShift += parent.fillShift;
+		}
+	}
+	return result;
+}
+
 Pose Plan::pose(const QString &object, const QRectF &box, Phase phase, double t, double clock) const
 {
 	if (phase == Phase::In)
-		return play(object, box, in, true, t, clock);
+		return compose(object, box, in, true, t, clock);
 	if (phase == Phase::Out)
-		return play(object, box, out, false, t, clock);
-	return play(object, box, {}, true, t, clock);
+		return compose(object, box, out, false, t, clock);
+	return compose(object, box, {}, true, t, clock);
 }
 
 Pose Plan::changePose(const QString &object, const QRectF &box, const QString &field, double t, double clock,
@@ -292,8 +380,8 @@ Pose Plan::changePose(const QString &object, const QRectF &box, const QString &f
 	const double outLen = changeOutLength(field);
 	*old = t < outLen;
 	if (*old)
-		return play(object, box, changeBoard(changeOut, field), false, t, clock);
-	return play(object, box, changeBoard(changeIn, field), true, t - outLen, clock);
+		return compose(object, box, changeBoard(changeOut, field), false, t, clock);
+	return compose(object, box, changeBoard(changeIn, field), true, t - outLen, clock);
 }
 
 } // namespace TitleAnim

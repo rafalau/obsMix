@@ -112,8 +112,15 @@ void applyGtStoryboards(Document *doc, const QVector<GtStoryboard> &boards)
 						: changeOut				    ? &e->animations.changeOut
 						: changeIn				    ? &e->animations.changeIn
 											    : nullptr;
-			if (list)
-				*list += motions(a);
+			if (list) {
+				QVector<Motion> converted = motions(a);
+				if (changeOut || changeIn) {
+					for (Motion &m : converted) {
+						m.field = sb.dataName;
+					}
+				}
+				*list += converted;
+			}
 		}
 	}
 }

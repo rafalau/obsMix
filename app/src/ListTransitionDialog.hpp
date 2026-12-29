@@ -16,7 +16,8 @@ class ListTransitionDialog : public QDialog {
 
 public:
 	// `suggested`: the stinger to start from while the List has none (a transition button's).
-	ListTransitionDialog(const Input *input, const StingerSettings &suggested, QWidget *parent);
+	ListTransitionDialog(const Input *input, const StingerSettings &suggested, QWidget *parent,
+			     Engine *engine = nullptr);
 
 	// What OK applies.
 	ListTransition transition() const;
@@ -27,6 +28,7 @@ private:
 	void editStinger();
 	void showOptions();
 
+	Engine *engine;
 	StingerSettings chosen, suggested;
 	QComboBox *mode;
 	QLabel *durationLabel, *videoLabel, *videoName;

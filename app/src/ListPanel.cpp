@@ -19,6 +19,8 @@
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QSpinBox>
+#include <QSettings>
+#include <QSignalBlocker>
 #include <QStackedLayout>
 #include <QTimer>
 #include <QTreeWidget>
@@ -90,7 +92,12 @@ ListPanel::ListPanel(Engine *engine_, QWidget *parent) : QWidget(parent), engine
 
 	// Which List input to edit, when there is more than one.
 	selector = new QComboBox(editor);
-	l->addWidget(selector);
+	auto *selectorRow = new QHBoxLayout;
+	selectorRow->addWidget(selector, 1);
+	alwaysOnTop = toggle(tr("Always on Top"), editor); // floats the panel in a window kept above the others
+	selectorRow->addWidget(alwaysOnTop);
+	l->addLayout(selectorRow);
+	connect(alwaysOnTop, &QPushButton::toggled, this, &ListPanel::alwaysOnTopRequested);
 
 	auto *toggles = new QHBoxLayout;
 	toggles->setSpacing(3);
@@ -118,9 +125,16 @@ ListPanel::ListPanel(Engine *engine_, QWidget *parent) : QWidget(parent), engine
 	imageRow->addSpacing(10);
 	// Type to show only the items whose name has that text (a long playlist, on air).
 	filter = new QLineEdit(editor);
-	filter->setPlaceholderText(tr("Filter"));
+	filter->setPlaceholderText(tr("Find a video by its name..."));
 	filter->setClearButtonEnabled(true);
 	imageRow->addWidget(filter, 1);
+	prefixOnly = toggle(tr("Starts with"), editor); // only names that start with what is typed
+	prefixOnly->setChecked(QSettings().value(QStringLiteral("list/searchPrefixOnly"), false).toBool());
+	imageRow->addWidget(prefixOnly);
+	connect(prefixOnly, &QPushButton::toggled, this, [this](bool on) {
+		QSettings().setValue(QStringLiteral("list/searchPrefixOnly"), on);
+		applyFilter();
+	});
 
 	auto *actions = new QHBoxLayout;
 	actions->setSpacing(3);
@@ -142,6 +156,7 @@ ListPanel::ListPanel(Engine *engine_, QWidget *parent) : QWidget(parent), engine
 	actions->addWidget(down);
 	l->addLayout(actions);
 
+	l->addLayout(imageRow);
 	items = new QTreeWidget(editor);
 	items->setColumnCount(2);
 	items->setHeaderHidden(true);
@@ -153,7 +168,6 @@ ListPanel::ListPanel(Engine *engine_, QWidget *parent) : QWidget(parent), engine
 	items->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
 	l->addWidget(items, 1);
 	l->addLayout(toggles);
-	l->addLayout(imageRow);
 
 	pages->addWidget(editor);
 
@@ -162,6 +176,15 @@ ListPanel::ListPanel(Engine *engine_, QWidget *parent) : QWidget(parent), engine
 			setInput(in);
 	});
 	connect(engine, &Engine::inputsChanged, this, &ListPanel::refresh);
+	// A List put on Preview shows here.
+	connect(engine, &Engine::stateChanged, this, [this] {
+		Input *selected = engine->preview();
+		if (selected && selected->type == InputType::List && selected->id != inputId &&
+		    previewShown != selected->id) {
+			setInput(selected);
+		}
+		previewShown = selected ? selected->id : -1;
+	});
 	connect(autoNext, &QPushButton::toggled, this, [this](bool on) {
 		if (!rebuilding)
 			engine->setListAutoNext(input(), on);
@@ -199,7 +222,8 @@ ListPanel::ListPanel(Engine *engine_, QWidget *parent) : QWidget(parent), engine
 		if (!rebuilding)
 			applyCheckboxes();
 	});
-	connect(items, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *item) {
+	// Double click (or Enter): that item; it plays if the List is playing or on air.
+	connect(items, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *item) {
 		Input *in = input();
 		if (!in)
 			return;
@@ -338,8 +362,16 @@ void ListPanel::applyFilter()
 	const QString text = filter->text().trimmed();
 	for (int i = 0; i < items->topLevelItemCount(); i++) {
 		QTreeWidgetItem *row = items->topLevelItem(i);
-		row->setHidden(!text.isEmpty() && !row->text(0).contains(text, Qt::CaseInsensitive));
+		const bool match = prefixOnly->isChecked() ? row->text(0).startsWith(text, Qt::CaseInsensitive)
+							   : row->text(0).contains(text, Qt::CaseInsensitive);
+		row->setHidden(!text.isEmpty() && !match);
 	}
+}
+
+void ListPanel::setAlwaysOnTop(bool on)
+{
+	const QSignalBlocker blocker(alwaysOnTop);
+	alwaysOnTop->setChecked(on);
 }
 
 void ListPanel::updateLive(Input *in)

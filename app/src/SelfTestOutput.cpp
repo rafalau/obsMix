@@ -257,6 +257,55 @@ void SelfTest::addClipChecks()
 		QFile::remove(st->main);
 		QDir(QDir::temp().filePath(QStringLiteral("obsmix-selftest-clip"))).removeRecursively();
 	});
+
+	// The clean PGM recording (plugins): the Output without its overlays, at the same time as a clip.
+	struct Clean {
+		Input *air = nullptr, *over = nullptr, *played = nullptr;
+		QString file, clip, closed, error;
+		bool started = false, clipStarted = false, stopped = false;
+	};
+	auto clean = std::make_shared<Clean>();
+	add(0, [this, clean] {
+		clean->air = engine->addColourInput(Qt::blue, QStringLiteral("clean test on air"));
+		clean->over = engine->addColourInput(Qt::red, QStringLiteral("clean test overlay"));
+		engine->cutDirect(clean->air);
+		engine->toggleOverlay(0, clean->over);
+	});
+	add(1200, [this, clean] {
+		const QString folder = QDir::temp().filePath(QStringLiteral("obsmix-selftest-clean"));
+		clean->file = folder + QStringLiteral("/clean.mp4");
+		clean->clip = folder + QStringLiteral("/clip.mp4");
+		clean->started = engine->startCleanClip(clean->file, {1, 1280, 720, 4000, 128}, &clean->error);
+		clean->clipStarted = engine->startClip(clean->clip, {1, 1280, 720, 4000, 128}, &clean->error);
+	});
+	add(3000, [this, clean] {
+		engine->stopCleanClip([clean](const QString &path) { clean->closed = path; });
+		engine->stopClip(nullptr);
+	});
+	add(1500, [this, clean] {
+		clean->stopped = !engine->cleanClipRecording() && !engine->clipRecording();
+		engine->overlayOut(0, true);
+		clean->played = engine->addFileInput(clean->file);
+		if (clean->played && !engine->isPlaying(clean->played))
+			engine->togglePlay(clean->played);
+	});
+	add(2000, [this, clean] {
+		const QImage frame = clean->played ? render(clean->played->source, 1280, 720) : QImage();
+		check(QStringLiteral("gravacao do PGM limpo: sem os overlays, ao mesmo tempo que um clipe, e avisa quando fecha"),
+		      clean->started && clean->clipStarted && clean->stopped && clean->closed == clean->file &&
+			      colourIs(frame, Qt::blue),
+		      QStringLiteral("started %1 (clip %2) %3, stopped %4, closed %5, picture %6")
+			      .arg(clean->started)
+			      .arg(clean->clipStarted)
+			      .arg(clean->error)
+			      .arg(clean->stopped)
+			      .arg(clean->closed == clean->file)
+			      .arg(pixelText(frame, 0.5, 0.5)));
+		for (Input *in : {clean->played, clean->over, clean->air})
+			if (in)
+				engine->removeInput(in);
+	});
+	add(1500, [] { QDir(QDir::temp().filePath(QStringLiteral("obsmix-selftest-clean"))).removeRecursively(); });
 }
 
 // The Program without overlays (CleanFeed): Output 3 is recorded while overlay 1 covers the whole picture on

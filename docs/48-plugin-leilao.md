@@ -80,3 +80,21 @@ vermelho, e a de descartar mostra CONFIRMA? enquanto pergunta.
 Testado no app, com as teclas do Stream Deck simuladas por `/api/streamdeck`: todas as funções, F9 com o cursor no campo
 do lance, gravar e descartar, tecla repetida recusada, lista lida ao reabrir. Não testado: um Stream Deck e um
 controlador MIDI de verdade.
+
+## Novidades (2026-12-29, de um colaborador)
+
+- **Lote**: a caixa mostra LOTE | ANIMAIS | PESO em colunas; completa pelo começo do número; `|` no fim pede o
+  número exato. Importa também TXT (`lote|animais|peso`). Tab passa pelos campos na ordem da operação.
+- **Show R$ on the GC**: o lance no JSON com ou sem "R$ ".
+- **GC de nomes** (NOME | PROFISSÃO): lista própria (Names..., importa TXT/CSV/Excel), JSON `gado-nomes` (o
+  escolhido) e `gado-nomes-lista`.
+- **GC da mesa operadora**: telefones (a linha inteira) e descrição, cada um com lista (Phones..., Descriptions...),
+  JSON `gado-mesa-telefones(-lista)` e `gado-mesa-descricao(-lista)`. O GC lê esses JSON por um Data Source (o
+  plugin não escreve em nenhum input pelo nome).
+- **GC actions** (Settings): funções da API rodadas por ENTER GC e por TAKE GC OUT, além do GC e da gravação
+  (ex.: Cut para a câmera); vazias por padrão.
+- **Gravação do PGM sem overlays**: botão RECORD PGM WITHOUT OVERLAYS / STOP CLEAN RECORDING; o arquivo leva o
+  número do lote atual no fim da gravação (sem lote: "no lot" + data e hora).
+- Atalhos de cada passo de lance (`step<N>`), **Always on Top** do painel, larguras das colunas da tabela salvas.
+- Precisa do obsMix com a interface de plugin 3 (docs/47): o plugin instalado antes não carrega até ser instalado
+  de novo.

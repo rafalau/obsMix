@@ -3,6 +3,8 @@
 #include "Title.hpp"
 
 #include <QHash>
+#include <QTransform>
+#include <QPolygonF>
 #include <QSet>
 #include <QSizeF>
 #include <QString>
@@ -17,6 +19,10 @@ namespace TitleAnim {
 
 // How a piece is drawn this frame, relative to how the design has it.
 struct Pose {
+	QTransform inherited; // animated parent groups, applied before this object's local transform
+	QRectF referenceBox;  // the group's design box (a sprite may contain only part of it)
+	QPolygonF clip;       // inherited wipes, mapped back to the sprite's composition coordinates
+	bool clipping = false;
 	double opacity = 1.0;
 	double dx = 0.0, dy = 0.0;  // moved, in composition pixels
 	double sx = 1.0, sy = 1.0;  // scaled around `anchor` (fractions of the box: 0.5,0.5 = centre)
@@ -65,6 +71,9 @@ private:
 	Pose play(const QString &object, const QRectF &box, const Board &board, bool entering, double t,
 		  double clock) const;
 
+	Pose compose(const QString &object, const QRectF &box, const Board &board, bool entering, double t,
+		     double clock) const;
+	QHash<QString, QRectF> groupBoxes;
 	QSizeF canvas;
 	QSet<QString> objects;
 	QSet<QString> cubes; // elements with GT Geometry Type="Cube"

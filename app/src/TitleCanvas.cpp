@@ -59,6 +59,7 @@ TitleCanvas::TitleCanvas(TitleDesigner *designer) : QWidget(designer), designer(
 	timer.setInterval(33);
 	connect(&timer, &QTimer::timeout, this, &TitleCanvas::tick);
 	connect(designer, &TitleDesigner::documentChanged, this, [this] {
+		stopPreview();
 		stale = true;
 		update();
 	});
@@ -623,7 +624,9 @@ void TitleCanvas::tick()
 		end = 6.0;
 		break;
 	case PreviewChange: {
-		const QString field = changeElement + QStringLiteral(".Text");
+		const QString field = changeElement.contains(QLatin1Char('.'))
+					      ? changeElement
+					      : changeElement + QStringLiteral(".Text");
 		phase = TitleAnim::Phase::Still;
 		phaseTime = e;
 		name = QStringLiteral("change");
@@ -658,7 +661,8 @@ void TitleCanvas::paintPreview(QPainter &p)
 	p.save();
 	p.setClipRect(view());
 	p.setTransform(titleToWidget());
-	const QString field = changeElement + QStringLiteral(".Text");
+	const QString field = changeElement.contains(QLatin1Char('.')) ? changeElement
+								       : changeElement + QStringLiteral(".Text");
 	const QSet<QString> changing = mode == PreviewChange ? plan->changeObjects(field) : QSet<QString>();
 	for (const Title::Sprite &s : sprites) {
 		if (s.object.isEmpty()) {
@@ -677,8 +681,15 @@ void TitleCanvas::paintPreview(QPainter &p)
 				continue;
 			p.save();
 			p.setOpacity(std::min(pose.opacity, 1.0));
+			p.setWorldTransform(pose.inherited, true);
+			p.translate(pose.dx, pose.dy);
+			if (pose.clipping) {
+				QPainterPath clip;
+				clip.addPolygon(pose.clip);
+				p.setClipPath(clip, Qt::IntersectClip);
+			}
 			for (const Title::TickerSegment &seg : Title::tickerSegments(s, loopClock))
-				p.drawImage(QPointF(seg.x + pose.dx, s.origin.y() + pose.dy), s.image,
+				p.drawImage(QPointF(seg.x, s.origin.y()), s.image,
 					    QRectF(seg.from, 0, seg.to - seg.from, s.image.height()));
 			p.restore();
 			continue;
@@ -692,13 +703,21 @@ void TitleCanvas::paintPreview(QPainter &p)
 		const int y0 = int(std::clamp(pose.top, 0.0, 1.0) * h), y1 = int(std::clamp(pose.bottom, 0.0, 1.0) * h);
 		if (x1 <= x0 || y1 <= y0)
 			continue;
-		const QPointF anchor(s.box.left() + pose.ax * s.box.width(), s.box.top() + pose.ay * s.box.height());
+		const QRectF reference = pose.referenceBox.isEmpty() ? s.box : pose.referenceBox;
+		const QPointF anchor(reference.left() + pose.ax * reference.width(),
+				     reference.top() + pose.ay * reference.height());
 		p.save();
 		p.setOpacity(std::min(pose.opacity, 1.0));
+		p.setWorldTransform(pose.inherited, true);
 		p.translate(anchor + QPointF(pose.dx, pose.dy));
 		p.rotate(pose.rotate);
 		p.scale(pose.sx, pose.sy);
 		p.translate(-anchor);
+		if (pose.clipping) {
+			QPainterPath clip;
+			clip.addPolygon(pose.clip);
+			p.setClipPath(clip, Qt::IntersectClip);
+		}
 		p.drawImage(QPointF(s.origin.x() + x0, s.origin.y() + y0), s.image, QRect(x0, y0, x1 - x0, y1 - y0));
 		p.restore();
 	}

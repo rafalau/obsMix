@@ -16,7 +16,8 @@ class DataBindingDialog : public QDialog {
 	Q_OBJECT
 
 public:
-	DataBindingDialog(Engine *engine, Input *input, const QString &field, QWidget *parent = nullptr);
+	DataBindingDialog(Engine *engine, Input *input, const QString &field, QWidget *parent = nullptr,
+			  const TitleBinding *initial = nullptr);
 
 	TitleBinding binding() const;
 	bool applyToAll() const;

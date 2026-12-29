@@ -353,6 +353,24 @@ Proxy *proxyOf(obs_source_t *proxy)
 
 namespace VideoProxy {
 
+bool snapshot(obs_source_t *source, Snapshot *result)
+{
+	if (!source || !result || std::strcmp(obs_source_get_unversioned_id(source), TypeId)) {
+		return false;
+	}
+	auto *proxy = static_cast<Proxy *>(obs_obj_get_data(source));
+	if (!proxy) {
+		return false;
+	}
+	result->content = proxy->content();
+	result->frame = proxy->currentFrame();
+	const auto g = geometryOf(result->frame, obs_source_get_width(result->content),
+				  obs_source_get_height(result->content));
+	result->offsetX = g.left;
+	result->offsetY = g.top;
+	return true;
+}
+
 void registerType()
 {
 	obs_source_info info = {};

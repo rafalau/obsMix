@@ -69,6 +69,7 @@ private:
 	void applyPreset(int preset);
 	void stagger();
 	void play();
+	void commitEditor();
 
 	TitleDesigner *designer;
 	TitleCanvas *canvas;

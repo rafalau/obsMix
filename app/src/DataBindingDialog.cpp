@@ -12,8 +12,12 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-DataBindingDialog::DataBindingDialog(Engine *engine_, Input *input_, const QString &field_, QWidget *parent)
-	: QDialog(parent), engine(engine_), input(input_), field(field_)
+DataBindingDialog::DataBindingDialog(Engine *engine_, Input *input_, const QString &field_, QWidget *parent,
+				     const TitleBinding *initial)
+	: QDialog(parent),
+	  engine(engine_),
+	  input(input_),
+	  field(field_)
 {
 	setWindowTitle(tr("Data Source — %1").arg(field));
 	setStyleSheet(QString::fromLatin1(PageDialog::styleSheet()));
@@ -72,7 +76,8 @@ DataBindingDialog::DataBindingDialog(Engine *engine_, Input *input_, const QStri
 	layout->addWidget(holder, 1);
 	layout->addWidget(footer);
 
-	const TitleBinding current = engine->titleBindings(input).value(field);
+	const TitleBinding current = initial ? *initial : engine->titleBindings(input).value(field);
+	all->setVisible(input != nullptr);
 	format->setText(current.format.isEmpty() ? QStringLiteral("{0}") : current.format);
 	fillSources();
 	source->setCurrentIndex(std::max(0, source->findData(current.source)));

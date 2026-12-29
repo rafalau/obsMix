@@ -1,3 +1,6 @@
+#include <functional>
+#include <vector>
+#include <QSettings>
 #include "GadoDialogs.hpp"
 
 #include "PluginApi.hpp"
@@ -195,7 +198,7 @@ public:
 		lotsHead->addStretch(1);
 		removeLot = button(tr("Remove lot"), "danger", lotsBox);
 		addLot = button(tr("Add lot"), "add", lotsBox);
-		importButton = button(tr("Import Excel / CSV..."), "add", lotsBox);
+		importButton = button(tr("Import Excel / CSV / TXT..."), "add", lotsBox);
 		lotsHead->addWidget(removeLot);
 		lotsHead->addWidget(addLot);
 		lotsHead->addWidget(importButton);
@@ -204,10 +207,16 @@ public:
 		lots->horizontalHeaderItem(0)->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
 		lots->horizontalHeaderItem(1)->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
 		lots->horizontalHeaderItem(2)->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
-		lots->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+		lots->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+		lots->horizontalHeader()->setStretchLastSection(false);
 		lots->horizontalHeader()->setHighlightSections(false);
 		lots->setColumnWidth(0, 110);
+		lots->setColumnWidth(1, 330);
 		lots->setColumnWidth(2, 150);
+		lots->horizontalHeader()->restoreState(QSettings().value("gado/lotTableColumns").toByteArray());
+		connect(lots->horizontalHeader(), &QHeaderView::sectionResized, this, [this] {
+			QSettings().setValue("gado/lotTableColumns", lots->horizontalHeader()->saveState());
+		});
 		lots->verticalHeader()->setVisible(false);
 		lots->verticalHeader()->setDefaultSectionSize(34);
 		lots->setAlternatingRowColors(true); // easier to follow a lot across
@@ -400,8 +409,9 @@ private:
 	void importLots()
 	{
 		QSettings settings;
-		const QString path = QFileDialog::getOpenFileName(this, tr("Import lots"), settings.value("gado/importDir").toString(),
-								  tr("Excel or CSV (*.xlsx *.csv)"));
+		const QString path = QFileDialog::getOpenFileName(this, tr("Import lots"),
+								  settings.value("gado/importDir").toString(),
+								  tr("Excel, CSV or TXT (*.xlsx *.csv *.txt)"));
 		if (path.isEmpty())
 			return;
 		settings.setValue("gado/importDir", QFileInfo(path).absolutePath());
@@ -590,6 +600,94 @@ bool editSettings(obsmix::Host *host, Gado::Recording *recording, QWidget *paren
 	};
 	link(QObject::tr("OPERATION"), QStringLiteral("gado"));
 	link(QObject::tr("PHONES (one at a time)"), QStringLiteral("gado-telefones"));
+	link(QObject::tr("CHOSEN NAME (NAME / PROFESSION)"), QStringLiteral("gado-nomes"));
+	link(QObject::tr("ALL NAMES (a line per person)"), QStringLiteral("gado-nomes-lista"));
+	link(QObject::tr("DESK: CHOSEN PHONES"), QStringLiteral("gado-mesa-telefones"));
+	link(QObject::tr("DESK: CHOSEN DESCRIPTION"), QStringLiteral("gado-mesa-descricao"));
+	link(QObject::tr("DESK: ALL PHONES"), QStringLiteral("gado-mesa-telefones-lista"));
+	link(QObject::tr("DESK: ALL DESCRIPTIONS"), QStringLiteral("gado-mesa-descricao-lista"));
+	auto *cyclePage = new QWidget(tabs);
+	auto *cycleLayout = new QVBoxLayout(cyclePage);
+	cycleLayout->addWidget(new QLabel(
+		QObject::tr(
+			"ENTER GC / TAKE GC OUT goes back and forth between these two. Besides the GC and the recording, it runs the actions below."),
+		cyclePage));
+	std::vector<std::function<void()>> saveCycle;
+	auto actionTable = [&](const QString &title, QVector<Gado::GcAction> *actions) {
+		cycleLayout->addWidget(new QLabel(title, cyclePage));
+		auto *table = new QTableWidget(0, 4, cyclePage);
+		table->setHorizontalHeaderLabels({QObject::tr("Function"), QObject::tr("Input"), QObject::tr("Value"),
+						  QObject::tr("Duration (ms)")});
+		table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+		table->setColumnWidth(0, 120);
+		table->setColumnWidth(1, 260);
+		auto addRow = [&, table](const Gado::GcAction &a) {
+			int row = table->rowCount();
+			table->insertRow(row);
+			auto *function = new QComboBox(table);
+			function->setEditable(true);
+			function->addItems({"Cut", "Fade", "Merge", "Stinger1", "Stinger2", "Stinger3", "Stinger4",
+					    "Play", "Pause", "Restart", "OverlayInput1In", "OverlayInput1Out"});
+			function->setCurrentText(a.function);
+			table->setCellWidget(row, 0, function);
+			auto *input = new QComboBox(table);
+			input->setEditable(true);
+			input->addItem(QString(), QString());
+			for (const auto &in : host->inputs()) {
+				input->addItem(in.name, in.key);
+			}
+			int at = input->findData(a.input);
+			if (at < 0) {
+				at = input->findText(a.input);
+			}
+			if (at >= 0) {
+				input->setCurrentIndex(at);
+			} else {
+				input->setEditText(a.input);
+			}
+			table->setCellWidget(row, 1, input);
+			table->setItem(row, 2, new QTableWidgetItem(a.value));
+			table->setItem(row, 3, new QTableWidgetItem(QString::number(a.durationMs)));
+		};
+		for (const auto &a : *actions) {
+			addRow(a);
+		}
+		cycleLayout->addWidget(table, 1);
+		auto *buttons = new QHBoxLayout;
+		auto *add = new QPushButton(QObject::tr("Add action"), cyclePage),
+		     *remove = new QPushButton(QObject::tr("Remove action"), cyclePage);
+		buttons->addWidget(add);
+		buttons->addWidget(remove);
+		buttons->addStretch();
+		cycleLayout->addLayout(buttons);
+		QObject::connect(add, &QPushButton::clicked, &dialog,
+				 [addRow] { addRow({QStringLiteral("Cut"), {}, {}, 0}); });
+		QObject::connect(remove, &QPushButton::clicked, &dialog, [table] {
+			if (table->currentRow() >= 0) {
+				table->removeRow(table->currentRow());
+			}
+		});
+		saveCycle.push_back([table, actions] {
+			actions->clear();
+			for (int row = 0; row < table->rowCount(); ++row) {
+				const auto *function = static_cast<QComboBox *>(table->cellWidget(row, 0)),
+					   *input = static_cast<QComboBox *>(table->cellWidget(row, 1));
+				QString target = input->currentIndex() >= 0 &&
+								 input->currentText() ==
+									 input->itemText(input->currentIndex())
+							 ? input->currentData().toString()
+							 : input->currentText().trimmed();
+				if (!function->currentText().trimmed().isEmpty()) {
+					actions->push_back({function->currentText().trimmed(), target,
+							    table->item(row, 2)->text(),
+							    std::max(0, table->item(row, 3)->text().toInt())});
+				}
+			}
+		});
+	};
+	actionTable(QObject::tr("ENTER GC"), &recording->inActions);
+	actionTable(QObject::tr("TAKE GC OUT"), &recording->outActions);
+	tabs->addTab(cyclePage, QObject::tr("GC actions"));
 	root->addStretch(1);
 	auto *bottom = new QHBoxLayout;
 	bottom->setSpacing(8);
@@ -598,6 +696,9 @@ bool editSettings(obsmix::Host *host, Gado::Recording *recording, QWidget *paren
 	outer->addLayout(bottom);
 	if (dialog.exec() != QDialog::Accepted)
 		return false;
+	for (const auto &save : saveCycle) {
+		save();
+	}
 	recording->folder = QDir::cleanPath(QDir::fromNativeSeparators(folder->text().trimmed()));
 	if (folder->text().trimmed().isEmpty())
 		recording->folder.clear();

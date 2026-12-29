@@ -3,9 +3,11 @@
 #include <qrcodegen.hpp>
 
 #include <QFile>
+#include <QDataStream>
 #include <QFileInfo>
 #include <QFontMetricsF>
 #include <QHash>
+#include <QJsonDocument>
 #include <QMutex>
 #include <QPainter>
 #include <QPainterPath>
@@ -190,6 +192,18 @@ bool convert(const Node &n, QPointF offset, Element *out)
 	e.fill = brushFrom(n.child(n.name + QStringLiteral(".Fill")));
 	e.stroke = brushFrom(n.child(n.name + QStringLiteral(".Stroke")));
 	e.depth = dim.value(2);
+	if (const Node *holder = n.child(n.name + QStringLiteral(".Crop"))) {
+		if (const Node *crop = holder->child(QStringLiteral("Crop"))) {
+			const auto range = numbers(crop->attr("Range")), feather = numbers(crop->attr("Feather"));
+			if (range.size() == 4) {
+				e.crop = QRectF(QPointF(range[0], range[1]), QPointF(range[2], range[3])).normalized();
+			}
+			if (feather.size() == 4) {
+				e.feather = QMarginsF(std::max(0.0, feather[0]), std::max(0.0, feather[1]),
+						      std::max(0.0, feather[2]), std::max(0.0, feather[3]));
+			}
+		}
+	}
 	if (const Node *g = n.child(n.name + QStringLiteral(".Geometry")))
 		if (const Node *geometry = g->child(QStringLiteral("Geometry")))
 			e.cube = geometry->attr("Type") == QLatin1String("Cube");
@@ -204,7 +218,8 @@ bool convert(const Node &n, QPointF offset, Element *out)
 			const QString type = fx.attr("Type");
 			if (type == QLatin1String("Shadow")) {
 				e.shadow.enabled = true;
-				e.shadow.blur = fx.attr("BlurAmount", QStringLiteral("5")).toDouble();
+				// GT's BlurAmount reaches about 3 standard deviations; ours (3 box passes) is about one.
+				e.shadow.blur = fx.attr("BlurAmount", QStringLiteral("5")).toDouble() / 3.0;
 				if (fx.attrs.contains(QStringLiteral("Offset"))) {
 					e.shadow.offset = point(fx.attr("Offset"));
 				} else if (fx.attrs.contains(QStringLiteral("Angle"))) {
@@ -319,7 +334,12 @@ QBrush qbrush(const Document &doc, const Brush &b, const QRectF &box)
 			g.setStops(stops);
 			return g;
 		}
-		const QPointF shift(fillShift * box.width(), 0.0);
+		const QPointF gradient = at(b.end) - at(b.start);
+		const double lengthSquared = gradient.x() * gradient.x() + gradient.y() * gradient.y();
+		const double projected = lengthSquared > 0.0 ? fillShift * box.width() * gradient.x() / lengthSquared
+							     : 0.0;
+		const double period = std::fmod(projected, 2.0);
+		const QPointF shift = gradient * period;
 		QLinearGradient g(at(b.start) + shift, at(b.end) + shift);
 		g.setStops(stops);
 		if (fillShift != 0.0)
@@ -368,6 +388,12 @@ QPainterPath textPath(const Element &e, QString text)
 	font.setHintingPreference(QFont::PreferNoHinting);
 	const QFontMetricsF metrics(font);
 	const double lineHeight = metrics.height();
+	auto measuredWidth = [&metrics](QString line) {
+		while (!line.isEmpty() && line.back().isSpace()) {
+			line.chop(1);
+		}
+		return metrics.horizontalAdvance(line); // GT centers the ink before trailing padding spaces
+	};
 
 	struct Line {
 		QString text;
@@ -426,9 +452,9 @@ QPainterPath textPath(const Element &e, QString text)
 	for (const Line &l : lines) {
 		double x = 0.0;
 		if (e.align & Qt::AlignHCenter)
-			x = (box.width() - l.width) / 2.0;
+			x = (box.width() - measuredWidth(l.text)) / 2.0;
 		else if (e.align & Qt::AlignRight)
-			x = box.width() - l.width;
+			x = box.width() - measuredWidth(l.text);
 		path.addText(x, y + metrics.ascent(), font, l.text);
 		y += lineHeight;
 	}
@@ -508,8 +534,8 @@ void drawQr(QPainter &p, const Element &e, const QString &text)
 
 // Draws the element's own content (no transform/shadow). `solid` paints everything in one colour
 // (the shadow's silhouette).
-void drawContent(QPainter &p, const Document &doc, const Element &e, const QHash<QString, QString> &values,
-		 const QColor *solid)
+void drawRawContent(QPainter &p, const Document &doc, const Element &e, const QHash<QString, QString> &values,
+		    const QColor *solid)
 {
 	auto brushFor = [&](const Brush &b) { return solid ? QBrush(*solid) : qbrush(doc, b, e.rect); };
 	switch (e.kind) {
@@ -534,10 +560,16 @@ void drawContent(QPainter &p, const Document &doc, const Element &e, const QHash
 			target = QRectF(QPointF(e.rect.center().x() - fitted.width() / 2, e.rect.center().y() - fitted.height() / 2),
 					fitted);
 		}
-		if (solid)
-			p.fillRect(target, *solid);
-		else
+		if (solid) {
+			QImage silhouette = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+			QPainter mask(&silhouette);
+			mask.setCompositionMode(QPainter::CompositionMode_SourceIn);
+			mask.fillRect(silhouette.rect(), *solid);
+			mask.end();
+			p.drawImage(target, silhouette);
+		} else {
 			p.drawImage(target, image);
+		}
 		break;
 	}
 	case Element::QRCode: {
@@ -549,6 +581,88 @@ void drawContent(QPainter &p, const Document &doc, const Element &e, const QHash
 	case Element::Group:
 		break;
 	}
+}
+
+// GT feathers extend outside a cropped edge. Full, uncropped edges retain their opacity.
+QImage cropMask(const Element &e, const QRect &pixels)
+{
+	static QMutex mutex;
+	static QHash<QByteArray, QImage> masks;
+	QByteArray key;
+	QDataStream stream(&key, QIODevice::WriteOnly);
+	stream << e.rect << e.crop << e.feather << pixels;
+	{
+		QMutexLocker lock(&mutex);
+		auto it = masks.constFind(key);
+		if (it != masks.cend()) {
+			return *it;
+		}
+	}
+	QImage mask(pixels.size(), QImage::Format_ARGB32_Premultiplied);
+	const double left = e.rect.left() + e.crop.left() * e.rect.width(),
+		     right = e.rect.left() + e.crop.right() * e.rect.width();
+	const double top = e.rect.top() + e.crop.top() * e.rect.height(),
+		     bottom = e.rect.top() + e.crop.bottom() * e.rect.height();
+	auto ramp = [](double distance, double feather) {
+		return distance <= 0 ? 1.0 : feather > 0 ? std::clamp(1.0 - distance / feather, 0.0, 1.0) : 0.0;
+	};
+	for (int y = 0; y < mask.height(); ++y) {
+		auto *row = reinterpret_cast<QRgb *>(mask.scanLine(y));
+		const double py = pixels.top() + y + 0.5;
+		for (int x = 0; x < mask.width(); ++x) {
+			const double px = pixels.left() + x + 0.5;
+			double opacity = 1;
+			if (e.crop.left() > 0) {
+				opacity *= ramp(left - px, e.feather.left());
+			}
+			if (e.crop.right() < 1) {
+				opacity *= ramp(px - right, e.feather.right());
+			}
+			if (e.crop.top() > 0) {
+				opacity *= ramp(top - py, e.feather.top());
+			}
+			if (e.crop.bottom() < 1) {
+				opacity *= ramp(py - bottom, e.feather.bottom());
+			}
+			const int alpha = int(std::lround(opacity * 255));
+			row[x] = qRgba(alpha, alpha, alpha, alpha);
+		}
+	}
+	{
+		QMutexLocker lock(&mutex);
+		if (masks.size() > 128) {
+			masks.clear();
+		}
+		masks.insert(key, mask);
+	}
+	return mask;
+}
+
+void drawContent(QPainter &p, const Document &doc, const Element &e, const QHash<QString, QString> &values,
+		 const QColor *solid)
+{
+	if (e.crop == QRectF(0, 0, 1, 1)) {
+		drawRawContent(p, doc, e, values, solid);
+		return;
+	}
+	const QRect pixels = e.rect.toAlignedRect();
+	if (pixels.isEmpty()) {
+		return;
+	}
+	QImage image(pixels.size(), QImage::Format_ARGB32_Premultiplied);
+	image.fill(Qt::transparent);
+	{
+		QPainter layer(&image);
+		layer.setRenderHints(p.renderHints());
+		layer.translate(-pixels.topLeft());
+		drawRawContent(layer, doc, e, values, solid);
+	}
+	{
+		QPainter layer(&image);
+		layer.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+		layer.drawImage(QPoint(0, 0), cropMask(e, pixels));
+	}
+	p.drawImage(pixels.topLeft(), image);
 }
 
 // Box blur (3 passes ≈ gaussian) on a premultiplied image, in place.
@@ -607,8 +721,15 @@ QTransform transformOf(const Element &e)
 	return t;
 }
 
-void drawElement(QPainter &p, const Document &doc, const Element &e, const QHash<QString, QString> &values)
+void drawElement(QPainter &p, const Document &doc, const Element &original, const QHash<QString, QString> &values)
 {
+	Element styled;
+	const bool hasStyle = original.kind == Element::Text &&
+			      !values.value(original.name + QStringLiteral(".Style")).isEmpty();
+	if (hasStyle) {
+		styled = styledText(original, values);
+	}
+	const Element &e = hasStyle ? styled : original;
 	if (!e.visible || e.opacity <= 0.0)
 		return;
 	p.save();
@@ -654,7 +775,7 @@ void collectFields(const QVector<Element> &elements, QVector<Field> *out)
 			collectFields(e.children, out);
 		} else if (!e.name.isEmpty()) {
 			if (e.kind == Element::Text || e.kind == Element::QRCode)
-				out->push_back({e.name + QStringLiteral(".Text"), false, e.text});
+				out->push_back({e.name + QStringLiteral(".Text"), false, e.text, textStyle(e)});
 			else if (e.kind == Element::Image)
 				out->push_back({e.name + QStringLiteral(".Source"), true, e.source});
 		}
@@ -662,6 +783,56 @@ void collectFields(const QVector<Element> &elements, QVector<Field> *out)
 }
 
 } // namespace
+
+QJsonObject textStyle(const Element &e)
+{
+	if (e.kind != Element::Text) {
+		return {};
+	}
+	return {{"family", e.fontFamily},
+		{"size", e.fontSize},
+		{"weight", e.fontWeight},
+		{"italic", e.italic},
+		{"color", e.fill.color.isValid() ? e.fill.color.name(QColor::HexArgb) : QStringLiteral("#ffffffff")},
+		{"align", int(e.align & Qt::AlignHorizontal_Mask)}};
+}
+
+Element styledText(const Element &original, const QHash<QString, QString> &values)
+{
+	Element e = original;
+	if (e.kind != Element::Text) {
+		return e;
+	}
+	const QJsonObject style =
+		QJsonDocument::fromJson(values.value(e.name + QStringLiteral(".Style")).toUtf8()).object();
+	if (style.value("family").isString() && !style["family"].toString().trimmed().isEmpty()) {
+		e.fontFamily = style["family"].toString();
+		e.fontStyle.clear();
+	}
+	const double size = style.value("size").toDouble(e.fontSize);
+	if (std::isfinite(size) && size >= 1 && size <= 2000) {
+		e.fontSize = size;
+	}
+	if (style.value("weight").isDouble()) {
+		e.fontWeight = std::clamp(style["weight"].toInt(e.fontWeight), 100, 900);
+		e.fontStyle.clear();
+	}
+	if (style.value("italic").isBool()) {
+		e.italic = style["italic"].toBool();
+		e.fontStyle.clear();
+	}
+	const QColor color(style.value("color").toString());
+	if (color.isValid()) {
+		e.fill.kind = Brush::Solid;
+		e.fill.color = color;
+	}
+	const int align = style.value("align").toInt(int(e.align & Qt::AlignHorizontal_Mask));
+	if (align == Qt::AlignLeft || align == Qt::AlignHCenter || align == Qt::AlignRight ||
+	    align == Qt::AlignJustify) {
+		e.align = (e.align & Qt::AlignVertical_Mask) | Qt::Alignment(align);
+	}
+	return e;
+}
 
 bool loadGtzip(const QString &path, Document *doc, QString *error)
 {
@@ -768,7 +939,7 @@ void flatten(const QVector<Element> &elements, const QSet<QString> &animated, co
 	for (const Element &e : elements) {
 		if (!e.visible || e.opacity <= 0.0)
 			continue;
-		const QString owner = object.isEmpty() && animated.contains(e.name) ? e.name : object;
+		const QString owner = animated.contains(e.name) ? e.name : object;
 		if (e.kind == Element::Group) {
 			QRectF inner = clip;
 			if (e.rect.width() > 0 && e.rect.height() > 0)
@@ -781,8 +952,15 @@ void flatten(const QVector<Element> &elements, const QSet<QString> &animated, co
 }
 
 // Where a leaf can paint: its box (rotated), stroke, shadow, and text that runs past the box.
-QRectF paintedArea(const Element &e, const QHash<QString, QString> &values)
+QRectF paintedArea(const Element &original, const QHash<QString, QString> &values)
 {
+	Element styled;
+	const bool hasStyle = original.kind == Element::Text &&
+			      !values.value(original.name + QStringLiteral(".Style")).isEmpty();
+	if (hasStyle) {
+		styled = styledText(original, values);
+	}
+	const Element &e = hasStyle ? styled : original;
 	QRectF area = e.rect;
 	if (e.kind == Element::Text && !e.ticker.on) // a ticker stays inside its box
 		area = area.united(textPath(e, valueOf(e, values, ".Text", e.text)).boundingRect());
@@ -815,35 +993,56 @@ QImage drawLeaves(const Document &doc, const QHash<QString, QString> &values, co
 
 } // namespace
 
-QVector<Sprite> sprites(const Document &doc, const QHash<QString, QString> &values, const QSet<QString> &animated)
+QVector<Sprite> sprites(const Document &doc, const QHash<QString, QString> &values, const QSet<QString> &animated,
+			const QVector<Sprite> *previous, const QSet<QString> &dirty)
 {
 	std::vector<Leaf> leaves;
 	flatten(doc.elements, animated, QRectF(), 1.0, QString(), &leaves);
 	const QRect canvas(QPoint(0, 0), doc.size);
 	QVector<Sprite> out;
 	size_t i = 0;
+	int part = 0;
 	while (i < leaves.size()) {
+		const int currentPart = part++;
 		// A run: the leaves of one animated object, or still leaves up to the next animated one.
 		const QString object = leaves[i].object;
 		std::vector<const Leaf *> run;
 		QRectF area, box;
 		double depth = 0.0;
+		bool changed = !previous;
 		for (; i < leaves.size() && leaves[i].object == object; i++) {
 			const Leaf &leaf = leaves[i];
-			QRectF painted = paintedArea(*leaf.element, values);
-			if (!leaf.clip.isEmpty())
-				painted = painted.intersected(leaf.clip);
-			area = area.united(painted);
-			box = box.united(leaf.element->rect);
-			if (leaf.element->cube)
-				depth = leaf.element->depth;
+			const Element &e = *leaf.element;
+			changed = changed || dirty.contains(e.name + QStringLiteral(".Text")) ||
+				  dirty.contains(e.name + QStringLiteral(".Source")) ||
+				  dirty.contains(e.name + QStringLiteral(".Style"));
 			run.push_back(&leaf);
+		}
+		if (!changed) {
+			auto old = std::find_if(previous->cbegin(), previous->cend(),
+						[currentPart](const Sprite &s) { return s.part == currentPart; });
+			if (old != previous->cend()) {
+				out.push_back(*old);
+			}
+			continue; // also preserve an empty run
+		}
+		for (const Leaf *leaf : run) {
+			QRectF painted = paintedArea(*leaf->element, values);
+			if (!leaf->clip.isEmpty()) {
+				painted = painted.intersected(leaf->clip);
+			}
+			area = area.united(painted);
+			box = box.united(leaf->element->rect);
+			if (leaf->element->cube) {
+				depth = leaf->element->depth;
+			}
 		}
 		// A ticker on its own: a strip of its text, moved across its box while shown.
 		if (run.size() == 1 && !object.isEmpty() && run.front()->element->ticker.on &&
 		    run.front()->element->kind == Element::Text) {
 			Sprite s = tickerSprite(doc, values, *run.front()->element);
 			s.object = object;
+			s.part = currentPart;
 			out.push_back(s);
 			continue;
 		}
@@ -851,6 +1050,7 @@ QVector<Sprite> sprites(const Document &doc, const QHash<QString, QString> &valu
 		if (pixels.isEmpty())
 			continue;
 		out.push_back({object, drawLeaves(doc, values, run, pixels), pixels.topLeft(), box, depth});
+		out.back().part = currentPart;
 	}
 	return out;
 }

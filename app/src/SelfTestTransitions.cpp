@@ -5,6 +5,8 @@
 
 #include "Engine.hpp"
 #include "ShaderTransitions.hpp"
+#include "Title.hpp"
+#include "TransitionEffects.hpp"
 #include "VideoFrames.hpp"
 
 #include <QDir>
@@ -17,6 +19,9 @@ namespace {
 
 struct TransitionTest {
 	QString clear; // the see-through stinger
+	QString title; // the title stinger (Stinger 2)
+	qint64 titleLength = -1;
+	QColor titleMiddle;
 	std::unique_ptr<VideoFrames> frames;
 	QMap<qint64, QImage> seen;
 	bool before = false, after = false;
@@ -25,6 +30,30 @@ struct TransitionTest {
 	QStringList failed; // effects that did not (with what they showed)
 	QStringList ended;  // effects that did not end on the new input
 };
+
+// A green title over the whole picture: fades in in 0.3 s, holds, fades out from 0.4 s to 0.7 s of its
+// TransitionOut. As a stinger it runs 1 s and covers everything from 0.3 s to 0.7 s.
+QString writeStingerTitle()
+{
+	Title::Document doc;
+	Title::Element bar;
+	bar.kind = Title::Element::Rectangle;
+	bar.name = QStringLiteral("Cover");
+	bar.rect = QRectF(0, 0, 1920, 1080);
+	bar.fill.kind = Title::Brush::Solid;
+	bar.fill.color = QColor(0, 200, 0);
+	Title::Motion in;
+	in.effect = QStringLiteral("fade");
+	in.duration = 0.3;
+	Title::Motion out = in;
+	out.delay = 0.4;
+	bar.animations.in << in;
+	bar.animations.out << out;
+	doc.elements << bar;
+	const QString path = QDir::temp().filePath(QStringLiteral("obsmix-selftest-stinger.obstitle"));
+	QString error;
+	return Title::save(doc, path, &error) ? path : QString();
+}
 
 // Mostly-red and mostly-blue pixels of a picture (every 16th; the Output is drawn at its full size).
 std::pair<int, int> redBlue(const QImage &image)
@@ -101,7 +130,7 @@ void SelfTest::addTransitionChecks()
 		engine->transition(3);
 		const bool switched = engine->program() == to;
 		check(QStringLiteral("stinger: le a duracao do video e corta"),
-		      slot.typeId == QLatin1String("Stinger") && slot.stingerLengthMs > 1000 &&
+		      TransitionEffects::stingerIndex(slot.typeId) == 3 && slot.stingerLengthMs > 1000 &&
 			      engine->slotRunMs(3) == int(slot.stingerLengthMs) + 250 && switched,
 		      QStringLiteral("type %1, video %2 ms, runs %3 ms, switched %4")
 			      .arg(slot.typeId)
@@ -154,7 +183,41 @@ void SelfTest::addTransitionChecks()
 			      .arg(cb.blue())
 			      .arg(clear));
 	});
+	// A title as Stinger 2: it runs TransitionIn then TransitionOut (1 s, no quarter second added), covers the
+	// screen in between and the picture underneath switches at its cut point.
 	add(1500, [this, st] {
+		st->title = writeStingerTitle();
+		StingerSettings stinger;
+		stinger.path = st->title;
+		stinger.pointMs = 500;
+		engine->setStingerBank(1, stinger);
+		engine->setSlotType(3, QStringLiteral("Stinger2"));
+		engine->cutDirect(st->red);
+	});
+	add(1500, [this, st] {
+		st->titleLength = engine->slot(3).stingerLengthMs;
+		engine->setPreview(st->blue);
+		engine->transition(3);
+	});
+	add(500, [st] {
+		OBSSourceAutoRelease top = obs_get_output_source(9); // the stinger channel, above everything
+		const QImage image = render(top, 1920, 1080);
+		st->titleMiddle = image.isNull() ? QColor() : image.pixelColor(960, 540);
+	});
+	add(1000, [this, st] {
+		OBSSourceAutoRelease output = obs_get_output_source(0);
+		const QImage image = render(output, 1920, 1080);
+		const QColor end = image.isNull() ? QColor() : image.pixelColor(960, 540);
+		const QColor &mid = st->titleMiddle;
+		check(QStringLiteral("stinger de titulo: dura TransitionIn + Out, cobre a tela no meio e termina na imagem nova"),
+		      !st->title.isEmpty() && st->titleLength == 1000 && engine->slotRunMs(3) == 1000 && mid.green() > 170 &&
+			      mid.red() < 60 && mid.blue() < 60 && mid.alpha() > 230 && engine->program() == st->blue && end.blue() > 200 && end.green() < 60,
+		      QStringLiteral("length %1 ms, runs %2 ms, middle %3, end %4")
+			      .arg(st->titleLength)
+			      .arg(engine->slotRunMs(3))
+			      .arg(mid.name(), end.name()));
+	});
+	add(300, [this, st] {
 		engine->removeSlotStinger(3);
 		const TransitionSlot &slot = engine->slot(3);
 		check(QStringLiteral("stinger: remover tira o video e o botao volta ao Fade"),
@@ -162,7 +225,9 @@ void SelfTest::addTransitionChecks()
 		      QStringLiteral("type %1, file '%2'").arg(slot.typeId, slot.stinger.path));
 		st->frames.reset();
 		QFile::remove(st->clear);
+		QFile::remove(st->title);
 		// Back as it was: a plain button 4 and nothing of the test left on air.
+		engine->setStingerBank(3, {}); // the see-through one (setSlotStinger(3, ...): Stinger 4)
 		engine->cutDirect(st->red);
 		engine->setSlotType(3, QStringLiteral("Swipe"));
 		engine->removeInput(st->blue);

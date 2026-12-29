@@ -7,7 +7,10 @@
 #include "TitleCanvas.hpp"
 #include "TitleDesigner.hpp"
 
+#include <QScopedValueRollback>
+#include <QSignalBlocker>
 #include <QButtonGroup>
+#include <QApplication>
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
@@ -763,6 +766,9 @@ TitleAnimationPanel::TitleAnimationPanel(TitleDesigner *owner, TitleCanvas *view
 		reload();
 	});
 	explainPhase();
+	// These buttons intentionally keep focus in the editor. Commit a pending spin-box
+	// edit while the OLD phase is still selected, before toggling to another phase.
+	connect(phases, &QButtonGroup::idPressed, this, [this] { commitEditor(); });
 
 	connect(motions, &QListWidget::currentRowChanged, this, [this] { loadMotion(); });
 	connect(addButton, &QPushButton::clicked, this, [this] {
@@ -877,7 +883,8 @@ const QVector<Title::Motion> *TitleAnimationPanel::list(const Title::Element &e)
 void TitleAnimationPanel::reload()
 {
 	const Title::Element *e = designer->selected();
-	loading = true;
+	QScopedValueRollback<bool> guard(loading, true);
+	const QSignalBlocker block(motions);
 	const int row = motions->currentRow();
 	motions->clear();
 	heading->setText(e ? tr("Animations of <b>%1</b>").arg(e->name.toHtmlEscaped())
@@ -905,9 +912,9 @@ void TitleAnimationPanel::loadMotion()
 	removeButton->setEnabled(has);
 	if (!has)
 		return;
-	const Title::Motion &x = (*m)[row];
+	const Title::Motion x = (*m)[row]; // controls may emit signals; keep a stable copy
 	const bool loop = phaseKey() == QLatin1String("loop");
-	loading = true;
+	QScopedValueRollback<bool> guard(loading, true);
 	effect->clear();
 	if (loop)
 		for (const EffectName &n : LoopEffects)
@@ -955,7 +962,7 @@ void TitleAnimationPanel::editMotion(const std::function<void(Title::Motion &)> 
 			if (QVector<Title::Motion> *m = list(e); m && row >= 0 && row < m->size())
 				edit((*m)[row]);
 		},
-		key.isEmpty() ? QString() : key + QString::number(row));
+		key.isEmpty() ? QString() : phaseKey() + key + QString::number(row));
 }
 
 void TitleAnimationPanel::addEffect(const QString &key)
@@ -1063,6 +1070,7 @@ void TitleAnimationPanel::stagger()
 
 void TitleAnimationPanel::play()
 {
+	commitEditor();
 	const QString key = phaseKey();
 	if (key == QLatin1String("out"))
 		canvas->playPreview(TitleCanvas::PreviewOut);
@@ -1071,7 +1079,9 @@ void TitleAnimationPanel::play()
 	else if (key.startsWith(QLatin1String("change"))) {
 		const Title::Element *e = designer->selected();
 		// The change of a value inside the item: its own, or its first text.
-		QString name = e ? e->name : QString();
+		QString name = e ? e->name + (e->kind == Title::Element::Image ? QStringLiteral(".Source")
+									       : QStringLiteral(".Text"))
+				 : QString();
 		if (e && e->kind == Title::Element::Group) {
 			std::function<QString(const Title::Element &)> firstText = [&](const Title::Element &x) -> QString {
 				for (const Title::Element &c : x.children) {
@@ -1085,10 +1095,28 @@ void TitleAnimationPanel::play()
 			};
 			const QString inner = firstText(*e);
 			if (!inner.isEmpty())
-				name = inner;
+				name = inner + QStringLiteral(".Text");
+		}
+		if (e) {
+			const QVector<Title::Motion> *m = list(*e);
+			const int row = motions->currentRow();
+			if (m && row >= 0 && row < m->size() && !(*m)[row].field.isEmpty()) {
+				name = (*m)[row].field;
+			}
 		}
 		canvas->playPreview(TitleCanvas::PreviewChange, name);
 	} else {
 		canvas->playPreview(TitleCanvas::PreviewIn);
+	}
+}
+
+void TitleAnimationPanel::commitEditor()
+{
+	QWidget *focus = QApplication::focusWidget();
+	for (QDoubleSpinBox *spin : {delay, duration, amount, speed}) {
+		if (focus && (spin == focus || spin->isAncestorOf(focus))) {
+			spin->interpretText();
+			break;
+		}
 	}
 }

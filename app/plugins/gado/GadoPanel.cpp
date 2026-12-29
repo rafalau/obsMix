@@ -4,12 +4,25 @@
 #include "PluginApi.hpp"
 
 #include <QApplication>
+#include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QTableWidget>
+#include <QFileDialog>
+#include <QTextStream>
+#include <QTreeView>
+#include <QHeaderView>
+#include <QStandardItemModel>
+#include <QStyledItemDelegate>
+#include <QSettings>
+#include <QRegularExpression>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QEvent>
+#include <QFocusEvent>
 #include <QCompleter>
 #include <QFile>
 #include <QGridLayout>
@@ -18,6 +31,9 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QAbstractItemView>
 #include <QLineEdit>
 #include <QPointer>
 #include <QPushButton>
@@ -29,6 +45,19 @@
 #include <thread>
 
 namespace {
+
+// Keep the selected text LOT|ANIMALS|WEIGHT, with three resizable columns in the popup.
+class LotDelegate : public QStyledItemDelegate {
+public:
+	using QStyledItemDelegate::QStyledItemDelegate;
+	void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override
+	{
+		QStyledItemDelegate::initStyleOption(option, index);
+		if (index.column() == 0) {
+			option->text = index.data(Qt::UserRole).toString();
+		}
+	}
+};
 
 const int BidSteps[] = {5, 10, 20, 50, 100, -10, -20};
 
@@ -74,15 +103,38 @@ GadoPanel::GadoPanel(obsmix::Host *host, QWidget *parent) : QWidget(parent), hos
 	top->addWidget(auctions);
 	auto *settingsButton = new QPushButton(tr("Settings..."), this);
 	top->addWidget(settingsButton);
+	auto *pinButton = new QPushButton(tr("Always on Top"), this);
+	pinButton->setObjectName(QStringLiteral("gadoAlwaysOnTop"));
+	pinButton->setCheckable(true);
+	pinButton->setFocusPolicy(Qt::NoFocus);
+
+	connect(pinButton, &QPushButton::toggled, this, [this](bool on) { this->host->setPanelAlwaysOnTop(this, on); });
 	connect(settingsButton, &QPushButton::clicked, this, [this] { showSettings(this); });
 	root->addLayout(top);
 
-	root->addWidget(caption(tr("CHOOSE THE LOT (type its number)"), this));
+	auto *chooseHead = new QHBoxLayout;
+	chooseHead->addWidget(caption(tr("CHOOSE THE LOT (type its number)"), this), 1);
+	chooseHead->addWidget(pinButton);
+	root->addLayout(chooseHead);
 	lotBox = new QComboBox(this);
 	lotBox->setEditable(true); // type to find the lot
 	lotBox->setInsertPolicy(QComboBox::NoInsert);
-	lotBox->completer()->setFilterMode(Qt::MatchContains);
-	lotBox->completer()->setCompletionMode(QCompleter::PopupCompletion);
+	auto *lotView = new QTreeView(lotBox);
+	lotView->setObjectName(QStringLiteral("gadoLotColumns"));
+	lotView->setRootIsDecorated(false);
+	lotView->setItemsExpandable(false);
+	lotView->setAllColumnsShowFocus(true);
+	lotView->setItemDelegate(new LotDelegate(lotView));
+	lotView->setMinimumWidth(520);
+	lotBox->setModel(new QStandardItemModel(lotBox));
+	lotBox->setView(lotView);
+	auto *header = lotView->header();
+	header->setSectionResizeMode(QHeaderView::Interactive);
+	header->setStretchLastSection(false);
+	header->setMinimumSectionSize(45);
+	connect(header, &QHeaderView::sectionResized, this,
+		[header] { QSettings().setValue("gado/lotPopupColumns", header->saveState()); });
+	lotBox->setCompleter(nullptr); // prefix completion below also loads the remaining auction fields
 	lotBox->setStyleSheet(QStringLiteral("QComboBox, QComboBox QLineEdit { font-size: 14pt; }"));
 	root->addWidget(lotBox);
 
@@ -105,11 +157,43 @@ GadoPanel::GadoPanel(obsmix::Host *host, QWidget *parent) : QWidget(parent), hos
 		grid->setColumnStretch(c, 1);
 	root->addLayout(grid);
 
-	root->addWidget(caption(tr("CURRENT BID  (type it and press Enter)"), this));
+	auto *bidHead = new QHBoxLayout;
+	bidHead->addWidget(caption(tr("CURRENT BID  (type it and press Enter)"), this), 1);
+	auto *currency = new QCheckBox(tr("Show R$ on the GC"), this);
+	currency->setObjectName(QStringLiteral("gadoCurrency"));
+	currency->setFocusPolicy(Qt::NoFocus);
+	bidHead->addWidget(currency);
+	root->addLayout(bidHead);
+	connect(currency, &QCheckBox::toggled, this, [this](bool on) {
+		data.showCurrency = on;
+		changed();
+		showValues();
+		send();
+	});
 	bidEdit = new QLineEdit(this);
 	bidEdit->setStyleSheet(QStringLiteral("font-size: 20pt; font-weight: 600;"));
-	bidEdit->installEventFilter(this); // a click selects it all: what is typed replaces the bid
+	// The application event filter below handles focus and clicks for this field.
 	root->addWidget(bidEdit);
+
+	// The operator's entry cycle; calculated values remain reachable with a click.
+	setFocusPolicy(Qt::ClickFocus);
+	// Keep a neutral focus target: Enter must not redirect focus back to LOT.
+	for (QWidget *w :
+	     std::initializer_list<QWidget *>{auctionBox, auctions, settingsButton, lotBox, arroba, perKg, perArroba}) {
+		w->setFocusPolicy(Qt::ClickFocus);
+	}
+	QWidget::setTabOrder(number, animals);
+	QWidget::setTabOrder(animals, kg);
+	QWidget::setTabOrder(kg, bidEdit);
+	QWidget::setTabOrder(bidEdit, number);
+	for (QLineEdit *e : {number, animals, kg, bidEdit, lotBox->lineEdit()}) {
+		e->setObjectName(e == number    ? QStringLiteral("gadoLot")
+				 : e == animals ? QStringLiteral("gadoAnimals")
+				 : e == kg      ? QStringLiteral("gadoWeight")
+				 : e == bidEdit ? QStringLiteral("gadoBid")
+						: QStringLiteral("gadoChooseLot"));
+	}
+	// Also sees clicks on labels and other widgets which do not take focus themselves.
 
 	auto *quick = new QGridLayout;
 	quick->setSpacing(6);
@@ -151,11 +235,71 @@ GadoPanel::GadoPanel(obsmix::Host *host, QWidget *parent) : QWidget(parent), hos
 	recLabel = new QLabel(this);
 	recLabel->setWordWrap(true);
 	root->addWidget(recLabel);
+	cleanButton = new QPushButton(tr("RECORD PGM WITHOUT OVERLAYS"), this);
+	cleanButton->setObjectName(QStringLiteral("gadoCleanRecord"));
+	cleanButton->setMinimumHeight(32);
+	cleanButton->setFocusPolicy(Qt::NoFocus);
+	connect(cleanButton, &QPushButton::clicked, this, &GadoPanel::toggleCleanRecording);
+	root->addWidget(cleanButton);
+	cleanLabel = new QLabel(this);
+	cleanLabel->setWordWrap(true);
+	root->addWidget(cleanLabel);
 	recTimer = new QTimer(this);
 	recTimer->setInterval(500);
 	connect(recTimer, &QTimer::timeout, this, &GadoPanel::showGcState);
 	showGcState();
+	recTimer->start();
 
+	root->addWidget(caption(tr("NAMES GC  (NAME | PROFESSION)"), this));
+	auto *nameRow = new QHBoxLayout;
+	nameBox = new QComboBox(this);
+	nameBox->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+	nameBox->setMinimumContentsLength(16);
+	nameBox->setEditable(true);
+	nameBox->setInsertPolicy(QComboBox::NoInsert);
+	nameBox->setObjectName(QStringLiteral("gadoNames"));
+	nameBox->setCompleter(nullptr);
+	nameBox->lineEdit()->setPlaceholderText(tr("Type NAME | PROFESSION or choose from the list..."));
+	nameRow->addWidget(nameBox, 1);
+	auto *manageNames = new QPushButton(tr("Names..."), this);
+	nameRow->addWidget(manageNames);
+	root->addLayout(nameRow);
+	connect(manageNames, &QPushButton::clicked, this, &GadoPanel::editNames);
+	connect(nameBox, &QComboBox::activated, this, &GadoPanel::sendName);
+	connect(nameBox->lineEdit(), &QLineEdit::textEdited, this, [this] { editNameLive(); });
+	connect(nameBox->lineEdit(), &QLineEdit::editingFinished, this, &GadoPanel::finishNameEdit);
+	root->addWidget(caption(tr("DESK GC"), this));
+	auto mesaRow = [this, root](bool phones) {
+		auto *row = new QHBoxLayout;
+		auto *box = new QComboBox(this);
+		box->setEditable(true);
+		box->setInsertPolicy(QComboBox::NoInsert);
+		box->setCompleter(nullptr);
+		box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+		box->setMinimumContentsLength(16);
+		box->setObjectName(phones ? QStringLiteral("gadoMesaPhones") : QStringLiteral("gadoMesaDescription"));
+		box->lineEdit()->setPlaceholderText(phones ? tr("Desk phones (the whole line)...")
+							   : tr("Desk description..."));
+		if (phones) {
+			mesaPhoneBox = box;
+		} else {
+			mesaDescriptionBox = box;
+		}
+		auto *manage = new QPushButton(phones ? tr("Phones...") : tr("Descriptions..."), this);
+		row->addWidget(box, 1);
+		row->addWidget(manage);
+		root->addLayout(row);
+		connect(manage, &QPushButton::clicked, this, [this, phones] { editMesaList(phones); });
+		connect(box, &QComboBox::activated, this, [this, phones](int index) {
+			(phones ? data.selectedMesaPhone : data.selectedMesaDescription) = index;
+			changed();
+			publishMesa();
+		});
+		connect(box->lineEdit(), &QLineEdit::textEdited, this, [this, phones] { editMesaLive(phones); });
+		connect(box->lineEdit(), &QLineEdit::editingFinished, this, [this, phones] { finishMesaEdit(phones); });
+	};
+	mesaRow(true);
+	mesaRow(false);
 	root->addStretch(1);
 
 	saveTimer = new QTimer(this);
@@ -179,86 +323,101 @@ GadoPanel::GadoPanel(obsmix::Host *host, QWidget *parent) : QWidget(parent), hos
 		fillLots();
 		send();
 	});
-	connect(lotBox, &QComboBox::activated, this, &GadoPanel::chooseLot);
-	// Its number and Enter: that lot (else the first that starts with what was typed).
-	connect(lotBox->lineEdit(), &QLineEdit::returnPressed, this, [this] {
-		const Gado::Auction *a = data.current();
-		const QString typed = lotBox->currentText().trimmed();
-		if (!a || typed.isEmpty())
-			return;
-		int found = -1;
-		for (int i = 0; i < a->lots.size() && found < 0; i++)
-			if (a->lots[i].number.compare(typed, Qt::CaseInsensitive) == 0)
-				found = i;
-		for (int i = 0; i < a->lots.size() && found < 0; i++)
-			if (lotBox->itemText(i).startsWith(typed, Qt::CaseInsensitive))
-				found = i;
-		if (found < 0)
-			return;
-		lotBox->setCurrentIndex(found);
-		chooseLot(found);
-		bidEdit->setFocus(); // next: the bid
-		bidEdit->selectAll();
+	connect(lotBox, &QComboBox::activated, this, [this](int index) {
+		lotPrefix.clear();
+		lotMatch = -1;
+		chooseLot(index);
 	});
+	connect(lotBox->lineEdit(), &QLineEdit::textEdited, this, [this](const QString &text) {
+		const bool deleting = lotBox->lineEdit()->property("gadoDeletingLot").toBool();
+		lotBox->lineEdit()->setProperty("gadoDeletingLot", false);
+		if (deleting || text.isEmpty()) {
+			lotPrefix = text.section(QLatin1Char('|'), 0, 0).trimmed();
+			lotMatch = -1;
+			if (text.isEmpty()) {
+				const QSignalBlocker block(lotBox);
+				lotBox->setCurrentIndex(-1);
+				lotBox->setEditText(QString());
+				draftActive = false;
+				number->setModified(false);
+				showValues();
+				send();
+			}
+			return; // deleting must never reinsert an autocomplete suggestion
+		}
+		completeLotSearch(text.section(QLatin1Char('|'), 0, 0).trimmed());
+	});
+	connect(lotBox->lineEdit(), &QLineEdit::returnPressed, this, [this] {
+		finishLotSearch();
+		lotBox->lineEdit()->deselect();
+		resumeAtLot = true;
+		lotBox->clearFocus();
+	});
+	connect(lotBox->lineEdit(), &QLineEdit::editingFinished, this, &GadoPanel::finishLotSearch);
 
-	// Typed values: taken when the field is left or Enter is pressed.
-	auto onEdit = [this](QLineEdit *edit, std::function<void(double, const QString &)> apply) {
-		connect(edit, &QLineEdit::editingFinished, this, [this, edit, apply] {
-			if (!edit->isModified())
-				return;
-			edit->setModified(false);
+	// Publish each valid edit immediately; normalize its display when editing finishes.
+	auto onEdit = [this](QLineEdit *edit, std::function<void(double)> apply) {
+		auto live = [this, edit, apply] {
 			bool ok = false;
-			const double v = Gado::parse(edit->text(), &ok);
-			if (ok)
-				apply(v, edit->text().trimmed());
+			const double value = edit->text().trimmed().isEmpty() ? (ok = true, 0.0)
+									      : Gado::parse(edit->text(), &ok);
+			if (ok) {
+				apply(value);
+				showValues();
+				send();
+			}
+		};
+		connect(edit, &QLineEdit::textEdited, this, [live](const QString &) { live(); });
+		connect(edit, &QLineEdit::editingFinished, this, [this, edit, live] {
+			if (edit->isModified()) {
+				live();
+			}
+			edit->setModified(false);
 			showValues();
-			send();
 		});
 	};
-	onEdit(number, [this](double, const QString &t) {
+	connect(number, &QLineEdit::textEdited, this, [this] { previewLotNumber(); });
+	connect(number, &QLineEdit::editingFinished, this, &GadoPanel::finishLotNumber);
+	connect(animals, &QLineEdit::textEdited, this, [this](const QString &text) {
 		if (Gado::Lot *l = lot()) {
-			l->number = t;
+			l->animals = text.trimmed();
 			changed();
-			fillLots();
+			refreshLotRow();
+			send();
 		}
 	});
 	connect(animals, &QLineEdit::editingFinished, this, [this] {
-		if (!animals->isModified())
-			return;
-		animals->setModified(false);
 		if (Gado::Lot *l = lot()) {
 			l->animals = animals->text().trimmed();
 			changed();
-			fillLots();
+			refreshLotRow();
+			send();
 		}
-		send();
+		animals->setModified(false);
+		showValues();
 	});
-	auto setWeight = [this](double w) {
+	auto setWeight = [this](double value) {
 		if (Gado::Lot *l = lot()) {
-			l->weight = w;
+			l->weight = value;
 			changed();
-			fillLots();
+			refreshLotRow();
 		}
 	};
-	onEdit(kg, [setWeight](double v, const QString &) { setWeight(v); });
-	onEdit(arroba, [setWeight](double v, const QString &) { setWeight(v * 30); }); // @ = 30 kg
-	onEdit(perKg, [this](double v, const QString &) {
-		if (Gado::Lot *l = lot())
-			bid = v * l->weight;
+	onEdit(kg, setWeight);
+	onEdit(arroba, [setWeight](double value) { setWeight(value * 30); });
+	onEdit(perKg, [this](double value) {
+		if (Gado::Lot *l = lot()) {
+			bid = value * l->weight;
+		}
 	});
-	onEdit(perArroba, [this](double v, const QString &) {
-		if (Gado::Lot *l = lot())
-			bid = v * l->weight / 30;
+	onEdit(perArroba, [this](double value) {
+		if (Gado::Lot *l = lot()) {
+			bid = value * l->weight / 30;
+		}
 	});
-	connect(bidEdit, &QLineEdit::returnPressed, this, [this] {
-		bool ok = false;
-		const double v = Gado::parse(bidEdit->text(), &ok);
-		bidEdit->setModified(false); // shown again as the GC shows it (50.000,00)
-		if (ok)
-			setBid(v);
-		bidEdit->selectAll();
-	});
+	onEdit(bidEdit, [this](double value) { bid = std::max(0.0, value); });
 
+	qApp->installEventFilter(this); // every operating field, including names, now exists
 	// What was saved, read on a worker thread.
 	QPointer<GadoPanel> self(this);
 	std::thread([self, path = file(host)] {
@@ -273,12 +432,326 @@ GadoPanel::GadoPanel(obsmix::Host *host, QWidget *parent) : QWidget(parent), hos
 	setEnabled(false);
 }
 
+GadoPanel::~GadoPanel()
+{
+	if (qApp) {
+		qApp->removeEventFilter(this);
+	}
+	// Child editors can emit editingFinished from QWidget's destructor, after data's destruction.
+	for (QObject *child : findChildren<QObject *>()) {
+		QObject::disconnect(child, nullptr, this, nullptr);
+	}
+}
+
 bool GadoPanel::eventFilter(QObject *watched, QEvent *event)
 {
-	// After the click's own handling (which would place the cursor and drop the selection).
-	if (watched == bidEdit && (event->type() == QEvent::FocusIn || event->type() == QEvent::MouseButtonRelease))
-		QTimer::singleShot(0, bidEdit, [this] { bidEdit->selectAll(); });
+	auto field = [this](QObject *object) -> QLineEdit * {
+		if (object == lotBox) {
+			return lotBox->lineEdit();
+		}
+		if (object == nameBox) {
+			return nameBox->lineEdit();
+		}
+		if (object == mesaPhoneBox) {
+			return mesaPhoneBox->lineEdit();
+		}
+		if (object == mesaDescriptionBox) {
+			return mesaDescriptionBox->lineEdit();
+		}
+		for (QLineEdit *edit :
+		     {number, animals, kg, arroba, perKg, perArroba, bidEdit, lotBox->lineEdit(), nameBox->lineEdit(),
+		      mesaPhoneBox->lineEdit(), mesaDescriptionBox->lineEdit()}) {
+			if (object == edit) {
+				return edit;
+			}
+		}
+		return nullptr;
+	};
+	auto finish = [this](QLineEdit *edit) {
+		if (edit == lotBox->lineEdit()) {
+			finishLotSearch();
+			lotBox->hidePopup();
+		} else if (edit == nameBox->lineEdit()) {
+			finishNameEdit();
+			nameBox->hidePopup();
+			if (nameBox->completer()) {
+				nameBox->completer()->popup()->hide();
+			}
+		} else if (edit == mesaPhoneBox->lineEdit() || edit == mesaDescriptionBox->lineEdit()) {
+			const bool phones = edit == mesaPhoneBox->lineEdit();
+			finishMesaEdit(phones);
+			auto *box = phones ? mesaPhoneBox : mesaDescriptionBox;
+			box->hidePopup();
+			box->clearFocus();
+		} else {
+			QMetaObject::invokeMethod(edit, "editingFinished", Qt::DirectConnection);
+		}
+		edit->deselect();
+		edit->clearFocus();
+		if (edit == lotBox->lineEdit()) {
+			lotBox->clearFocus();
+		}
+		if (edit == nameBox->lineEdit()) {
+			nameBox->clearFocus();
+		}
+		resumeAtLot = true;
+	};
+	if (event->type() == QEvent::ShortcutOverride && field(watched)) {
+		const int key = static_cast<QKeyEvent *>(event)->key();
+		if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+			event->accept();
+			return true;
+		}
+	}
+	if (event->type() == QEvent::KeyPress) {
+		auto *key = static_cast<QKeyEvent *>(event);
+		// Native Windows keys can target QComboBox, which forwards them straight to
+		// its editor without a second application event-filter pass on QLineEdit.
+		const bool lotKey = watched == lotBox || watched == lotBox->lineEdit();
+		if (lotKey && key->key() != Qt::Key_Backspace && key->key() != Qt::Key_Delete) {
+			lotBox->lineEdit()->setProperty("gadoDeletingLot", false);
+		}
+		if ((watched == lotBox || watched == lotBox->lineEdit()) &&
+		    (key->text() == QLatin1String("|") || key->key() == Qt::Key_Bar)) {
+			// The separator is an explicit number terminator: 9| means lot 9,
+			// even when the automatic suggestion currently shows 90 or 900.
+			const QString exact = lotPrefix.trimmed();
+			if (exact.isEmpty()) {
+				return true;
+			}
+			lotBox->setEditText(exact);
+			number->setText(exact);
+			number->setModified(true);
+			finishLotNumber();
+			if (const auto *current = lot()) {
+				const QString display =
+					QStringLiteral("%1|%2|%3")
+						.arg(current->number, current->animals, Gado::weight(current->weight));
+				lotBox->setEditText(display);
+				lotBox->lineEdit()->setSelection(exact.size() + 1, display.size() - exact.size() - 1);
+			}
+			return true;
+		}
+		if (lotKey && (key->key() == Qt::Key_Backspace || key->key() == Qt::Key_Delete)) {
+			auto *edit = lotBox->lineEdit();
+			if (key->key() == Qt::Key_Backspace && key->modifiers() == Qt::NoModifier &&
+			    !lotPrefix.isEmpty() && edit->hasSelectedText() &&
+			    edit->selectionStart() == lotPrefix.size() &&
+			    edit->selectedText().size() + lotPrefix.size() == edit->text().size()) {
+				lotPrefix.chop(1);
+				lotMatch = -1;
+				const QSignalBlocker block(lotBox);
+				lotBox->setCurrentIndex(-1);
+				lotBox->setEditText(lotPrefix);
+				edit->setCursorPosition(lotPrefix.size());
+				if (lotPrefix.isEmpty()) {
+					draftActive = false;
+					number->setModified(false);
+					showValues();
+					send();
+				}
+				return true;
+			}
+			edit->setProperty("gadoDeletingLot", true);
+			QTimer::singleShot(0, edit, [edit] { edit->setProperty("gadoDeletingLot", false); });
+		}
+		if (QLineEdit *edit = field(watched)) {
+			if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
+				finish(edit);
+				return true;
+			}
+		}
+		if (key->key() == Qt::Key_Tab && key->modifiers() == Qt::NoModifier &&
+		    QApplication::activeWindow() == window() && isVisible() && !QApplication::activeModalWidget()) {
+			QWidget *focus = QApplication::focusWidget();
+			if (!focus || focus == this ||
+			    (isAncestorOf(focus) && focus != animals && focus != kg && focus != bidEdit)) {
+				if (focus == number) {
+					finishLotNumber();
+					animals->setFocus(Qt::TabFocusReason);
+				} else {
+					number->setFocus(Qt::TabFocusReason);
+				}
+				resumeAtLot = false;
+				return true;
+			}
+		}
+	}
+	if (event->type() == QEvent::MouseButtonPress) {
+		QLineEdit *focus = field(QApplication::focusWidget());
+		QWidget *target = qobject_cast<QWidget *>(watched);
+		if (focus && target && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
+			const bool inLots = focus == lotBox->lineEdit() &&
+					    (target == lotBox || lotBox->isAncestorOf(target) ||
+					     target == lotBox->view() || lotBox->view()->isAncestorOf(target));
+			const bool inNames =
+				focus == nameBox->lineEdit() &&
+				(target == nameBox || nameBox->isAncestorOf(target) ||
+				 (nameBox->completer() && (target == nameBox->completer()->popup() ||
+							   nameBox->completer()->popup()->isAncestorOf(target))));
+			const bool inMesa =
+				(focus == mesaPhoneBox->lineEdit() &&
+				 (target == mesaPhoneBox || mesaPhoneBox->isAncestorOf(target))) ||
+				(focus == mesaDescriptionBox->lineEdit() &&
+				 (target == mesaDescriptionBox || mesaDescriptionBox->isAncestorOf(target)));
+			const bool inPopup = inLots || inNames || inMesa;
+			if (target != focus && !focus->isAncestorOf(target) && !inPopup) {
+				finish(focus);
+			}
+		}
+	}
+	if (QLineEdit *edit = field(watched)) {
+		if (event->type() == QEvent::MouseButtonRelease &&
+		    static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
+			if (edit == nameBox->lineEdit() || edit == mesaPhoneBox->lineEdit() ||
+			    edit == mesaDescriptionBox->lineEdit()) {
+				const bool first = edit->property("gadoSelectOnRelease").toBool();
+				edit->setProperty("gadoSelectOnRelease", false);
+				if (!first) {
+					return QWidget::eventFilter(
+						watched, event); // subsequent clicks place the caret or select a word
+				}
+			}
+			edit->selectAll();
+			return true;
+		}
+		if (event->type() == QEvent::FocusIn) {
+			if (edit == nameBox->lineEdit() || edit == mesaPhoneBox->lineEdit() ||
+			    edit == mesaDescriptionBox->lineEdit()) {
+				edit->setProperty("gadoSelectOnRelease",
+						  static_cast<QFocusEvent *>(event)->reason() == Qt::MouseFocusReason);
+			}
+			QTimer::singleShot(0, edit, [edit] {
+				if (edit->hasFocus()) {
+					edit->selectAll();
+				}
+			});
+		}
+		if (event->type() == QEvent::FocusOut) {
+			edit->deselect();
+		}
+	}
 	return QWidget::eventFilter(watched, event);
+}
+
+void GadoPanel::completeLotSearch(const QString &prefix, bool next)
+{
+	const auto *auction = data.current();
+	if (!auction) {
+		return;
+	}
+	if (!next) {
+		lotPrefix = prefix;
+		lotMatch = -1;
+	}
+	if (lotPrefix.isEmpty()) {
+		return;
+	}
+	QVector<int> matches;
+	for (int i = 0; i < auction->lots.size(); ++i) {
+		if (auction->lots[i].number.startsWith(lotPrefix, Qt::CaseInsensitive)) {
+			matches.push_back(i);
+		}
+	}
+	if (matches.isEmpty()) {
+		// A number outside the imported list becomes a draft immediately. Keep the
+		// search text intact while the remaining fields are enabled for manual entry.
+		lotMatch = -1;
+		number->setText(lotPrefix);
+		number->setModified(true);
+		previewLotNumber();
+		return;
+	}
+	int position = next ? (matches.indexOf(lotMatch) + 1) % matches.size() : 0;
+	lotMatch = matches[position];
+	lotBox->setCurrentIndex(lotMatch);
+	chooseLot(lotMatch);
+	const QString display = lotBox->itemText(lotMatch);
+	lotBox->setEditText(display);
+	lotBox->lineEdit()->setSelection(lotPrefix.size(), display.size() - lotPrefix.size());
+}
+
+void GadoPanel::finishLotSearch()
+{
+	const Gado::Auction *a = data.current();
+	const QString typed = lotBox->currentText().trimmed();
+	if (!a || typed.isEmpty()) {
+		return;
+	}
+	int found = -1;
+	for (int i = 0; i < a->lots.size() && found < 0; i++) {
+		if (a->lots[i].number.compare(typed, Qt::CaseInsensitive) == 0 || lotBox->itemText(i) == typed) {
+			found = i;
+		}
+	}
+	for (int i = 0; i < a->lots.size() && found < 0; i++) {
+		if (lotBox->itemText(i).startsWith(typed, Qt::CaseInsensitive)) {
+			found = i;
+		}
+	}
+	if (found >= 0) {
+		lotBox->setCurrentIndex(found);
+		if (lotIndex != found) {
+			chooseLot(found);
+		}
+	}
+	if (found < 0) {
+		number->setText(typed.section(QLatin1Char('|'), 0, 0).trimmed());
+		number->setModified(true);
+		finishLotNumber();
+	}
+	lotBox->lineEdit()->deselect();
+}
+
+void GadoPanel::previewLotNumber()
+{
+	Gado::Auction *a = data.current();
+	if (!a) {
+		return;
+	}
+	const QString typed = number->text().trimmed();
+	for (int i = 0; i < a->lots.size(); ++i) {
+		if (a->lots[i].number.compare(typed, Qt::CaseInsensitive) != 0) {
+			continue;
+		}
+		if (draftActive || lotIndex != i) {
+			draftActive = false;
+			lotIndex = i;
+			bid = 0;
+		}
+		lotBox->setCurrentIndex(i);
+		showValues();
+		send();
+		return;
+	}
+	if (!draftActive) {
+		draft = {};
+		bid = 0;
+	}
+	draftActive = true;
+	draft.number = typed;
+	showValues();
+	send();
+}
+
+void GadoPanel::finishLotNumber()
+{
+	if (!number->isModified()) {
+		return;
+	}
+	previewLotNumber();
+	number->setModified(false);
+	if (draftActive && !draft.number.isEmpty()) {
+		if (Gado::Auction *a = data.current()) {
+			a->lots.push_back(draft);
+			lotIndex = int(a->lots.size()) - 1;
+			draftActive = false;
+			changed();
+			fillLots();
+		}
+	}
+	showValues();
+	send();
 }
 
 void GadoPanel::loaded(const Gado::Data &d)
@@ -288,6 +761,11 @@ void GadoPanel::loaded(const Gado::Data &d)
 	setEnabled(true);
 	fillAuctions();
 	fillLots();
+	fillNames();
+	publishNames();
+	fillMesa();
+	publishMesa();
+	findChild<QCheckBox *>(QStringLiteral("gadoCurrency"))->setChecked(data.showCurrency);
 	send();
 	recLabel->clear();
 	showGcState();
@@ -295,6 +773,9 @@ void GadoPanel::loaded(const Gado::Data &d)
 
 void GadoPanel::saveNow()
 {
+	if (ready) {
+		finishLotNumber(); // commit a draft before the editors are destroyed
+	}
 	if (!ready || !saveTimer->isActive())
 		return;
 	saveTimer->stop();
@@ -311,6 +792,9 @@ void GadoPanel::changed()
 
 Gado::Lot *GadoPanel::lot()
 {
+	if (draftActive) {
+		return &draft;
+	}
 	Gado::Auction *a = data.current();
 	return a && lotIndex >= 0 && lotIndex < a->lots.size() ? &a->lots[lotIndex] : nullptr;
 }
@@ -329,16 +813,54 @@ void GadoPanel::fillAuctions()
 void GadoPanel::fillLots()
 {
 	const int keep = lotIndex;
-	lotBox->clear();
+	auto *view = static_cast<QTreeView *>(lotBox->view());
+	auto *model = static_cast<QStandardItemModel *>(lotBox->model());
+	const QByteArray columns = QSettings().value("gado/lotPopupColumns").toByteArray();
+	model->clear();
+	model->setColumnCount(3);
+	model->setHorizontalHeaderLabels({tr("LOT"), tr("ANIMALS / QUANTITY"), tr("WEIGHT")});
 	Gado::Auction *a = data.current();
-	if (a)
-		for (const Gado::Lot &l : a->lots)
-			lotBox->addItem(QStringLiteral("%1   %2").arg(l.number, l.animals));
+	if (a) {
+		for (const Gado::Lot &l : a->lots) {
+			auto *first = new QStandardItem(
+				QStringLiteral("%1|%2|%3").arg(l.number, l.animals, Gado::weight(l.weight)));
+			first->setData(l.number, Qt::UserRole);
+			model->appendRow(
+				{first, new QStandardItem(l.animals), new QStandardItem(Gado::weight(l.weight))});
+		}
+	}
+	view->header()->setStretchLastSection(false);
+	if (columns.isEmpty() || !view->header()->restoreState(columns)) {
+		view->setColumnWidth(0, 100);
+		view->setColumnWidth(1, 260);
+		view->setColumnWidth(2, 130);
+	}
 	lotIndex = a && keep >= 0 && keep < a->lots.size() ? keep : -1;
 	lotBox->setCurrentIndex(lotIndex);
-	if (lotIndex < 0)
+	if (lotIndex < 0) {
 		lotBox->setEditText(QString());
+	}
 	showValues();
+}
+
+void GadoPanel::refreshLotRow()
+{
+	if (draftActive) {
+		return;
+	}
+	const Gado::Lot *l = lot();
+	if (!l || lotIndex >= lotBox->count()) {
+		return;
+	}
+	auto *model = static_cast<QStandardItemModel *>(lotBox->model());
+	const QString display = QStringLiteral("%1|%2|%3").arg(l->number, l->animals, Gado::weight(l->weight));
+	model->item(lotIndex, 0)->setText(display);
+	model->item(lotIndex, 0)->setData(l->number, Qt::UserRole);
+	model->item(lotIndex, 1)->setText(l->animals);
+	model->item(lotIndex, 2)->setText(Gado::weight(l->weight));
+	if (!lotBox->lineEdit()->hasFocus()) {
+		lotBox->setEditText(display);
+	}
 }
 
 void GadoPanel::chooseLot(int index)
@@ -346,6 +868,7 @@ void GadoPanel::chooseLot(int index)
 	Gado::Auction *a = data.current();
 	if (!a || index < 0 || index >= a->lots.size())
 		return;
+	draftActive = false;
 	lotIndex = index;
 	bid = 0; // a new animal starts from zero
 	showValues();
@@ -377,7 +900,7 @@ QString GadoPanel::valueText(const QString &id) const
 	if (id == QLatin1String("arroba"))
 		return l ? Gado::money(ar) : QString();
 	if (id == QLatin1String("bid"))
-		return Gado::money(bid);
+		return (data.showCurrency ? QStringLiteral("R$ ") : QString()) + Gado::money(bid);
 	if (id == QLatin1String("perKg"))
 		return Gado::money(w > 0 ? bid / w : 0);
 	if (id == QLatin1String("perArroba"))
@@ -388,11 +911,15 @@ QString GadoPanel::valueText(const QString &id) const
 void GadoPanel::showValues()
 {
 	const bool has = lot() != nullptr;
-	for (QLineEdit *e : {number, animals, kg, arroba, perKg, perArroba})
+	number->setEnabled(data.current() != nullptr);
+	for (QLineEdit *e : {animals, kg, arroba, perKg, perArroba}) {
 		e->setEnabled(has);
+	}
 	auto put = [](QLineEdit *e, const QString &text) {
-		if (!e->hasFocus() || !e->isModified())
-			e->setText(text);
+		if (e->hasFocus() && e->isModified()) {
+			return;
+		}
+		e->setText(text);
 		e->setModified(false);
 	};
 	put(number, valueText(QStringLiteral("lot")));
@@ -465,14 +992,18 @@ void GadoPanel::showSettings(QWidget *parent)
 QList<obsmix::PluginAction> GadoPanel::actions()
 {
 	const QString gc = tr("GC and recording"), bids = tr("Bids"), lots = tr("Lots");
-	return {
+	QList<obsmix::PluginAction> list{
 		{QStringLiteral("gc"), gc, tr("ENTER GC / TAKE GC OUT")},
 		{QStringLiteral("discard"), gc, tr("DISCARD (press again to confirm)")},
 		{QStringLiteral("bid"), bids, tr("Bid"), true},
 		{QStringLiteral("zero"), bids, tr("Zero the bid")},
-		{QStringLiteral("nextLot"), lots, tr("Next lot")},
-		{QStringLiteral("previousLot"), lots, tr("Previous lot")},
 	};
+	for (int step : BidSteps) {
+		list.push_back({QStringLiteral("step%1").arg(step), bids, stepText(step)});
+	}
+	list.push_back({QStringLiteral("nextLot"), lots, tr("Next lot")});
+	list.push_back({QStringLiteral("previousLot"), lots, tr("Previous lot")});
+	return list;
 }
 
 void GadoPanel::runAction(const QString &id, int number)
@@ -487,7 +1018,13 @@ void GadoPanel::runAction(const QString &id, int number)
 		setBid(0);
 	else if (id == QLatin1String("bid"))
 		setBid(std::max(0.0, bid + number));
-	else if (id == QLatin1String("nextLot") || id == QLatin1String("previousLot")) {
+	else if (id.startsWith(QLatin1String("step"))) {
+		bool ok = false;
+		const int step = id.mid(4).toInt(&ok);
+		if (ok) {
+			setBid(std::max(0.0, bid + step));
+		}
+	} else if (id == QLatin1String("nextLot") || id == QLatin1String("previousLot")) {
 		const int to = id == QLatin1String("nextLot") ? lotIndex + 1 : lotIndex - 1;
 		if (to >= 0 && to < lotBox->count() && data.current()) {
 			lotBox->setCurrentIndex(to);
@@ -506,11 +1043,25 @@ obsmix::KeyFace GadoPanel::keyFace(const QString &id, int number) const
 		return {tr("Zero")};
 	if (id == QLatin1String("bid"))
 		return {stepText(number)};
+	if (id.startsWith(QLatin1String("step"))) {
+		return {stepText(id.mid(4).toInt())};
+	}
 	return {id == QLatin1String("nextLot") ? tr("Next\nlot") : tr("Previous\nlot")};
 }
 
 void GadoPanel::showGcState()
 {
+	const bool clean = host->cleanRecordingNow();
+	cleanButton->setEnabled(!cleanStopping);
+	cleanButton->setText(cleanStopping ? tr("FINISHING THE RECORDING...")
+			     : clean       ? tr("STOP CLEAN RECORDING")
+					   : tr("RECORD PGM WITHOUT OVERLAYS"));
+	if (clean && cleanClock.isValid()) {
+		const qint64 seconds = cleanClock.elapsed() / 1000;
+		cleanLabel->setText(tr("REC CLEAN PGM %1:%2")
+					    .arg(seconds / 60, 2, 10, QLatin1Char('0'))
+					    .arg(seconds % 60, 2, 10, QLatin1Char('0')));
+	}
 	const bool recording = host->recordingNow();
 	gcButton->setText(onAir ? tr("TAKE GC OUT") : tr("ENTER GC"));
 	gcButton->setStyleSheet(onAir ? QStringLiteral("QPushButton { background: #B3261E; color: white; font-size: 13pt; font-weight: 700; padding: 0 4px; }")
@@ -523,7 +1074,6 @@ void GadoPanel::showGcState()
 		if (!recTimer->isActive())
 			recTimer->start();
 	} else {
-		recTimer->stop();
 		recLabel->setStyleSheet(QStringLiteral("color: #9AA3B2;"));
 		if (recLabel->text().startsWith(QLatin1String("REC")) || recLabel->text().isEmpty())
 			recLabel->setText(ready && (data.recording.folder.isEmpty() || data.recording.gcInput.isEmpty())
@@ -567,6 +1117,7 @@ void GadoPanel::enterGc()
 		return;
 	}
 	onAir = true;
+	runGcActions(data.recording.inActions);
 	if (!host->recordingNow())
 		startLotRecording();
 	showGcState();
@@ -578,6 +1129,7 @@ void GadoPanel::takeGcOut()
 	if (!host->run(QStringLiteral("OverlayInput1Out"), {{QStringLiteral("Input"), data.recording.gcInput}}, &error))
 		message(tr("The GC did not go out: %1").arg(error));
 	onAir = false;
+	runGcActions(data.recording.outActions);
 	const Gado::Lot *l = lot();
 	const QString name = l ? Gado::fileName(*l) : tr("no lot");
 	const QString folder = data.recording.folder;
@@ -648,4 +1200,464 @@ void GadoPanel::editAuctions()
 	fillAuctions();
 	fillLots();
 	send();
+}
+
+void GadoPanel::toggleCleanRecording()
+{
+	if (!ready || cleanStopping) {
+		return;
+	}
+	if (!host->cleanRecordingNow()) {
+		if (data.recording.folder.isEmpty()) {
+			showSettings(this);
+			if (data.recording.folder.isEmpty()) {
+				return;
+			}
+		}
+		const QString path = QDir(data.recording.folder)
+					     .filePath(QStringLiteral(".recording/pgm-%1.mp4")
+							       .arg(QDateTime::currentDateTime().toString(
+								       QStringLiteral("yyyyMMdd-HHmmss-zzz"))));
+		const Gado::Recording &r = data.recording;
+		QString error;
+		if (!host->startCleanRecording(path, {1, r.width, r.height, r.videoKbps, r.audioKbps}, &error)) {
+			cleanLabel->setText(tr("Could not record: %1").arg(error));
+			return;
+		}
+		host->folderList(data.recording.folder);
+		cleanClock.start();
+		showGcState();
+		return;
+	}
+	// Named after the lot at Stop (the one the GC shows).
+	const Gado::Lot *current = lot();
+	QString name = current ? current->number.trimmed() : QString();
+	name.replace(QRegularExpression(QStringLiteral(R"([<>:"/\\|?*\x{0000}-\x{001f}])")), QStringLiteral("_"));
+	while (name.endsWith(QLatin1Char('.')) || name.endsWith(QLatin1Char(' '))) {
+		name.chop(1);
+	}
+	if (name.isEmpty()) {
+		name = tr("no lot") + QDateTime::currentDateTime().toString(QStringLiteral(" yyyy-MM-dd HH-mm-ss"));
+	}
+	if (QRegularExpression(QStringLiteral("^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\\.|$)"),
+			       QRegularExpression::CaseInsensitiveOption)
+		    .match(name)
+		    .hasMatch()) {
+		name.prepend(QLatin1Char('_'));
+	}
+	name = name.left(120);
+	const QString folder = data.recording.folder;
+	cleanStopping = true;
+	showGcState();
+	QPointer<GadoPanel> self(this);
+	host->stopCleanRecording([self, name, folder](const QString &path) {
+		if (!self) {
+			return;
+		}
+		if (path.isEmpty()) {
+			self->cleanStopping = false;
+			self->cleanLabel->setText(tr("Nothing is recording."));
+			self->showGcState();
+			return;
+		}
+		std::thread([self, name, folder, path] {
+			QString target = QDir(folder).filePath(name + QStringLiteral(".mp4"));
+			for (int i = 2; QFileInfo::exists(target); ++i) {
+				target = QDir(folder).filePath(QStringLiteral("%1 (%2).mp4").arg(name).arg(i));
+			}
+			const bool moved = QFile::rename(path, target);
+			QMetaObject::invokeMethod(
+				qApp,
+				[self, moved, target, path] {
+					if (!self) {
+						return;
+					}
+					self->cleanStopping = false;
+					self->cleanLabel->setText(
+						moved ? tr("Saved: %1").arg(QFileInfo(target).fileName())
+						      : tr("Kept as %1 (it could not be renamed).").arg(path));
+					self->showGcState();
+				},
+				Qt::QueuedConnection);
+		}).detach();
+	});
+}
+
+void GadoPanel::fillNames()
+{
+	nameBox->clear();
+	for (const auto &person : data.presenters) {
+		nameBox->addItem(person.name + QStringLiteral(" | ") + person.profession);
+	}
+	nameBox->setCurrentIndex(data.selectedPresenter >= 0 && data.selectedPresenter < data.presenters.size()
+					 ? data.selectedPresenter
+					 : -1);
+}
+
+// A name chosen: the JSONs gado-nomes / gado-nomes-lista (a data source of the GC reads them, docs/48).
+void GadoPanel::sendName(int index)
+{
+	if (index < 0 || index >= data.presenters.size()) {
+		return;
+	}
+	data.selectedPresenter = index;
+	changed();
+	publishNames();
+}
+
+void GadoPanel::editNameLive()
+{
+	const QString typed = nameBox->lineEdit()->text();
+	const Gado::Presenter person{typed.section(QLatin1Char('|'), 1).trimmed(),
+				     typed.section(QLatin1Char('|'), 0, 0).trimmed()};
+	int index = data.selectedPresenter;
+	if (index < 0 || index >= data.presenters.size()) {
+		index = data.presenters.size();
+		data.presenters.push_back(person);
+	} else {
+		data.presenters[index] = person;
+	}
+	sendName(index); // JSON and the original GC fields change on every keystroke
+}
+
+void GadoPanel::finishNameEdit()
+{
+	if (!nameBox->lineEdit()->isModified()) {
+		return;
+	}
+	nameBox->lineEdit()->setModified(false);
+	const QSignalBlocker combo(nameBox), edit(nameBox->lineEdit());
+	fillNames();
+	nameBox->lineEdit()->setModified(false);
+}
+
+void GadoPanel::editNames()
+{
+	QDialog dialog(this);
+	dialog.setWindowTitle(tr("Names for the GC"));
+	dialog.resize(700, 480);
+	auto *layout = new QVBoxLayout(&dialog);
+	auto *table = new QTableWidget(0, 2, &dialog);
+	table->setHorizontalHeaderLabels({tr("NAME"), tr("PROFESSION")});
+	table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
+	table->setColumnWidth(0, 300);
+	table->setColumnWidth(1, 330);
+	auto append = [table](const QString &name, const QString &profession) {
+		int row = table->rowCount();
+		table->insertRow(row);
+		table->setItem(row, 0, new QTableWidgetItem(name));
+		table->setItem(row, 1, new QTableWidgetItem(profession));
+	};
+	for (const auto &p : data.presenters) {
+		append(p.name, p.profession);
+	}
+	layout->addWidget(table, 1);
+	auto *row = new QHBoxLayout;
+	auto *add = new QPushButton(tr("Add"), &dialog), *remove = new QPushButton(tr("Remove"), &dialog),
+	     *import = new QPushButton(tr("Import TXT / CSV / Excel..."), &dialog);
+	for (auto *b : {add, remove, import}) {
+		row->addWidget(b);
+	}
+	layout->addLayout(row);
+	connect(add, &QPushButton::clicked, &dialog, [table, append] {
+		append({}, {});
+		table->setCurrentCell(table->rowCount() - 1, 0);
+		table->editItem(table->currentItem());
+	});
+	connect(remove, &QPushButton::clicked, &dialog, [table] {
+		if (table->currentRow() >= 0) {
+			table->removeRow(table->currentRow());
+		}
+	});
+	connect(import, &QPushButton::clicked, &dialog, [this, &dialog, append, import] {
+		const QString file = QFileDialog::getOpenFileName(&dialog, tr("Import names"), {},
+								  tr("Names (*.txt *.csv *.xlsx);;All files (*)"));
+		if (file.isEmpty()) {
+			return;
+		}
+		import->setEnabled(false);
+		if (auto *buttons = dialog.findChild<QDialogButtonBox *>()) {
+			buttons->button(QDialogButtonBox::Save)->setEnabled(false);
+		}
+		QPointer<QDialog> target(&dialog);
+		std::thread([api = host, target, append, file, import] {
+			QString error;
+			const auto rows = api->readTable(file, &error);
+			QMetaObject::invokeMethod(
+				qApp,
+				[target, append, rows, error, import] {
+					if (!target) {
+						return;
+					}
+					import->setEnabled(true);
+					if (auto *buttons = target->findChild<QDialogButtonBox *>()) {
+						buttons->button(QDialogButtonBox::Save)->setEnabled(true);
+					}
+					if (!error.isEmpty()) {
+						QMessageBox::warning(target, tr("Import names"), error);
+						return;
+					}
+					for (const auto &row : rows) {
+						if (row.isEmpty() || row[0].trimmed().isEmpty() ||
+						    row[0].trimmed().compare(QStringLiteral("NOME"),
+									     Qt::CaseInsensitive) == 0) {
+							continue;
+						}
+						append(row[0].trimmed(), row.value(1).trimmed());
+					}
+				},
+				Qt::QueuedConnection);
+		}).detach();
+	});
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
+	layout->addWidget(buttons);
+	connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+	connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+	if (dialog.exec() != QDialog::Accepted) {
+		return;
+	}
+	data.presenters.clear();
+	for (int i = 0; i < table->rowCount(); ++i) {
+		QString name = table->item(i, 0) ? table->item(i, 0)->text().trimmed() : QString();
+		if (!name.isEmpty()) {
+			data.presenters.push_back(
+				{table->item(i, 1) ? table->item(i, 1)->text().trimmed() : QString(), name});
+		}
+	}
+	if (data.selectedPresenter >= data.presenters.size()) {
+		data.selectedPresenter = -1;
+	}
+	changed();
+	fillNames();
+	publishNames();
+}
+
+void GadoPanel::publishNames()
+{
+	QJsonArray all;
+	QJsonObject selected{{"NOME", QString()}, {"PROFISSAO", QString()}, {QStringLiteral("PROFISSÃO"), QString()}};
+	for (int i = 0; i < data.presenters.size(); ++i) {
+		const auto &p = data.presenters[i];
+		QJsonObject row{{"NOME", p.name},
+				{"PROFISSAO", p.profession},
+				{QStringLiteral("PROFISSÃO"), p.profession}};
+		all.append(row);
+		if (i == data.selectedPresenter) {
+			selected = row;
+		}
+	}
+	host->publishJson(QStringLiteral("gado-nomes"),
+			  QJsonDocument(QJsonArray{selected}).toJson(QJsonDocument::Compact));
+	host->publishJson(QStringLiteral("gado-nomes-lista"), QJsonDocument(all).toJson(QJsonDocument::Compact));
+}
+
+void GadoPanel::runGcActions(const QVector<Gado::GcAction> &actions)
+{
+	QStringList errors;
+	for (const auto &action : actions) {
+		if (action.function.trimmed().isEmpty()) {
+			continue;
+		}
+		QMap<QString, QString> params;
+		if (!action.input.isEmpty()) {
+			params[QStringLiteral("Input")] = action.input;
+		}
+		if (!action.value.isEmpty()) {
+			params[QStringLiteral("Value")] = action.value;
+		}
+		if (action.durationMs > 0) {
+			params[QStringLiteral("Duration")] = QString::number(action.durationMs);
+		}
+		QString error;
+		if (!host->run(action.function, params, &error)) {
+			errors << error;
+		}
+	}
+	if (!errors.isEmpty()) {
+		message(errors.join(QLatin1Char('\n')));
+	}
+}
+
+void GadoPanel::fillMesa()
+{
+	for (bool phones : {true, false}) {
+		auto *box = phones ? mesaPhoneBox : mesaDescriptionBox;
+		const auto &list = phones ? data.mesaPhones : data.mesaDescriptions;
+		const int index = phones ? data.selectedMesaPhone : data.selectedMesaDescription;
+		const QSignalBlocker combo(box), edit(box->lineEdit());
+		box->clear();
+		box->addItems(list);
+		box->setCurrentIndex(index >= 0 && index < list.size() ? index : -1);
+	}
+}
+
+void GadoPanel::publishMesa()
+{
+	for (bool phones : {true, false}) {
+		const auto &list = phones ? data.mesaPhones : data.mesaDescriptions;
+		const int index = phones ? data.selectedMesaPhone : data.selectedMesaDescription;
+		auto row = [phones](const QString &text) {
+			return phones ? QJsonObject{{"TELEFONES", text}, {"TEXTO", text}, {"TEXTO CIMA", text}}
+				      : QJsonObject{{"DESCRICAO", text},
+						    {QStringLiteral("DESCRIÇÃO"), text},
+						    {"TEXTO", text},
+						    {"TEXTO BAIXO", text}};
+		};
+		QJsonArray all;
+		for (const QString &text : list) {
+			all.append(row(text));
+		}
+		const QString endpoint = phones ? QStringLiteral("gado-mesa-telefones")
+						: QStringLiteral("gado-mesa-descricao");
+		host->publishJson(endpoint,
+				  QJsonDocument(QJsonArray{row(list.value(index))}).toJson(QJsonDocument::Compact));
+		host->publishJson(endpoint + QStringLiteral("-lista"),
+				  QJsonDocument(all).toJson(QJsonDocument::Compact));
+	}
+}
+
+void GadoPanel::editMesaLive(bool phones)
+{
+	auto *box = phones ? mesaPhoneBox : mesaDescriptionBox;
+	auto &list = phones ? data.mesaPhones : data.mesaDescriptions;
+	int &index = phones ? data.selectedMesaPhone : data.selectedMesaDescription;
+	if (index < 0 || index >= list.size()) {
+		index = list.size();
+		list.append(box->lineEdit()->text());
+	} else {
+		list[index] = box->lineEdit()->text();
+	}
+	changed();
+	publishMesa();
+}
+
+void GadoPanel::finishMesaEdit(bool phones)
+{
+	auto *box = phones ? mesaPhoneBox : mesaDescriptionBox;
+	if (!box->lineEdit()->isModified()) {
+		return;
+	}
+	box->lineEdit()->setModified(false);
+	const QSignalBlocker combo(box), edit(box->lineEdit());
+	const auto &list = phones ? data.mesaPhones : data.mesaDescriptions;
+	const int index = phones ? data.selectedMesaPhone : data.selectedMesaDescription;
+	box->clear();
+	box->addItems(list);
+	box->setCurrentIndex(index);
+}
+
+void GadoPanel::editMesaList(bool phones)
+{
+	QDialog dialog(this);
+	dialog.setWindowTitle(phones ? tr("Desk phones") : tr("Desk descriptions"));
+	dialog.resize(760, 480);
+	auto *layout = new QVBoxLayout(&dialog);
+	layout->addWidget(new QLabel(tr("One line per option: the whole line goes to the GC."), &dialog));
+	auto *table = new QTableWidget(0, 1, &dialog);
+	table->setHorizontalHeaderLabels({phones ? tr("PHONES (THE WHOLE LINE)") : tr("DESCRIPTION (THE LOWER LINE)")});
+	table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+	auto append = [table](const QString &text) {
+		int row = table->rowCount();
+		table->insertRow(row);
+		table->setItem(row, 0, new QTableWidgetItem(text));
+	};
+	for (const QString &text : (phones ? data.mesaPhones : data.mesaDescriptions)) {
+		append(text);
+	}
+	layout->addWidget(table, 1);
+	auto *row = new QHBoxLayout;
+	auto *add = new QPushButton(tr("Add"), &dialog), *remove = new QPushButton(tr("Remove"), &dialog),
+	     *import = new QPushButton(tr("Import TXT / CSV / Excel..."), &dialog);
+	for (auto *b : {add, remove, import}) {
+		row->addWidget(b);
+	}
+	layout->addLayout(row);
+	connect(add, &QPushButton::clicked, &dialog, [table, append] {
+		append({});
+		table->setCurrentCell(table->rowCount() - 1, 0);
+		table->editItem(table->currentItem());
+	});
+	connect(remove, &QPushButton::clicked, &dialog, [table] {
+		if (table->currentRow() >= 0) {
+			table->removeRow(table->currentRow());
+		}
+	});
+	connect(import, &QPushButton::clicked, &dialog, [this, &dialog, append, import, phones] {
+		const QString path = QFileDialog::getOpenFileName(&dialog, tr("Import the desk list"), {},
+								  tr("Lists (*.txt *.csv *.xlsx);;All files (*)"));
+		if (path.isEmpty()) {
+			return;
+		}
+		import->setEnabled(false);
+		if (auto *buttons = dialog.findChild<QDialogButtonBox *>()) {
+			buttons->button(QDialogButtonBox::Save)->setEnabled(false);
+		}
+		QPointer<QDialog> target(&dialog);
+		std::thread([api = host, target, path, append, import, phones] {
+			QString error;
+			QList<QStringList> rows;
+			if (QFileInfo(path).suffix().compare(QStringLiteral("txt"), Qt::CaseInsensitive) == 0) {
+				QFile file(path);
+				if (!file.open(QIODevice::ReadOnly)) {
+					error = file.errorString();
+				} else {
+					QString text = QString::fromUtf8(file.readAll());
+					text.remove(QChar(0xFEFF));
+					for (const QString &line : text.split(QLatin1Char('\n'))) {
+						rows.append(QStringList{line.trimmed()});
+					}
+				}
+			} else {
+				rows = api->readTable(path, &error);
+			}
+			QMetaObject::invokeMethod(
+				qApp,
+				[target, rows, error, append, import, phones] {
+					if (!target) {
+						return;
+					}
+					import->setEnabled(true);
+					if (auto *buttons = target->findChild<QDialogButtonBox *>()) {
+						buttons->button(QDialogButtonBox::Save)->setEnabled(true);
+					}
+					if (!error.isEmpty()) {
+						QMessageBox::warning(target, tr("Import list"), error);
+						return;
+					}
+					for (const auto &row : rows) {
+						const QString text = row.value(0).trimmed();
+						if (text.isEmpty() ||
+						    text.compare(phones ? QStringLiteral("TELEFONES")
+									: QStringLiteral("DESCRICAO"),
+								 Qt::CaseInsensitive) == 0 ||
+						    text.compare(QStringLiteral("DESCRIÇÃO"), Qt::CaseInsensitive) ==
+							    0) {
+							continue;
+						}
+						append(text);
+					}
+				},
+				Qt::QueuedConnection);
+		}).detach();
+	});
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
+	layout->addWidget(buttons);
+	connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+	connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+	if (dialog.exec() != QDialog::Accepted) {
+		return;
+	}
+	auto &list = phones ? data.mesaPhones : data.mesaDescriptions;
+	const int oldIndex = phones ? data.selectedMesaPhone : data.selectedMesaDescription;
+	const QString selected = list.value(oldIndex);
+	list.clear();
+	for (int i = 0; i < table->rowCount(); ++i) {
+		if (table->item(i, 0) && !table->item(i, 0)->text().trimmed().isEmpty()) {
+			list.append(table->item(i, 0)->text().trimmed());
+		}
+	}
+	(phones ? data.selectedMesaPhone : data.selectedMesaDescription) = oldIndex >= 0 ? list.indexOf(selected) : -1;
+	changed();
+	fillMesa();
+	publishMesa();
 }

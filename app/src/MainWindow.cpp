@@ -972,6 +972,16 @@ QWidget *MainWindow::buildInputArea()
 	connect(mixer, &AudioMixer::outputSettingsRequested, this, [this] { showSettings(SettingsDialog::AudioOutputs); });
 	listPanel = new ListPanel(engine, sideStack);
 	connect(listPanel, &ListPanel::transitionRequested, this, &MainWindow::editListTransition);
+	connect(listPanel, &ListPanel::alwaysOnTopRequested, this, [this](bool on) {
+		QSettings().setValue(QStringLiteral("list/alwaysOnTop"), on);
+		if (on && !floating(SideList)) {
+			detachPanel(SideList);
+		}
+		if (auto *window = floatWindows[size_t(SideList)].data()) {
+			window->setWindowFlag(Qt::WindowStaysOnTopHint, on);
+			window->show();
+		}
+	});
 	sideStack->addWidget(mixer);     // SideMixer
 	sideStack->addWidget(listPanel); // SideList
 	ptzPanel = new PtzPositionsPanel(engine, sideStack);

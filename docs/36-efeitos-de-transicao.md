@@ -58,3 +58,23 @@ nuvem, cortina, leque, espiral, aquarela, zigue-zague...), Fade to Color e Sting
   fader do Master ou ir para os buses. Conferir antes de usar Stinger com som.
 - Browse da janela do Stinger e WebM com alfa na prévia dela; T-Bar com os efeitos novos; Windows (shader só visto no Linux/GL).
 - Os efeitos de Photos (SlideShow) continuam com a lista própria (docs/19).
+
+## Stinger 1–4 e título como Stinger (2026-12-29, trazido de uma versão de um colaborador)
+
+- **Quatro Stingers do projeto** (`Engine::setStingerBank`, salvos em `stingers` no projeto; projetos antigos, que
+  guardavam um Stinger por botão, abrem com ele no Stinger do número do botão). O menu de cada botão tem
+  **Stinger 1..4** com **Use Stinger N** e **Choose a video or title...** / **Settings...**; qualquer botão roda
+  qualquer um, e a API `Stinger1`..`Stinger4` roda aquele Stinger mesmo sem botão com ele. Mudar o vídeo de um
+  Stinger muda todos os botões que o usam; remover volta esses botões ao Fade.
+- **Título como Stinger** (`.gtzip` / `.obstitle`): uma fonte de mídia própria (`obsmix_gt_stinger`, `Stinger.cpp`)
+  cujo tempo é a TransitionIn e depois a TransitionOut do título; o Stinger dura isso (sem os 250 ms do vídeo). O
+  título é carregado pela thread da própria fonte (`TitleSource`), nada de disco na thread de vídeo; a duração vem de
+  `TitleSource::animationLengths` quando ele fica pronto. Na janela do Stinger o título é aberto e desenhado numa
+  thread de trabalho (o pedido mais novo vence); cada imagem do título pode ser trocada (**Picture...**) ou ligada a
+  uma coluna de um Data Source (**Data Source...**): o Stinger segue o Data Source até durante a transição.
+- **Merge** casa o mesmo input dos dois lados (também dentro de layers) e o leva da posição antiga para a nova
+  (tamanho, centro e giro); o que só existe de um lado dissolve. Desenho todo na thread de vídeo, com a geometria
+  lida no começo da transição (`VideoProxy::snapshot`).
+- **Testado** (Windows): `OBSMIX_SELFTEST_ONLY=transitions`, 7 PASS, com um novo: "stinger de titulo" (título verde
+  de 1 s no Stinger 2: duração 1000 ms, cobre a tela no meio, termina na imagem nova). O Merge passa no teste dos
+  efeitos próprios. **Não testado no app**: a janela do Stinger com um título de verdade e Data Source ligado.

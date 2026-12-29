@@ -193,6 +193,9 @@ int main(int argc, char *argv[])
 #endif
 	QApplication app(argc, argv);
 	app.installEventFilter(new NoToolTips(&app));
+	// libobs finds its shaders relative to the working directory: opened from Explorer, a shortcut or another
+	// program, that may be another folder.
+	QDir::setCurrent(QCoreApplication::applicationDirPath());
 	// OBSMIX_PROFILE=<name>: settings, project, logs and plugin data of their own (obsMix-<name>), for demos and
 	// screenshots without the operator's outputs, keys or project.
 	const QString profile = qEnvironmentVariable("OBSMIX_PROFILE");

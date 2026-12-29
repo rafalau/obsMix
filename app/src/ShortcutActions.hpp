@@ -34,6 +34,7 @@ private:
 		QLabel *number;
 		FunctionSelect *function;
 		QComboBox *input;
+		QComboBox *virtualPosition;
 		ValueEdit *value;
 		QLabel *does;
 		QPushButton *up, *down, *remove;
@@ -44,6 +45,7 @@ private:
 	void moveLine(QWidget *widget, int by);
 	int indexOf(QWidget *widget) const;
 	void refresh();
+	void fillVirtualPositions();
 
 	Engine *engine;
 	QVector<Line> items;

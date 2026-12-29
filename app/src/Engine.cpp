@@ -402,6 +402,7 @@ void Engine::shutdown()
 	}
 	dropRecordRuntime(); // before the views of the outputs: its encoder may be bound to one
 	dropClipRuntime();
+	dropCleanClipRuntime();
 	stopCallReturns();
 	net.reset();
 	// PTZ cameras hold references to their inputs' sources: gone before them.
@@ -930,6 +931,7 @@ void Engine::transition(int slotIndex)
 	if (!previewInput || tbarRunning || slotIndex < 0 || slotIndex >= TransitionSlotCount)
 		return;
 	Input *dest = previewInput;
+	refreshStingerData();
 	const int ms = slotRunMs(slotIndex);
 	runTransition(transitionSlots[slotIndex].transition, ms, dest);
 	finishSwap(dest, ms);

@@ -44,7 +44,15 @@ public:
 		return r.ok;
 	}
 
-	void publishJson(const QString &name, const QByteArray &json) override { ApiServer::publish(name, json); }
+	// Also to the project's data sources reading it: they have it now, not at their next read.
+	void publishJson(const QString &name, const QByteArray &json) override
+	{
+		ApiServer::publish(name, json);
+		const QString url = jsonUrl(name);
+		for (DataSource *source : engine->dataSources()->all()) {
+			source->acceptPublished(url, json);
+		}
+	}
 	QString jsonUrl(const QString &name) const override
 	{
 		// Before the API starts (plugins come first): the port it is set to.
@@ -64,6 +72,22 @@ public:
 	}
 	void stopRecording(std::function<void(const QString &path)> done) override { engine->stopClip(std::move(done)); }
 	bool recordingNow() const override { return engine->clipRecording(); }
+	bool startCleanRecording(const QString &path, const obsmix::RecordSettings &s, QString *error) override
+	{
+		QString problem;
+		const bool ok =
+			engine->startCleanClip(path, {1, s.width, s.height, s.videoKbps, s.audioKbps}, &problem);
+		if (!ok && error) {
+			*error = problem;
+		}
+		return ok;
+	}
+	void stopCleanRecording(std::function<void(const QString &)> done) override
+	{
+		engine->stopCleanClip(std::move(done));
+	}
+	bool cleanRecordingNow() const override { return engine->cleanClipRecording(); }
+	void setPanelAlwaysOnTop(QWidget *panel, bool on) override { window->setPluginPanelAlwaysOnTop(panel, on); }
 
 	QString folderList(const QString &folder) override
 	{

@@ -65,3 +65,15 @@ Ver `app/plugins/gado/` (docs/48; não usa `run()`, só os JSONs): um `.cmake` i
 - Instaladores rodados em silêncio (2026-12-18): o do plugin recusa o beta 14 (sem `plugin-api.txt`), instala no beta 17, e
   reinstalar o beta 17 por cima mantém o plugin; sem o plugin, nenhuma aba. Não testado: o instalador do plugin pelas
   telas, com o obsMix aberto, a desinstalação dele e o Linux.
+
+## Versão 3 da interface (2026-12-29)
+
+`OBSMIX_PLUGIN_IID` passou a `com.obsmix.Plugin/3`: plugins da versão 2 não carregam (Settings > Plugins avisa) e
+precisam ser recompilados e instalados de novo. Novidades do `Host`:
+- `startCleanRecording` / `stopCleanRecording` / `cleanRecordingNow`: grava o Output **sem nenhum overlay** (uma visão
+  própria da libobs com `CleanFeed`, `Engine::startCleanClip`), ao mesmo tempo que o clipe comum.
+- `setPanelAlwaysOnTop`: o painel do plugin solto numa janela acima das outras.
+- `publishJson` também entrega o JSON aos Data Sources do projeto que leem aquele endereço
+  (`http://127.0.0.1:<porta>/api/plugin/<nome>`): eles o recebem na hora, lido da memória, sem rede.
+- Testado: `OBSMIX_SELFTEST_ONLY=output`, "gravacao do PGM limpo" (vermelho no Overlay 1 por cima do azul no ar: a
+  gravação limpa sai azul, junto com um clipe).

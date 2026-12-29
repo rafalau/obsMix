@@ -227,6 +227,35 @@ Result dispatch(Engine *engine, const QString &functionName, const Params &p, bo
 							 : QStringLiteral("Input not found: %1").arg(inputParam));
 	AudioEngine *audio = engine->audio();
 
+	// SetOutputFullscreen / SetOutputFullscreen2: what Fullscreen 1 / 2 shows (Value: Input with the input,
+	// Output, Preview or MultiView). Preview, Program and the other fullscreen stay; a closed one stays closed.
+	QString fullscreenKey = f.toLower();
+	fullscreenKey.remove(QLatin1Char(' '));
+	fullscreenKey.replace(QLatin1String("fullsceen"), QLatin1String("fullscreen")); // a common misspelling
+	if (fullscreenKey == QLatin1String("setoutputfullscreen") ||
+	    fullscreenKey == QLatin1String("setoutputfullscreen1") ||
+	    fullscreenKey == QLatin1String("setoutputfullscreen2")) {
+		const int display = fullscreenKey.endsWith(QLatin1Char('2')) ? 1 : 0;
+		const QString route = value.trimmed().toLower();
+		OutputSettings::Source kind = OutputSettings::Source::Input;
+		if (route == QLatin1String("output") || route == QLatin1String("program")) {
+			kind = OutputSettings::Source::Program;
+		} else if (route == QLatin1String("preview")) {
+			kind = OutputSettings::Source::Preview;
+		} else if (route == QLatin1String("multiview")) {
+			kind = OutputSettings::Source::MultiView;
+		} else if (!route.isEmpty() && route != QLatin1String("input")) {
+			return fail(QStringLiteral("Value must be Input, Output, Preview or MultiView"));
+		}
+		if (kind == OutputSettings::Source::Input && !in) {
+			return noInput;
+		}
+		if (!checkOnly) {
+			engine->setFullscreenSource(display, kind, in ? engine->numberOf(in) : 1);
+		}
+		return {};
+	}
+
 	// --- Overlays: OverlayInput1..8 (toggle), ...In / ...Out / ...Off / ...Last, OverlayInputAllOff.
 	if (f.startsWith(QLatin1String("OverlayInput"), Qt::CaseInsensitive)) {
 		const QString rest = f.mid(12);
@@ -324,8 +353,8 @@ Result dispatch(Engine *engine, const QString &functionName, const Params &p, bo
 				return {};
 			};
 		// Fade / Merge / Wipe / Zoom / CubeZoom / Iris...: that effect (TransitionEffects), with that input
-		// and Duration (ms): a button with it runs, else the effect runs on its own. Stinger1..4: the
-		// buttons that are Stingers, in order.
+		// and Duration (ms): a button with it runs, else the effect runs on its own. Stinger1..4: Stinger 1-4
+		// of the project, run by any button or none.
 		for (const TransitionEffect &effect : TransitionEffects::list())
 			if (!TransitionEffects::isStinger(effect))
 				t[QString::fromLatin1(effect.name).toLower()] = [name = QString::fromLatin1(effect.name)](
@@ -339,12 +368,7 @@ Result dispatch(Engine *engine, const QString &functionName, const Params &p, bo
 			t[QStringLiteral("stinger%1").arg(n)] = [n](Engine *e, Input *in, const Params &) -> Result {
 				if (in)
 					e->setPreview(in);
-				int seen = 0;
-				for (int s = 0; s < Engine::TransitionSlotCount; s++)
-					if (e->slot(s).typeId == QLatin1String("Stinger") && ++seen == n) {
-						e->transition(s);
-						break;
-					}
+				e->transitionEffect(QStringLiteral("Stinger%1").arg(n), 0);
 				return {};
 			};
 		t["quickplay"] = withInput([](Engine *e, Input *in, const Params &) { e->quickPlay(in); });
@@ -1092,48 +1116,54 @@ QList<QPair<QString, QStringList>> functionGroups()
 			     QStringLiteral("FadeToBlack"), QStringLiteral("SetFader")} +
 			 effects},
 		{QStringLiteral("Overlay"), overlays},
-		{QStringLiteral("Fullscreen"), {QStringLiteral("Fullscreen"), QStringLiteral("FullscreenOn"), QStringLiteral("FullscreenOff")}},
+		{QStringLiteral("Fullscreen"),
+		 {QStringLiteral("Fullscreen"), QStringLiteral("FullscreenOn"), QStringLiteral("FullscreenOff"),
+		  QStringLiteral("SetOutputFullscreen"), QStringLiteral("SetOutputFullscreen2")}},
 		{QStringLiteral("Statistics"), {QStringLiteral("ResetDrops")}},
 		{QStringLiteral("Playback"),
-		 {QStringLiteral("Play"), QStringLiteral("Pause"), QStringLiteral("PlayPause"), QStringLiteral("Restart"), QStringLiteral("Loop"),
-		  QStringLiteral("LoopOn"), QStringLiteral("LoopOff")}},
+		 {QStringLiteral("Play"), QStringLiteral("Pause"), QStringLiteral("PlayPause"),
+		  QStringLiteral("Restart"), QStringLiteral("Loop"), QStringLiteral("LoopOn"),
+		  QStringLiteral("LoopOff")}},
 		{QStringLiteral("List / Photos"),
-		 {QStringLiteral("NextItem"), QStringLiteral("PreviousItem"), QStringLiteral("SelectIndex"), QStringLiteral("NextPicture"),
-		  QStringLiteral("PreviousPicture"), QStringLiteral("AutoPlayNext"), QStringLiteral("AutoPlayNextOn"),
-		  QStringLiteral("AutoPlayNextOff")}},
+		 {QStringLiteral("NextItem"), QStringLiteral("PreviousItem"), QStringLiteral("SelectIndex"),
+		  QStringLiteral("NextPicture"), QStringLiteral("PreviousPicture"), QStringLiteral("AutoPlayNext"),
+		  QStringLiteral("AutoPlayNextOn"), QStringLiteral("AutoPlayNextOff")}},
 		{QStringLiteral("Audio"),
-		 {QStringLiteral("Audio"), QStringLiteral("AudioOn"), QStringLiteral("AudioOff"), QStringLiteral("SetVolume"),
-		  QStringLiteral("MasterAudio"), QStringLiteral("MasterAudioOn"), QStringLiteral("MasterAudioOff"),
-		  QStringLiteral("SetMasterVolume"), QStringLiteral("AudioBus"), QStringLiteral("AudioBusOn"),
-		  QStringLiteral("AudioBusOff")}},
+		 {QStringLiteral("Audio"), QStringLiteral("AudioOn"), QStringLiteral("AudioOff"),
+		  QStringLiteral("SetVolume"), QStringLiteral("MasterAudio"), QStringLiteral("MasterAudioOn"),
+		  QStringLiteral("MasterAudioOff"), QStringLiteral("SetMasterVolume"), QStringLiteral("AudioBus"),
+		  QStringLiteral("AudioBusOn"), QStringLiteral("AudioBusOff")}},
 		{QStringLiteral("Buses"),
 		 {QStringLiteral("BusXAudio"), QStringLiteral("BusXAudioOn"), QStringLiteral("BusXAudioOff"),
-		  QStringLiteral("BusXSendToMaster"), QStringLiteral("BusXSendToMasterOn"), QStringLiteral("BusXSendToMasterOff"),
-		  QStringLiteral("BusXSolo"), QStringLiteral("BusXSoloOn"), QStringLiteral("BusXSoloOff"),
-		  QStringLiteral("SetBusAVolume"), QStringLiteral("SetBusBVolume"), QStringLiteral("SetBusCVolume"),
-		  QStringLiteral("SetBusDVolume"), QStringLiteral("SetBusEVolume"), QStringLiteral("SetBusFVolume"),
-		  QStringLiteral("SetBusGVolume")}},
+		  QStringLiteral("BusXSendToMaster"), QStringLiteral("BusXSendToMasterOn"),
+		  QStringLiteral("BusXSendToMasterOff"), QStringLiteral("BusXSolo"), QStringLiteral("BusXSoloOn"),
+		  QStringLiteral("BusXSoloOff"), QStringLiteral("SetBusAVolume"), QStringLiteral("SetBusBVolume"),
+		  QStringLiteral("SetBusCVolume"), QStringLiteral("SetBusDVolume"), QStringLiteral("SetBusEVolume"),
+		  QStringLiteral("SetBusFVolume"), QStringLiteral("SetBusGVolume")}},
 		{QStringLiteral("Title"),
-		 {QStringLiteral("SetText"), QStringLiteral("SetImage"), QStringLiteral("TitleBeginAnimation"), QStringLiteral("StartCountdown"),
-		  QStringLiteral("PauseCountdown"), QStringLiteral("StopCountdown")}},
+		 {QStringLiteral("SetText"), QStringLiteral("SetImage"), QStringLiteral("TitleBeginAnimation"),
+		  QStringLiteral("StartCountdown"), QStringLiteral("PauseCountdown"), QStringLiteral("StopCountdown")}},
 		{QStringLiteral("PowerPoint"),
-		 {QStringLiteral("NextSlide"), QStringLiteral("PreviousSlide"), QStringLiteral("SelectSlide"), QStringLiteral("FirstSlide"),
-		  QStringLiteral("LastSlide"), QStringLiteral("ReloadSlides")}},
+		 {QStringLiteral("NextSlide"), QStringLiteral("PreviousSlide"), QStringLiteral("SelectSlide"),
+		  QStringLiteral("FirstSlide"), QStringLiteral("LastSlide"), QStringLiteral("ReloadSlides")}},
 		{QStringLiteral("Raffle"), {QStringLiteral("RaffleDraw"), QStringLiteral("RaffleReset")}},
 		{QStringLiteral("Scripting"),
 		 {QStringLiteral("ScriptStart"), QStringLiteral("ScriptStop"), QStringLiteral("ScriptStopAll"),
 		  QStringLiteral("ScriptStartDynamic"), QStringLiteral("ScriptStopDynamic")}},
 		{QStringLiteral("Hidden Inputs"), {QStringLiteral("HideInput"), QStringLiteral("ShowInput")}},
 		{QStringLiteral("Data Sources"),
-		 {QStringLiteral("DataSourceNextRow"), QStringLiteral("DataSourcePreviousRow"), QStringLiteral("DataSourceSelectRow")}},
+		 {QStringLiteral("DataSourceNextRow"), QStringLiteral("DataSourcePreviousRow"),
+		  QStringLiteral("DataSourceSelectRow")}},
 		{QStringLiteral("Recording / Streaming"),
-		 {QStringLiteral("StartStopRecording"), QStringLiteral("StartRecording"), QStringLiteral("StopRecording"),
-		  QStringLiteral("StartStopStreaming"), QStringLiteral("StartStreaming"), QStringLiteral("StopStreaming")}},
+		 {QStringLiteral("StartStopRecording"), QStringLiteral("StartRecording"),
+		  QStringLiteral("StopRecording"), QStringLiteral("StartStopStreaming"),
+		  QStringLiteral("StartStreaming"), QStringLiteral("StopStreaming")}},
 		{QStringLiteral("PTZ"),
-		 {QStringLiteral("PTZMoveUp"), QStringLiteral("PTZMoveDown"), QStringLiteral("PTZMoveLeft"), QStringLiteral("PTZMoveRight"),
-		  QStringLiteral("PTZMoveUpLeft"), QStringLiteral("PTZMoveUpRight"), QStringLiteral("PTZMoveDownLeft"),
-		  QStringLiteral("PTZMoveDownRight"), QStringLiteral("PTZMoveStop"), QStringLiteral("PTZZoomIn"), QStringLiteral("PTZZoomOut"),
-		  QStringLiteral("PTZZoomStop"), QStringLiteral("PTZFocusNear"), QStringLiteral("PTZFocusFar"), QStringLiteral("PTZFocusStop"),
+		 {QStringLiteral("PTZMoveUp"), QStringLiteral("PTZMoveDown"), QStringLiteral("PTZMoveLeft"),
+		  QStringLiteral("PTZMoveRight"), QStringLiteral("PTZMoveUpLeft"), QStringLiteral("PTZMoveUpRight"),
+		  QStringLiteral("PTZMoveDownLeft"), QStringLiteral("PTZMoveDownRight"), QStringLiteral("PTZMoveStop"),
+		  QStringLiteral("PTZZoomIn"), QStringLiteral("PTZZoomOut"), QStringLiteral("PTZZoomStop"),
+		  QStringLiteral("PTZFocusNear"), QStringLiteral("PTZFocusFar"), QStringLiteral("PTZFocusStop"),
 		  QStringLiteral("PTZFocusAuto"), QStringLiteral("PTZFocusManual"), QStringLiteral("PTZHome"),
 		  QStringLiteral("PTZMoveToVirtualInputPosition")}},
 	};
@@ -1215,6 +1245,12 @@ Usage usage(const QString &function)
 		if (f.endsWith(QLatin1String("last")))
 			return {U::None, QString(), QObject::tr("Overlay %1: the last input again, on / off").arg(n)};
 		return {U::Required, QString(), QObject::tr("The input on Overlay %1%2").arg(n, f.endsWith(QLatin1String("in")) ? QString() : QObject::tr(", on / off"))};
+	}
+	if (f.startsWith(QLatin1String("setoutputfullscreen")) || f.startsWith(QLatin1String("setoutputfullsceen"))) {
+		return {U::Optional, QStringLiteral("Input, Output, Preview, MultiView"),
+			QObject::tr(
+				"What Fullscreen %1 shows: the input (Value empty or Input), Output, Preview or MultiView")
+				.arg(f.endsWith(QLatin1Char('2')) ? 2 : 1)};
 	}
 	if (family("fullscreen"))
 		return {U::None, QString(), QObject::tr("Fullscreen output: %1").arg(how)};

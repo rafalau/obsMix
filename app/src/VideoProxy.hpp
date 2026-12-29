@@ -30,6 +30,14 @@ struct Frame {
 	}
 };
 
+// A stable content reference and its placement inside the proxy; used to match the
+// same live input across compositions during Merge.
+struct Snapshot {
+	OBSSource content;
+	Frame frame;
+	float offsetX = 0, offsetY = 0;
+};
+bool snapshot(obs_source_t *source, Snapshot *result);
 void registerType();
 obs_source_t *create(obs_source_t *target, const char *name); // a new reference
 void setTarget(obs_source_t *proxy, obs_source_t *target);

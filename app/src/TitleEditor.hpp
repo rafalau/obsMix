@@ -11,6 +11,9 @@ struct Input;
 class QAction;
 class QLabel;
 class QLineEdit;
+class QFontComboBox;
+class QDoubleSpinBox;
+class QComboBox;
 class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
@@ -32,6 +35,9 @@ private:
 	void loadFields();
 	void selectField(int row);
 	void applyPending();
+	QString styleKey() const;
+	void showTextStyle();
+	void changeTextStyle(const QString &property, const QJsonValue &value);
 	QString currentValue(const Title::Field &field) const;
 	void refreshPresets(int select = -1); // select: the preset the fields show afterwards (-1 = none)
 	QHash<QString, QString> editedPreset() const; // the open preset with what the fields show now
@@ -46,6 +52,13 @@ private:
 	int current = -1;
 	bool pending = false; // typed with Live off, not applied yet
 	bool loading = false;
+	bool stylePending = false;
+	QJsonObject queuedStyle;
+	QWidget *styleRow = nullptr;
+	QFontComboBox *fontFamily = nullptr;
+	QDoubleSpinBox *fontSize = nullptr;
+	QPushButton *fontBold = nullptr, *fontItalic = nullptr, *fontColor = nullptr;
+	QComboBox *fontAlign = nullptr;
 
 	QListWidget *fieldList = nullptr;
 	QPushButton *live = nullptr;

@@ -137,3 +137,8 @@ Recording, Streaming, FadeToBlack, AutoPlayNext (também AutoNext / ListAutoNext
 
 - `HideInput` / `ShowInput` (Input): tira o input dos principais (vira H1, H2...) e volta (docs/38). `Input=H1` acha um
   escondido; os números comuns contam só os inputs principais e o XML não lista os escondidos.
+
+## SetOutputFullscreen / SetOutputFullscreen2 (2026-12-29)
+
+- O que cada tela cheia mostra: `Value=Input` (ou vazio) com `Input=`, `Output`, `Preview` ou `MultiView`. Não mexe em
+  Preview/Program nem na outra tela; uma tela cheia fechada continua fechada. Também nos atalhos (grupo Fullscreen).

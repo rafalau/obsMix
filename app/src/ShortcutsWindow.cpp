@@ -8,6 +8,7 @@
 #include "Widgets.hpp"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QFile>
 #include <QFileDialog>
 #include <QDir>
@@ -88,7 +89,7 @@ public:
 		tree->setColumnWidth(0, 270);
 		tree->setColumnWidth(1, 170);
 		tree->setColumnWidth(2, 190);
-		tree->setColumnWidth(4, 150);
+		tree->setColumnWidth(4, 210);
 		ll->addWidget(tree);
 		pages->addWidget(listPage);
 
@@ -182,6 +183,21 @@ private:
 		l->setContentsMargins(4, 6, 10, 6);
 		l->setSpacing(6);
 		l->addStretch();
+		// On: the shortcut works. Off: it is kept (key and actions) but does nothing until switched on again.
+		auto *on = new QCheckBox(tr("On"), w);
+		on->setChecked(shortcuts->list().value(row).enabled);
+		l->addWidget(on);
+		connect(on, &QCheckBox::toggled, this, [this, row](bool checked) {
+			// Later: the list is built again, this box with it.
+			QTimer::singleShot(0, this, [this, row, checked] {
+				QVector<Shortcut> list = shortcuts->list();
+				if (row < 0 || row >= list.size()) {
+					return;
+				}
+				list[row].enabled = checked;
+				shortcuts->setList(list);
+			});
+		});
 		auto *edit = button(tr("Edit"), "rowButton", w);
 		auto *remove = button(tr("Remove"), "rowButton", w);
 		l->addWidget(edit);

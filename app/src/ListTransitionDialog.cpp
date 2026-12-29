@@ -12,8 +12,12 @@
 #include <QSpinBox>
 #include <QVBoxLayout>
 
-ListTransitionDialog::ListTransitionDialog(const Input *input, const StingerSettings &suggested_, QWidget *parent)
-	: QDialog(parent), chosen(input->listStinger), suggested(suggested_)
+ListTransitionDialog::ListTransitionDialog(const Input *input, const StingerSettings &suggested_, QWidget *parent,
+					   Engine *engine_)
+	: QDialog(parent),
+	  engine(engine_),
+	  chosen(input->listStinger),
+	  suggested(suggested_)
 {
 	setWindowTitle(tr("Transition - %1").arg(input->name));
 	auto *l = new QVBoxLayout(this);
@@ -76,7 +80,7 @@ void ListTransitionDialog::editStinger()
 		AppWindow::show(open);
 		return;
 	}
-	auto *dialog = new StingerDialog(tr("Stinger"), chosen.path.isEmpty() ? suggested : chosen, this);
+	auto *dialog = new StingerDialog(tr("Stinger"), chosen.path.isEmpty() ? suggested : chosen, this, engine);
 	dialog->setObjectName(name);
 	AppWindow::showDialog(dialog, [this, dialog](bool accepted) {
 		if (!accepted)

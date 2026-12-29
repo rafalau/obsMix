@@ -3,6 +3,7 @@
 #include <QColor>
 #include <QHash>
 #include <QImage>
+#include <QMarginsF>
 #include <QJsonObject>
 #include <QPointF>
 #include <QSet>
@@ -51,6 +52,7 @@ struct Motion {
 	double amount = 0.0;   // slide: distance in px (0 = from outside the picture); zoom: the scale it
 			       // starts from (0..); rotate: degrees; pulse: how much it grows (0.05 = 5 %)
 	double speed = 0.0;    // loop: times per second (spin: turns; scroll: box widths); 0 = default
+	QString field;         // change only: explicit GT trigger (empty = this element / its children)
 };
 
 // A text that runs across its box (a ticker / crawl), clipped to the box, all the time the title
@@ -87,6 +89,8 @@ struct Element {
 	bool strokeOutside = true; // the border all outside the shape / letters (else centred on the edge); default (user, 2026-11-28)
 	QSizeF radius;
 	Shadow shadow;
+	QRectF crop{0, 0, 1, 1}; // normalized GT crop edges
+	QMarginsF feather;       // soft edge extent, in design pixels
 	// Text / QRCode
 	QString text;
 	QString fontFamily = QStringLiteral("Arial");
@@ -146,7 +150,12 @@ struct Field {
 	QString name;
 	bool image = false;
 	QString value; // the design's own value
+	QJsonObject style; // base typography for a text field; empty for images / QR codes
 };
+
+// Per-input typography lives in values["ELEMENT.Style"] as JSON, preserving the original file.
+QJsonObject textStyle(const Element &element);
+Element styledText(const Element &element, const QHash<QString, QString> &values);
 
 // Title files. Disk I/O: call these from a worker thread.
 // obsMix's own format, ".obstitle" (TitleFile.cpp): JSON — either a plain text file (images are
@@ -182,6 +191,7 @@ struct Sprite {
 	bool isTicker = false;
 	Ticker ticker;
 	double textWidth = 0.0, period = 0.0;
+	int part = -1; // stable run within an unchanged document
 };
 // A ticker element alone as a strip (one copy of its text; with the gap when continuous).
 Sprite tickerSprite(const Document &doc, const QHash<QString, QString> &values, const Element &e);
@@ -193,7 +203,8 @@ struct TickerSegment {
 	double x;        // where `from` lands on the composition
 };
 QVector<TickerSegment> tickerSegments(const Sprite &s, double clock);
-QVector<Sprite> sprites(const Document &doc, const QHash<QString, QString> &values, const QSet<QString> &animated);
+QVector<Sprite> sprites(const Document &doc, const QHash<QString, QString> &values, const QSet<QString> &animated,
+			const QVector<Sprite> *previous = nullptr, const QSet<QString> &dirty = {});
 // One animated element alone with its fill moved by `fillShift` widths (FillOffset), at the
 // position/size of its sprite.
 QImage spriteImage(const Document &doc, const QHash<QString, QString> &values, const QString &object, double fillShift,

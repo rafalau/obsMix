@@ -1,6 +1,14 @@
 #include "ShaderTransitions.hpp"
 
 #include <obs-module.h>
+#include "VideoProxy.hpp"
+#include <graphics/matrix4.h>
+#include <QTransform>
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <memory>
+#include <vector>
 
 #include <atomic>
 #include <cstring>
@@ -117,14 +125,9 @@ float4 PSFlyRotate(VertData v_in) : TARGET
 	return over(b, a);
 }
 
-// Merge: a soft cross-dissolve, the old picture drifting forward and the new one settling in.
-float4 PSMerge(VertData v_in) : TARGET
-{
-	float e = ease(t);
-	float4 a = A(place(v_in.uv, float2(0.5, 0.5), 1.0 + 0.08 * e, 0.0));
-	float4 b = B(place(v_in.uv, float2(0.5, 0.5), 0.92 + 0.08 * e, 0.0));
-	return lerp(a, b, e);
-}
+// Merge's common sources move in the composition renderer below. This pass fades
+// only unmatched pictures, without distorting their geometry.
+float4 PSMerge(VertData v_in) : TARGET { return lerp(A(v_in.uv), B(v_in.uv), t); }
 
 // A box turning about its vertical axis: the old picture on the front face, the new one on the
 // right face, which ends up in front. push moves the box away (Cube Zoom: well away, mid-turn).
@@ -202,7 +205,151 @@ const Mode Modes[] = {
 std::atomic<int> compiled{0}; // effects made (for --selftest)
 std::atomic<int> failed{0};
 
+struct MergeNode {
+	OBSSource original, content;
+	QTransform originalPlace, contentPlace;
+	int parent = -1, match = -1;
+	bool container = false, covered = false;
+};
+struct MergeTexture {
+	gs_texrender_t *value = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
+	~MergeTexture() { gs_texrender_destroy(value); }
+};
+struct MergeState {
+	OBSSource a, b;
+	float previous = 2;
+	std::vector<MergeNode> left, right;
+	std::map<obs_source_t *, std::unique_ptr<MergeTexture>> textures;
+};
+
+QTransform fromMatrix(const matrix4 &m)
+{
+	return QTransform(m.x.x, m.x.y, m.y.x, m.y.y, m.t.x, m.t.y);
+}
+void applyTransform(const QTransform &q)
+{
+	matrix4 m;
+	matrix4_identity(&m);
+	m.x.x = float(q.m11());
+	m.x.y = float(q.m12());
+	m.y.x = float(q.m21());
+	m.y.y = float(q.m22());
+	m.t.x = float(q.dx());
+	m.t.y = float(q.dy());
+	gs_matrix_mul(&m);
+}
+
+// Snapshot geometry at transition start, retaining references while the live video
+// continues to render. Match whole nested inputs before looking inside them.
+void collectMerge(std::vector<MergeNode> &nodes, obs_source_t *source, const QTransform &place, int parent, int depth)
+{
+	if (!source || depth > 12) {
+		return;
+	}
+	const int index = int(nodes.size());
+	MergeNode node;
+	node.original = source;
+	node.content = source;
+	node.parent = parent;
+	node.originalPlace = QTransform::fromScale(obs_source_get_width(source), obs_source_get_height(source)) * place;
+	QTransform contentToParent = place;
+	VideoProxy::Snapshot proxy;
+	if (VideoProxy::snapshot(source, &proxy)) {
+		node.content = proxy.content;
+		QTransform inner;
+		inner.translate(proxy.offsetX, proxy.offsetY);
+		inner.scale(proxy.frame.stretchX, proxy.frame.stretchY);
+		contentToParent = inner * place;
+	}
+	if (!node.content) {
+		return;
+	}
+	node.contentPlace =
+		QTransform::fromScale(obs_source_get_width(node.content), obs_source_get_height(node.content)) *
+		contentToParent;
+	obs_scene_t *scene = obs_scene_from_source(node.content);
+	node.container = scene != nullptr;
+	nodes.push_back(node);
+	if (scene) {
+		struct Context {
+			std::vector<MergeNode> *nodes;
+			QTransform place;
+			int parent, depth;
+		};
+		Context context{&nodes, contentToParent, index, depth};
+		obs_scene_enum_items(
+			scene,
+			[](obs_scene_t *, obs_sceneitem_t *item, void *opaque) {
+				auto &c = *static_cast<Context *>(opaque);
+				if (!obs_sceneitem_visible(item)) {
+					return true;
+				}
+				matrix4 transform;
+				obs_sceneitem_get_draw_transform(item, &transform);
+				collectMerge(*c.nodes, obs_sceneitem_get_source(item), fromMatrix(transform) * c.place,
+					     c.parent, c.depth + 1);
+				return true;
+			},
+			&context);
+	}
+}
+bool covered(const std::vector<MergeNode> &nodes, int index)
+{
+	for (int p = index; p >= 0; p = nodes[size_t(p)].parent) {
+		if (nodes[size_t(p)].covered) {
+			return true;
+		}
+	}
+	return false;
+}
+void prepareMerge(MergeState &state, obs_source_t *a, obs_source_t *b)
+{
+	state.left.clear();
+	state.right.clear();
+	state.textures.clear();
+	state.a = a;
+	state.b = b;
+	collectMerge(state.left, a, {}, -1, 0);
+	collectMerge(state.right, b, {}, -1, 0);
+	for (size_t i = 0; i < state.left.size(); ++i) {
+		auto &left = state.left[i];
+		if (covered(state.left, int(i))) {
+			continue;
+		}
+		for (size_t j = 0; j < state.right.size(); ++j) {
+			auto &right = state.right[j];
+			if (!covered(state.right, int(j)) && left.content == right.content) {
+				left.match = int(j);
+				right.match = int(i);
+				left.covered = true;
+				right.covered = true;
+				break;
+			}
+		}
+	}
+}
+QTransform mergePlace(const QTransform &a, const QTransform &b, double t)
+{
+	// Interpolate size, centre and shortest rotation, avoiding the shrink that an
+	// element-wise matrix blend introduces when a common input rotates.
+	const auto mix = [t](double x, double y) {
+		return x + (y - x) * t;
+	};
+	double angleA = std::atan2(a.m12(), a.m11()), angleB = std::atan2(b.m12(), b.m11());
+	constexpr double pi = 3.14159265358979323846;
+	double delta = std::remainder(angleB - angleA, 2 * pi);
+	const QPointF ac = a.map(QPointF(.5, .5)), bc = b.map(QPointF(.5, .5));
+	QTransform result;
+	result.translate(mix(ac.x(), bc.x()), mix(ac.y(), bc.y()));
+	result.rotateRadians(angleA + delta * t);
+	result.scale(mix(std::hypot(a.m11(), a.m12()), std::hypot(b.m11(), b.m12())),
+		     mix(std::hypot(a.m21(), a.m22()), std::hypot(b.m21(), b.m22())));
+	result.translate(-.5, -.5);
+	return result;
+}
+
 struct Transition {
+	MergeState merge;
 	obs_source_t *source = nullptr;
 	const Mode *mode = nullptr;
 	gs_effect_t *effect = nullptr;
@@ -242,6 +389,7 @@ void destroy(void *data)
 	auto *tr = static_cast<Transition *>(data);
 	if (tr->effect) {
 		obs_enter_graphics();
+		tr->merge.textures.clear();
 		gs_effect_destroy(tr->effect);
 		obs_leave_graphics();
 	}
@@ -267,11 +415,101 @@ void draw(void *data, gs_texture_t *a, gs_texture_t *b, float t, uint32_t cx, ui
 	gs_enable_framebuffer_srgb(previous);
 }
 
+void mergePicture(Transition *tr, obs_source_t *source, const QTransform &place, float opacity)
+{
+	if (!source || opacity <= 0) {
+		return;
+	}
+	const uint32_t w = obs_source_get_width(source), h = obs_source_get_height(source);
+	if (!w || !h) {
+		return;
+	}
+	gs_matrix_push();
+	applyTransform(place);
+	if (opacity >= .9999f) {
+		gs_matrix_scale3f(1.0f / w, 1.0f / h, 1);
+		obs_source_video_render(source);
+		gs_matrix_pop();
+		return;
+	}
+	gs_matrix_pop();
+	auto &texture = tr->merge.textures[source];
+	if (!texture) {
+		texture = std::make_unique<MergeTexture>();
+	}
+	const double scale = std::min(1.0, std::min(1920.0 / w, 1080.0 / h));
+	const uint32_t cx = std::max(1u, uint32_t(w * scale)), cy = std::max(1u, uint32_t(h * scale));
+	gs_texrender_reset(texture->value);
+	if (gs_texrender_begin(texture->value, cx, cy)) {
+		vec4 clear;
+		vec4_zero(&clear);
+		gs_clear(GS_CLEAR_COLOR, &clear, 0, 0);
+		gs_ortho(0, float(w), 0, float(h), -100, 100);
+		gs_matrix_push();
+		gs_matrix_identity();
+		obs_source_video_render(source);
+		gs_matrix_pop();
+		gs_texrender_end(texture->value);
+	}
+	gs_matrix_push();
+	applyTransform(place);
+	gs_blend_state_push();
+	gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
+	draw(tr, gs_texrender_get_texture(texture->value), nullptr, 1 - opacity, 1, 1);
+	gs_blend_state_pop();
+	gs_matrix_pop();
+}
+
+bool renderMerge(Transition *tr)
+{
+	OBSSourceAutoRelease a = obs_transition_get_source(tr->source, OBS_TRANSITION_SOURCE_A),
+			     b = obs_transition_get_source(tr->source, OBS_TRANSITION_SOURCE_B);
+	const float t = obs_transition_get_time(tr->source);
+	if (!a || !b || t <= 0 || t >= 1) {
+		tr->merge.left.clear();
+		tr->merge.right.clear();
+		tr->merge.textures.clear();
+		tr->merge.a = nullptr;
+		tr->merge.b = nullptr;
+		tr->merge.previous = 2;
+		return false;
+	}
+	auto &state = tr->merge;
+	if (state.a.Get() != a.Get() || state.b.Get() != b.Get() || t < state.previous) {
+		prepareMerge(state, a, b);
+	}
+	state.previous = t;
+	const double e = t * t * (3 - 2 * t);
+	if (std::none_of(state.left.begin(), state.left.end(), [](const MergeNode &node) { return node.match >= 0; })) {
+		return false;
+	}
+	// Fade outgoing leaves. Destination order places matched inputs over the new
+	// composition, while their geometry travels from its previous position.
+	for (size_t i = 0; i < state.left.size(); ++i) {
+		const auto &node = state.left[i];
+		if (!node.container && !covered(state.left, int(i))) {
+			mergePicture(tr, node.original, node.originalPlace, float(1 - e));
+		}
+	}
+	for (size_t j = 0; j < state.right.size(); ++j) {
+		const auto &node = state.right[j];
+		if (node.match >= 0) {
+			const auto &old = state.left[size_t(node.match)];
+			mergePicture(tr, node.content, mergePlace(old.contentPlace, node.contentPlace, e), 1);
+		} else if (!node.container && !covered(state.right, int(j))) {
+			mergePicture(tr, node.original, node.originalPlace, float(e));
+		}
+	}
+	return true;
+}
+
 void render(void *data, gs_effect_t *)
 {
 	auto *tr = static_cast<Transition *>(data);
 	const bool previous = gs_set_linear_srgb(true);
-	obs_transition_video_render2(tr->source, draw, nullptr);
+	if (!tr->mode || std::strcmp(tr->mode->technique, "Merge") || !renderMerge(tr)) {
+		obs_transition_video_render2(tr->source, draw, nullptr);
+	}
 	gs_set_linear_srgb(previous);
 }
 

@@ -8,6 +8,29 @@
 
 namespace Gado {
 
+namespace {
+QJsonArray actionsJson(const QVector<GcAction> &actions)
+{
+	QJsonArray result;
+	for (const auto &a : actions) {
+		result.append(QJsonObject{{"function", a.function},
+					  {"input", a.input},
+					  {"value", a.value},
+					  {"durationMs", a.durationMs}});
+	}
+	return result;
+}
+QVector<GcAction> readActions(const QJsonArray &array)
+{
+	QVector<GcAction> result;
+	for (const QJsonValue &v : array) {
+		result.push_back({v["function"].toString(), v["input"].toString(), v["value"].toString(),
+				  v["durationMs"].toInt()});
+	}
+	return result;
+}
+} // namespace
+
 QJsonObject Data::toJson() const
 {
 	QJsonArray list;
@@ -24,8 +47,19 @@ QJsonObject Data::toJson() const
 					{"phones", phones},
 					{"lots", lots}});
 	}
+	QJsonArray names;
+	for (const Presenter &p : presenters) {
+		names.append(QJsonObject{{"name", p.name}, {"profession", p.profession}});
+	}
 	const Recording &r = recording;
-	return QJsonObject{{"version", 1},
+	return QJsonObject{{"mesaPhones", QJsonArray::fromStringList(mesaPhones)},
+			   {"mesaDescriptions", QJsonArray::fromStringList(mesaDescriptions)},
+			   {"selectedMesaPhone", selectedMesaPhone},
+			   {"selectedMesaDescription", selectedMesaDescription},
+			   {"version", 1},
+			   {"presenters", names},
+			   {"selectedPresenter", selectedPresenter},
+			   {"showCurrency", showCurrency},
 			   {"auctions", list},
 			   {"current", currentId},
 			   {"recording", QJsonObject{{"folder", r.folder},
@@ -34,12 +68,31 @@ QJsonObject Data::toJson() const
 						     {"width", r.width},
 						     {"height", r.height},
 						     {"videoKbps", r.videoKbps},
-						     {"audioKbps", r.audioKbps}}}};
+						     {"audioKbps", r.audioKbps},
+						     {"inActions", actionsJson(r.inActions)},
+						     {"outActions", actionsJson(r.outActions)}}}};
 }
 
 Data Data::fromJson(const QJsonObject &o)
 {
 	Data d;
+	d.selectedMesaPhone = o["selectedMesaPhone"].toInt(-1);
+	d.selectedMesaDescription = o["selectedMesaDescription"].toInt(-1);
+	for (const QJsonValue &v : o["mesaPhones"].toArray()) {
+		if (v.isString()) {
+			d.mesaPhones.append(v.toString());
+		}
+	}
+	for (const QJsonValue &v : o["mesaDescriptions"].toArray()) {
+		if (v.isString()) {
+			d.mesaDescriptions.append(v.toString());
+		}
+	}
+	d.selectedPresenter = o["selectedPresenter"].toInt(-1);
+	d.showCurrency = o["showCurrency"].toBool(false);
+	for (const QJsonValue v : o["presenters"].toArray()) {
+		d.presenters.push_back({v["profession"].toString(), v["name"].toString()});
+	}
 	for (const QJsonValue &v : o["auctions"].toArray()) {
 		Auction a;
 		a.id = v["id"].toString();
@@ -61,6 +114,12 @@ Data Data::fromJson(const QJsonObject &o)
 	d.recording.height = r["height"].toInt();
 	d.recording.videoKbps = r["videoKbps"].toInt(8000);
 	d.recording.audioKbps = r["audioKbps"].toInt(160);
+	if (r.contains("inActions")) {
+		d.recording.inActions = readActions(r["inActions"].toArray());
+	}
+	if (r.contains("outActions")) {
+		d.recording.outActions = readActions(r["outActions"].toArray());
+	}
 	return d;
 }
 

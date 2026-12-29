@@ -231,3 +231,10 @@ O programa da Elgato não existe no Linux. Lá o Stream Deck roda no **StreamCon
   de Push to Talk num microfone oculto não acompanhava o som. Funções `HideInput` e `ShowInput` na lista.
 - **Testado**: o plugin carrega no StreamController 1.5.0-beta.16; a leitura do estado acha os inputs; os ícones
   são desenhados. Não testado: apertar a tecla física.
+
+## Ligar e desligar um atalho (2026-12-29)
+
+- Cada linha da lista tem **On**: desligado, o atalho fica guardado (tecla e ações) e não faz nada até ser ligado de
+  novo. Salvo no preset e no arquivo exportado (`"enabled": false`).
+- A regra continua: **uma tecla, um atalho**; os atalhos do obsMix e os de cada plugin não se misturam.
+- Ação `PTZMoveToVirtualInputPosition`: uma caixa só com todas as posições salvas (câmera · posição), com busca.

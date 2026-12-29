@@ -155,6 +155,7 @@ QJsonObject Engine::inputJson(const Input *in) const
 	QJsonObject o;
 	o["type"] = typeName(in->type);
 	o["name"] = in->name;
+	o["customName"] = in->customName;
 	o["key"] = in->key;
 	o["category"] = in->category;
 	if (in->hidden)
@@ -222,6 +223,8 @@ QJsonObject Engine::inputJson(const Input *in) const
 		if (!in->listStinger.path.isEmpty()) {
 			o["itemStingerPath"] = in->listStinger.path;
 			o["itemStingerPointMs"] = in->listStinger.pointMs;
+			o["itemStingerValues"] = in->listStinger.toJson()["values"];
+			o["itemStingerBindings"] = in->listStinger.toJson()["bindings"];
 		}
 		if (in->noAudio)
 			o["noAudio"] = true; // added without a mixer channel
@@ -269,6 +272,8 @@ QJsonObject Engine::projectJson() const
 		if (!s.stinger.path.isEmpty()) {
 			slot["stingerPath"] = s.stinger.path;
 			slot["stingerPointMs"] = s.stinger.pointMs;
+			slot["stingerValues"] = s.stinger.toJson()["values"];
+			slot["stingerBindings"] = s.stinger.toJson()["bindings"];
 		}
 		transitionList.append(slot);
 	}
@@ -279,6 +284,11 @@ QJsonObject Engine::projectJson() const
 	project["preview"] = previewInput ? numberOf(previewInput) : 0;
 	project["program"] = programInput ? numberOf(programInput) : 0;
 	project["transitions"] = transitionList;
+	QJsonArray banks;
+	for (const auto &bank : stingerBanks) {
+		banks.append(bank.toJson());
+	}
+	project["stingers"] = banks;
 	project["dataSources"] = sources->toJson();
 	// The mixer's Master and buses (kept in the preset).
 	QJsonArray buses;
@@ -365,6 +375,10 @@ Input *Engine::inputFromJson(const QJsonObject &o, QStringList *missingFiles)
 			StingerSettings stinger;
 			stinger.path = o["itemStingerPath"].toString();
 			stinger.pointMs = o["itemStingerPointMs"].toInt(500);
+			stinger.values =
+				StingerSettings::fromJson(QJsonObject{{"values", o["itemStingerValues"]}}).values;
+			stinger.bindings =
+				StingerSettings::fromJson(QJsonObject{{"bindings", o["itemStingerBindings"]}}).bindings;
 			setListTransition(in,
 					  change == QLatin1String("Fade")      ? ListTransition::Fade
 					  : change == QLatin1String("Stinger") ? ListTransition::Stinger
@@ -407,6 +421,10 @@ Input *Engine::inputFromJson(const QJsonObject &o, QStringList *missingFiles)
 		}
 	}
 	if (in) {
+		const QString originalFile = inputFile(type, o["settings"].toObject());
+		const bool inferred = originalFile.isEmpty() || (name != QFileInfo(originalFile).fileName() &&
+								 name != QFileInfo(originalFile).completeBaseName());
+		in->customName = o["customName"].toBool(inferred);
 		in->category = qBound(-1, o["category"].toInt(-1), 5);
 		in->hidden = o["hidden"].toBool(false);
 		// The saved key comes back (apps keep it), unless another input has it (a clone).
@@ -477,6 +495,11 @@ void Engine::loadProject(const QJsonObject &project, QStringList *missingFiles)
 		created.push_back(inputFromJson(value.toObject(), missingFiles));
 	}
 
+	const auto banks = project["stingers"].toArray();
+	for (int n = 0; n < 4; ++n) {
+		setStingerBank(n,
+			       n < banks.size() ? StingerSettings::fromJson(banks[n].toObject()) : StingerSettings{});
+	}
 	const QJsonArray transitionList = project["transitions"].toArray();
 	for (int i = 0; i < TransitionSlotCount && i < transitionList.size(); i++) {
 		const QJsonObject s = transitionList[i].toObject();
@@ -484,12 +507,17 @@ void Engine::loadProject(const QJsonObject &project, QStringList *missingFiles)
 		StingerSettings stinger;
 		stinger.path = s["stingerPath"].toString();
 		stinger.pointMs = s["stingerPointMs"].toInt(500);
-		if (!stinger.path.isEmpty() && type == QLatin1String("Stinger"))
-			setSlotStinger(i, stinger); // reads the video's length in a worker
-		else if (!type.isEmpty() && type != transitionSlots[size_t(i)].typeId)
+		stinger.values = StingerSettings::fromJson(QJsonObject{{"values", s["stingerValues"]}}).values;
+		stinger.bindings = StingerSettings::fromJson(QJsonObject{{"bindings", s["stingerBindings"]}}).bindings;
+		if (!stinger.path.isEmpty() && TransitionEffects::stingerIndex(type) >= 0 && banks.isEmpty()) {
+			setStingerBank(i, stinger);
+			setSlotType(i, i == 0 ? QStringLiteral("Stinger") : QStringLiteral("Stinger%1").arg(i + 1));
+		} else if (!type.isEmpty() && type != transitionSlots[size_t(i)].typeId) {
 			setSlotType(i, type);
-		if (type != QLatin1String("Stinger"))
+		}
+		if (TransitionEffects::stingerIndex(type) < 0) {
 			transitionSlots[size_t(i)].stinger = stinger; // kept for when the button is a Stinger again
+		}
 		setSlotDuration(i, qBound(0, s["durationMs"].toInt(transitionSlots[size_t(i)].durationMs), 10000));
 	}
 
@@ -541,6 +569,11 @@ Input *Engine::replaceInput(Input *old, Input *created)
 
 	// Everything that belongs to the input rather than to its source ("preserving all
 	// settings including colour adjustments, chroma key, position and multi view").
+	if (old->customName) {
+		created->name = old->name;
+		created->customName = true;
+		updateCaption(created);
+	}
 	created->category = old->category;
 	created->minimized = old->minimized;
 	created->audioMinimized = old->audioMinimized;

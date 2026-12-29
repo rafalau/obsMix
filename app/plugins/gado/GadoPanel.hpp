@@ -20,6 +20,7 @@ class GadoPanel : public QWidget {
 
 public:
 	GadoPanel(obsmix::Host *host, QWidget *parent = nullptr);
+	~GadoPanel() override;
 	void saveNow(); // obsMix is closing: written before it goes (blocking, once)
 	void showSettings(QWidget *parent); // recording folder, GC input, recording quality, shortcuts
 	// The plugin's own shortcuts (Settings > Shortcuts): what they can do, doing it, and what a Stream Deck key shows.
@@ -34,6 +35,27 @@ private:
 	void loaded(const Gado::Data &data);
 	void fillAuctions();
 	void fillLots();
+	void finishLotSearch();
+	void completeLotSearch(const QString &prefix, bool next = false);
+	QString lotPrefix;
+	int lotMatch = -1;
+	void finishLotNumber();
+	void previewLotNumber();
+	void refreshLotRow();
+	void fillNames();
+	void fillMesa();
+	void editMesaList(bool phones);
+	void editMesaLive(bool phones);
+	void finishMesaEdit(bool phones);
+	void publishMesa();
+	QComboBox *mesaPhoneBox = nullptr, *mesaDescriptionBox = nullptr;
+	void editNames();
+	void sendName(int index);
+	void publishNames();
+	void editNameLive();
+	void finishNameEdit();
+	void runGcActions(const QVector<Gado::GcAction> &actions);
+	void toggleCleanRecording();
 	void chooseLot(int index); // the bid goes back to zero
 	void showValues();
 	void send(); // the JSONs at /api/plugin/gado and /api/plugin/gado-telefones
@@ -54,15 +76,21 @@ private:
 	obsmix::Host *host;
 	Gado::Data data;
 	bool ready = false;
+	bool resumeAtLot = false; // Tab after confirming an operating field starts the next lot
 	int lotIndex = -1;
+	Gado::Lot draft;
+	bool draftActive = false;
 	double bid = 0;
 	QTimer *saveTimer = nullptr;
 
-	QComboBox *auctionBox = nullptr, *lotBox = nullptr;
+	QComboBox *auctionBox = nullptr, *lotBox = nullptr, *nameBox = nullptr;
 	QLineEdit *number = nullptr, *animals = nullptr, *kg = nullptr, *arroba = nullptr, *perKg = nullptr,
 		  *perArroba = nullptr, *bidEdit = nullptr;
 	QPushButton *gcButton = nullptr, *discardButton = nullptr;
-	QLabel *recLabel = nullptr;
+	QLabel *recLabel = nullptr, *cleanLabel = nullptr;
+	QPushButton *cleanButton = nullptr;
+	bool cleanStopping = false;
+	QElapsedTimer cleanClock;
 	QTimer *recTimer = nullptr;
 	QElapsedTimer recClock;
 	bool onAir = false;

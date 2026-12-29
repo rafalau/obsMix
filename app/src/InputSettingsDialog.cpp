@@ -187,7 +187,10 @@ QWidget *InputSettingsDialog::generalPage(const QStringList &categoryNames)
 	auto *name = new QLineEdit(input->name, page);
 	name->setMinimumWidth(430);
 	connect(name, &QLineEdit::editingFinished, this, [this, name] {
-		engine->renameInput(input, name->text());
+		if (name->isModified()) {
+			engine->renameInput(input, name->text());
+			name->setModified(false);
+		}
 		setWindowTitle(tr("Input Settings — %1  %2").arg(engine->numberText(input)).arg(input->name));
 	});
 	page->addRow(tr("Name"), name, true);
