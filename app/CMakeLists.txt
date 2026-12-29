@@ -296,6 +296,14 @@ target_sources(
     src/Ptz.cpp
     src/PtzManager.cpp
     src/PtzView.cpp
+    src/PtzBridge.cpp
+    src/PtzBridge.hpp
+    src/PtzBridgeRelay.cpp
+    src/PtzBridgeRelay.hpp
+    src/PtzBridgeScan.cpp
+    src/PtzBridgeScan.hpp
+    src/SettingsPtzBridge.cpp
+    src/SelfTestPtzBridge.cpp
     src/PtzPositions.cpp
     src/SafeAreas.cpp
     src/Scopes.cpp

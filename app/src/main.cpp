@@ -1,4 +1,5 @@
 #include "ApiServer.hpp"
+#include "PtzBridge.hpp"
 #include "Language.hpp"
 #include "Plugins.hpp"
 #include "ObsDisplay.hpp"
@@ -357,6 +358,10 @@ int main(int argc, char *argv[])
 			std::unique_ptr<ApiServer> api;
 			if (!selfTest)
 				api = std::make_unique<ApiServer>(&engine);
+			// The PTZ bridge (docs/49): this network's cameras over ZeroTier. Off until turned on in Settings.
+			std::unique_ptr<PtzBridge> ptzBridge;
+			if (!selfTest)
+				ptzBridge = std::make_unique<PtzBridge>();
 			// The screen never blanks or sleeps while obsMix is open: an operator who leaves the mouse alone for
 			// 10 minutes (the system's blanking time here) must not lose the multiview on air. libobs asks the
 			// system (Linux: the screensaver over D-Bus and "xdg-screensaver reset" every 30 s; Windows: the
@@ -374,6 +379,7 @@ int main(int argc, char *argv[])
 			// ends anyway and Windows frees the cameras and microphones (ShutdownWatchdog).
 			if (!testMode)
 				ShutdownWatchdog::arm(12);
+			ptzBridge.reset();
 			api.reset();
 			if (project)
 				project->saveNow();

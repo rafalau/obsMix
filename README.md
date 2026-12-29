@@ -47,7 +47,8 @@ self-test (dropped frames, audio clicks, timing).
 - **Outputs**: recording (MP4 / MKV), streaming to **3 destinations at once** (each with its own resolution and
   bitrate, vertical 9:16 for social media), 4 outputs (Program, Preview, MultiView or an input) over **NDI, OMT,
   SRT and RTSP**, two fullscreen outputs, virtual camera and Blackmagic DeckLink.
-- **PTZ cameras**: VISCA over IP / UDP / TCP and NDI PTZ, saved positions with pictures, joystick by mouse.
+- **PTZ cameras**: VISCA over IP / UDP / TCP and NDI PTZ, saved positions with pictures, joystick by mouse;
+  **ptzBridge** reaches the cameras of another place over ZeroTier, with no port opened on the router.
 - **Monitoring**: safe areas (including 9:16), waveform and vectorscope, dropped-frame counters, CPU / GPU /
   memory in the status bar and a performance window.
 - **Control**: HTTP / TCP **API** with 196+ functions (state XML, tally, subscriptions), shortcuts on the

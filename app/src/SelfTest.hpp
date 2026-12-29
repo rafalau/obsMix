@@ -115,6 +115,7 @@ private:
 	std::vector<qint64> switchAt;
 	int switchBlack = 0, switchFrames = 0;
 	qint64 switchFirstBlack = -1, switchLastBlack = -1;
+	void addPtzBridgeChecks();        // SelfTestPtzBridge.cpp
 	void addPtzChecks();              // SelfTestPtz.cpp
 	void addCameraModeChecks();       // SelfTestCamera.cpp
 	void addRtspChecks();             // SelfTestRtsp.cpp

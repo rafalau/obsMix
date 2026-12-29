@@ -13,7 +13,7 @@ class SettingsDialog : public PageDialog {
 	Q_OBJECT
 
 public:
-	enum Page { Display, Outputs, Recording, Audio, AudioOutputs, Api, Shortcuts, Scripting, PluginsPage, About, PageCount };
+	enum Page { Display, Outputs, Recording, Audio, AudioOutputs, Api, PtzBridge, Shortcuts, Scripting, PluginsPage, About, PageCount };
 
 	SettingsDialog(Engine *engine, Page page, QWidget *parent = nullptr);
 
@@ -26,6 +26,7 @@ private:
 	QWidget *audioPage();
 	QWidget *audioOutputsPage();
 	QWidget *apiPage(); // SettingsApi.cpp
+	QWidget *ptzBridgePage(); // SettingsPtzBridge.cpp
 	QWidget *aboutPage();
 	QWidget *pluginsPage();
 

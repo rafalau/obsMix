@@ -45,6 +45,7 @@ SettingsDialog::SettingsDialog(Engine *engine_, Page page, QWidget *parent) : Pa
 	addPage(tr("Audio"), audioPage());
 	addPage(tr("Audio Outputs"), audioOutputsPage());
 	addPage(tr("Web Controller / API"), apiPage()); // SettingsApi.cpp
+	addPage(QStringLiteral("ptzBridge"), ptzBridgePage()); // SettingsPtzBridge.cpp
 	::Shortcuts *shortcuts = ::Shortcuts::instance(); // the main window's (none in a bare test)
 	addPage(tr("Shortcuts"), shortcuts ? createShortcutsPanel(engine, shortcuts, this) : new QWidget(this)); // ShortcutsWindow.cpp
 	Scripts *scripts = Scripts::instance();

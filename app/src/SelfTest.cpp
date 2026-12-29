@@ -329,6 +329,12 @@ void SelfTest::start()
 		next();
 		return;
 	}
+	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("ptzbridge")) {
+		addPtzBridgeChecks();
+		add(0, [this] { finish(); });
+		next();
+		return;
+	}
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("ndi")) {
 		addNdiLongChecks();
 		add(0, [this] { finish(); });
@@ -840,6 +846,7 @@ void SelfTest::start()
 	addCutToAirChecks();
 	// 9p. PTZ cameras (SelfTestPtz.cpp): a pretend VISCA camera on this machine.
 	addPtzChecks();
+	addPtzBridgeChecks(); // SelfTestPtzBridge.cpp
 	// 9s. A camera / capture card in the size and frame rate chosen (SelfTestCamera.cpp, Linux).
 	addCameraModeChecks();
 	// 9q. IP camera over RTSP (SelfTestRtsp.cpp): only with a test server.
