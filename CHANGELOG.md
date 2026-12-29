@@ -2,6 +2,21 @@
 
 Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Updates).
 
+## 1.0 beta 20 (build 20) — 2026-12-29
+
+- **ptzBridge** (**Settings > ptzBridge**): as câmeras PTZ da rede do evento acessadas de longe pelo ZeroTier, sem abrir
+  porta no modem. O obsMix que está na rede das câmeras as acha sozinho e publica cada uma no endereço ZeroTier dele:
+  controle VISCA, vídeo SRT e RTSP e a página web da câmera. Precisa do ZeroTier instalado nos dois computadores.
+- **Add Input > SRT PTZ Camera**: acha sozinha as câmeras PTZ desta rede e as dos ptzBridges de outros obsMix. Escolhida
+  a câmera, a imagem vem por SRT (ou RTSP) e o controle da PTZ já fica ligado, sem configurar nada.
+- **SRT pelo ZeroTier com 800 ms**: endereço numa rede ZeroTier entra com latência de 800 ms (SRT PTZ Camera e
+  Stream / SRT).
+- **PTZ NDI move por VISCA**: ao adicionar uma câmera NDI, o movimento usa VISCA, como no RTSP, que é mais preciso; o
+  PTZ do NDI fica só para câmeras sem VISCA.
+- **Web Controller**: botão na barra da PTZ, embaixo do Preview/PGM, que abre a página web da própria câmera. A barra
+  agora mostra **PTZ On** / **PTZ Off**, mais curto.
+- **Stream / SRT**: uma câmera SRT adicionada por ali também liga a PTZ sozinha, se responder a VISCA.
+
 ## 1.0 beta 19 (build 19) — 2026-12-29
 
 - **NDI sem travar**: a imagem NDI (câmeras PTZ inclusive) é recebida como nos monitores do próprio NDI, um quadro
