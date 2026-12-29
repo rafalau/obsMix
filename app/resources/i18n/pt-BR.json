@@ -564,7 +564,7 @@
  "IP or name of the receiver": "IP ou nome de quem recebe",
  "IP or name of the sender": "IP ou nome de quem envia",
  "Image": "Imagem",
- "Image duration:": "Duração da imagem:",
+ "Img. dur.:": "Dur. img.:",
  "Image file": "Arquivo de imagem",
  "Images (*.png *.jpg *.jpeg *.bmp *.gif *.tga *.webp *.tif *.tiff);;All (*)": "Imagens (*.png *.jpg *.jpeg *.bmp *.gif *.tga *.webp *.tif *.tiff);;Todos (*)",
  "Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp)": "Imagens (*.png *.jpg *.jpeg *.bmp *.gif *.webp)",

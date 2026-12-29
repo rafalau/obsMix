@@ -111,22 +111,22 @@ ListPanel::ListPanel(Engine *engine_, QWidget *parent) : QWidget(parent), engine
 	toggles->addWidget(transition);
 	toggles->addStretch();
 	// How long an image item stays before the List goes on (Auto Next / Loop decide what follows).
-	auto *imageLabel = new QLabel(tr("Image duration:"), editor);
+	auto *imageLabel = new QLabel(tr("Img. dur.:"), editor);
 	imageSeconds = new QSpinBox(editor);
 	imageSeconds->setRange(1, 3600);
 	imageSeconds->setSuffix(QStringLiteral(" s"));
 	imageSeconds->setKeyboardTracking(false);
 	imageSeconds->setFixedWidth(68);
-	auto *imageRow = new QHBoxLayout;
-	imageRow->setSpacing(6);
-	imageRow->addWidget(imageLabel);
-	imageRow->addWidget(imageSeconds);
-	imageRow->addSpacing(10);
 	// Type to show only the items whose name has that text (a long playlist, on air).
 	filter = new QLineEdit(editor);
 	filter->setPlaceholderText(tr("Find a video by its name..."));
 	filter->setClearButtonEnabled(true);
+	auto *imageRow = new QHBoxLayout;
+	imageRow->setSpacing(6);
 	imageRow->addWidget(filter, 1);
+	imageRow->addSpacing(10);
+	imageRow->addWidget(imageLabel);
+	imageRow->addWidget(imageSeconds);
 
 	auto *actions = new QHBoxLayout;
 	actions->setSpacing(3);
