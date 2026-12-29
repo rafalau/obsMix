@@ -2,6 +2,27 @@
 
 Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Updates).
 
+## 1.0 beta 19 (build 19) — 2026-12-29
+
+- **NDI sem travar**: a imagem NDI (câmeras PTZ inclusive) é recebida como nos monitores do próprio NDI, um quadro
+  por quadro do Output. O atraso não cresce mais com o tempo nem com engasgo de rede, e as configurações de NDI da
+  máquina (Reliable UDP) passam a valer.
+- **RTSP e OMT**: o atraso não vai acumulando durante a transmissão (o relógio segue o menor atraso recente).
+- **Stinger 1 a 4**: quatro Stingers no projeto. Qualquer botão de transição usa qualquer um (setinha do botão >
+  Stinger N), e a API também (`Stinger1`..`Stinger4`).
+- **Título como Stinger**: um `.gtzip` / `.obstitle` vira Stinger (entra e sai com as animações dele). Na janela do
+  Stinger dá para trocar as imagens do título ou ligá-las a um Data Source.
+- **Merge**: o mesmo input dos dois lados desliza da posição antiga para a nova.
+- **Títulos**: recorte e borda suave; animação de grupo vale para o que está dentro dele. No **Editor de títulos**,
+  uma barra como a dos editores de texto: fonte, tamanho, negrito, itálico, cor e alinhamento de cada campo (o
+  arquivo do título não muda; **Original** volta ao desenho).
+- **Lista**: a busca fica no alto do painel, depois o tempo da imagem (**Dur. img.**); **Sempre no topo** solta o
+  painel numa janela acima das outras; o painel acompanha a Lista posta no Preview.
+- **Atalhos**: cada um com **On** para desligar sem apagar.
+- **API**: `SetOutputFullscreen` / `SetOutputFullscreen2` escolhem o que cada tela cheia mostra.
+- **Plugins**: nova versão da interface de plugins. **Quem usa o plugin Leilão de Gado precisa instalar o plugin
+  novo (1.1)** depois desta atualização; o antigo não abre mais.
+
 ## 1.0 beta 18 (build 18) — 2026-12-22
 
 - **Apoie o obsMix**: no menu **?** e em **Settings > About**, uma janela para quem quiser ajudar o projeto: QR code do

@@ -46,7 +46,7 @@ class GadoPlugin : public QObject, public obsmix::Plugin {
 
 public:
 	QString name() const override { return tr("Cattle auction"); }
-	QString version() const override { return QStringLiteral("1.0"); }
+	QString version() const override { return QStringLiteral("1.1"); }
 
 	void start(obsmix::Host *host) override
 	{
