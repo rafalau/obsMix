@@ -135,6 +135,7 @@ target_sources(
     src/WipeDeckWindow.cpp
     src/WipeDeckWindow.hpp
     src/SelfTestWipe.cpp
+    src/SelfTestNdi.cpp
     src/SelfTestDecodeSize.cpp
     src/SelfTestListSync.cpp
     src/AssetsWindow.cpp

@@ -1,5 +1,4 @@
 #include "Ndi.hpp"
-#include "NetClock.hpp"
 #include "NdiLoad.hpp"
 #include "NdiRuntime.hpp"
 
@@ -98,12 +97,13 @@ struct Receiver {
 	std::vector<Ndi::ReceiverCommand> commands; // guarded by mutex
 	std::atomic<bool> ptz{false};               // the sender offers PTZ control
 
-	// Frame timing (receive thread only). Frames are timed by the sender's timecode, which is
-	// evenly spaced, not by when they arrive (network jitter): libobs then shows one new frame per
-	// output frame. A sender whose timecode does not advance falls back to arrival times.
-	bool senderClock = true;
-	int64_t lastVideoCode = 0;
-	NetClock clock; // sender time -> this machine (NetClock.hpp)
+	// Timing (receive thread only). The receiver feeds NDI's frame-sync, and this thread pulls from it once per
+	// Output frame, half a frame before libobs draws: the frame-sync picks the picture for that moment (it
+	// drops or repeats a frame, with hysteresis, when the camera's clock and ours differ) and resamples the
+	// sound to our clock. Nothing queues up, so the delay never grows (docs/10).
+	uint64_t lastVideoStamp = 0; // the frame-sync's last picture (it returns the same one until a new one)
+	uint64_t audioBaseNs = 0;    // our clock at the first sample pulled
+	uint64_t audioSamples = 0;   // samples pulled since then
 	std::atomic<quint64> videoFrames{0};
 	std::atomic<quint64> audioFrames{0};
 };
@@ -135,7 +135,7 @@ video_format videoFormat(NDIlib_FourCC_video_type_e fourCC, video_range_type *ra
 	}
 }
 
-void outputVideo(Receiver *r, const NDIlib_video_frame_v2_t &v)
+void outputVideo(Receiver *r, const NDIlib_video_frame_v2_t &v, uint64_t now)
 {
 	obs_source_frame frame = {};
 	video_range_type range;
@@ -144,14 +144,7 @@ void outputVideo(Receiver *r, const NDIlib_video_frame_v2_t &v)
 		return;
 	frame.width = uint32_t(v.xres);
 	frame.height = uint32_t(v.yres);
-	if (r->senderClock && r->lastVideoCode && v.timecode <= r->lastVideoCode) {
-		r->senderClock = false;
-		obs_source_set_async_unbuffered(r->source, true); // shown as it arrives
-		blog(LOG_WARNING, "[obsMix NDI] '%s': sender timecode does not advance; timing frames by arrival",
-		     obs_source_get_name(r->source));
-	}
-	r->lastVideoCode = v.timecode;
-	frame.timestamp = r->clock.local(r->senderClock ? v.timecode * 100 : int64_t(os_gettime_ns()));
+	frame.timestamp = now; // pulled for the next Output frame: shown there (the source is unbuffered)
 	frame.data[0] = v.p_data;
 	frame.linesize[0] = uint32_t(v.line_stride_in_bytes);
 	if (frame.format == VIDEO_FORMAT_NV12) {
@@ -170,33 +163,80 @@ void outputVideo(Receiver *r, const NDIlib_video_frame_v2_t &v)
 	r->videoFrames++;
 }
 
-void outputAudio(Receiver *r, const NDIlib_audio_frame_v3_t &a)
+// The sound up to the next Output frame, resampled by the frame-sync to our clock and stamped on it, each
+// packet where the last one ended: libobs never sees it late (no audio buffering added).
+void pullAudio(Receiver *r, NDIlib_framesync_instance_t sync, uint64_t now, uint64_t next)
 {
-	if (a.FourCC != NDIlib_FourCC_audio_type_FLTP || a.no_channels <= 0)
+	NDIlib_audio_frame_v3_t format = {};
+	ndi->framesync_capture_audio_v2(sync, &format, 0, 0, 0); // what arrives, if anything
+	const int channels = std::min(format.no_channels, 8);
+	ndi->framesync_free_audio_v2(sync, &format);
+	if (format.sample_rate <= 0 || channels <= 0)
+		return; // no sound from this sender (yet)
+	obs_audio_info oai;
+	const int rate = obs_get_audio_info(&oai) ? int(oai.samples_per_sec) : 48000;
+	if (!r->audioBaseNs || now > r->audioBaseNs + (r->audioSamples * 1000000000ULL) / uint64_t(rate) + 200000000ULL) {
+		r->audioBaseNs = now; // first time, or this thread was held: start again from now
+		r->audioSamples = 0;
+	}
+	const uint64_t want = (next - r->audioBaseNs) * uint64_t(rate) / 1000000000ULL;
+	if (want <= r->audioSamples)
 		return;
-	obs_source_audio audio = {};
-	const int channels = std::min(a.no_channels, 8);
-	for (int ch = 0; ch < channels; ch++)
-		audio.data[ch] = a.p_data + size_t(ch) * size_t(a.channel_stride_in_bytes);
-	audio.frames = uint32_t(a.no_samples);
-	audio.samples_per_sec = uint32_t(a.sample_rate);
-	audio.format = AUDIO_FORMAT_FLOAT_PLANAR;
-	audio.speakers = channels == 1 ? SPEAKERS_MONO
-			 : channels == 2 ? SPEAKERS_STEREO
-			 : channels <= 4 ? SPEAKERS_4POINT0
-			 : channels <= 6 ? SPEAKERS_5POINT1
-					 : SPEAKERS_7POINT1;
-	audio.timestamp = r->clock.audio(r->senderClock ? a.timecode * 100 : int64_t(os_gettime_ns()), a.no_samples, a.sample_rate);
-	obs_source_output_audio(r->source, &audio);
-	r->audioFrames++;
+	const int samples = int(std::min<uint64_t>(want - r->audioSamples, uint64_t(rate)));
+	NDIlib_audio_frame_v3_t a = {};
+	ndi->framesync_capture_audio_v2(sync, &a, rate, channels, samples);
+	if (a.p_data && a.no_samples > 0 && a.FourCC == NDIlib_FourCC_audio_type_FLTP) {
+		obs_source_audio audio = {};
+		const int ch = std::min(a.no_channels, 8);
+		for (int c = 0; c < ch; c++)
+			audio.data[c] = a.p_data + size_t(c) * size_t(a.channel_stride_in_bytes);
+		audio.frames = uint32_t(a.no_samples);
+		audio.samples_per_sec = uint32_t(rate);
+		audio.format = AUDIO_FORMAT_FLOAT_PLANAR;
+		audio.speakers = ch == 1 ? SPEAKERS_MONO
+				 : ch == 2 ? SPEAKERS_STEREO
+				 : ch <= 4 ? SPEAKERS_4POINT0
+				 : ch <= 6 ? SPEAKERS_5POINT1
+					   : SPEAKERS_7POINT1;
+		audio.timestamp = r->audioBaseNs + (r->audioSamples * 1000000000ULL) / uint64_t(rate);
+		obs_source_output_audio(r->source, &audio);
+		r->audioFrames++;
+	}
+	r->audioSamples += uint64_t(samples);
+	ndi->framesync_free_audio_v2(sync, &a);
+}
+
+// When to pull next: half an Output frame after the frame libobs drew last, so the picture is there well
+// before the next one is drawn; never twice for the same Output frame.
+uint64_t nextPull(uint64_t lastPull, uint64_t *interval)
+{
+	obs_video_info ovi;
+	*interval = obs_get_video_info(&ovi) && ovi.fps_num ? uint64_t(ovi.fps_den) * 1000000000ULL / uint64_t(ovi.fps_num)
+							     : 33366667ULL;
+	uint64_t t = obs_get_video_frame_time() + *interval / 2;
+	while (t < lastPull + *interval * 3 / 4)
+		t += *interval;
+	const uint64_t now = os_gettime_ns();
+	if (t + *interval < now)
+		t = now; // far behind (the machine was busy): pull now
+	return t;
 }
 
 void receiveLoop(Receiver *r)
 {
 	os_set_thread_name("obsmix-ndi-recv");
 	NDIlib_recv_instance_t recv = nullptr;
+	NDIlib_framesync_instance_t sync = nullptr;
 	int sentTally = -1;
-	uint64_t ptzCheckedNs = 0;
+	uint64_t ptzCheckedNs = 0, lastPull = 0;
+	auto close = [&] {
+		if (sync)
+			ndi->framesync_destroy(sync); // before its receiver
+		sync = nullptr;
+		if (recv)
+			ndi->recv_destroy(recv);
+		recv = nullptr;
+	};
 	while (!r->stop) {
 		bool reconnect = false;
 		std::string name;
@@ -215,15 +255,11 @@ void receiveLoop(Receiver *r)
 			commands.swap(r->commands);
 		}
 		if (reconnect) {
-			if (recv)
-				ndi->recv_destroy(recv);
-			recv = nullptr;
+			close();
 			sentTally = -1;
 			r->ptz = false;
-			if (!r->senderClock)
-				obs_source_set_async_unbuffered(r->source, false);
-			r->senderClock = true;
-			r->lastVideoCode = 0;
+			r->lastVideoStamp = 0;
+			r->audioBaseNs = 0;
 			if (!name.empty()) {
 				NDIlib_recv_create_v3_t create;
 				create.source_to_connect_to.p_ndi_name = name.c_str();
@@ -233,10 +269,12 @@ void receiveLoop(Receiver *r)
 				create.allow_video_fields = false; // progressive frames only
 				create.p_ndi_recv_name = recvName.c_str();
 				recv = ndi->recv_create_v3(&create);
+				if (recv)
+					sync = ndi->framesync_create(recv);
 				blog(LOG_INFO, "[obsMix NDI] receiving '%s'%s", name.c_str(), low ? " (low bandwidth)" : "");
 			}
 		}
-		if (!recv) {
+		if (!recv || !sync) {
 			std::this_thread::sleep_for(std::chrono::milliseconds(100));
 			continue;
 		}
@@ -249,32 +287,36 @@ void receiveLoop(Receiver *r)
 			ndi->recv_set_tally(recv, &t);
 			sentTally = tally;
 		}
+		// PTZ: sent within one Output frame of the operator moving the joystick.
 		for (const Ndi::ReceiverCommand &command : commands)
 			command(ndi, recv);
 		// The sender says whether it offers PTZ a moment after connecting (and on status changes).
-		const uint64_t now = os_gettime_ns();
+		uint64_t now = os_gettime_ns();
 		if (now - ptzCheckedNs > 1000000000ULL) {
 			r->ptz = ndi->recv_ptz_is_supported(recv);
 			ptzCheckedNs = now;
 		}
 
-		NDIlib_video_frame_v2_t video;
-		NDIlib_audio_frame_v3_t audio;
-		switch (ndi->recv_capture_v3(recv, &video, &audio, nullptr, 100)) {
-		case NDIlib_frame_type_video:
-			outputVideo(r, video);
-			ndi->recv_free_video_v2(recv, &video);
-			break;
-		case NDIlib_frame_type_audio:
-			outputAudio(r, audio);
-			ndi->recv_free_audio_v3(recv, &audio);
-			break;
-		default:
-			break; // nothing / metadata / status change: the NDI receiver reconnects by itself
+		uint64_t interval = 0;
+		const uint64_t pull = nextPull(lastPull, &interval);
+		os_sleepto_ns(pull);
+		lastPull = pull;
+		now = os_gettime_ns();
+
+		NDIlib_video_frame_v2_t video = {};
+		ndi->framesync_capture_video(sync, &video, NDIlib_frame_format_type_progressive);
+		if (video.p_data) {
+			// The same picture comes back until a new one is due: only a new one is handed to libobs.
+			const uint64_t stamp = uint64_t(video.timestamp) ^ (uint64_t(video.timecode) << 1);
+			if (stamp != r->lastVideoStamp) {
+				r->lastVideoStamp = stamp;
+				outputVideo(r, video, now);
+			}
 		}
+		ndi->framesync_free_video(sync, &video);
+		pullAudio(r, sync, now, pull + interval);
 	}
-	if (recv)
-		ndi->recv_destroy(recv);
+	close();
 }
 
 const char *ndiName(void *)
@@ -301,8 +343,8 @@ void *ndiCreate(obs_data_t *settings, obs_source_t *source)
 	r->source = source;
 	r->receiverName = std::string("obsMix ") + obs_source_get_name(source);
 	ndiUpdate(r, settings);
-	// Frames are queued and shown on the sender's timecode (smooth); see Receiver::senderClock.
-	obs_source_set_async_unbuffered(source, false);
+	// Each picture is pulled for the next Output frame (NDI's frame-sync, see receiveLoop): shown as it comes.
+	obs_source_set_async_unbuffered(source, true);
 	if (Ndi::available())
 		r->thread = std::thread(receiveLoop, r);
 	return r;
@@ -330,20 +372,25 @@ Receiver *receiverOf(obs_source_t *source)
 std::thread senderThread;
 std::atomic<bool> senderStop{false};
 
-std::atomic<uint64_t> senderStartNs{0}; // test sender: when frame 0 was due (frames follow every 1001/30 ms)
+std::atomic<uint64_t> senderStartNs{0}; // test sender: when frame 0 was due
+std::atomic<uint64_t> senderPeriodPs{0}; // and how often frames follow, on this machine's clock (ps)
 
-void sendLoop(std::string name, int jitterMs, int audioTimecodeJitterMs)
+void sendLoop(std::string name, Ndi::TestSenderOptions o)
 {
 	NDIlib_send_create_t create;
 	create.p_ndi_name = name.c_str();
 	create.p_groups = nullptr;
-	// Paced by NDI at the frame rate; with jitter, paced here and each frame sent up to jitterMs
-	// late, like a busy sender or network.
-	create.clock_video = jitterMs <= 0;
+	// Paced by NDI at the frame rate; with jitter, a fast clock or stalls, paced here (each frame sent
+	// up to jitterMs late, like a busy sender or network).
+	const bool paced = o.jitterMs > 0 || o.clockPpm != 0 || o.stallMs > 0;
+	create.clock_video = !paced;
 	create.clock_audio = false;
 	NDIlib_send_instance_t send = ndi->send_create(&create);
 	if (!send)
 		return;
+	// The sender's frame period (1001/30 ms by its own clock) on this machine's clock.
+	const double periodNs = 1001.0e9 / 30000.0 / (1.0 + double(o.clockPpm) / 1e6);
+	senderPeriodPs = uint64_t(periodNs * 1000.0);
 	const int w = 1280, h = 720;
 	std::vector<uint8_t> uyvy(size_t(w) * h * 2);
 	const int rate = 48000, samples = 1600; // 30 fps worth of audio
@@ -352,11 +399,22 @@ void sendLoop(std::string name, int jitterMs, int audioTimecodeJitterMs)
 	const uint64_t start = os_gettime_ns();
 	senderStartNs = start;
 	uint32_t random = uint32_t(start) | 1u;
+	const bool timecodes = o.audioTimecodeJitterMs > 0 || o.clockPpm != 0 || o.stallMs > 0;
 	for (int n = 0; !senderStop; n++) {
-		if (jitterMs > 0) {
-			random = random * 1103515245u + 12345u;
-			const uint64_t late = uint64_t((random >> 8) % uint32_t(jitterMs * 1000)) * 1000;
-			os_sleepto_ns(start + uint64_t(n) * 1001000000000ull / 30000ull + late);
+		if (paced) {
+			uint64_t due = start + uint64_t(double(n) * periodNs);
+			if (o.jitterMs > 0) {
+				random = random * 1103515245u + 12345u;
+				due += uint64_t((random >> 8) % uint32_t(o.jitterMs * 1000)) * 1000;
+			}
+			// A stall: what falls in it leaves when it ends, all at once.
+			if (o.stallMs > 0 && o.stallEveryMs > 0) {
+				const uint64_t every = uint64_t(o.stallEveryMs) * 1000000ULL, stall = uint64_t(o.stallMs) * 1000000ULL;
+				const uint64_t in = (due - start) % every;
+				if (due - start >= every && in < stall)
+					due += stall - in;
+			}
+			os_sleepto_ns(due);
 		}
 		// Grey frame with a white bar moving across it.
 		const int bar = (n * 16) % w;
@@ -379,7 +437,7 @@ void sendLoop(std::string name, int jitterMs, int audioTimecodeJitterMs)
 		v.picture_aspect_ratio = 16.0f / 9.0f;
 		v.frame_format_type = NDIlib_frame_format_type_progressive;
 		v.timecode = NDIlib_send_timecode_synthesize;
-		if (audioTimecodeJitterMs > 0) // the same base as the audio's (100 ns units)
+		if (timecodes) // evenly spaced by the sender's own clock; the same base as the audio's (100 ns units)
 			v.timecode = int64_t(start / 100) + int64_t(n) * 10010000000ll / 30000ll;
 		v.p_data = uyvy.data();
 		v.line_stride_in_bytes = w * 2;
@@ -397,10 +455,13 @@ void sendLoop(std::string name, int jitterMs, int audioTimecodeJitterMs)
 		a.no_channels = 2;
 		a.no_samples = samples;
 		a.timecode = NDIlib_send_timecode_synthesize;
-		if (audioTimecodeJitterMs > 0) {
+		if (timecodes) {
 			// Where this packet really is, off by up to audioTimecodeJitterMs either way (100 ns units).
-			random = random * 1103515245u + 12345u;
-			const int64_t off = int64_t((random >> 8) % uint32_t(2 * audioTimecodeJitterMs + 1)) - audioTimecodeJitterMs;
+			int64_t off = 0;
+			if (o.audioTimecodeJitterMs > 0) {
+				random = random * 1103515245u + 12345u;
+				off = int64_t((random >> 8) % uint32_t(2 * o.audioTimecodeJitterMs + 1)) - o.audioTimecodeJitterMs;
+			}
 			a.timecode = int64_t(start / 100) + int64_t(n) * 10010000000ll / 30000ll + off * 10000ll;
 		}
 		a.FourCC = NDIlib_FourCC_audio_type_FLTP;
@@ -660,10 +721,18 @@ quint64 Ndi::audioFrames(obs_source_t *source)
 
 bool Ndi::startTestSender(const QString &name, int jitterMs, int audioTimecodeJitterMs)
 {
+	TestSenderOptions o;
+	o.jitterMs = jitterMs;
+	o.audioTimecodeJitterMs = audioTimecodeJitterMs;
+	return startTestSender(name, o);
+}
+
+bool Ndi::startTestSender(const QString &name, const TestSenderOptions &options)
+{
 	if (!available() || senderThread.joinable())
 		return false;
 	senderStop = false;
-	senderThread = std::thread(sendLoop, name.toStdString(), jitterMs, audioTimecodeJitterMs);
+	senderThread = std::thread(sendLoop, name.toStdString(), options);
 	return true;
 }
 
@@ -684,6 +753,11 @@ struct OutputWatch {
 	uint32_t width = 0, height = 0;
 	double latencySumMs = 0, latencyMaxMs = 0;
 	quint64 latencyCount = 0;
+	int hold = 0, longestHold = 0;
+	uint64_t firstNs = 0;
+	double firstSum = 0, lastSum = 0;     // latency over the first 3 s, and over the 3 s before now
+	quint64 firstCount = 0;
+	std::vector<std::pair<uint64_t, double>> recent; // (time, latency) of the last 3 s
 } watch;
 
 constexpr int PatternSteps = 1280 / 16; // the bar moves 16 px per frame across 1280 px
@@ -708,20 +782,39 @@ void watchFrame(void *, video_data *frame)
 	const int step = int(std::lround(double(left) * 1280.0 / watch.width / 16.0)) % PatternSteps;
 	if (watch.lastStep >= 0) {
 		const int moved = (step - watch.lastStep + PatternSteps) % PatternSteps;
-		if (moved == 0)
+		if (moved == 0) {
 			watch.repeats++;
-		else if (moved > 1)
-			watch.skips += quint64(moved - 1);
+			watch.longestHold = std::max(watch.longestHold, ++watch.hold + 1);
+		} else {
+			watch.hold = 0;
+			if (moved > 1)
+				watch.skips += quint64(moved - 1);
+		}
 	}
 	watch.lastStep = step;
-	// Glass-to-glass inside obsMix: when this frame leaves the Output vs when the sender sent it.
+	// Glass-to-glass inside obsMix: when this frame leaves the Output vs when the sender made it.
 	if (const uint64_t start = senderStartNs) {
-		const double period = 1001.0 / 30.0, cycle = period * PatternSteps;
+		const double period = double(senderPeriodPs.load()) / 1e9, cycle = period * PatternSteps;
 		const double sinceStart = double(int64_t(frame->timestamp - start)) / 1e6;
-		const double latency = std::fmod(sinceStart - step * period + cycle * 4, cycle);
+		// Which pass of the bar across the picture this is: the one nearest the expected latency.
+		double latency = std::fmod(sinceStart - step * period, cycle);
+		if (latency < 0)
+			latency += cycle;
 		watch.latencySumMs += latency;
 		watch.latencyMaxMs = std::max(watch.latencyMaxMs, latency);
 		watch.latencyCount++;
+		const uint64_t now = frame->timestamp;
+		if (!watch.firstNs)
+			watch.firstNs = now;
+		if (now - watch.firstNs < 3000000000ULL) {
+			watch.firstSum += latency;
+			watch.firstCount++;
+		}
+		watch.recent.emplace_back(now, latency);
+		size_t drop = 0;
+		while (drop < watch.recent.size() && now - watch.recent[drop].first > 3000000000ULL)
+			drop++;
+		watch.recent.erase(watch.recent.begin(), watch.recent.begin() + ptrdiff_t(drop));
 	}
 }
 
@@ -738,6 +831,11 @@ void Ndi::startOutputWatch()
 	watch.frames = watch.repeats = watch.skips = watch.unreadable = 0;
 	watch.latencySumMs = watch.latencyMaxMs = 0;
 	watch.latencyCount = 0;
+	watch.hold = watch.longestHold = 0;
+	watch.firstNs = 0;
+	watch.firstSum = watch.lastSum = 0;
+	watch.firstCount = 0;
+	watch.recent.clear();
 	watch.on = true;
 	obs_add_raw_video_callback(nullptr, watchFrame, nullptr);
 }
@@ -746,6 +844,18 @@ Ndi::OutputSmoothness Ndi::stopOutputWatch()
 {
 	obs_remove_raw_video_callback(watchFrame, nullptr); // waits for a running callback
 	watch.on = false;
-	return {watch.frames, watch.repeats, watch.skips, watch.unreadable,
-		watch.latencyCount ? watch.latencySumMs / double(watch.latencyCount) : -1.0, watch.latencyMaxMs};
+	Ndi::OutputSmoothness out;
+	out.frames = watch.frames;
+	out.repeats = watch.repeats;
+	out.skips = watch.skips;
+	out.unreadable = watch.unreadable;
+	out.latencyMs = watch.latencyCount ? watch.latencySumMs / double(watch.latencyCount) : -1.0;
+	out.maxLatencyMs = watch.latencyMaxMs;
+	out.longestHold = watch.longestHold;
+	out.firstLatencyMs = watch.firstCount ? watch.firstSum / double(watch.firstCount) : -1.0;
+	double recent = 0;
+	for (const auto &r : watch.recent)
+		recent += r.second;
+	out.lastLatencyMs = watch.recent.empty() ? -1.0 : recent / double(watch.recent.size());
+	return out;
 }

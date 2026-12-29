@@ -12,9 +12,10 @@ typedef struct obs_source obs_source_t;
 
 // NDI input ("NDI / Desktop Capture"). Uses the NDI runtime installed on the machine (NDI
 // Tools / NDI Runtime), loaded when first needed, so obsMix runs without it. Each NDI input
-// receives on its own thread (never on the video/audio/UI threads), with the lowest latency
-// (frames shown as they arrive), video + audio, and sends tally (red = on air, green = preview)
-// back to the camera.
+// receives on its own thread (never on the video/audio/UI threads) through NDI's frame-sync,
+// pulled once per Output frame (the delay never grows when the camera's clock differs from ours or
+// the network stalls), video + audio, and sends tally (red = on air, green = preview) and PTZ back
+// to the camera.
 namespace Ndi {
 
 constexpr const char *SourceId = "obsmix_ndi";
@@ -67,12 +68,25 @@ quint64 audioFrames(obs_source_t *source);
 // with audioTimecodeJitterMs, each audio packet's timecode is off by up to that much either way
 // (like a sender whose audio timecodes jump about: the user's CAMERA 1, 2026-11-17).
 bool startTestSender(const QString &name, int jitterMs = 0, int audioTimecodeJitterMs = 0);
+// Self-test: a camera whose clock runs clockPpm fast against this machine's (it sends 29.97 fps by its
+// own clock, timecodes evenly spaced), and a network that holds everything for stallMs every
+// stallEveryMs and then delivers it at once (a TCP retransmit, a busy switch).
+struct TestSenderOptions {
+	int jitterMs = 0;
+	int audioTimecodeJitterMs = 0;
+	int clockPpm = 0;
+	int stallEveryMs = 0;
+	int stallMs = 0;
+};
+bool startTestSender(const QString &name, const TestSenderOptions &options);
 void stopTestSender();
 // Self-test: follows the test pattern's moving bar in every frame leaving the Output (the test
 // source must be on air, full screen) and counts frames shown twice and frames skipped.
 struct OutputSmoothness {
 	quint64 frames = 0, repeats = 0, skips = 0, unreadable = 0;
 	double latencyMs = -1, maxLatencyMs = 0; // from the test sender sending a frame to it leaving the Output
+	int longestHold = 0;                      // most Output frames in a row showing the same picture
+	double firstLatencyMs = -1, lastLatencyMs = -1; // average over the first and the last 3 s
 };
 void startOutputWatch();
 OutputSmoothness stopOutputWatch();

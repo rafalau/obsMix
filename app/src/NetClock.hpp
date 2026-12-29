@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <cstdlib>
 
-// Network inputs (NDI, OMT; docs/10, docs/22): the sender's time on this machine's clock, for
+// Network inputs (OMT, RTSP; docs/22, docs/28; NDI uses NDI's frame-sync instead, docs/10): the sender's time on this machine's clock, for
 // both audio and video (libobs keeps one timing for a source's audio and video).
 //
 // The sender's time plus one offset, a little ahead of the arrival. A frame late against it (the

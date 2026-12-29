@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Ndi.hpp"
 #include "Engine.hpp"
 #include "VideoCall.hpp"
 
@@ -100,7 +101,10 @@ private:
 	void addListTransitionChecks(); // SelfTestListTransition.cpp: Fade / Stinger between items
 	void addAudioBufferChecks();    // SelfTestAudioBuffer.cpp: a stalled player and List changes never delay all the sound
 	void addTriggerChecks();         // SelfTestShortcuts.cpp (docs/35)
-	void addShortcutChecks();        // SelfTestShortcuts.cpp         // SelfTestListSwitch.cpp
+	void addShortcutChecks();
+	void addNdiLongChecks();         // SelfTestNdi.cpp: an NDI camera with a fast clock and a stalling network
+	void addNdiPhase(const QString &senderName, const Ndi::TestSenderOptions &options, int measureMs,
+			 std::function<void(const Ndi::OutputSmoothness &, uint32_t lagged)> judge);        // SelfTestShortcuts.cpp         // SelfTestListSwitch.cpp
 	Input *cutInput = nullptr;
 	qint64 cutAt = 0;
 	uint64_t cutMixStart = 0;

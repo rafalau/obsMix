@@ -16,7 +16,7 @@ Primeira das entradas de rede pedidas (NDI, SRT, OMT). Equivale à entrada **NDI
 - Usa os headers oficiais do NDI SDK 6.3 (`app/third_party/ndi`, licença MIT nos headers) e carrega o runtime instalado em tempo de execução (`NDIlib_v6_load`, pasta `NDI_RUNTIME_DIR_V6`) — o obsMix não distribui a biblioteca NDI.
 - A descoberta de fontes roda em segundo plano desde a abertura do obsMix (as fontes demoram alguns segundos para aparecer na rede).
 - Cada entrada NDI recebe numa **thread própria** (`recv_capture_v3`, espera de 100 ms) — nunca nas threads de vídeo, áudio ou interface. Formato pedido: UYVY (ou BGRA quando a fonte tem transparência), sem campos entrelaçados; áudio float planar até 8 canais.
-- **Fluidez**: os quadros são exibidos pelo **timecode do remetente**, que vem espaçado por igual (33,4 ms a 29,97 fps, medido no programa de referência), e não pela hora em que chegam. A libobs põe os quadros numa fila (modo com buffer) e solta um quadro novo por quadro do Output. O áudio usa o mesmo relógio, então fica em sincronia. Se o remetente mandar um timecode que não avança, o obsMix volta a exibir cada quadro na chegada e registra isso no log.
+- **Fluidez**: a recepção passa pelo **frame-sync do NDI** (`NDIlib_framesync`), puxado uma vez por quadro do Output, meio quadro antes de a libobs desenhar. Ver "Frame-sync" abaixo (2026-12-29); o jeito anterior (timecode do remetente na fila da libobs) ficou na história desta doc.
 - Se a fonte cair, o NDI reconecta sozinho e a imagem fica no último quadro.
 
 ## Testado (2026-11-11)
@@ -48,6 +48,48 @@ Fonte do teste: programa de referência nesta máquina mandando NDI (`programa d
 - **Custo**: em torno de 1 quadro a mais de atraso (~30 ms) com rede normal. É o mesmo tipo de compromisso de outros receptores de NDI.
 - **No selftest**: verificação nova "NDI: fluido com rede irregular", com o sinal de teste mandado até 20 ms atrasado. Passa com 0 repetidos e 0 pulados.
 - **Visto junto, mas é outro problema**: de vez em quando a renderização inteira do obsMix para ~300 ms (~10 quadros em "Drops: render"). Acontece com ou sem NDI e no modo antigo também. Com o programa de referência aberto na mesma máquina, o teste de "áudio sem estalos" falhou em 1 de 4 rodadas também na versão anterior (sem esta mudança) e em 3 de 5 na nova. Sem o programa de referência aberto, passava sempre. A suspeita é disputa de CPU/GPU com o programa de referência, mas a causa não foi achada.
+
+## Frame-sync: atraso que crescia e congelava (2026-12-29)
+
+**Relato** (amigos testando, várias câmeras PTZ NDI, rede cabeada): "começa bem, depois trava, até segundos".
+
+**Causa** (medida): o NDI era exibido pelo timecode do remetente, com o `NetClock` (40 ms à frente da chegada) e a
+fila da libobs (modo com buffer). Esse deslocamento **só andava para frente**: cada quadro atrasado pela rede o
+empurrava, e ele só voltava ao passar de 400 ms. Uma câmera com relógio um pouco adiantado também o empurrava aos
+poucos. O atraso crescia, a fila da libobs enchia (ela joga tudo fora com 30 quadros) e um engasgo de rede virava
+um congelamento mais longo que o próprio engasgo. Para o PTZ é o pior caso: o operador mexe e a imagem responde
+cada vez mais tarde.
+
+**Como o programa de referência faz** (decompilado, só para comparar): recebe com `recv_capture`, ignora o timecode,
+põe os quadros numa fila pequena na ordem de chegada e tira um por quadro do Output; se a fila fica com 2 ou mais
+quadros por 5 quadros seguidos, joga um fora. O atraso não cresce, mas pula quadro (as "dropadas" que se veem nele).
+Pode também receber num processo à parte.
+
+**O que o obsMix faz agora** (`Ndi.cpp`, `receiveLoop`): o próprio SDK do NDI traz o **frame-sync**, um corretor de
+base de tempo: decide com histerese quando repetir ou pular um quadro e reamostra o som para o relógio de quem recebe
+(o cabeçalho cita "Video mixing: yes"). É o jeito das ferramentas NDI.
+- A thread de cada entrada acorda uma vez por quadro do Output, meio quadro depois do último quadro desenhado pela
+  libobs (`obs_get_video_frame_time`), e pede ao frame-sync a imagem daquele instante. Só uma imagem nova vai para a
+  libobs (modo sem buffer): uma câmera de 60p num projeto de 30p copia só 30 imagens por segundo.
+- O som: pede ao frame-sync as amostras até o próximo quadro, já no relógio do obsMix, e carimba cada pacote onde o
+  anterior terminou (sem `NetClock`, sem buffer de áudio).
+- Tally e comandos PTZ saem a cada quadro (antes esperavam até 100 ms).
+- O `NetClock` continua no OMT e no RTSP.
+
+**Teste** (`OBSMIX_SELFTEST_ONLY=ndi`, `SelfTestNdi.cpp`): o remetente de teste ganhou relógio adiantado
+(`clockPpm`) e engasgos (`stallEveryMs`/`stallMs`: segura tudo e entrega de uma vez, como um reenvio TCP).
+O `startOutputWatch` passou a medir o maior congelamento e o atraso nos primeiros e nos últimos 3 s.
+
+| Câmera com relógio +2000 ppm, rede segurando 300 ms a cada 8 s, 40 s no ar | Antes | Frame-sync |
+|---|---|---|
+| Atraso nos primeiros 3 s → últimos 3 s | 87 → **594 ms** | 73 → 91 ms |
+| Maior congelamento (o engasgo é ~9 quadros) | 14 quadros | 9 quadros |
+| Buffer de áudio | 13 ms | 21 ms |
+
+Rede irregular (quadros até 20 ms atrasados, timecode de áudio ±60 ms), 10 s: 299 quadros, 0 repetidos, 0 pulados,
+atraso 77 ms, buffer de áudio 20 ms.
+
+**Não testado**: com as câmeras PTZ NDI de verdade (HX), várias ao mesmo tempo, e no Linux.
 
 ## Próximos
 
