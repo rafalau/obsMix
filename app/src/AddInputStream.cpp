@@ -3,6 +3,7 @@
 #include "AddInputDialog.hpp"
 
 #include "Engine.hpp"
+#include "PtzBridgeScan.hpp"
 #include "PtzManager.hpp"
 
 #include <QCheckBox>
@@ -106,6 +107,11 @@ QWidget *AddInputDialog::streamPage()
 		streamId->setText(s.streamId);
 		hardware->setChecked(s.hardwareDecoder);
 	};
+	// The other side on a ZeroTier network: the latency that holds there.
+	connect(host, &QLineEdit::editingFinished, w, [host, latency] {
+		if (PtzBridgeScan::onZeroTier(host->text()) && latency->text().toInt() < PtzBridgeScan::ZeroTierLatencyMs)
+			latency->setText(QString::number(PtzBridgeScan::ZeroTierLatencyMs));
+	});
 	auto modeChanged = [type, host] {
 		const bool listener = SrtSettings::Mode(type->currentData().toInt()) == SrtSettings::Mode::Listener;
 		host->setEnabled(!listener); // a listener waits on every network adapter

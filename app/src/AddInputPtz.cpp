@@ -27,7 +27,6 @@
 
 namespace {
 
-constexpr int BridgeLatencyMs = 800; // ZeroTier: what holds well (as obsMix Link)
 constexpr int LocalLatencyMs = 200;
 constexpr int LocalSrtPort = 4578; // the usual one on PTZ cameras (the bridge starts with it too)
 
@@ -99,6 +98,12 @@ QWidget *AddInputDialog::ptzPage()
 	srtRow->addWidget(latency);
 	srtRow->addStretch(1);
 	form->addRow(tr("SRT port"), srtRow);
+	// A typed address on a ZeroTier network: the latency that holds there.
+	connect(host, &QLineEdit::editingFinished, w, [host, latency] {
+		if (PtzBridgeScan::onZeroTier(host->text()))
+			latency->setValue(PtzBridgeScan::ZeroTierLatencyMs);
+	});
+
 	auto *passphrase = new QLineEdit(w);
 	passphrase->setEchoMode(QLineEdit::Password);
 	passphrase->setPlaceholderText(tr("(none)"));
@@ -224,14 +229,14 @@ QWidget *AddInputDialog::ptzPage()
 		if (f.bridgeCamera) {
 			srtPort->setValue(PtzBridgeRelay::portOf(f.bridgeCamera, "srt"));
 			rtspPort->setValue(PtzBridgeRelay::portOf(f.bridgeCamera, "rtsp"));
-			latency->setValue(BridgeLatencyMs);
+			latency->setValue(PtzBridgeScan::ZeroTierLatencyMs);
 			passphrase->setPlaceholderText(f.password ? tr("this camera's SRT has a passphrase: type it") : tr("(none)"));
 			if (!f.srt)
 				video->setCurrentIndex(video->findData(QStringLiteral("rtsp")));
 		} else {
 			srtPort->setValue(LocalSrtPort);
 			rtspPort->setValue(554);
-			latency->setValue(LocalLatencyMs);
+			latency->setValue(PtzBridgeScan::onZeroTier(f.host) ? PtzBridgeScan::ZeroTierLatencyMs : LocalLatencyMs);
 			passphrase->setPlaceholderText(tr("(none)"));
 		}
 	});

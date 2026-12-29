@@ -32,6 +32,8 @@ Pedido do usuário: receber a PTZ por SRT de um jeito fácil, com busca.
 - Escolhida a câmera, vêm preenchidos o endereço, a porta SRT (da ponte: `10000 + nº x 100 + 70`; na rede local,
   4578) e a **latência: 800 ms pela ponte** (o que segura bem no ZeroTier, como no obsMix Link; pedido do usuário) ou
   200 ms na rede local. Também dá para escolher RTSP.
+- **Endereço numa rede ZeroTier deste computador → 800 ms** (`PtzBridgeScan::onZeroTier`), escolhido na lista ou
+  digitado; vale também na página Stream / SRT (só sobe, nunca baixa o que foi digitado).
 - OK cria a entrada SRT (Caller) ou RTSP e **liga a PTZ sozinha** no mesmo endereço: pela ponte, nas portas VISCA
   dela (`PtzManager::autoConnect` reconhece a porta da ponte com `PtzBridgeRelay::cameraOfPort` e testa VISCA over IP,
   TCP e UDP nas portas `+2`, `+3`, `+1`).

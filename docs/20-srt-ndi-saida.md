@@ -165,3 +165,9 @@ mixer. Cada uma das 4 saídas tem a sua escolha. NDI, OMT e RTSP continuam com o
 - Um envio espaçado do quadro-chave (`SRTO_MAXBW`) foi experimentado na mesma noite e desfeito a pedido: numa
   conexão o envio caiu para ~1 Mbps sem perda (o lado de lá não consumia). No laboratório, com latência 800, não se
   repetiu, e a causa não foi provada.
+
+## Latência no ZeroTier (2026-12-29)
+
+Em Add Input > Stream / SRT, um Hostname numa rede ZeroTier deste computador sobe a latência para **800 ms** (o que
+segura bem no ZeroTier, como no obsMix Link e na SRT PTZ Camera, docs/49). Só sobe: um valor maior digitado fica.
+Testado no Linux: 172.30.x.x → 800; trocando para 192.168.x.x o 800 ficou.

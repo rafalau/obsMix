@@ -76,6 +76,21 @@ bool PtzBridgeScan::isPrivate(const QHostAddress &address)
 		address.isInSubnet(QHostAddress(QStringLiteral("192.168.0.0")), 16));
 }
 
+bool PtzBridgeScan::onZeroTier(const QString &text)
+{
+	const QHostAddress address(text.trimmed());
+	if (address.protocol() != QAbstractSocket::IPv4Protocol)
+		return false;
+	for (const QNetworkInterface &i : QNetworkInterface::allInterfaces()) {
+		if (!i.flags().testFlag(QNetworkInterface::IsUp) || !isZeroTier(i.humanReadableName()))
+			continue;
+		for (const QNetworkAddressEntry &e : i.addressEntries())
+			if (e.ip().protocol() == QAbstractSocket::IPv4Protocol && address.isInSubnet(e.ip(), e.prefixLength()))
+				return true;
+	}
+	return false;
+}
+
 QStringList PtzBridgeScan::zeroTierAddresses()
 {
 	QStringList out;

@@ -19,6 +19,9 @@ struct Network {
 
 bool isZeroTier(const QString &interfaceName);
 QStringList zeroTierAddresses();
+// An address on one of this computer's ZeroTier networks (SRT over ZeroTier holds well at 800 ms).
+bool onZeroTier(const QString &address);
+constexpr int ZeroTierLatencyMs = 800;
 bool isPrivate(const QHostAddress &address);
 QVector<Network> localNetworks(); // not ZeroTier's, nor virtual ones
 QHash<QString, QString> arpTable(); // address -> MAC
