@@ -91,6 +91,19 @@ atraso 77 ms, buffer de áudio 20 ms.
 
 **Não testado**: com as câmeras PTZ NDI de verdade (HX), várias ao mesmo tempo, e no Linux.
 
+**Transporte como o NDI Studio Monitor** (o receptor que o usuário acha o melhor): ele usa a configuração NDI da
+máquina (Reliable UDP, o padrão do NDI, melhor para várias câmeras em banda cheia) e tem regra no firewall. O
+obsMix forçava só TCP desde 2026-11-24 (sem regra, o firewall jogava fora o UDP). O instalador já cria a regra
+"obsMix" (`windows-installer.iss`), então agora (`NdiLoad.cpp`, `firewallAllowsThisProgram`): se uma regra ligada,
+de entrada, "permitir", vale para este obsmix.exe (procurada pelo nome da regra do instalador e, se não achar, em
+todas as regras: ~15 ms, na thread da descoberta), o obsMix recebe com a configuração da máquina; sem regra, continua
+só TCP. O log diz qual. Testado: a cópia de desenvolvimento (regra feita pelo Windows) achou a regra em 15 ms e o
+teste `ndi` passou igual. O transporte em si não é exercitado no teste (remetente na mesma máquina).
+
+Visto no Studio Monitor (só textos do executável; o NDI vem compilado dentro dele): modo suave por padrão
+("lowest_latency": false), descarte de quadro com limites alto/baixo (histerese, "dropping frame [high:low]"),
+aceleração por hardware desligada por padrão, desenho no v-sync do monitor.
+
 ## Próximos
 
 - SRT e OMT (pedidos).

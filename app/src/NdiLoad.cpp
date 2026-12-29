@@ -10,7 +10,11 @@
 #include <QStandardPaths>
 
 #ifdef _WIN32
+#include <QCoreApplication>
 #include <windows.h>
+#include <netfw.h>
+#pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "oleaut32.lib")
 #else
 #include <dlfcn.h>
 #endif
@@ -20,15 +24,95 @@ namespace NdiLoad {
 #ifdef _WIN32
 // Windows: NDI senders on other machines (an obsMix on Linux, for one) send their picture over UDP
 // (Reliable UDP, unicast or multicast), which the Windows firewall drops for a program with no inbound
-// rule - obsMix has none, unlike NDI Tools: only a little sound got through, no picture (measured
-// 2026-11-24: 0 video / 7 audio frames in 8 s; with TCP only, the full 1080p). So obsMix receives over
-// TCP (the connection goes out from here, no rule needed): the machine's NDI configuration is copied
-// for this process only (groups, extra IPs kept) with the UDP and multicast receive turned off.
-// An NDI_CONFIG_DIR already set is left alone.
+// rule: only a little sound got through, no picture (measured 2026-11-24: 0 video / 7 audio frames in
+// 8 s; with TCP only, the full 1080p). The installer adds a rule for obsmix.exe (as NDI Tools do for
+// theirs): then obsMix receives with the machine's NDI settings, like NDI Studio Monitor (Reliable UDP,
+// NDI's best transport for several full-bandwidth cameras). Without a rule (a copy run from elsewhere)
+// it receives over TCP (the connection goes out from here, no rule needed): the machine's NDI
+// configuration is copied for this process only (groups, extra IPs kept) with the UDP and multicast
+// receive turned off. An NDI_CONFIG_DIR already set is left alone.
+
+// Whether one firewall rule lets this very program in: enabled, inbound, allow, for this exe.
+bool allowsSelf(INetFwRule *rule, const QString &self)
+{
+	BSTR app = nullptr;
+	NET_FW_RULE_DIRECTION direction = NET_FW_RULE_DIR_OUT;
+	NET_FW_ACTION action = NET_FW_ACTION_BLOCK;
+	VARIANT_BOOL enabled = VARIANT_FALSE;
+	bool allowed = false;
+	if (SUCCEEDED(rule->get_ApplicationName(&app)) && app && SUCCEEDED(rule->get_Direction(&direction)) &&
+	    SUCCEEDED(rule->get_Action(&action)) && SUCCEEDED(rule->get_Enabled(&enabled)))
+		allowed = direction == NET_FW_RULE_DIR_IN && action == NET_FW_ACTION_ALLOW && enabled == VARIANT_TRUE &&
+			  QString::fromWCharArray(app).compare(self, Qt::CaseInsensitive) == 0;
+	if (app)
+		SysFreeString(app);
+	return allowed;
+}
+
+// The installer's rule ("obsMix" / "obsMix Controller", scripts/windows-installer.iss) is looked up by name
+// (immediate); otherwise (a rule Windows made when asked, a copy run from elsewhere) every rule is read
+// (~700 on a typical PC, tens of ms; this runs on the NDI discovery thread at start).
+bool firewallAllowsThisProgram()
+{
+	const QString self = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
+	if (self.isEmpty())
+		return false;
+	const wchar_t *name = self.endsWith(QStringLiteral("obsmix-controller.exe"), Qt::CaseInsensitive) ? L"obsMix Controller"
+													      : L"obsMix";
+	const HRESULT init = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+	bool allowed = false;
+	INetFwPolicy2 *policy = nullptr;
+	INetFwRules *rules = nullptr;
+	if (SUCCEEDED(CoCreateInstance(__uuidof(NetFwPolicy2), nullptr, CLSCTX_INPROC_SERVER, __uuidof(INetFwPolicy2),
+				       reinterpret_cast<void **>(&policy))) &&
+	    SUCCEEDED(policy->get_Rules(&rules))) {
+		INetFwRule *rule = nullptr;
+		BSTR ruleName = SysAllocString(name);
+		if (SUCCEEDED(rules->Item(ruleName, &rule)) && rule) {
+			allowed = allowsSelf(rule, self);
+			rule->Release();
+		}
+		SysFreeString(ruleName);
+		IUnknown *unknown = nullptr;
+		IEnumVARIANT *list = nullptr;
+		if (!allowed && SUCCEEDED(rules->get__NewEnum(&unknown)) &&
+		    SUCCEEDED(unknown->QueryInterface(__uuidof(IEnumVARIANT), reinterpret_cast<void **>(&list)))) {
+			VARIANT item;
+			VariantInit(&item);
+			while (!allowed && list->Next(1, &item, nullptr) == S_OK) {
+				INetFwRule *each = nullptr;
+				if (item.vt == VT_DISPATCH && item.pdispVal &&
+				    SUCCEEDED(item.pdispVal->QueryInterface(__uuidof(INetFwRule), reinterpret_cast<void **>(&each)))) {
+					allowed = allowsSelf(each, self);
+					each->Release();
+				}
+				VariantClear(&item);
+			}
+		}
+		if (list)
+			list->Release();
+		if (unknown)
+			unknown->Release();
+	}
+	if (rules)
+		rules->Release();
+	if (policy)
+		policy->Release();
+	if (SUCCEEDED(init))
+		CoUninitialize();
+	return allowed;
+}
+
 void receiveOverTcp()
 {
 	if (qEnvironmentVariableIsSet("NDI_CONFIG_DIR"))
 		return;
+	const uint64_t t0 = GetTickCount64();
+	if (firewallAllowsThisProgram()) {
+		blog(LOG_INFO, "[obsMix NDI] receiving with the machine's NDI settings (the firewall lets obsMix in; checked in %d ms)",
+		     int(GetTickCount64() - t0));
+		return;
+	}
 	QJsonObject config;
 	QFile machine(QDir(qEnvironmentVariable("ProgramData")).filePath(QStringLiteral("NDI/ndi-config.v1.json")));
 	if (machine.open(QIODevice::ReadOnly))
@@ -56,7 +140,7 @@ void receiveOverTcp()
 	file.write(QJsonDocument(config).toJson());
 	file.close();
 	qputenv("NDI_CONFIG_DIR", QDir::toNativeSeparators(folder).toUtf8());
-	blog(LOG_INFO, "[obsMix NDI] receiving over TCP (UDP is blocked by the firewall without a rule): %s",
+	blog(LOG_INFO, "[obsMix NDI] receiving over TCP (no firewall rule for obsMix: UDP would be dropped): %s",
 	     QDir::toNativeSeparators(file.fileName()).toUtf8().constData());
 }
 #endif
