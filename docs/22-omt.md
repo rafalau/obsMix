@@ -78,3 +78,8 @@ No programa de referência (Settings → Outputs / NDI / OMT / SRT) cada Output 
 
 O OMT ficou fora da versão Linux (2026-11-27, decisão do usuário): não há libomt pronta para Linux (é .NET
 Native AOT). `Omt::Supported` é falso fora do Windows; a interface mostra só NDI.
+
+## Relógio que não acumula atraso (2026-12-29)
+
+O `NetClock` deixou de só andar para frente: segue o menor atraso dos últimos segundos, sobe e desce devagar, e na
+reconexão começa do zero. Detalhes e números em docs/28 ("Relógio que não acumula atraso").

@@ -159,6 +159,8 @@ void outputVideo(Receiver *r, const OMTMediaFrame &f)
 	frame.width = uint32_t(f.Width);
 	frame.height = uint32_t(f.Height);
 	frame.timestamp = r->clock.local(r->senderClock ? int64_t(f.Timestamp) * 100 : int64_t(os_gettime_ns())); // 100 ns units
+	if (r->clock.takeNewTimeline())
+		obs_source_resync_async_media(r->source); // connected / settled: a new timeline (NetClock.hpp)
 	frame.data[0] = static_cast<uint8_t *>(f.Data);
 	frame.linesize[0] = uint32_t(f.Stride);
 	frame.full_range = range == VIDEO_RANGE_FULL;
@@ -188,6 +190,8 @@ void outputAudio(Receiver *r, const OMTMediaFrame &f)
 					 : SPEAKERS_7POINT1;
 	audio.timestamp = r->clock.audio(r->senderClock ? int64_t(f.Timestamp) * 100 : int64_t(os_gettime_ns()), f.SamplesPerChannel,
 					 f.SampleRate);
+	if (r->clock.takeNewTimeline())
+		obs_source_resync_async_media(r->source);
 	obs_source_output_audio(r->source, &audio);
 	r->audioFrames++;
 }
@@ -215,6 +219,7 @@ void receiveLoop(Receiver *r)
 				obs_source_set_async_unbuffered(r->source, false);
 			r->senderClock = true;
 			r->lastVideoTime = 0;
+			r->clock = NetClock(); // a new connection: its own timing
 			if (!name.empty()) {
 				// UYVY, or BGRA when the sender has alpha.
 				recv = api.receiveCreate(name.c_str(), OMTFrameType(OMTFrameType_Video | OMTFrameType_Audio),

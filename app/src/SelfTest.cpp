@@ -323,6 +323,12 @@ void SelfTest::start()
 		next();
 		return;
 	}
+	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("netclock")) {
+		addNetClockChecks();
+		add(0, [this] { finish(); });
+		next();
+		return;
+	}
 	if (qEnvironmentVariable("OBSMIX_SELFTEST_ONLY") == QLatin1String("ndi")) {
 		addNdiLongChecks();
 		add(0, [this] { finish(); });
@@ -848,6 +854,7 @@ void SelfTest::start()
 	addChromaControlChecks();
 	addListEmptyChecks();
 	addVideoEndRestartChecks();
+	addNetClockChecks();
 	addWipeChecks();
 	addDecodeSizeChecks();
 	addListSyncChecks();

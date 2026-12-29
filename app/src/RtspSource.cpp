@@ -275,6 +275,8 @@ void outputVideo(Receiver *r, const AVFrame *f, int64_t senderNs, bool *warned)
 					       fullRange ? VIDEO_RANGE_FULL : VIDEO_RANGE_PARTIAL, format, frame.color_matrix,
 					       frame.color_range_min, frame.color_range_max);
 	frame.timestamp = r->clock.local(senderNs);
+	if (r->clock.takeNewTimeline())
+		obs_source_resync_async_media(r->source); // connected / settled: a new timeline (NetClock.hpp)
 	obs_source_output_video(r->source, &frame);
 	r->videoFrames++;
 }
@@ -331,6 +333,8 @@ void outputAudio(Receiver *r, const AVFrame *f, int64_t senderNs)
 			 : channels <= 6 ? SPEAKERS_5POINT1
 					 : SPEAKERS_7POINT1;
 	audio.timestamp = r->clock.audio(senderNs, f->nb_samples, f->sample_rate);
+	if (r->clock.takeNewTimeline())
+		obs_source_resync_async_media(r->source);
 	obs_source_output_audio(r->source, &audio);
 	r->audioFrames++;
 }

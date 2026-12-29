@@ -102,6 +102,7 @@ private:
 	void addAudioBufferChecks();    // SelfTestAudioBuffer.cpp: a stalled player and List changes never delay all the sound
 	void addTriggerChecks();         // SelfTestShortcuts.cpp (docs/35)
 	void addShortcutChecks();
+	void addNetClockChecks();        // SelfTestNetClock.cpp: RTSP / OMT clock on simulated cameras
 	void addNdiLongChecks();         // SelfTestNdi.cpp: an NDI camera with a fast clock and a stalling network
 	void addNdiPhase(const QString &senderName, const Ndi::TestSenderOptions &options, int measureMs,
 			 std::function<void(const Ndi::OutputSmoothness &, uint32_t lagged)> judge);        // SelfTestShortcuts.cpp         // SelfTestListSwitch.cpp

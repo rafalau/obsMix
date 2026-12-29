@@ -70,3 +70,42 @@ fechar e volta sozinha.
 - Formatos de imagem: NV12, I420, I422, I444, YUY2, UYVY, P010, BGRA. Outros são avisados no log uma vez
   e não aparecem (câmeras mandam 4:2:0, que está coberto).
 - **Linux**: VA-API escrito mas não testado (docs/31).
+
+## Relógio que não acumula atraso (2026-12-29)
+
+O `NetClock` (tempo da câmera → relógio local, usado pelo RTSP e pelo OMT) tinha o mesmo defeito achado no NDI
+(docs/10): o deslocamento **só andava para frente**. Cada quadro atrasado pela rede o empurrava, e ele só voltava ao
+passar de 400 ms. Simulado com o código antigo (10 min, câmera com relógio 2000 ppm diferente, rede segurando 300 ms a
+cada 8 s): o atraso ia para **~340 ms já no primeiro minuto** e ficava lá. Com rede boa, 69 ms.
+
+Agora (`NetClock.hpp`):
+- O deslocamento segue o **menor atraso visto nos últimos 2–4 s** (chegada − tempo da câmera, do vídeo e do som; vale
+  o maior dos dois) mais 40 ms de folga. Um quadro que a rede segurou não o move: a imagem para enquanto a rede segura
+  e volta com o mesmo atraso.
+- Relógio da câmera adiantado ou atrasado: ele acompanha devagar (sobe até 40 ms/s, desce até 10 ms/s, parado dentro
+  de ±8 ms), então o atraso é o mesmo o show inteiro. Mais de 500 ms fora: pula.
+- Nos primeiros 2 s de cada conexão vai direto ao ponto certo (o vídeo chega depois do som: quadro-chave,
+  decodificador).
+- Um fluxo cujo próprio tempo pula (o RTCP da câmera alinhando os fluxos alguns segundos depois de conectar) é
+  emendado: a imagem não congela esperando o tempo novo.
+- Quando o deslocamento pula, a libobs recebe `obs_source_resync_async_media` (linha do tempo nova); antes, um salto
+  para frente segurava a imagem ("the next picture is held, 381 ms ahead", visto no Reset do teste RTSP).
+
+**Teste** `OBSMIX_SELFTEST_ONLY=netclock` (`SelfTestNetClock.cpp`, também no selftest completo): 10 minutos simulados
+por caso, calculados na hora.
+
+| 10 min simulados | Atraso 1º minuto → último |
+|---|---|
+| Relógio da câmera +2000 ppm, rede segurando 300 ms a cada 8 s | 69,2 → 69,3 ms (antes ~340 ms) |
+| Relógio da câmera −2000 ppm, mesmos engasgos | 47,9 → 47,2 ms (antes ~320 ms) |
+| Relógio certo, só jitter | 68,0 → 68,0 ms |
+| Tempo da câmera pula 5 s no meio | 68,0 → 68,0 ms, sem congelar |
+
+Nenhum quadro atrasado fora dos engasgos, nunca volta no tempo. RTSP de verdade (servidor de teste): 5/5.
+
+**Som e imagem de fontes diferentes** (imagem de uma PTZ por RTSP, som de uma interface de áudio): o som chega antes,
+porque a câmera codifica e a rede/decodificação atrasam a imagem. Ajuste: Audio Settings da interface › **Delay**
+(ms). Com o atraso agora constante, o valor acertado vale o show todo. A sincronia de áudio e vídeo dentro de uma
+mesma entrada RTSP/OMT não foi medida (o som continua "colado" pela libobs; sem reamostragem).
+
+**Não testado**: câmera PTZ RTSP de verdade, OMT de outra máquina.
