@@ -589,9 +589,9 @@ a 31–33 ms e os players a atrasar: cada quadro decodificado na placa era copia
 - Para ter a redução no Windows: um redutor próprio em CUDA (kernel PTX carregado pelo driver, sem o CUDA Toolkit
   na máquina do usuário) ou um Video Processor do D3D11. Não feito.
 
-## Painel da List: busca em cima, Starts with, Always on Top (2026-12-29)
+## Painel da List: busca em cima, Always on Top (2026-12-29)
 
-- A busca fica no alto do painel; **Starts with** procura só nomes que começam com o que foi digitado (salvo).
+- A busca fica no alto do painel (acha o texto em qualquer parte do nome).
 - **Always on Top**: o painel solto numa janela que fica acima das outras.
 - O painel acompanha a List posta no Preview; escolher outra List no seletor **não** mexe no Preview.
 - Duplo clique (ou Enter) num item continua sendo o que leva ao item; um clique só seleciona (nada vai ao ar por

@@ -66,7 +66,7 @@ private:
 	QSpinBox *imageSeconds = nullptr;
 	QPushButton *transition = nullptr; // between items (ListTransitionDialog)
 	QLineEdit *filter = nullptr;
-	QPushButton *prefixOnly = nullptr, *alwaysOnTop = nullptr;
+	QPushButton *alwaysOnTop = nullptr;
 	int previewShown = -1; // the input on Preview last time (the panel follows a List put there)
 	QTreeWidget *items = nullptr;
 };

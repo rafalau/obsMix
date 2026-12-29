@@ -19,7 +19,6 @@
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QSpinBox>
-#include <QSettings>
 #include <QSignalBlocker>
 #include <QStackedLayout>
 #include <QTimer>
@@ -128,13 +127,6 @@ ListPanel::ListPanel(Engine *engine_, QWidget *parent) : QWidget(parent), engine
 	filter->setPlaceholderText(tr("Find a video by its name..."));
 	filter->setClearButtonEnabled(true);
 	imageRow->addWidget(filter, 1);
-	prefixOnly = toggle(tr("Starts with"), editor); // only names that start with what is typed
-	prefixOnly->setChecked(QSettings().value(QStringLiteral("list/searchPrefixOnly"), false).toBool());
-	imageRow->addWidget(prefixOnly);
-	connect(prefixOnly, &QPushButton::toggled, this, [this](bool on) {
-		QSettings().setValue(QStringLiteral("list/searchPrefixOnly"), on);
-		applyFilter();
-	});
 
 	auto *actions = new QHBoxLayout;
 	actions->setSpacing(3);
@@ -362,8 +354,7 @@ void ListPanel::applyFilter()
 	const QString text = filter->text().trimmed();
 	for (int i = 0; i < items->topLevelItemCount(); i++) {
 		QTreeWidgetItem *row = items->topLevelItem(i);
-		const bool match = prefixOnly->isChecked() ? row->text(0).startsWith(text, Qt::CaseInsensitive)
-							   : row->text(0).contains(text, Qt::CaseInsensitive);
+		const bool match = row->text(0).contains(text, Qt::CaseInsensitive);
 		row->setHidden(!text.isEmpty() && !match);
 	}
 }
