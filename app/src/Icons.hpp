@@ -76,8 +76,10 @@ enum class Glyph {
 	AlignLeft,
 	AlignCentre,
 	AlignRight,
+	AlignJustify,
 	Bold,
 	Italic,
+	TextColour, // the letter A over a free strip (the caller paints the colour there)
 	Hand,
 	// Aligning items to each other (Title Designer): a reference line and two blocks.
 	ObjAlignLeft,

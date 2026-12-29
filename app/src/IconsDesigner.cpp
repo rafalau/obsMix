@@ -221,6 +221,20 @@ void Icons::drawDesignerGlyph(QPainter &p, Glyph glyph, const QColor &c)
 		}
 		break;
 	}
+	case G::AlignJustify:
+		solid();
+		for (int i = 0; i < 4; i++)
+			p.drawRect(QRectF(3, 4 + i * 4.5, i == 3 ? 11 : 18, 2.3));
+		break;
+	case G::TextColour: {
+		QFont f(QStringLiteral("Arial"));
+		f.setPixelSize(16);
+		f.setBold(true);
+		p.setFont(f);
+		p.setPen(c);
+		p.drawText(QRectF(0, 0, 24, 18), Qt::AlignCenter, QStringLiteral("A"));
+		break;
+	}
 	case G::Bold:
 		letter(QStringLiteral("B"), true, false);
 		break;

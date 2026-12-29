@@ -13,10 +13,12 @@ class QLabel;
 class QLineEdit;
 class QFontComboBox;
 class QDoubleSpinBox;
+class QButtonGroup;
 class QComboBox;
 class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
+class QToolButton;
 class QStackedWidget;
 
 // "Title Editor" (right-click a Title input): the title's fields on the left (text and
@@ -57,8 +59,8 @@ private:
 	QWidget *styleRow = nullptr;
 	QFontComboBox *fontFamily = nullptr;
 	QDoubleSpinBox *fontSize = nullptr;
-	QPushButton *fontBold = nullptr, *fontItalic = nullptr, *fontColor = nullptr;
-	QComboBox *fontAlign = nullptr;
+	QToolButton *fontBold = nullptr, *fontItalic = nullptr, *fontColor = nullptr;
+	QButtonGroup *fontAlign = nullptr; // left / centre / right / justify (the id is the Qt alignment)
 
 	QListWidget *fieldList = nullptr;
 	QPushButton *live = nullptr;

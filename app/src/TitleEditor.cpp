@@ -33,6 +33,10 @@
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QTimer>
+#include <QToolButton>
+#include <QButtonGroup>
+#include <QFrame>
+#include <QPainter>
 #include <QVBoxLayout>
 #include <algorithm>
 
@@ -225,57 +229,89 @@ TitleEditor::TitleEditor(Engine *engine_, Input *input_, QWidget *parent)
 	boundNote->setObjectName("hint");
 	boundNote->setWordWrap(true);
 	pl->addWidget(boundNote);
+	// The text's own look on this input (font, size, bold, italic, colour, alignment): the title file stays as it
+	// is. One row, as in a word processor: font and size, then the format buttons grouped in two strips.
 	styleRow = new QWidget(page);
+	styleRow->setObjectName(QStringLiteral("textStyle"));
 	styleRow->hide();
-	auto *styleLayout = new QVBoxLayout(styleRow);
-	auto *fontRow = new QHBoxLayout;
-	auto *formatRow = new QHBoxLayout;
-	fontRow->setSpacing(6);
-	formatRow->setSpacing(6);
-	styleLayout->addLayout(fontRow);
-	styleLayout->addLayout(formatRow);
+	styleRow->setStyleSheet(QStringLiteral(
+		"QFrame#strip { background: #1B1E25; border: 1px solid #3F4554; border-radius: 6px; }"
+		"QFrame#strip QToolButton { background: transparent; border: none; border-radius: 4px; padding: 0; }"
+		"QFrame#strip QToolButton:hover { background: #343945; }"
+		"QFrame#strip QToolButton:checked { background: #5B45C9; }"
+		"QFrame#strip QToolButton:checked:hover { background: #6A55D6; }"
+		"QToolButton#plain { background: transparent; border: none; color: #9AA5B1; padding: 4px 8px; border-radius: 4px; }"
+		"QToolButton#plain:hover { background: #343945; color: #FFFFFF; }"));
+	auto *styleLayout = new QHBoxLayout(styleRow);
 	styleLayout->setContentsMargins(0, 0, 0, 0);
-	styleLayout->setSpacing(6);
-	// The text's own look on this input (font, size, bold, italic, colour, alignment): the title file stays as it is.
+	styleLayout->setSpacing(8);
 	fontFamily = new QFontComboBox(styleRow);
-	fontFamily->setMinimumWidth(140);
+	fontFamily->setMinimumWidth(160);
 	fontSize = new QDoubleSpinBox(styleRow);
 	fontSize->setRange(1, 2000);
-	fontSize->setDecimals(1);
+	fontSize->setDecimals(0);
 	fontSize->setSuffix(QStringLiteral(" px"));
 	fontSize->setKeyboardTracking(false);
-	fontBold = new QPushButton(tr("Bold"), styleRow);
-	fontItalic = new QPushButton(tr("Italic"), styleRow);
-	for (auto *button : {fontBold, fontItalic}) {
-		button->setCheckable(true);
+	fontSize->setFixedWidth(96);
+	auto strip = [this] {
+		auto *frame = new QFrame(styleRow);
+		frame->setObjectName(QStringLiteral("strip"));
+		auto *l = new QHBoxLayout(frame);
+		l->setContentsMargins(3, 3, 3, 3);
+		l->setSpacing(2);
+		return frame;
+	};
+	auto iconButton = [](QFrame *in, Icons::Glyph glyph) {
+		auto *b = new QToolButton(in);
+		b->setIcon(Icons::icon(glyph));
+		b->setIconSize(QSize(18, 18));
+		b->setFixedSize(32, 30);
+		b->setFocusPolicy(Qt::NoFocus);
+		b->setCursor(Qt::PointingHandCursor);
+		in->layout()->addWidget(b);
+		return b;
+	};
+	QFrame *format = strip();
+	fontBold = iconButton(format, Icons::Glyph::Bold);
+	fontItalic = iconButton(format, Icons::Glyph::Italic);
+	fontBold->setCheckable(true);
+	fontItalic->setCheckable(true);
+	fontColor = iconButton(format, Icons::Glyph::TextColour);
+	QFrame *aligns = strip();
+	fontAlign = new QButtonGroup(styleRow);
+	fontAlign->setExclusive(true);
+	const std::pair<Icons::Glyph, Qt::Alignment> alignButtons[] = {{Icons::Glyph::AlignLeft, Qt::AlignLeft},
+								      {Icons::Glyph::AlignCentre, Qt::AlignHCenter},
+								      {Icons::Glyph::AlignRight, Qt::AlignRight},
+								      {Icons::Glyph::AlignJustify, Qt::AlignJustify}};
+	for (const auto &[glyph, align] : alignButtons) {
+		QToolButton *b = iconButton(aligns, glyph);
+		b->setCheckable(true);
+		fontAlign->addButton(b, int(align));
 	}
-	fontColor = new QPushButton(tr("Colour..."), styleRow);
-	fontAlign = new QComboBox(styleRow);
-	fontAlign->addItem(tr("Left"), int(Qt::AlignLeft));
-	fontAlign->addItem(tr("Centre"), int(Qt::AlignHCenter));
-	fontAlign->addItem(tr("Right"), int(Qt::AlignRight));
-	fontAlign->addItem(tr("Justify"), int(Qt::AlignJustify));
-	auto *defaultStyle = new QPushButton(tr("As designed"), styleRow);
-	fontRow->addWidget(fontFamily, 1);
-	fontRow->addWidget(fontSize);
-	for (auto *button : {fontBold, fontItalic, fontColor}) {
-		formatRow->addWidget(button);
-	}
-	formatRow->addWidget(fontAlign);
-	formatRow->addStretch(1);
-	formatRow->addWidget(defaultStyle);
+	auto *defaultStyle = new QToolButton(styleRow);
+	defaultStyle->setObjectName(QStringLiteral("plain"));
+	defaultStyle->setText(tr("As designed"));
+	defaultStyle->setIcon(Icons::icon(Icons::Glyph::Undo, QColor(0x9A, 0xA5, 0xB1)));
+	defaultStyle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+	defaultStyle->setFocusPolicy(Qt::NoFocus);
+	defaultStyle->setCursor(Qt::PointingHandCursor);
+	styleLayout->addWidget(fontFamily, 1);
+	styleLayout->addWidget(fontSize);
+	styleLayout->addWidget(format);
+	styleLayout->addWidget(aligns);
+	styleLayout->addWidget(defaultStyle);
 	pl->addWidget(styleRow);
 	connect(fontFamily, &QFontComboBox::currentFontChanged, this,
 		[this](const QFont &font) { changeTextStyle(QStringLiteral("family"), font.family()); });
 	connect(fontSize, &QDoubleSpinBox::valueChanged, this,
 		[this](double size) { changeTextStyle(QStringLiteral("size"), size); });
-	connect(fontBold, &QPushButton::toggled, this,
+	connect(fontBold, &QToolButton::toggled, this,
 		[this](bool bold) { changeTextStyle(QStringLiteral("weight"), bold ? 700 : 400); });
-	connect(fontItalic, &QPushButton::toggled, this,
+	connect(fontItalic, &QToolButton::toggled, this,
 		[this](bool italic) { changeTextStyle(QStringLiteral("italic"), italic); });
-	connect(fontAlign, &QComboBox::currentIndexChanged, this,
-		[this] { changeTextStyle(QStringLiteral("align"), fontAlign->currentData().toInt()); });
-	connect(fontColor, &QPushButton::clicked, this, [this] {
+	connect(fontAlign, &QButtonGroup::idClicked, this, [this](int align) { changeTextStyle(QStringLiteral("align"), align); });
+	connect(fontColor, &QToolButton::clicked, this, [this] {
 		const QColor color = QColorDialog::getColor(
 			fontColor->property("textColor").value<QColor>(), this, tr("Text colour"),
 			QColorDialog::ShowAlphaChannel | QColorDialog::DontUseNativeDialog);
@@ -283,7 +319,7 @@ TitleEditor::TitleEditor(Engine *engine_, Input *input_, QWidget *parent)
 			changeTextStyle(QStringLiteral("color"), color.name(QColor::HexArgb));
 		}
 	});
-	connect(defaultStyle, &QPushButton::clicked, this, [this] { changeTextStyle(QString(), QJsonValue()); });
+	connect(defaultStyle, &QToolButton::clicked, this, [this] { changeTextStyle(QString(), QJsonValue()); });
 	// A countdown field: run it from here.
 	countdownRow = new QWidget(page);
 	auto *cr = new QHBoxLayout(countdownRow);
@@ -554,6 +590,24 @@ QString TitleEditor::styleKey() const
 						       : QString();
 }
 
+namespace {
+// The text colour button: an A over a strip of the colour (as in word processors). A dark colour gets a light edge.
+QIcon colourIcon(const QColor &colour)
+{
+	QPixmap pixmap(48, 48);
+	pixmap.fill(Qt::transparent);
+	QPainter p(&pixmap);
+	p.setRenderHint(QPainter::Antialiasing);
+	Icons::paint(p, Icons::Glyph::TextColour, QRectF(0, 0, 48, 48));
+	const QRectF strip(6, 38, 36, 7);
+	p.setPen(QPen(QColor(0x8A, 0x94, 0x9E), 1.5));
+	p.setBrush(colour.isValid() ? colour : QColor(Qt::white));
+	p.drawRoundedRect(strip, 1.5, 1.5);
+	p.end();
+	return QIcon(pixmap);
+}
+} // namespace
+
 void TitleEditor::showTextStyle()
 {
 	const bool text = current >= 0 && current < fields.size() && !fields[current].style.isEmpty();
@@ -574,11 +628,11 @@ void TitleEditor::showTextStyle()
 	fontSize->setValue(style["size"].toDouble());
 	fontBold->setChecked(style["weight"].toInt() >= 600);
 	fontItalic->setChecked(style["italic"].toBool());
-	fontAlign->setCurrentIndex(std::max(0, fontAlign->findData(style["align"].toInt())));
+	if (QAbstractButton *align = fontAlign->button(style["align"].toInt()))
+		align->setChecked(true);
 	const QColor color(style["color"].toString());
 	fontColor->setProperty("textColor", color);
-	fontColor->setStyleSheet(
-		QStringLiteral("QPushButton { border-bottom: 4px solid %1; }").arg(color.name(QColor::HexArgb)));
+	fontColor->setIcon(colourIcon(color));
 	loading = wasLoading;
 }
 
