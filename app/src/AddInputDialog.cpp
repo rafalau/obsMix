@@ -113,6 +113,7 @@ AddInputDialog::AddInputDialog(Engine *engine_, int page, QWidget *parent) : Pag
 	addPage(Omt::Supported ? tr("NDI / OMT") : tr("NDI"), ndiPage(), Icons::icon(Icons::Glyph::Monitor));
 	addPage(tr("Stream / SRT"), streamPage(), Icons::icon(Icons::Glyph::Stream)); // AddInputStream.cpp
 	addPage(tr("IP Camera (RTSP)"), rtspPage(), Icons::icon(Icons::Glyph::Camera)); // AddInputRtsp.cpp
+	addPage(tr("SRT PTZ Camera"), ptzPage(), Icons::icon(Icons::Glyph::Camera));         // AddInputPtz.cpp
 	addPage(tr("Desktop Capture"), desktopPage(), Icons::icon(Icons::Glyph::Monitor)); // AddInputDesktop.cpp
 	addPage(tr("Image"),
 		filePage(Image, tr("This input is for a single picture, such as JPEG, PNG and BMP."), QStringLiteral("image"),

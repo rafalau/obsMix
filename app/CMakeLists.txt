@@ -97,6 +97,7 @@ target_sources(
     src/Multiview.hpp
     src/AddInputStream.cpp
     src/AddInputRtsp.cpp
+    src/AddInputPtz.cpp
     src/AddInputDesktop.cpp
     src/Onvif.cpp
     src/AddInputAudio.cpp

@@ -3,6 +3,7 @@
 #include "Engine.hpp"
 #include "Ndi.hpp"
 #include "NdiRuntime.hpp"
+#include "PtzBridgeRelay.hpp"
 #include "PtzView.hpp"
 
 #include <QBuffer>
@@ -151,9 +152,48 @@ void PtzManager::autoConnect(Input *input)
 	if (!input || settings(input).protocol != Ptz::Protocol::None)
 		return;
 	if (input->type == InputType::NDI)
-		waitForNdiPtz(input->key, 16); // the NDI connection needs a moment before it knows
-	else if (input->type == InputType::Rtsp)
-		probeVisca(input->key, stringSetting(input->source, "rtsp_host"), 0);
+		ndiThenVisca(input->key, 16); // VISCA first, as for RTSP: NDI's PTZ moves less precisely
+	else if (input->type == InputType::Rtsp) {
+		OBSDataAutoRelease s = obs_source_get_settings(input->source);
+		probeVisca(input->key, stringSetting(input->source, "rtsp_host"), 0,
+			   PtzBridgeRelay::cameraOfPort(int(obs_data_get_int(s, "rtsp_port")), "rtsp"));
+	} else if (input->type == InputType::Stream) {
+		// An SRT camera called directly (Listener on the camera) or through a PTZ bridge.
+		OBSDataAutoRelease s = obs_source_get_settings(input->source);
+		OBSDataAutoRelease json = obs_data_get_obj(s, "obsmix_srt");
+		const SrtSettings srt =
+			SrtSettings::fromJson(QJsonDocument::fromJson(QByteArray(json ? obs_data_get_json(json) : "{}")).object());
+		if (srt.mode == SrtSettings::Mode::Caller && !srt.host.isEmpty())
+			probeVisca(input->key, srt.host, 0, PtzBridgeRelay::cameraOfPort(srt.port, "srt"));
+	}
+}
+
+QUrl PtzManager::webPage(const QString &host, int bridgeCamera)
+{
+	if (host.isEmpty())
+		return {};
+	QUrl url;
+	url.setScheme(QStringLiteral("http"));
+	url.setHost(host);
+	if (bridgeCamera)
+		url.setPort(PtzBridgeRelay::portOf(bridgeCamera, "web"));
+	return url;
+}
+
+QUrl PtzManager::webPage(const Input *input) const
+{
+	if (!input)
+		return {};
+	const Ptz::Settings s = settings(input);
+	if (s.protocol == Ptz::Protocol::None)
+		return {};
+	if (s.protocol == Ptz::Protocol::Ndi)
+		return webPage(suggestedHost(input), 0);
+	int bridgeCamera = 0;
+	for (const char *service : {"visca-ip", "visca-tcp", "visca-udp"})
+		if (!bridgeCamera)
+			bridgeCamera = PtzBridgeRelay::cameraOfPort(s.port, service);
+	return webPage(s.host, bridgeCamera);
 }
 
 void PtzManager::waitForNdiPtz(const QString &key, int triesLeft)
@@ -168,33 +208,51 @@ void PtzManager::waitForNdiPtz(const QString &key, int triesLeft)
 		blog(LOG_INFO, "[obsMix PTZ] '%s': NDI PTZ connected by itself", input->name.toUtf8().constData());
 		return;
 	}
-	if (triesLeft > 0) {
+	if (triesLeft > 0)
 		QTimer::singleShot(500, this, [this, key, triesLeft] { waitForNdiPtz(key, triesLeft - 1); });
-		return;
-	}
-	probeVisca(key, suggestedHost(input), 0); // no NDI PTZ: maybe the camera speaks VISCA
 }
 
-void PtzManager::probeVisca(const QString &key, const QString &host, int step)
+void PtzManager::ndiThenVisca(const QString &key, int triesLeft)
+{
+	Input *input = inputByKey(key);
+	if (!input || settings(input).protocol != Ptz::Protocol::None)
+		return;
+	// The sender's address comes from NDI's discovery, which may need a moment.
+	const QString host = suggestedHost(input);
+	if (!host.isEmpty())
+		probeVisca(key, host, 0, 0, true);
+	else if (triesLeft > 0)
+		QTimer::singleShot(500, this, [this, key, triesLeft] { ndiThenVisca(key, triesLeft - 1); });
+	else
+		waitForNdiPtz(key, 16); // address unknown: NDI's own PTZ
+}
+
+void PtzManager::probeVisca(const QString &key, const QString &host, int step, int bridgeCamera, bool ndiAfter)
 {
 	static constexpr Ptz::Protocol order[] = {Ptz::Protocol::ViscaSony, Ptz::Protocol::ViscaTcp, Ptz::Protocol::ViscaUdp};
+	static constexpr const char *bridgeService[] = {"visca-ip", "visca-tcp", "visca-udp"}; // the same order
 	probes.erase(key);
 	Input *input = inputByKey(key);
-	if (!input || host.isEmpty() || step >= int(std::size(order)) || settings(input).protocol != Ptz::Protocol::None)
+	if (!input || settings(input).protocol != Ptz::Protocol::None)
 		return;
+	if (host.isEmpty() || step >= int(std::size(order))) {
+		if (ndiAfter)
+			waitForNdiPtz(key, 16); // no VISCA answer: the NDI input's own PTZ, if it has one
+		return;
+	}
 	Ptz::Settings s;
 	s.protocol = order[step];
 	s.host = host;
-	s.port = Ptz::defaultPort(s.protocol);
+	s.port = bridgeCamera ? PtzBridgeRelay::portOf(bridgeCamera, bridgeService[step]) : Ptz::defaultPort(s.protocol);
 	auto probe = makeCamera(s);
 	Ptz::Camera *camera = probe.get();
 	// One answer settles it; no answer (or still connecting after 3 s) tries the next protocol.
 	auto settled = std::make_shared<bool>(false);
-	auto settle = [this, key, host, step, s, settled](bool found) {
+	auto settle = [this, key, host, step, bridgeCamera, ndiAfter, s, settled](bool found) {
 		if (*settled)
 			return;
 		*settled = true;
-		QTimer::singleShot(0, this, [this, key, host, step, s, found] {
+		QTimer::singleShot(0, this, [this, key, host, step, bridgeCamera, ndiAfter, s, found] {
 			probes.erase(key);
 			Input *in = inputByKey(key);
 			if (!in || settings(in).protocol != Ptz::Protocol::None)
@@ -204,7 +262,7 @@ void PtzManager::probeVisca(const QString &key, const QString &host, int step)
 				blog(LOG_INFO, "[obsMix PTZ] '%s': %s at %s connected by itself", in->name.toUtf8().constData(),
 				     Ptz::protocolName(s.protocol).toUtf8().constData(), host.toUtf8().constData());
 			} else {
-				probeVisca(key, host, step + 1);
+				probeVisca(key, host, step + 1, bridgeCamera, ndiAfter);
 			}
 		});
 	};

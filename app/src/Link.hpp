@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <QJsonObject>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -37,6 +38,7 @@ public:
 		int api = 8088;
 		QStringList outputs;   // what each Output 1-4 shows
 		std::vector<int> buses; // the buses that are on (1-7 = A-G)
+		QJsonObject ptz;        // its PTZ bridge, when on: {"at": ZeroTier address, "cameras": [...]} (docs/49)
 		qint64 seenMs = 0;
 	};
 

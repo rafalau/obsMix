@@ -25,6 +25,10 @@ public:
 	};
 	static const QVector<Service> &services();
 	static int port(int camera, const Service &service) { return 10000 + camera * 100 + service.offset; }
+	// By the service's id ("srt", "rtsp", "visca-ip"...): the port of a camera on the bridge (0: no such
+	// service), and the camera a bridge port belongs to (0: not a bridge port of that service).
+	static int portOf(int camera, const char *serviceId);
+	static int cameraOfPort(int port, const char *serviceId);
 	static constexpr int WebRtcOffset = 90;
 
 	struct Target {

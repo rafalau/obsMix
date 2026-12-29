@@ -6,6 +6,7 @@
 #include "ApiServer.hpp"
 #include "AudioEngine.hpp"
 #include "NetOutputs.hpp"
+#include "PtzBridge.hpp"
 
 #include <QDateTime>
 #include <QJsonArray>
@@ -177,6 +178,18 @@ QByteArray Engine::linkInfo() const
 		if (audioEngine && audioEngine->bus(b).enabled)
 			buses.append(b + 1);
 	o["buses"] = buses;
+	// The PTZ bridge's cameras (docs/49), for Add Input > SRT PTZ Camera on the other side. Never the SRT password:
+	// the announcement also goes to the venue's own network.
+	if (const PtzBridge *bridge = PtzBridge::instance(); bridge && bridge->enabled() && !bridge->addresses().isEmpty()) {
+		QJsonArray cameras;
+		for (const PtzBridge::Camera &c : bridge->cameras())
+			cameras.append(QJsonObject{{"n", c.number},
+						   {"name", c.name},
+						   {"srt", c.srtPort > 0},
+						   {"pass", !c.srtPassword.isEmpty()},
+						   {"on", c.online()}});
+		o["ptz"] = QJsonObject{{"at", bridge->addresses().first()}, {"cameras", cameras}};
+	}
 	return QJsonDocument(o).toJson(QJsonDocument::Compact);
 }
 

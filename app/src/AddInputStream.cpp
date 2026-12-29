@@ -3,6 +3,7 @@
 #include "AddInputDialog.hpp"
 
 #include "Engine.hpp"
+#include "PtzManager.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -138,8 +139,10 @@ QWidget *AddInputDialog::streamPage()
 		Input *in = engine->addSrtInput(s);
 		if (!in)
 			*problem = tr("Could not create the SRT input.");
-		else
+		else {
 			remember(QStringLiteral("srt"), QString::fromUtf8(QJsonDocument(s.toJson()).toJson(QJsonDocument::Compact)));
+			engine->ptz()->autoConnect(in); // an SRT PTZ camera (or a PTZ bridge's) is ready to move at once
+		}
 		return in;
 	};
 	return w;

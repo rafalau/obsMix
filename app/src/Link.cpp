@@ -37,6 +37,7 @@ LinkManager::Peer peerFrom(const QJsonObject &o, const QString &host)
 		p.outputs << v.toString();
 	for (const QJsonValue &v : o["buses"].toArray())
 		p.buses.push_back(v.toInt());
+	p.ptz = o["ptz"].toObject();
 	p.seenMs = QDateTime::currentMSecsSinceEpoch();
 	return p;
 }
@@ -133,7 +134,7 @@ void LinkManager::read()
 		if (it != found.constEnd() && it->host != p.host && p.seenMs - it->seenMs < 6000)
 			continue;
 		changed = changed || it == found.constEnd() || it->host != p.host || it->name != p.name || it->outputs != p.outputs ||
-			  it->buses != p.buses;
+			  it->buses != p.buses || it->ptz != p.ptz;
 		found.insert(p.id, p);
 		askFeeds(p.id, host); // at once: the answer to its announcement passes its firewall
 	}

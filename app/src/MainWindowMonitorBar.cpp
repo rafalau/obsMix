@@ -12,6 +12,7 @@
 #include "PtzPositions.hpp"
 #include "Toast.hpp"
 
+#include <QDesktopServices>
 #include <QHBoxLayout>
 #include <QMouseEvent>
 #include <QPainter>
@@ -35,7 +36,11 @@ class ZoomStick : public QWidget {
 public:
 	ZoomStick(std::function<bool(double)> drive, QWidget *parent) : QWidget(parent), drive(std::move(drive))
 	{
-		setFixedSize(190, 30);
+		// Narrower when the bar is short of room (Save Position, Manage Positions and Web Controller beside it).
+		setFixedHeight(30);
+		setMinimumWidth(110);
+		setMaximumWidth(190);
+		setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 		setCursor(Qt::OpenHandCursor);
 	}
 
@@ -148,6 +153,7 @@ QWidget *MainWindow::buildPtzBar(bool program, Monitor &m)
 	m.ptzState->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
 	m.ptzSave = ptzButton(tr("Save Position"), bar);
 	m.ptzManage = ptzButton(tr("Manage Positions"), bar);
+	m.ptzWeb = ptzButton(tr("Web Controller"), bar);
 	auto current = [this, program] { return program ? engine->program() : engine->preview(); };
 	PtzManager *ptz = engine->ptz();
 	// The camera it last zoomed: stopped even if the monitor changed input meanwhile.
@@ -173,6 +179,7 @@ QWidget *MainWindow::buildPtzBar(bool program, Monitor &m)
 	l->addStretch(1);
 	l->addWidget(m.ptzSave);
 	l->addWidget(m.ptzManage);
+	l->addWidget(m.ptzWeb);
 
 	connect(m.ptzSave, &QPushButton::clicked, this, [this, ptz, current] {
 		Input *cam = current();
@@ -188,6 +195,11 @@ QWidget *MainWindow::buildPtzBar(bool program, Monitor &m)
 	connect(m.ptzManage, &QPushButton::clicked, this, [this, current] {
 		if (Input *cam = current())
 			showPtzPositions(cam);
+	});
+	connect(m.ptzWeb, &QPushButton::clicked, this, [ptz, current] {
+		const QUrl page = ptz->webPage(current());
+		if (page.isValid())
+			QDesktopServices::openUrl(page); // the system's browser; returns at once
 	});
 	return bar;
 }
@@ -206,7 +218,8 @@ void MainWindow::updateMonitorBar(Monitor &m, Input *in)
 
 	const bool connected = camera && camera->state() == Ptz::Camera::State::Connected;
 	QString colour = QStringLiteral("#8A949E");
-	const QString text = QStringLiteral("●  PTZ  ") + camera->stateText();
+	// Short, to leave room for the buttons: the colour says the rest (green on, orange no answer, grey off).
+	const QString text = connected ? tr("●  PTZ On") : tr("●  PTZ Off");
 	if (connected)
 		colour = QStringLiteral("#3CC864");
 	else if (camera->state() == Ptz::Camera::State::NoAnswer)
@@ -216,5 +229,6 @@ void MainWindow::updateMonitorBar(Monitor &m, Input *in)
 		m.ptzState->setStyleSheet(QStringLiteral("color: %1; font-weight: 600; background: transparent;").arg(colour));
 	}
 	m.ptzSave->setEnabled(connected);
+	m.ptzWeb->setVisible(ptz->webPage(in).isValid());
 	m.ptzZoom->setEnabled(connected);
 }

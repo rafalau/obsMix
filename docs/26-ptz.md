@@ -215,8 +215,10 @@ abrindo de novo em Manage".
 Ao criar uma entrada **NDI** ou **RTSP** pelo Add Input, o PTZ já fica conectado, sem ir à página PTZ
 (`PtzManager::autoConnect`, chamado só pelo Add Input — não pela API, selftest nem ao abrir projeto):
 
-- **NDI**: espera até 8 s a conexão NDI dizer se o remetente oferece PTZ (`Ndi::ptzSupported`); oferecendo,
-  protocolo NDI. Não oferecendo, tenta VISCA no IP do remetente (como abaixo);
+- **NDI**: **VISCA primeiro**, no IP do remetente (como abaixo); só se nenhum VISCA responder, o PTZ do próprio NDI
+  (espera até 8 s a conexão dizer se o remetente oferece, `Ndi::ptzSupported`). Antes era o contrário; mudou em
+  2026-12-29 a pedido do usuário: o movimento pelo NDI PTZ não fica bem calibrado. Entradas NDI que já estavam com
+  NDI PTZ continuam assim (Input Settings > PTZ troca);
 - **RTSP**: VISCA no IP da câmera, nesta ordem: VISCA over IP (Sony, UDP 52381), TCP 5678, UDP 1259. Cada
   tentativa é uma câmera própria na thread de PTZ (`makeCamera`); a primeira que responde (ou 3 s sem
   resposta → próxima) fica gravada como se o operador tivesse escolhido;
@@ -224,3 +226,15 @@ Ao criar uma entrada **NDI** ou **RTSP** pelo Add Input, o PTZ já fica conectad
   não sobrescreve. O log diz o que conectou (`[obsMix PTZ] '...': ... connected by itself`).
 
 A PTZ NDI de teste responde aos três VISCA (conferido por fora do app); fica Sony 52381.
+
+## Web Controller (2026-12-29)
+
+Na barra da PTZ embaixo do Preview/PGM, ao lado de Save Position e Manage Positions: **Web Controller** abre a página
+web da própria câmera no navegador do sistema (`PtzManager::webPage`: `http://` + o endereço do VISCA; NDI PTZ: o IP do
+remetente; câmera pela ponte, a porta da página na ponte, `10000 + nº x 100 + 80`, docs/49). Só aparece quando há um
+endereço. O ZOOM encolhe (190 → 110) para os três botões caberem, e o estado é curto: **● PTZ On** (verde)
+ou **● PTZ Off** (laranja sem resposta, cinza desligada), no lugar de "PTZ Connected".
+
+Testado no Linux: com a PTZ NDI de verdade, adicionada pela página NDI, conectou sozinha por VISCA over IP no IP dela;
+o botão apareceu e os três couberam; "PTZ On" em verde; o endereço da página responde (a câmera pede login). Não testado: clicar e abrir
+o navegador; Windows.

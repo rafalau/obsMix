@@ -19,6 +19,27 @@ O obsMix não cria rede nenhuma: usa a que já está rodando.
 
 O que se faz na página vale na hora, não no OK. Quem está na rede ZeroTier alcança as câmeras.
 
+## Do outro lado: Add Input > SRT PTZ Camera (2026-12-29)
+
+Pedido do usuário: receber a PTZ por SRT de um jeito fácil, com busca.
+
+- A página lista sozinha, ao abrir (e em **Search**):
+  - as câmeras PTZ **desta rede** (a mesma busca da ponte: VISCA só de consulta e ONVIF, numa thread);
+  - as câmeras do **ptzBridge de outros obsMix** na rede ZeroTier: cada obsMix com a ponte ligada põe a lista dela no
+    aviso do obsMix Link (UDP 29799, a cada 2 s; `Engine::linkInfo`, campo `ptz`: endereço ZeroTier, número, nome,
+    se tem SRT, se tem senha, se responde). **A senha SRT não vai no aviso** (ele também sai na rede do local): a
+    página avisa que a câmera tem senha e pede para digitar.
+- Escolhida a câmera, vêm preenchidos o endereço, a porta SRT (da ponte: `10000 + nº x 100 + 70`; na rede local,
+  4578) e a **latência: 800 ms pela ponte** (o que segura bem no ZeroTier, como no obsMix Link; pedido do usuário) ou
+  200 ms na rede local. Também dá para escolher RTSP.
+- OK cria a entrada SRT (Caller) ou RTSP e **liga a PTZ sozinha** no mesmo endereço: pela ponte, nas portas VISCA
+  dela (`PtzManager::autoConnect` reconhece a porta da ponte com `PtzBridgeRelay::cameraOfPort` e testa VISCA over IP,
+  TCP e UDP nas portas `+2`, `+3`, `+1`).
+- **Web Controller** ao lado do endereço abre a página web da câmera (pela ponte, na porta `+80` dela): é lá que se liga
+  o SRT da câmera como Listener. O mesmo botão fica na barra da PTZ embaixo do Preview/PGM (docs/26).
+- Uma entrada SRT feita à mão (Stream / SRT, Caller) também liga a PTZ sozinha agora, se a câmera responder a VISCA
+  naquele endereço (ou se for uma porta da ponte).
+
 ## Portas
 
 `10000 + número da câmera x 100 +`:
@@ -61,6 +82,11 @@ página procura: uma só para todas as câmeras que usam a mesma. Se já estiver
 - `OBSMIX_SELFTEST_ONLY=ptzbridge`: 11 verificações com uma câmera falsa em 127.0.0.51, com portas diferentes das que vêm preenchidas.
 - Com uma PTZ de verdade, pelo endereço ZeroTier no mesmo computador: achada sozinha; os três VISCA (só consulta), RTSP, SRT
   e WebRTC em 1080p sem perder pacote; nome e porta SRT mudados pela página.
+
+- SRT PTZ Camera (2026-12-29, Linux): `OBSMIX_SELFTEST_ONLY=ptzbridge` com duas verificações novas (portas por serviço; uma
+  entrada SRT na porta da ponte liga a PTZ na porta VISCA da ponte). Com a PTZ de verdade, num obsMix isolado que
+  ouve o próprio aviso (`OBSMIX_LINK_SELF=1`): a página achou a câmera na rede local e pela ponte; pela ponte vieram
+  172.30.x.x:10170 e 800 ms; OK deu imagem 1080p por SRT (GPU) e "PTZ Connected" em VISCA over IP na porta 10102.
 
 **Não testado**: Windows; a partir de outro computador com esta versão; mover a câmera; mais de uma câmera de verdade; SRT com
 senha dentro do obsMix.

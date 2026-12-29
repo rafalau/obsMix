@@ -395,6 +395,26 @@ const QVector<PtzBridgeRelay::Service> &PtzBridgeRelay::services()
 	return all;
 }
 
+int PtzBridgeRelay::portOf(int camera, const char *serviceId)
+{
+	for (const Service &s : services())
+		if (qstrcmp(s.id, serviceId) == 0)
+			return port(camera, s);
+	return 0;
+}
+
+int PtzBridgeRelay::cameraOfPort(int port, const char *serviceId)
+{
+	for (const Service &s : services()) {
+		if (qstrcmp(s.id, serviceId) != 0)
+			continue;
+		const int rest = port - 10000 - s.offset;
+		const int camera = rest / 100;
+		return rest >= 100 && rest % 100 == 0 && camera <= 99 ? camera : 0;
+	}
+	return 0;
+}
+
 int PtzBridgeRelay::cameraOfPage(const QByteArray &origin)
 {
 	const int port = QUrl(QString::fromLatin1(origin)).port() - 10000;

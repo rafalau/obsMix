@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QList>
 #include <QObject>
+#include <QUrl>
 
 #include <functional>
 #include <map>
@@ -53,6 +54,9 @@ public:
 	// sender's own NDI PTZ once the connection says it offers it; else (and for RTSP) VISCA at the camera's
 	// address - over IP (Sony), TCP, UDP - the first that answers stays. Nothing answers: PTZ stays off.
 	void autoConnect(Input *input);
+	// The camera's own web page (Web Controller): its address, or the bridge's port for it (docs/49). Empty: none known.
+	QUrl webPage(const Input *input) const;
+	static QUrl webPage(const QString &host, int bridgeCamera);
 
 	// --- Saved positions --------------------------------------------------------------------------
 	QList<SavedPosition> positions(const Input *cameraInput) const;
@@ -90,8 +94,12 @@ private:
 	void setPositionsJson(Input *cameraInput, const QJsonObject &json);
 	int freeNdiPreset(const Input *cameraInput) const;
 	Input *inputByKey(const QString &key) const;
+	// NDI's own PTZ: used only when the camera answers no VISCA (NDI PTZ moves are less precise).
 	void waitForNdiPtz(const QString &key, int triesLeft);
-	void probeVisca(const QString &key, const QString &host, int step);
+	void ndiThenVisca(const QString &key, int triesLeft); // an NDI input: its sender's address, then VISCA
+	// `bridgeCamera`: the camera's number on a PTZ bridge at `host` (docs/49): its VISCA ports there.
+	// `ndiAfter`: no VISCA answer -> the NDI input's own PTZ.
+	void probeVisca(const QString &key, const QString &host, int step, int bridgeCamera = 0, bool ndiAfter = false);
 	// Where the camera is and its picture now; `done` on the UI thread (picture may be empty).
 	void readCamera(Input *cameraInput, int ndiPreset,
 			std::function<void(const Ptz::Position &position, const QByteArray &jpeg)> done);

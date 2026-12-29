@@ -81,6 +81,7 @@ private:
 		QLabel *ptzState = nullptr;
 		QPushButton *ptzSave = nullptr;
 		QPushButton *ptzManage = nullptr; // the camera's Positions window
+		QPushButton *ptzWeb = nullptr;    // the camera's own web page
 		QWidget *ptzZoom = nullptr; // analogue zoom: hold and pull, springs back
 	};
 

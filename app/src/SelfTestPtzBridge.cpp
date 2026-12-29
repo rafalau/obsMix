@@ -4,9 +4,11 @@
 
 #include "SelfTest.hpp"
 
+#include "Engine.hpp"
 #include "PtzBridge.hpp"
 #include "PtzBridgeRelay.hpp"
 #include "PtzBridgeScan.hpp"
+#include "PtzManager.hpp"
 
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -77,6 +79,7 @@ struct Run {
 	std::shared_ptr<QVector<PtzBridge::Found>> found = std::make_shared<QVector<PtzBridge::Found>>();
 	std::unique_ptr<QThread> scan;
 	std::atomic_bool cancel{false};
+	Input *srtCamera = nullptr; // an SRT input called at the bridge (Add Input > SRT PTZ Camera)
 	~Run()
 	{
 		cancel = true;
@@ -176,6 +179,29 @@ void SelfTest::addPtzBridgeChecks()
 			      PtzBridgeScan::isZeroTier(QStringLiteral("ZeroTier One [abc]")) &&
 			      !PtzBridgeScan::isZeroTier(QStringLiteral("Ethernet")),
 		      {});
+		check("PTZ bridge: a camera's ports by service, and the camera of a port",
+		      PtzBridgeRelay::portOf(2, "srt") == 10270 && PtzBridgeRelay::portOf(7, "visca-tcp") == 10703 &&
+			      PtzBridgeRelay::cameraOfPort(10270, "srt") == 2 && PtzBridgeRelay::cameraOfPort(19954, "rtsp") == 99 &&
+			      !PtzBridgeRelay::cameraOfPort(10271, "srt") && !PtzBridgeRelay::cameraOfPort(4578, "srt") &&
+			      !PtzBridgeRelay::cameraOfPort(10070, "srt"),
+		      {});
+		// The camera's picture by SRT through the bridge: the PTZ control finds the bridge's VISCA ports by itself.
+		SrtSettings srt;
+		srt.host = QStringLiteral("127.0.0.1");
+		srt.port = PtzBridgeRelay::portOf(2, "srt");
+		srt.latencyMs = 800;
+		t.srtCamera = engine->addSrtInput(srt, QStringLiteral("selftest PTZ by SRT"));
+		if (t.srtCamera)
+			engine->ptz()->autoConnect(t.srtCamera);
+	});
+	add(4000, [this, r] {
+		Run &t = **r;
+		const Ptz::Settings s = t.srtCamera ? engine->ptz()->settings(t.srtCamera) : Ptz::Settings{};
+		check("PTZ bridge: an SRT input at the bridge sets its PTZ by itself (VISCA on the bridge's port)",
+		      t.srtCamera && s.protocol == Ptz::Protocol::ViscaSony && s.host == QLatin1String("127.0.0.1") && s.port == 10202,
+		      QStringLiteral("%1 %2:%3").arg(Ptz::protocolName(s.protocol), s.host).arg(s.port));
+		if (t.srtCamera)
+			engine->removeInput(t.srtCamera);
 		r->reset();
 	});
 }
