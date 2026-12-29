@@ -121,9 +121,9 @@ private:
 				newTimeline = true;
 			}
 			else if (gap > DeadBandNs)
-				offset += std::min(gap - DeadBandNs, UpPerSecNs * elapsed / 1000000000LL);
+				offset += std::min<int64_t>(gap - DeadBandNs, UpPerSecNs * elapsed / 1000000000LL);
 			else if (gap < -DeadBandNs)
-				offset -= std::min(-gap - DeadBandNs, DownPerSecNs * elapsed / 1000000000LL);
+				offset -= std::min<int64_t>(-gap - DeadBandNs, DownPerSecNs * elapsed / 1000000000LL);
 		}
 		return sender + offset;
 	}
