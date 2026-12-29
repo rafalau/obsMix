@@ -35,8 +35,8 @@ Cada versão nova aparece no obsMix (botão UPDATE em cima, ou ? > Check for Upd
   painel numa janela acima das outras; o painel acompanha a Lista posta no Preview.
 - **Atalhos**: cada um com **On** para desligar sem apagar.
 - **API**: `SetOutputFullscreen` / `SetOutputFullscreen2` escolhem o que cada tela cheia mostra.
-- **Plugins**: nova versão da interface de plugins. **Quem usa o plugin Leilão de Gado precisa instalar o plugin
-  novo (1.1)** depois desta atualização; o antigo não abre mais.
+- **Plugins**: nova versão da interface de plugins. Quem tem um plugin instalado precisa instalar a versão nova dele
+  depois desta atualização; o antigo não abre mais.
 
 ## 1.0 beta 18 (build 18) — 2026-12-22
 
