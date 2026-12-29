@@ -29,7 +29,10 @@ public:
 		QString name;
 		QString mac;     // the camera keeps its number by it, whatever its address is
 		QString address; // where it is now; empty: not found on this network yet
-		int srtPort = 0; // as set in the camera; 0: no SRT
+		// As set in the camera; the usual ones until the operator changes them.
+		int srtPort = 4578;    // 0: no SRT
+		int videoPort = 30080; // where the camera's web page asks for its video (0: no such port)
+		int webRtcPort = 8000; // where that video comes from
 		QString srtPassword; // only for the link shown: SRT goes through still encrypted
 		bool manual = false; // address typed by the operator
 		qint64 heardAt = 0;  // ms since the epoch

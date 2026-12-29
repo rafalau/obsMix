@@ -49,7 +49,9 @@ PtzBridge::PtzBridge(QObject *parent, const QString &bind) : QObject(parent), te
 		c.number = v["number"].toInt();
 		c.name = v["name"].toString();
 		c.mac = v["mac"].toString();
-		c.srtPort = v["srtPort"].toInt();
+		c.srtPort = v["srtPort"].toInt(c.srtPort);
+		c.videoPort = v["videoPort"].toInt(c.videoPort);
+		c.webRtcPort = v["webRtcPort"].toInt(c.webRtcPort);
 		c.srtPassword = v["srtPassword"].toString();
 		// Only a typed address is kept: at another venue the last one found may be somebody else's machine.
 		c.address = v["address"].toString();
@@ -144,7 +146,7 @@ void PtzBridge::configure()
 		return;
 	QVector<PtzBridgeRelay::Target> targets;
 	for (const Camera &c : std::as_const(list))
-		targets.push_back({c.number, c.address, c.srtPort});
+		targets.push_back({c.number, c.address, c.srtPort, c.videoPort, c.webRtcPort});
 	QMetaObject::invokeMethod(relay, [r = relay, targets] { r->configure(targets); }, Qt::QueuedConnection);
 }
 
@@ -154,9 +156,8 @@ void PtzBridge::save()
 		return;
 	QJsonArray out;
 	for (const Camera &c : std::as_const(list)) {
-		QJsonObject o{{"number", c.number}, {"name", c.name}, {"mac", c.mac}};
-		if (c.srtPort)
-			o["srtPort"] = c.srtPort;
+		QJsonObject o{{"number", c.number},       {"name", c.name},           {"mac", c.mac},
+			      {"srtPort", c.srtPort},     {"videoPort", c.videoPort}, {"webRtcPort", c.webRtcPort}};
 		if (!c.srtPassword.isEmpty())
 			o["srtPassword"] = c.srtPassword;
 		if (c.manual)
@@ -308,6 +309,8 @@ bool PtzBridge::update(int number, const Camera &changedCamera, QString *error)
 	if (!changedCamera.name.trimmed().isEmpty())
 		c->name = changedCamera.name.trimmed();
 	c->srtPort = changedCamera.srtPort;
+	c->videoPort = changedCamera.videoPort;
+	c->webRtcPort = changedCamera.webRtcPort;
 	c->srtPassword = changedCamera.srtPassword;
 	save();
 	configure();
@@ -349,5 +352,9 @@ QVector<PtzBridge::Line> PtzBridge::lines(const Camera &camera) const
 		}
 		out.push_back({names.value(id), shown, failedPorts.contains(where)});
 	}
+	// Nothing to type on the other side: shown only when it cannot work.
+	const QString video = QStringLiteral("%1:%2").arg(zeroTier.first()).arg(camera.videoPort);
+	if (failedPorts.contains(video))
+		out.push_back({tr("Web page's video"), video, true});
 	return out;
 }

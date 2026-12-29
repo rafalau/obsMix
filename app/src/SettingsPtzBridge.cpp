@@ -122,7 +122,8 @@ private:
 		// The cards are made again only when what they show changed: the operator may be typing in one.
 		QStringList key{QString::number(on), QString::number(bridge->searching() && bridge->cameras().isEmpty())};
 		for (const PtzBridge::Camera &c : bridge->cameras()) {
-			key << QString::number(c.number) << c.name << c.address << c.mac << QString::number(c.srtPort) << c.srtPassword
+			key << QString::number(c.number) << c.name << c.address << c.mac << QString::number(c.srtPort) << QString::number(c.videoPort)
+			    << QString::number(c.webRtcPort) << c.srtPassword
 			    << QString::number(c.online());
 			for (const PtzBridge::Line &line : bridge->lines(c))
 				key << line.address << QString::number(line.failed);
@@ -222,11 +223,18 @@ private:
 		number->setKeyboardTracking(false);
 		auto *name = new QLineEdit(c.name, frame);
 		name->setMaxLength(60);
-		auto *srt = new QSpinBox(frame);
-		srt->setRange(0, 65535);
-		srt->setSpecialValueText(tr("off"));
-		srt->setValue(c.srtPort);
-		srt->setKeyboardTracking(false);
+		auto portBox = [frame](int value) {
+			auto *box = new QSpinBox(frame);
+			box->setRange(0, 65535);
+			box->setSpecialValueText(tr("off"));
+			box->setValue(value);
+			box->setKeyboardTracking(false);
+			box->setMinimumWidth(90);
+			return box;
+		};
+		auto *srt = portBox(c.srtPort);
+		auto *video = portBox(c.videoPort);
+		auto *webRtc = portBox(c.webRtcPort);
 		auto *password = new QLineEdit(c.srtPassword, frame);
 		password->setMaxLength(79);
 		password->setPlaceholderText(tr("no password"));
@@ -235,29 +243,41 @@ private:
 		remove->setAutoDefault(false);
 		row->addWidget(number);
 		row->addWidget(name, 1);
-		row->addWidget(new QLabel(tr("SRT port:"), frame));
-		row->addWidget(srt);
-		row->addWidget(new QLabel(tr("SRT password:"), frame));
-		row->addWidget(password);
 		row->addWidget(remove);
 		l->addLayout(row);
+		auto *ports = new QHBoxLayout; // as set in the camera
+		ports->addWidget(new QLabel(tr("SRT port:"), frame));
+		ports->addWidget(srt);
+		ports->addWidget(new QLabel(tr("SRT password:"), frame));
+		ports->addWidget(password);
+		ports->addSpacing(12);
+		ports->addWidget(new QLabel(tr("Web page's video:"), frame));
+		ports->addWidget(video);
+		ports->addWidget(new QLabel(tr("WebRTC:"), frame));
+		ports->addWidget(webRtc);
+		ports->addStretch(1);
+		l->addLayout(ports);
 		int f = 0;
-		for (QWidget *field : std::initializer_list<QWidget *>{number, name, srt, password, remove})
+		for (QWidget *field : std::initializer_list<QWidget *>{number, name, remove, srt, password, video, webRtc})
 			field->setObjectName(QStringLiteral("ptzBridge%1.%2").arg(c.number).arg(f++));
-		auto apply = [this, was = c, number, name, srt, password] {
-			for (QWidget *field : std::initializer_list<QWidget *>{number, name, srt, password})
+		auto apply = [this, was = c, number, name, srt, password, video, webRtc] {
+			for (QWidget *field : std::initializer_list<QWidget *>{number, name, srt, password, video, webRtc})
 				editor(field)->setModified(false);
 			PtzBridge::Camera n = was;
 			n.number = number->value();
 			n.name = name->text();
 			n.srtPort = srt->value();
 			n.srtPassword = password->text();
-			if (n.number != was.number || n.name != was.name || n.srtPort != was.srtPort || n.srtPassword != was.srtPassword)
+			n.videoPort = video->value();
+			n.webRtcPort = webRtc->value();
+			if (n.number != was.number || n.name != was.name || n.srtPort != was.srtPort || n.srtPassword != was.srtPassword ||
+			    n.videoPort != was.videoPort || n.webRtcPort != was.webRtcPort)
 				done([this, &was, &n](QString *e) { return bridge->update(was.number, n, e); });
 		};
 		connect(number, &QSpinBox::editingFinished, this, apply);
 		connect(name, &QLineEdit::editingFinished, this, apply);
-		connect(srt, &QSpinBox::editingFinished, this, apply);
+		for (QSpinBox *box : {srt, video, webRtc})
+			connect(box, &QSpinBox::editingFinished, this, apply);
 		connect(password, &QLineEdit::editingFinished, this, apply);
 		connect(remove, &QPushButton::clicked, this, [this, n = c.number] { bridge->remove(n); });
 

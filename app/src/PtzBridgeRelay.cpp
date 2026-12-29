@@ -316,9 +316,9 @@ private:
 			head.set("Connection", "close");
 		if (webRtc)
 			head.remove("Accept-Encoding"); // its answer has to be readable
-		head.set("Host", target.address.toLatin1() + ':' + QByteArray::number(PtzBridgeRelay::VideoPort));
+		head.set("Host", target.address.toLatin1() + ':' + QByteArray::number(target.videoPort));
 		request.prepend(head.bytes());
-		open({QHostAddress(target.address), quint16(PtzBridgeRelay::VideoPort)});
+		open({QHostAddress(target.address), quint16(target.videoPort)});
 	}
 	void toCamera(const QByteArray &data) override
 	{
@@ -360,7 +360,8 @@ private:
 	{
 		answered = true;
 		if (webRtc) {
-			answer = PtzBridgeRelay::rewriteWebRtc(answer, target.address, client->localAddress().toString(), target.number);
+			answer = PtzBridgeRelay::rewriteWebRtc(answer, target.address, client->localAddress().toString(),
+							       target.webRtcPort, target.number);
 			answerHead.set("Content-Length", QByteArray::number(answer.size()));
 		}
 		client->write(answerHead.bytes() + answer);
@@ -389,7 +390,7 @@ const QVector<PtzBridgeRelay::Service> &PtzBridgeRelay::services()
 	static const QVector<Service> all{
 		{"visca-ip", 2, 52381, true}, {"visca-udp", 1, 1259, true}, {"visca-tcp", 3, 5678, false},
 		{"rtsp", 54, 554, false},     {"srt", 70, 0, true},         {"web", 80, 80, false},
-		{"webrtc", WebRtcOffset, WebRtcPort, true},
+		{"webrtc", WebRtcOffset, 0, true},
 	};
 	return all;
 }
@@ -400,9 +401,9 @@ int PtzBridgeRelay::cameraOfPage(const QByteArray &origin)
 	return port > 100 && port < 10000 && port % 100 == 80 ? port / 100 : 0;
 }
 
-QByteArray PtzBridgeRelay::rewriteWebRtc(QByteArray answer, const QString &camera, const QString &bridge, int number)
+QByteArray PtzBridgeRelay::rewriteWebRtc(QByteArray answer, const QString &camera, const QString &bridge, int webRtcPort, int number)
 {
-	const QByteArray from = camera.toLatin1(), to = bridge.toLatin1(), fromPort = QByteArray::number(WebRtcPort),
+	const QByteArray from = camera.toLatin1(), to = bridge.toLatin1(), fromPort = QByteArray::number(webRtcPort),
 			 toPort = QByteArray::number(10000 + number * 100 + WebRtcOffset);
 	answer.replace(' ' + from + ' ' + fromPort + " typ", ' ' + to + ' ' + toPort + " typ");
 	for (const char *start : {"m=video ", "m=audio ", "m=application "})
@@ -450,16 +451,19 @@ void PtzBridgeRelay::sync()
 	for (const QString &address : addresses) {
 		for (const Target &c : std::as_const(cameras)) {
 			for (const Service &s : services()) {
-				const int cameraPort = s.cameraPort ? s.cameraPort : c.srtPort;
+				const bool webRtc = s.offset == WebRtcOffset;
+				const int cameraPort = s.cameraPort ? s.cameraPort : webRtc ? c.webRtcPort : c.srtPort;
 				if (!cameraPort)
 					continue;
 				const int p = port(c.number, s);
 				wanted.insert(QStringLiteral("%1|%2:%3").arg(s.udp ? "udp" : "tcp", address).arg(p),
 					      {address, p, s.udp, {QHostAddress(c.address), quint16(cameraPort)}, c.address});
 			}
+			// The page asks for its video at the address it was opened from, on the camera's own port.
+			if (c.videoPort)
+				wanted.insert(QStringLiteral("video|%1:%2").arg(address).arg(c.videoPort),
+					      {address, c.videoPort, false, {}, {}});
 		}
-		if (!cameras.isEmpty())
-			wanted.insert(QStringLiteral("video|%1:%2").arg(address).arg(VideoPort), {address, VideoPort, false, {}, {}});
 	}
 	for (auto it = open.begin(); it != open.end();) {
 		if (wanted.contains(it.key())) {
@@ -479,13 +483,16 @@ void PtzBridgeRelay::sync()
 			const QHostAddress address(w.address);
 			if (video) {
 				auto *l = new VideoListener;
-				l->find = [this](int number) {
-					if (!number && cameras.size() == 1)
-						return cameras.first();
-					for (const Target &c : std::as_const(cameras))
+				l->find = [this, videoPort = w.port](int number) {
+					QVector<Target> here; // the cameras with this video port
+					for (const Target &c : std::as_const(cameras)) {
+						if (c.videoPort != videoPort)
+							continue;
 						if (c.number == number)
 							return c;
-					return Target{};
+						here.push_back(c);
+					}
+					return !number && here.size() == 1 ? here.first() : Target{};
 				};
 				ok = l->listen(address, quint16(w.port));
 				listener = l;

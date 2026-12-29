@@ -13,7 +13,9 @@ O obsMix não cria rede nenhuma: usa a que já está rodando.
 2. As câmeras que respondem a VISCA entram sozinhas, cada uma com um número. As que só respondem a ONVIF (podem ser as
    de segurança do local) aparecem embaixo e só entram com **Add**. Também dá para pôr pelo IP.
 3. Do outro lado: Input Settings > PTZ, **VISCA over IP**, com o endereço e a porta mostrados.
-4. SRT: pôr a porta configurada na câmera (modo Listener) e, se houver, a senha; o link aparece pronto (Caller).
+4. SRT: a câmera em modo Listener; a senha, se houver, na página. O link aparece pronto (Caller).
+5. Cada câmera já vem com as portas mais comuns, que o operador muda se a dele for outra: **SRT 4578**, **vídeo da página
+   web 30080** e **WebRTC 8000** (as da câmera, não as da ponte). 0 = off.
 
 O que se faz na página vale na hora, não no OK. Quem está na rede ZeroTier alcança as câmeras.
 
@@ -29,9 +31,10 @@ O que se faz na página vale na hora, não no OK. Quem está na rede ZeroTier al
 | RTSP (usar sobre TCP) | 54 | 554 |
 | SRT | 70 | a configurada |
 | Página web | 80 | 80 |
-| WebRTC da página (UDP, não aparece) | 90 | 8000 |
+| WebRTC da página (UDP, não aparece) | 90 | 8000, ou a configurada |
 
-E a 30080, uma só para todas: o vídeo da página web das câmeras com ZLMediaKit.
+E a do vídeo da página web (30080 nas câmeras com ZLMediaKit), com o mesmo número dos dois lados, porque é nela que a
+página procura: uma só para todas as câmeras que usam a mesma. Se já estiver em uso no computador, a página avisa.
 
 ## Como funciona
 
@@ -41,7 +44,7 @@ E a 30080, uma só para todas: o vídeo da página web das câmeras com ZLMediaK
 - `PtzBridgeRelay.*`: thread própria; escuta **só** nos endereços ZeroTier e repassa sem ler. Confere o ZeroTier a cada
   3 s. O lado lento não acumula: acima de 512 KB o outro para de ser lido.
 - Vídeo da página web: por WebRTC a câmera manda o navegador buscar o vídeo no IP local dela, que não existe para quem
-  está longe. A ponte troca esse endereço na resposta (`rewriteWebRtc`). A porta 30080 sabe qual é a câmera pela página
+  está longe. A ponte troca esse endereço na resposta (`rewriteWebRtc`). Essa porta sabe qual é a câmera pela página
   que pediu (`Origin`), por isso uma conexão por pedido.
 - `PtzBridgeScan.*`: thread de baixa prioridade; pergunta a versão VISCA (só leitura) à rede local e faz a busca ONVIF. A cada
   2 min, ou 30 s enquanto nenhuma responde. Câmera em uso nos últimos 15 s não é perguntada.
@@ -55,7 +58,7 @@ E a 30080, uma só para todas: o vídeo da página web das câmeras com ZLMediaK
 
 ## Testado (2026-12-29, Linux)
 
-- `OBSMIX_SELFTEST_ONLY=ptzbridge`: 10 verificações com uma câmera falsa em 127.0.0.51.
+- `OBSMIX_SELFTEST_ONLY=ptzbridge`: 11 verificações com uma câmera falsa em 127.0.0.51, com portas diferentes das que vêm preenchidas.
 - Com uma PTZ de verdade, pelo endereço ZeroTier no mesmo computador: achada sozinha; os três VISCA (só consulta), RTSP, SRT
   e WebRTC em 1080p sem perder pacote; nome e porta SRT mudados pela página.
 

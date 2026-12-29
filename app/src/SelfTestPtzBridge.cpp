@@ -17,11 +17,12 @@
 
 namespace {
 
+constexpr int VideoPort = 30085; // not the usual ones (30080, 8000): they can be changed
 const QHostAddress CameraAddress(QStringLiteral("127.0.0.51"));
 const QByteArray Version = QByteArray::fromHex("905000010511010202ff");
 const QByteArray PanLeft = QByteArray::fromHex("8101060105050103ff");
-const QByteArray WebRtcAnswer = "{\"sdp\":\"m=video 8000 UDP\\r\\nc=IN IP4 127.0.0.51\\r\\n"
-				"a=candidate:u 1 udp 120 127.0.0.51 8000 typ host\\r\\n\"}";
+const QByteArray WebRtcAnswer = "{\"sdp\":\"m=video 8600 UDP\\r\\nc=IN IP4 127.0.0.51\\r\\n"
+				"a=candidate:u 1 udp 120 127.0.0.51 8600 typ host\\r\\n\"}";
 
 struct FakeCamera : QObject {
 	QUdpSocket plain, sony, srt;
@@ -31,8 +32,8 @@ struct FakeCamera : QObject {
 
 	FakeCamera()
 	{
-		ready = plain.bind(CameraAddress, 1259) && sony.bind(CameraAddress, 52381) && srt.bind(CameraAddress, 4578) &&
-			tcp.listen(CameraAddress, 5678) && video.listen(CameraAddress, PtzBridgeRelay::VideoPort);
+		ready = plain.bind(CameraAddress, 1259) && sony.bind(CameraAddress, 52381) && srt.bind(CameraAddress, 4579) &&
+			tcp.listen(CameraAddress, 5678) && video.listen(CameraAddress, VideoPort);
 		for (QUdpSocket *s : {&plain, &sony, &srt})
 			connect(s, &QUdpSocket::readyRead, this, [this, s] {
 				while (s->hasPendingDatagrams()) {
@@ -117,7 +118,10 @@ void SelfTest::addPtzBridgeChecks()
 		QString error;
 		c.srtPassword = QStringLiteral("short");
 		check("PTZ bridge: a short SRT password is refused", !t.bridge->update(1, c, &error) && !error.isEmpty(), error);
-		c.srtPort = 4578;
+		check("PTZ bridge: the usual ports to start with", c.srtPort == 4578 && c.videoPort == 30080 && c.webRtcPort == 8000, {});
+		c.srtPort = 4579;
+		c.videoPort = VideoPort;
+		c.webRtcPort = 8600;
 		c.srtPassword = QStringLiteral("a password&1");
 		c.number = 2;
 		t.bridge->update(1, c, &error);
@@ -131,7 +135,7 @@ void SelfTest::addPtzBridgeChecks()
 		t.srt.writeDatagram("hello", here, 10270);
 		t.tcp.connectToHost(here, 10203);
 		t.tcp.write(PanLeft);
-		t.video.connectToHost(here, PtzBridgeRelay::VideoPort);
+		t.video.connectToHost(here, VideoPort);
 		t.video.write("POST /index/api/webrtc?app=live HTTP/1.1\r\nHost: x\r\nOrigin: http://127.0.0.1:10280\r\n"
 			      "Content-Length: 5\r\n\r\nOFFER");
 	});
